@@ -283,7 +283,15 @@ export class Database {
 			}
 		}
 		const before = this.item(item).n;
-		protocol.reviewCompleted(this.item(item), id, revision, results);
+		const placed = results.map((result) => {
+			const { where, names } = protocol.placeOf(result.text);
+			return {
+				...(where.length > 0 ? { where } : {}),
+				...(names.length > 0 ? { names } : {}),
+				...result,
+			};
+		});
+		protocol.reviewCompleted(this.item(item), id, revision, placed);
 		this.news(item, before + 1);
 	}
 	push(item: Id, id: string, revision: string) {

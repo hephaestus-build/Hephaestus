@@ -115,7 +115,7 @@ describe("useActiveWorkspaceSlug", () => {
 		},
 	);
 
-	it("keeps an unlisted public workspace a visitor despite a valid member chrome query", async () => {
+	it("selects no workspace at an unlisted address despite a valid member chrome query", async () => {
 		renderAt("/w/foreign?chromeWorkspace=beta");
 		await screen.findByText("undefined|undefined|undefined");
 	});

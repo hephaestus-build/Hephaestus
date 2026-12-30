@@ -23,7 +23,6 @@ export function workspaceListItem(
 		createdAt: new Date("2026-01-01T00:00:00Z"),
 		status: "ACTIVE",
 		practicesEnabled: false,
-		publishesPublicActivity: false,
 		onlyOwner: false,
 		// On, as in every workspace that ran practice reviews before the setting existed.
 		linkHosts: [],
@@ -59,7 +58,6 @@ export function ownMembership(
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }

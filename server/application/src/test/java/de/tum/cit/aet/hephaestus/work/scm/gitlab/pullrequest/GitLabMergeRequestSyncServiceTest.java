@@ -390,6 +390,75 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {LISTING, "GetProjectMergeRequestsHistorical"})
+    void shouldCaptureOnlyTheSelectedPipelinesSummary(String document) {
+        var node = mergeRequest(3);
+        String sha = "b".repeat(40);
+        String path = "/" + FULL_PATH + "/-/pipelines/31";
+        node.put("headPipeline", Map.of("sha", sha, "status", "FAILED", "path", path));
+        node.put(
+                "workPipeline",
+                Map.of(
+                        "sha",
+                        sha,
+                        "status",
+                        "FAILED",
+                        "path",
+                        path,
+                        "jobs",
+                        Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false))));
+        node.put(
+                "testPipeline",
+                Map.of(
+                        "sha",
+                        sha,
+                        "status",
+                        "FAILED",
+                        "path",
+                        path,
+                        "testReportSummary",
+                        Map.of(
+                                "total",
+                                Map.of("count", 6, "success", 2, "failed", 1, "skipped", 2, "error", 1),
+                                "testSuites",
+                                Map.of(
+                                        "pageInfo",
+                                        Map.of("hasNextPage", true),
+                                        "nodes",
+                                        List.of(Map.of(
+                                                "name",
+                                                "unit",
+                                                "total_count",
+                                                4,
+                                                "success_count",
+                                                2,
+                                                "failed_count",
+                                                1,
+                                                "skipped_count",
+                                                0,
+                                                "error_count",
+                                                1))))));
+        var nodes = nullable(List.of(node));
+        assertVendorCouldReturn(GITLAB, document, "project.mergeRequests.nodes", nodes);
+        scriptedResponses.add(response(nodes));
+        if (document.endsWith("Historical")) {
+            service.backfillMergeRequests(SCOPE_ID, repository(), null, 10);
+        } else {
+            service.syncMergeRequests(SCOPE_ID, repository(), null);
+        }
+        var details = Objects.requireNonNull(synced().getFirst().headPipeline().details());
+        var report = Objects.requireNonNull(details.testReport());
+        assertThat(report.partial()).isTrue();
+        assertThat(report.counts().total()).isEqualTo(6);
+        assertThat(report.counts().skipped()).isEqualTo(2);
+        assertThat(report.suites()).singleElement().satisfies(suite -> {
+            assertThat(suite.name()).isEqualTo("unit");
+            assertThat(suite.counts().errors()).isOne();
+            assertThat(suite.counts().failed()).isOne();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {LISTING, "GetProjectMergeRequestsHistorical"})
     void shouldHandOnTheMilestoneAsTheMergeRequestNamesIt(String document) {
         List<Map<String, Object>> nodes = List.of(Map.of(
                 "id",

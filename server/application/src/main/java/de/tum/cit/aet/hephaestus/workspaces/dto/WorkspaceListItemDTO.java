@@ -59,12 +59,6 @@ public record WorkspaceListItemDTO(
 
         @NonNull
         @Schema(
-                description = "Whether the public activity page is live: the instance allows it and the workspace"
-                        + " turned it on")
-        Boolean publishesPublicActivity,
-
-        @NonNull
-        @Schema(
                 description = "Whether you are the workspace's only owner whose account is active, so it has no such"
                         + " owner after you delete your account")
         Boolean onlyOwner,
@@ -86,7 +80,6 @@ public record WorkspaceListItemDTO(
     public static WorkspaceListItemDTO from(
             WorkspaceListData workspace,
             String workspaceAddress,
-            boolean instanceAllowsPublicActivity,
             boolean onlyOwner,
             Set<String> linkHosts,
             List<ProviderReference> sites,
@@ -104,9 +97,6 @@ public record WorkspaceListItemDTO(
                 workspace.accountLogin(),
                 workspace.createdAt(),
                 workspace.practicesEnabled(),
-                instanceAllowsPublicActivity
-                        && workspace.status() == WorkspaceStatus.ACTIVE
-                        && Boolean.TRUE.equals(workspace.publicActivityEnabled()),
                 onlyOwner,
                 linkHosts,
                 sites,

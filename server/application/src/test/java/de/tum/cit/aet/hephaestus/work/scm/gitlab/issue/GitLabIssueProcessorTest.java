@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -76,6 +77,9 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     private static final Long PROVIDER_ID = 2L;
 
     @Mock
+    private WorkActors actors;
+
+    @Mock
     private GitLabUserService gitLabUserService;
 
     @Mock
@@ -119,7 +123,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 labelRepository,
                 eventPublisher,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
-                mock(DeletedItems.class));
+                mock(DeletedItems.class),
+                actors);
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);

@@ -110,7 +110,7 @@ public interface PullRequestReviewThreadRepository extends JpaRepository<PullReq
     List<Long> findRecentIdsByPullRequestId(@Param("pullRequestId") Long pullRequestId, Pageable pageable);
 
     @Query("SELECT DISTINCT t FROM PullRequestReviewThread t "
-            + "LEFT JOIN FETCH t.resolvedBy LEFT JOIN FETCH t.comments c LEFT JOIN FETCH c.author "
+            + "LEFT JOIN FETCH t.resolvedBy LEFT JOIN FETCH t.comments c LEFT JOIN FETCH c.author LEFT JOIN FETCH c.review "
             + "WHERE t.id IN :ids ORDER BY t.id")
     List<PullRequestReviewThread> findAllByIdWithResolvedBy(@Param("ids") List<Long> ids);
 }

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { LoginPage } from "@/areas/accounts/auth/LoginPage";
+import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -36,8 +37,10 @@ function WorkspaceLoginRoute() {
 
 	// A signed-in reader never sees this page, and the workspace's name is not public: the heading
 	// names no workspace, so an anonymous visitor learns nothing about the tenant.
+	const passkey = usePasskeySignIn(`/w/${workspaceSlug}`);
 	return (
 		<LoginPage
+			passkey={passkey}
 			host={window.location.host}
 			options={providers}
 			title="Sign in to your workspace"

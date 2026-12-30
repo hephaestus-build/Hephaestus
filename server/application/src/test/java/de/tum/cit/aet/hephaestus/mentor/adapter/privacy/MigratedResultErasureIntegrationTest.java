@@ -531,6 +531,19 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepFeedbackWithItsOwnCopyRecordWhenAnImportLostItsEvidence() {
+        var result = migrated(otherDeveloper);
+        UUID feedback = feedbackOnMigratedResult(result);
+        jdbc.update("UPDATE feedback SET copied_identities_recorded=true WHERE id=?", feedback);
+        UUID copy = postedCopy(feedback, result.getWorkspaceId());
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isOne();
+        assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isOne();
+    }
+
+    @Test
     void shouldDeleteFeedbackThatRestsOnAMigratedResult() {
         var migrated = migrated(otherDeveloper);
         UUID feedback = feedbackOnMigratedResult(migrated);

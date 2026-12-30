@@ -97,7 +97,10 @@ public class Account {
     @ColumnDefault("false")
     private boolean passkeyRecoveryRequired;
 
-    /** Hidden until the person answers: an account that never chose is on no public activity page. */
+    /**
+     * What the person answered about public activity pages. The pages are removed, so nothing changes it. The personal
+     * data export shows it while it is stored.
+     */
     @Column(name = "public_activity_visible", nullable = false)
     @ColumnDefault("false")
     private boolean publicActivityVisible;

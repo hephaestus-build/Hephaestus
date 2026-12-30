@@ -2,11 +2,12 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { WORK_LOG } from "@/stories/activity-story-data";
+import { atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { daysBefore } from "@/stories/story-clock";
 
 import { CopyWorkAction } from "./CopyWorkAction";
-import { workLogMarkdown } from "./work-log-markdown";
+import { sourceActivityMarkdown, workLogMarkdown } from "./work-log-markdown";
 
 const copyOf = (completeRepositories: number) =>
 	workLogMarkdown(WORK_LOG, {
@@ -111,12 +112,37 @@ export const Reflow = meta.story({
 	},
 });
 
-export const CodeOnly = meta.story({
-	args: { codeOnly: true },
+const firstPage = sourceActivityMarkdown(
+	{
+		content: Array.from({ length: 50 }, (_, index) => {
+			const item = atlasWeek.sourceItems[0];
+			if (!item) {
+				throw new Error("Missing Slack thread");
+			}
+			return {
+				...item,
+				itemId: String(index),
+				reference: {
+					...item.reference,
+					id: String(index),
+					title: `Offline map for trail ${index + 1}`,
+				},
+				omitted: index === 0 ? 1 : 0,
+			};
+		}),
+		nextCursor: "earlier",
+	},
+	{ title: "Activity, 7–13 December 2026", people: true, timeZone: "UTC" },
+);
+
+export const FirstPage = meta.story({
+	args: { state: { status: "ready", copy: firstPage } },
+	globals: { viewport: { value: "reflow" } },
 	play: async ({ args, userEvent }) => {
-		const panel = await screen.findByRole("dialog", { name: "Copy as text" });
-		await expect(panel).toHaveAccessibleDescription(/only activity from source control/u);
-		await userEvent.click(within(panel).getByRole("button", { name: /^Copy \d+ items/u }));
-		await expect(args.onCopy).toHaveBeenCalledWith(complete);
+		const panel = await dialog();
+		await expect(panel.getByLabelText("Text to copy")).toHaveTextContent("First 50 items");
+		await expect(panel.getByLabelText("Text to copy")).toHaveTextContent("1 event omitted");
+		await userEvent.click(panel.getByRole("button", { name: "Copy first 50 items" }));
+		await expect(args.onCopy).toHaveBeenCalledWith(firstPage);
 	},
 });

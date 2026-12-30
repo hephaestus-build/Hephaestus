@@ -4,10 +4,12 @@ import {
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
-import { adapter as integration } from "./integration";
+import { boardPart } from "./board-part";
+import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
 	[
@@ -15,7 +17,7 @@ const activities = new Map<string, NativeActivity>([
 		{
 			label: "Submitted",
 			icon: glyph("jam"),
-			noun: { one: "board submission", many: "board submissions" },
+			noun: activityNouns.SUBMITTED,
 			decisive: true,
 		},
 	],
@@ -50,18 +52,36 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
-const WorkContent = lazy(async () => {
+const BoardPart = lazy(async () => {
 	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+	return { default: content.BoardPart };
+});
+
+const WorkPage = lazy(async () => {
+	const page = await import("./components/WorkPage");
+	return { default: page.WorkPage };
 });
 
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
-	workDetail({ figma }, level) {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
+	workDetail({ figma }) {
 		if (!figma) {
 			return;
 		}
-		return { content: createElement(WorkContent, { detail: figma, level }) };
+		return {
+			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: figma }),
+			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
+			renderPart(anchor: string, { review }: ItemParts) {
+				const part = boardPart(anchor, figma);
+				return part
+					? createElement(BoardPart, { section: part.section, elementId: part.sticky?.id, review })
+					: undefined;
+			},
+		};
 	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),

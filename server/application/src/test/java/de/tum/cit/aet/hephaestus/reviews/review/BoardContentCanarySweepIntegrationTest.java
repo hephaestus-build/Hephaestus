@@ -171,15 +171,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry(
-                    "/public/workspaces/{slug}/activity/people/{login}",
-                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    "/public/workspaces/{slug}/activity/people/{login}/work",
-                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    "/user/public-activity/workspaces/{slug}/onboarding",
-                    "The person's own public-activity choice; no review content."),
-            Map.entry(
                     W + "/activity/people/{userId}",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
@@ -273,9 +264,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
             Map.entry("/public/usage", "PublicUsageDTO: instance-wide counts."),
-            Map.entry(
-                    "/public/workspaces/{slug}/activity",
-                    "PublicActivityDTO: provider activity counts by login (ADR 0045)."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
             Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),
             Map.entry("/user/consent", "ConsentStatusDTO: the notice version and consent flags."),
@@ -294,7 +282,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/mentor-profile", "The account holder writes their goals, preferences and note."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
-            Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
@@ -325,6 +312,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
+            Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
+            Map.entry(W + "/people", "Workspace members and linked accounts."),
+            Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
+            Map.entry(W + "/places", "Places visible to the reader in each tool."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
@@ -938,6 +929,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("review", uuid);
             sample.put("run", uuid);
             sample.put("path", "a".repeat(64));
+            sample.put("accountId", "1");
+            sample.put("personKey", "member.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -1103,6 +1096,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<String, String> shared = new LinkedHashMap<>();
         shared.put("pairingId", pairing.toString());
         shared.put("workspaceSlug", course.getWorkspaceSlug());
+        shared.put("accountId", Long.toString(member));
+        shared.put("personKey", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("review", review.reviewId().toString());

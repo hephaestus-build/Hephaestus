@@ -148,6 +148,11 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
     private PullRequestReviewComment comment(@Nullable String login, String body) {
         var c = new PullRequestReviewComment();
         c.setBody(body);
+        var parent = review(PullRequestReview.State.COMMENTED, "reviewer", Instant.EPOCH);
+        var pull = new PullRequest();
+        pull.setId(PR_ID);
+        parent.setPullRequest(pull);
+        c.setReview(parent);
         if (login != null) {
             c.setAuthor(user(login));
         }

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -19,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -48,7 +48,12 @@ public class ScmReferences {
                     .ifPresent(manifest -> matched.computeIfAbsent(providerId, ignored -> new HashMap<>())
                             .put(
                                     connection,
-                                    new Source(kind, Origin.connection(connection, kind, server), server, manifest)));
+                                    new Source(
+                                            connection,
+                                            kind,
+                                            Origin.connection(connection, kind, server),
+                                            server,
+                                            manifest)));
         });
         var owners = new HashMap<Long, Long>();
         if (matched.values().stream().anyMatch(sources -> sources.size() > 1)) {
@@ -59,7 +64,11 @@ public class ScmReferences {
         return new Page(matched, owners, words, null);
     }
 
-    private record Source(IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {}
+    public record Source(long connectionId, IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {
+        public @Nullable String pageUrl(String path) {
+            return Page.exactPage(this, path, server + "/" + path);
+        }
+    }
 
     @RequiredArgsConstructor
     public static final class Page {
@@ -68,25 +77,23 @@ public class ScmReferences {
         private final WorkReferences words;
         private final @Nullable Long connectionId;
 
-        /** Keep the grant for lookup, but use its public alias on every reference, including people and places. */
-        public Page published(SystemSecrets secrets) {
-            var groups = new HashMap<Long, Map<Long, Source>>();
-            sources.forEach((provider, imports) -> {
-                var entries = new HashMap<Long, Source>();
-                imports.forEach((id, source) -> entries.put(
-                        id,
-                        new Source(
-                                source.kind(),
-                                source.origin().published(secrets),
-                                source.server(),
-                                source.manifest())));
-                groups.put(provider, entries);
-            });
-            return new Page(groups, owners, words, connectionId);
-        }
-
         public Page onConnection(long id) {
             return new Page(sources, owners, words, id);
+        }
+
+        public Map<Long, Source> sources() {
+            var selected = new HashMap<Long, Source>();
+            for (var providerId : sources.keySet()) {
+                var member = source(providerId);
+                if (member != null) selected.put(providerId, member);
+            }
+            return Map.copyOf(selected);
+        }
+
+        public Set<Long> connectionIds() {
+            return sources.values().stream()
+                    .flatMap(group -> group.keySet().stream())
+                    .collect(Collectors.toSet());
         }
 
         private @Nullable Source source(long providerId) {
@@ -169,7 +176,10 @@ public class ScmReferences {
                     && url != null
                     && !url.contains("?")
                     && (!url.contains("#")
-                            || (review && source.manifest().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
+                            || (review
+                                    && source.manifest()
+                                            .addresses()
+                                            .isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest()::workAddress)

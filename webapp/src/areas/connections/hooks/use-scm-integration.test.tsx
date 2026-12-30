@@ -44,7 +44,6 @@ function serveGitLab() {
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,
 		practicesEnabled: false,
-		publicActivityEnabled: false,
 		createdAt: date,
 		updatedAt: date,
 	};

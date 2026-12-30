@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
@@ -18,9 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.List;
@@ -49,12 +46,6 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private ConnectedProvider provider;
 
     @Mock
-    private GitProviderRegistry actors;
-
-    @Mock
-    private PublicActivityPolicy publicActivityPolicy;
-
-    @Mock
     private AccountIdentityQuery identities;
 
     @Mock
@@ -67,22 +58,23 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 accounts,
                 provider,
                 new ModelLinkHosts(provider, "http://localhost:4200"),
-                publicActivityPolicy,
                 slug -> "http://localhost:4200/w/" + slug,
-                actors,
                 identities,
                 providers);
     }
 
     @Test
     void shouldEnablePersonalScmRoutesOnlyForTheWorkspaceWithTheVerifiedActor() {
-        var mine = workspace(220L, "mine", "My workspace", false);
-        var other = workspace(221L, "other", "Other workspace", false);
+        var mine = workspace(220L, "mine", "My workspace");
+        var other = workspace(221L, "other", "Other workspace");
         var service = newService();
         try {
             WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(mine, Set.of(), null));
             assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isFalse();
-            CurrentScmIdentityHolder.set(17L, Set.of(17L));
+            CurrentScmIdentityHolder.set(
+                    17L,
+                    List.of(new GitProviderRegistry.ActorProfile(
+                            17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true)));
             assertThat(service.toWorkspaceDTO(mine).hasScmIdentity()).isTrue();
             assertThat(service.toWorkspaceDTO(other).hasScmIdentity()).isFalse();
         } finally {
@@ -93,26 +85,21 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldMatchPersonalActivityToOneIdentityOnEachServerEvenWhenNoActorIsSelected() {
-        var mine = workspace(220L, "mine", "My workspace", false);
+        var mine = workspace(220L, "mine", "My workspace");
         var service = newService();
-        var ids = Set.of(17L, 18L);
         when(provider.activeSources(220L))
                 .thenReturn(List.of(
                         new ConnectedProvider.Provider(21L, IntegrationKind.GITHUB, "https://github.com"),
                         new ConnectedProvider.Provider(22L, IntegrationKind.GITLAB, "https://lab.example"),
                         new ConnectedProvider.Provider(23L, IntegrationKind.GITLAB, "https://other.example"),
                         new ConnectedProvider.Provider(24L, IntegrationKind.GITLAB, "https://lab.example")));
-        when(actors.actors(ids))
-                .thenReturn(Map.of(
-                        17L,
-                                new GitProviderRegistry.ActorProfile(
-                                        17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true),
-                        18L,
-                                new GitProviderRegistry.ActorProfile(
-                                        18L, 2L, "GITLAB", "https://lab.example", "8", "sam", "Sam", true)));
+        var profiles = List.of(
+                new GitProviderRegistry.ActorProfile(17L, 1L, "GITHUB", "https://github.com", "7", "sam", "Sam", true),
+                new GitProviderRegistry.ActorProfile(
+                        18L, 2L, "GITLAB", "https://lab.example", "8", "sam", "Sam", true));
         try {
             WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(mine, Set.of(), null));
-            CurrentScmIdentityHolder.set(null, ids);
+            CurrentScmIdentityHolder.set(null, profiles);
             var result = service.toWorkspaceDTO(mine);
             assertThat(result.hasScmIdentity()).isFalse();
             assertThat(result.ownActivitySources()).containsExactly("21", "22", "24");
@@ -158,8 +145,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                         new WorkspaceListData.Listed(1L, WorkspaceRole.OWNER, null),
                         new WorkspaceListData.Listed(2L, WorkspaceRole.MEMBER, null)));
         when(workspaceRepository.findListDataByIds(List.of(1L, 2L)))
-                .thenReturn(
-                        List.of(listData(workspace(1L, "a", "A", false)), listData(workspace(2L, "b", "B", false))));
+                .thenReturn(List.of(listData(workspace(1L, "a", "A")), listData(workspace(2L, "b", "B"))));
         when(provider.findAll(List.of(1L, 2L)))
                 .thenReturn(Map.of(
                         1L,
@@ -183,7 +169,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(workspaceMembershipRepository.findListedByAccountId(42L))
                 .thenReturn(List.of(new WorkspaceListData.Listed(1L, WorkspaceRole.MEMBER, null)));
         when(workspaceRepository.findListDataByIds(List.of(1L)))
-                .thenReturn(List.of(listData(workspace(1L, "one", "One", false))));
+                .thenReturn(List.of(listData(workspace(1L, "one", "One"))));
         var source =
                 new ConnectedProvider.TeamSource(7, IntegrationKind.OUTLINE, "https://docs.example", "red", "Atlas");
         var sources = List.of(
@@ -239,7 +225,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameTheProviderOfTheActiveConnection() {
-        Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
+        Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace");
         when(provider.activeSources(1L))
                 .thenReturn(List.of(
                         new ConnectedProvider.Provider(4L, IntegrationKind.GITLAB, "https://gitlab.example.org")));
@@ -249,61 +235,10 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNameNoProviderWithoutAnActiveConnection() {
-        Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
+        Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace");
         when(provider.activeSources(1L)).thenReturn(List.of());
 
         assertThat(newService().scmProviderType(workspace)).isNull();
-    }
-
-    @Test
-    void shouldWithholdAnOptedInWorkspaceWhenTheInstanceDisallowsPublication() {
-        when(workspaceRepository.findPublicActivityWorkspace("open"))
-                .thenReturn(Optional.of(workspace(1L, "open", "Open", true)));
-        when(publicActivityPolicy.allowed()).thenReturn(false);
-
-        assertThat(newService().published("open")).isEmpty();
-    }
-
-    @Test
-    void shouldPublishOnlyTheEligibleWorkspaceWhenProvidersConflict() {
-        var workspace = workspace(1L, "open", "Open", true);
-        workspace.setPublicActivitySearchEngines(true);
-        when(workspaceRepository.findPublicActivityWorkspace("open")).thenReturn(Optional.of(workspace));
-        when(workspaceRepository.findPublicActivityWorkspace("off")).thenReturn(Optional.empty());
-        when(publicActivityPolicy.allowed()).thenReturn(true);
-        lenient()
-                .when(provider.activeSources(1L))
-                .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
-
-        var service = newService();
-        assertThat(service.published("open")).contains(new PublicActivity.Published(1L, "Open", false, true));
-        assertThat(service.published("off")).isEmpty();
-    }
-
-    @Test
-    void shouldPublishPublicActivityOnlyWhenTheInstanceAllowsItAndAnActiveWorkspaceTurnedItOn() {
-        Workspace enabled = workspace(1L, "open", "Open", true);
-        Workspace off = workspace(2L, "off", "Off", false);
-        Workspace suspended = workspace(3L, "suspended", "Suspended", true);
-        suspended.suspend();
-
-        assertThat(publishes(enabled, true)).isTrue();
-        assertThat(publishes(enabled, false)).isFalse();
-        assertThat(publishes(off, true)).isFalse();
-        assertThat(publishes(suspended, true)).isFalse();
-    }
-
-    private boolean publishes(Workspace workspace, boolean instanceAllows) {
-        return WorkspaceListItemDTO.from(
-                        listData(workspace),
-                        "/w/" + workspace.getWorkspaceSlug(),
-                        instanceAllows,
-                        false,
-                        Set.of(),
-                        List.of(),
-                        List.of(),
-                        List.of())
-                .publishesPublicActivity();
     }
 
     private static WorkspaceListData listData(Workspace workspace) {
@@ -317,17 +252,15 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 Instant.EPOCH,
-                workspace.getFeatures().getPracticesEnabled(),
-                workspace.getPublicActivityEnabled());
+                workspace.getFeatures().getPracticesEnabled());
     }
 
-    private Workspace workspace(Long id, String slug, String displayName, boolean publiclyViewable) {
+    private Workspace workspace(Long id, String slug, String displayName) {
         Workspace workspace = new Workspace();
         workspace.setId(id);
         workspace.setWorkspaceSlug(slug);
         workspace.setDisplayName(displayName);
         workspace.setAccountLogin(slug);
-        workspace.setPublicActivityEnabled(publiclyViewable);
         workspace.resume();
         return workspace;
     }

@@ -1,9 +1,6 @@
 import preview from "#.storybook/preview";
-import { adapter } from "@/integrations/gitlab/artwork";
-import { Job, Pipeline, Branch } from "@/integrations/gitlab/foundations/glyphs";
 import { preview as sample } from "@/integrations/gitlab/foundations/Lifecycle/examples";
 import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
-import { ci } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import { NativePreview } from "./Preview";
 
 import { expect } from "storybook/test";
@@ -33,13 +30,6 @@ export const MergeRequest = meta.story({
 		);
 		await expect(canvas.getByText("Running")).toBeVisible();
 		await expect(canvas.getByText("#1843")).toBeVisible();
-		// Storybook wraps function arguments to matchers. Compare the glyphs first.
-		await expect(Object.is(adapter.kind("branch"), Branch)).toBe(true);
-		await expect(Object.is(adapter.kind("scm.pipeline"), Pipeline)).toBe(true);
-		await expect(Object.is(adapter.kind("check"), Job)).toBe(true);
-		await expect(Object.is(adapter.state("scm.pipeline", "RUNNING"), ci.running)).toBe(true);
-		await expect(Object.is(adapter.state("check", "running"), ci.running)).toBe(true);
-		await expect(adapter.state("scm.check", "not_yet_known")).toBeUndefined();
 	},
 });
 export const MergeRequestPhone = meta.story({
@@ -64,11 +54,6 @@ export const ConfidentialTask = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("harbor/catalog#89")).toBeVisible();
 		await expect(canvas.getByText("Confidential")).toBeVisible();
-		await expect(Object.is(adapter.state("scm.task", "OPEN")?.icon, adapter.kind("scm.task"))).toBe(
-			true,
-		);
-		await expect(adapter.state("scm.task", "MERGED")).toBeUndefined();
-		await expect(adapter.state("scm.discussion", "RESOLVED")?.label).toBe("Resolved");
 	},
 });
 

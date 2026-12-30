@@ -44,7 +44,7 @@ class SchemaColumnTypeIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         String credential = id.toString();
         rows.insert("event_publication", Map.of("id", id));
-        rows.insert("passkey_challenge", Map.of("id", id, "purpose", "REGISTER"));
+        rows.insert("passkey_challenge", Map.of("id", id, "account_id", 1L, "purpose", "REGISTER"));
         rows.insert("passkey_credential", Map.of("id", credential));
         rows.insert("person_data_request", Map.of("id", id, "state", "ERASING"));
 

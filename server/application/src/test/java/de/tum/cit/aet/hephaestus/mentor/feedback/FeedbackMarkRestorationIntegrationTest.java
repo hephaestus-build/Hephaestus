@@ -113,33 +113,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     MeetingTransactions meetings;
 
     @Test
-    void shouldPlanARefusedEditAgainWhenAMarkArrivesDuringTheWrite() {
-        prepare(false);
-        var tx = new TransactionTemplate(transactionManager);
-        long ws = workspace.getId();
-        UUID id = children().getFirst().getId();
-        tx.executeWithoutResult(
-                status -> assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), "comment", null))
-                        .isOne());
-        UUID markId = mark(supportingResult.getId());
-        assertThat(children().getFirst().getWanted()).isEqualTo("GONE");
-        tx.executeWithoutResult(
-                status -> assertThat(copies.planRefused(ws, feedbackId, id)).isOne());
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        assertThat(children().getFirst().getStopReason()).isNull();
-        remove(markId);
-        assertThat(children().getFirst().getWanted()).isEqualTo("PRESENT");
-    }
-
-    @Test
     void shouldKeepTheMentorsWishSeparateFromADeveloperRemoval() {
         prepare(false);
         long ws = workspace.getId();
         UUID id = children().getFirst().getId();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             context.getBean(CommentWishes.class).selectCorrections(current(), true);
-            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), null, null))
-                    .isOne();
+            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
             assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent")).isOne();
             assertThat(copies.retryNotWritten(ws, feedbackId)).isOne();
         });
@@ -1061,8 +1041,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         UUID id = children().getFirst().getId();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             if (retry) {
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), null, null))
-                        .isOne();
+                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
                 assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent"))
                         .isOne();
             }
@@ -1072,8 +1051,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                     id);
             if (retry) assertThat(copies.retryNotWritten(ws, feedbackId)).isZero();
             else
-                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), null, null))
-                        .isZero();
+                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
         });
     }
 

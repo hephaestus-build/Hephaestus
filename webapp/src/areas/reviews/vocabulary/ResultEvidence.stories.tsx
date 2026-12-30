@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, spyOn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { EvidenceCitation } from "@/api/types.gen";
@@ -275,8 +275,15 @@ export const HistoricalSource = meta.story({
 	args: {
 		citations: [citation("scm.repository.tree", { commit: "b".repeat(40) })],
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("b".repeat(40))).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("bbbbbbb")).toBeVisible();
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(canvas.getByRole("button", { name: "Copy cited commit hash" }));
+			await expect(write).toHaveBeenCalledWith("b".repeat(40));
+		} finally {
+			write.mockRestore();
+		}
 	},
 });
 

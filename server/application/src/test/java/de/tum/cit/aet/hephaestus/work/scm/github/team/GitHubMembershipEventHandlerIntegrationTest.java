@@ -187,7 +187,6 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("hephaestus-test");
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         deliveryWorkspace = workspaceRepository.save(workspace).getId();

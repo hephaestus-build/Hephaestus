@@ -502,6 +502,15 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldClearTheIdentifierWhenTheIdentityIsDisconnected() {
         String registration = providerWithClaim("disconnect-claim", "uid");
+        loginProviders.create(new LoginProviderService.Draft(
+                "disconnect-github",
+                LoginProvider.ProviderType.GITHUB,
+                "GitHub",
+                null,
+                CLIENT_ID,
+                CLIENT_SECRET,
+                null,
+                null));
         Account owner = accounts.saveAndFlush(new Account("Disconnecting account"));
         long ownerId = Objects.requireNonNull(owner.getId());
         long githubId = providerRegistry.resolveProviderId("GITHUB", "https://github.com");

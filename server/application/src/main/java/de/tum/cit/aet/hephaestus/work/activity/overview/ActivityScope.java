@@ -1,41 +1,56 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The monitor identifies the exact import. Several connections can read the same repository. */
-public record ActivityScope(
-        long workspaceId,
-        Set<Long> actorIds,
-        Set<Long> teamIds,
-        Set<Import> imports,
-        boolean publicOnly,
-        WithoutAccount withoutAccount) {
+public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
 
-    public record Import(long monitorId, long connectionId, long providerId, long repositoryId) {}
-
-    /** Which contributors without an account that chose to show a public read includes. A member read includes all. */
-    public enum WithoutAccount {
-        SHOWN,
-        HIDDEN,
-        /** Only them, to count those that a public page does not name. */
-        ONLY
+    public record Import(
+            long monitorId,
+            long connectionId,
+            long providerId,
+            long repositoryId,
+            Set<Feature> features,
+            boolean gitLab) {
+        public Import {
+            features = Set.copyOf(features);
+        }
     }
 
-    public ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
-        this(workspaceId, actorIds, teamIds, imports, false, WithoutAccount.SHOWN);
+    public Set<Long> issueMonitors() {
+        return monitors(Feature.ISSUES);
     }
 
-    ActivityScope published(WithoutAccount visibility) {
-        return new ActivityScope(workspaceId, actorIds, teamIds, imports, true, visibility);
+    public Set<Long> changeMonitors() {
+        return monitors(Feature.CHANGES);
+    }
+
+    public Set<Long> gitLabMonitors() {
+        return imports.stream().filter(Import::gitLab).map(Import::monitorId).collect(Collectors.toSet());
+    }
+
+    private Set<Long> monitors(Feature feature) {
+        return imports.stream()
+                .filter(row -> row.features().contains(feature))
+                .map(Import::monitorId)
+                .collect(Collectors.toSet());
+    }
+
+    Set<Long> repositories(Feature feature) {
+        return imports.stream()
+                .filter(row -> row.features().contains(feature))
+                .map(Import::repositoryId)
+                .collect(Collectors.toSet());
     }
 
     ActivityScope of(Set<Long> actors) {
         var included = actorIds.isEmpty()
                 ? actors
                 : actors.stream().filter(actorIds::contains).collect(Collectors.toUnmodifiableSet());
-        return new ActivityScope(workspaceId, included, teamIds, imports, publicOnly, withoutAccount);
+        return new ActivityScope(workspaceId, included, teamIds, imports);
     }
 
     public Set<Long> repositoryIds() {
@@ -61,8 +76,7 @@ public record ActivityScope(
 
     /** The kinds that the reader of this scope sees, as {@code activity_event} stores them. */
     public String[] storedEventTypes() {
-        return (publicOnly ? ActivityKind.publicStoredEventTypes() : ActivityKind.storedEventTypes())
-                .toArray(String[]::new);
+        return ActivityKind.storedEventTypes().toArray(String[]::new);
     }
 
     boolean inTeams() {

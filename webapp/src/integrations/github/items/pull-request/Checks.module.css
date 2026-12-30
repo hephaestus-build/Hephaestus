@@ -6,6 +6,9 @@
 	align-self: flex-start;
 	margin-block-start: var(--gh-2);
 }
+.run small {
+	display: inline-block;
+}
 .panel > div {
 	padding: var(--gh-12) var(--gh-16);
 	justify-items: start;
@@ -137,8 +140,9 @@
 	width: min(100%, var(--gh-sidebar));
 	align-content: start;
 }
-.reviewers > b {
+.title {
 	font-size: var(--gh-caption);
+	font-weight: var(--gh-heavy);
 }
 .reviewers .request {
 	min-height: var(--gh-24);

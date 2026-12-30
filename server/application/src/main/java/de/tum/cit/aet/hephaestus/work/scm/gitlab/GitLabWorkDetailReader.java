@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.spi.GitLabDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import java.util.Optional;
@@ -28,7 +28,7 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                         read.history(),
                         read.omitted(),
                         null,
-                        new GitLabDetailDTO(
+                        new MergeRequestDetailDTO(
                                 read.work(),
                                 read.body(),
                                 read.labels(),
@@ -42,6 +42,8 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                                 read.headSha(),
                                 read.commitUrl(),
                                 read.pipelineUrl(),
+                                read.testReport(),
+                                read.discussions(),
                                 read.changes()),
                         null,
                         null));

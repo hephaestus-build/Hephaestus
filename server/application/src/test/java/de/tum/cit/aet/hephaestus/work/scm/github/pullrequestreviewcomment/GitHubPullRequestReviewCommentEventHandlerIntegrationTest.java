@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -137,7 +138,6 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         workspace.setWorkspaceSlug("hephaestus-test");
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();
@@ -404,8 +404,30 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
                 .isEqualTo(stored.replyId()));
     }
 
+    @Test
+    void shouldStoreAnInlineCommentOnlyAfterSubmission() {
+        long replyId = 987654321L;
+        syncReply(replyId, GHPullRequestReviewCommentState.PENDING, 0);
+        assertThat(storedReplies(replyId)).isZero();
+        syncReply(replyId);
+        assertThat(storedReplies(replyId)).isOne();
+    }
+
+    private long storedReplies(long replyId) {
+        return required(jdbc.queryForObject(
+                "SELECT count(*) FROM pull_request_review_comment WHERE native_id = ? AND provider_id = ?",
+                Long.class,
+                replyId,
+                testRepository.getProviderId()));
+    }
+
     private void syncReply(long replyId) {
+        syncReply(replyId, GHPullRequestReviewCommentState.SUBMITTED, 1);
+    }
+
+    private void syncReply(long replyId, GHPullRequestReviewCommentState state, int expected) {
         var reply = new GHPullRequestReviewComment();
+        reply.setState(state);
         reply.setFullDatabaseId(BigInteger.valueOf(replyId));
         reply.setId("PRRC_" + replyId);
         reply.setPath("README.md");
@@ -417,7 +439,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         transactions.executeWithoutResult(
                 status -> assertThat(sync.processThread(dto, testPullRequest, 1L, SyncResult.Status.COMPLETED)
                                 .comments())
-                        .isOne());
+                        .isEqualTo(expected));
     }
 
     @Test

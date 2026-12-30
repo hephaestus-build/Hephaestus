@@ -295,13 +295,16 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     private void answerMembers(Predicate<String> answers) {
         GraphQlClient.RequestSpec members = mock(GraphQlClient.RequestSpec.class);
         var asked = new AtomicReference<String>();
+        var ownListing = new AtomicReference<Boolean>(false);
         when(members.variable(anyString(), any())).thenAnswer(call -> {
             if ("fullPath".equals(call.getArgument(0))) asked.set(call.getArgument(1));
+            if ("relations".equals(call.getArgument(0)))
+                ownListing.set(GitLabGroupMemberResponse.TEAM_RELATIONS.equals(call.getArgument(1)));
             return members;
         });
         when(client.documentName("GetGroupMembers")).thenReturn(members);
         when(members.execute()).thenAnswer(call -> {
-            if (!answers.test(asked.get()))
+            if (ownListing.get() && !answers.test(asked.get()))
                 return Mono.error(WebClientResponseException.create(503, "", HttpHeaders.EMPTY, new byte[0], null));
             String id = asked.get().equals(ROOT) ? "7" : asked.get().replaceFirst(".*/team-", "");
             ClientResponseField askedId = mock(ClientResponseField.class);
@@ -357,7 +360,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     void shouldKeepAProjectOnlyStudentAndDropOthersOnceBothSourcesAreRead() {
         User student = user(1L);
         User formerMember = user(2L);
-        team.addMembership(new TeamMembership(team, student, TeamMembership.Role.MEMBER));
+        var previous = new TeamMembership(team, student, TeamMembership.Role.MEMBER);
+        previous.setNativeRole("REPORTER");
+        team.addMembership(previous);
         team.addMembership(new TeamMembership(team, formerMember, TeamMembership.Role.MEMBER));
         when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
                         TEAM_PATH,
@@ -369,6 +374,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         var result = service.syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
 
         assertThat(result.complete()).isTrue();
+        assertThat(previous.getMembershipOrigin()).isEqualTo("PROJECT");
+        assertThat(previous.getNativeRole()).isNull();
         assertThat(team.getMemberships())
                 .extracting(membership -> membership.getUser().getId())
                 .containsExactly(1L);
@@ -413,7 +420,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new GitLabGroupMemberResponse(
                         new GitLabGroupMemberResponse.GitLabMemberUser(
                                 "gid://gitlab/User/24", "late", null, null, null, false),
-                        new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30))));
+                        new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30),
+                        null,
+                        null)));
         when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
                         anyString(), anyLong(), anyLong(), anyList()))
                 .thenReturn(List.of());
@@ -423,6 +432,26 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         assertThat(result.complete())
                 .as("the erased member is left out and the listing stays complete")
                 .isTrue();
+    }
+
+    @Test
+    void shouldKeepTheHighestNativeRoleWhenTwoGrantsMapToTheSameTeamRole() {
+        var users = mock(GitLabUserService.class);
+        User stored = user(1L);
+        var membership = new TeamMembership(team, stored, TeamMembership.Role.MEMBER);
+        membership.setMembershipOrigin("PROJECT");
+        team.addMembership(membership);
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(PROVIDER_ID)))
+                .thenReturn(stored);
+        when(nodes.toEntityList(GitLabGroupMemberResponse.class))
+                .thenReturn(List.of(listed(1L, "REPORTER", 20), listed(1L, "DEVELOPER", 30)));
+
+        var result = service(users).syncTeamMembers(client, GRANT, ROOT, 7L, TEAM_PATH, PROVIDER_ID);
+
+        assertThat(result.complete()).isTrue();
+        assertThat(membership.getRole()).isEqualTo(TeamMembership.Role.MEMBER);
+        assertThat(membership.getNativeRole()).isEqualTo("DEVELOPER");
+        assertThat(membership.getMembershipOrigin()).isNull();
     }
 
     @Test
@@ -448,7 +477,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         return new GitLabGroupMemberResponse(
                 new GitLabGroupMemberResponse.GitLabMemberUser(
                         "gid://gitlab/User/" + nativeId, "user-" + nativeId, null, null, null, false),
-                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel),
+                null,
+                null);
     }
 
     private GitLabTeamSyncService service(GitLabUserService users) {

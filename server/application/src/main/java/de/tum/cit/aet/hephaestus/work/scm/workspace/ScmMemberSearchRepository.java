@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +20,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ScmMemberSearchRepository implements MembershipSearch {
     private static final String MEMBERS = """
@@ -28,32 +32,44 @@ class ScmMemberSearchRepository implements MembershipSearch {
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
             AND (strpos(lower(a.display_name),lower(:query))>0 OR strpos(lower(u.login),lower(:query))>0
                 OR strpos(lower(u.name),lower(:query))>0)))
-          AND (:teamId IS NULL OR EXISTS (SELECT 1 FROM team_membership tm JOIN team t ON t.id=tm.team_id
-            WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId))
+          AND (:teamId IS NULL
+            OR EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id=u.id AND tm.team_id=:teamId)
+            OR EXISTS (SELECT 1 FROM team_inherited_member h WHERE h.user_id=u.id AND h.team_id=:teamId))
         """;
+
+    private final WorkspaceMirror mirror;
+    private final ConnectedProvider providers;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
     @Override
     public Page<Long> findMembers(Filter filter, List<Order> order, Pageable page) {
-        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter)
+        var teamId = filter.teamId();
+        Long providerId = teamId == null
+                ? providers.findIdentityProviderId(filter.workspaceId()).orElse(null)
+                : mirror.team(filter.workspaceId(), teamId)
+                        .map(Team::getProviderId)
+                        .orElse(null);
+        if (teamId != null && providerId == null) return Page.empty(page);
+        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter, providerId)
                 .setFirstResult(PageableUtils.getOffsetAsInteger(page))
                 .setMaxResults(page.getPageSize())
                 .getResultList();
         return PageableExecutionUtils.getPage(
-                ids, page, () -> query("SELECT count(*) " + MEMBERS, filter).getSingleResult());
+                ids,
+                page,
+                () -> query("SELECT count(*) " + MEMBERS, filter, providerId).getSingleResult());
     }
 
-    private NativeQuery<Long> query(String sql, Filter filter) {
+    private NativeQuery<Long> query(String sql, Filter filter, @Nullable Long providerId) {
         return Objects.requireNonNull(entityManager)
                 .unwrap(Session.class)
                 .createNativeQuery(sql, Long.class)
                 .setParameter("workspaceId", filter.workspaceId())
-                .setParameter("providerId", filter.providerId(), Long.class)
+                .setParameter("providerId", providerId, Long.class)
                 .setParameter("query", filter.query(), String.class)
                 .setParameter("teamId", filter.teamId(), Long.class)
-                .setParameter("organizationId", filter.organizationId(), Long.class)
                 .setParameter("activeOnly", filter.activeOnly());
     }
 

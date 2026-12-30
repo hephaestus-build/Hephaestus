@@ -1,40 +1,52 @@
 import { expect, it } from "vitest";
 
 import {
-	parseActivityStack,
-	parsePublicActivityStack,
-	SELF_ACTIVITY_LEVEL_KINDS,
-	WORKSPACE_ACTIVITY_LEVEL_KINDS,
+	openCategory,
+	SELF_WORK_LEVEL_KINDS,
+	workStack,
+	WORKSPACE_WORK_LEVEL_KINDS,
 } from "./activity-search";
+
+const keys = (levels: { kind: string; id: string }[]) =>
+	levels.map(({ kind, id }) => `${kind}:${id}`);
 
 it("keeps the person's category behind the item and stops at that item", () => {
 	const detail = ["person:ada", "activity:reviews", "item:9007199254740993", "item:456"];
+	const levels = workStack(detail, WORKSPACE_WORK_LEVEL_KINDS);
+	expect(keys(levels)).toStrictEqual(detail.slice(0, 3));
+	expect(openCategory(levels)).toBe("reviews");
+});
+
+it("opens an item directly from the reader's timeline, and a part only over its item", () => {
+	expect(keys(workStack(["item:123"], SELF_WORK_LEVEL_KINDS))).toStrictEqual(["item:123"]);
 	expect(
-		parseActivityStack(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS).map(({ target }) => target),
-	).toStrictEqual([
-		{ kind: "person", login: "ada" },
-		{ kind: "activity", category: "reviews", person: "ada" },
-		{ kind: "item", itemId: "9007199254740993" },
-	]);
-	expect(parsePublicActivityStack(detail).map(({ kind }) => kind)).toStrictEqual([
-		"person",
-		"activity",
+		keys(workStack(["item:123", "part:file:src/a.ts:12"], SELF_WORK_LEVEL_KINDS)),
+	).toStrictEqual(["item:123", "part:file:src/a.ts:12"]);
+	expect(workStack(["part:file:src/a.ts:12"], SELF_WORK_LEVEL_KINDS)).toStrictEqual([]);
+});
+
+it("opens no person on the reader's own tab", () => {
+	expect(keys(workStack(["person:ada", "item:123"], SELF_WORK_LEVEL_KINDS))).toStrictEqual([
+		"item:123",
 	]);
 });
 
-it("opens an item directly from the reader's timeline", () => {
+it("opens a category alone on the reader's own tab, and only over its person beside people", () => {
+	expect(keys(workStack(["activity:reviews"], SELF_WORK_LEVEL_KINDS))).toStrictEqual([
+		"activity:reviews",
+	]);
+	expect(workStack(["activity:reviews"], WORKSPACE_WORK_LEVEL_KINDS)).toStrictEqual([]);
 	expect(
-		parseActivityStack(["item:123"], SELF_ACTIVITY_LEVEL_KINDS).map(({ target }) => target),
-	).toStrictEqual([{ kind: "item", itemId: "123" }]);
+		keys(workStack(["activity:reviews", "activity:issues"], SELF_WORK_LEVEL_KINDS)),
+	).toStrictEqual(["activity:reviews"]);
+	expect(workStack(["activity:bogus"], SELF_WORK_LEVEL_KINDS)).toStrictEqual([]);
 });
 
 it.each(["", "work:123", "0", "12345678901234567890"])(
 	"drops a malformed item ID %s and keeps the level behind it",
 	(id) => {
 		expect(
-			parseActivityStack(["activity:reviews", `item:${id}`], SELF_ACTIVITY_LEVEL_KINDS).map(
-				({ kind }) => kind,
-			),
-		).toStrictEqual(["activity"]);
+			keys(workStack(["activity:reviews", `item:${id}`], SELF_WORK_LEVEL_KINDS)),
+		).toStrictEqual(["activity:reviews"]);
 	},
 );

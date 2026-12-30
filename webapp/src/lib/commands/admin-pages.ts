@@ -117,13 +117,7 @@ export function workspaceAdminEntries({
 					id: "workspace-settings",
 					tab: "General",
 					link: settings,
-					keywords: [
-						"workspace settings",
-						"hidden people",
-						"public activity",
-						"delete workspace",
-						...generalKeywords,
-					],
+					keywords: ["workspace settings", "hidden people", "delete workspace", ...generalKeywords],
 				},
 				...(isOwner
 					? [

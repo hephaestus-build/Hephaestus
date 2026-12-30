@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,12 +10,12 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Admitted;
-import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO.SourceActionDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityPeriodDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
@@ -50,7 +49,6 @@ class SourceActivityService {
     private static final Comparator<Position> ORDER = Comparator.comparing(Position::at)
             .thenComparingLong(Position::itemId)
             .reversed();
-    private static final int HISTORY = 20;
     private final ActivityTeamAccess teams;
     private final ActivityService scm;
     private final ScmWorkDetail code;
@@ -253,27 +251,7 @@ class SourceActivityService {
                     || row.work() == null
                     || !root.ref().kind().isRepositoryWork()
                     || !root.item().reference().equals(row.work().reference())) continue;
-            var actors = new HashMap<Long, Visible>();
-            for (var actor : row.people())
-                if (actor.reference() instanceof Visible person) actors.put(actor.id(), person);
-            var author = row.work().author();
-            var entry = new Entry(
-                    root.ref(),
-                    author != null && author.reference() instanceof Visible person ? person : null,
-                    row.occurrences().stream()
-                            .map(event -> new SourceOccurrenceDTO(
-                                    event.kind().name(),
-                                    event.occurredAt(),
-                                    actors.get(event.actorId()),
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    event.url()))
-                            .toList(),
-                    row.actions().stream()
-                            .collect(Collectors.toMap(action -> action.kind().name(), action -> action.count())));
+            var entry = row.entry(root.ref());
             if (inRange(entry, query.range())) result.add(new Row(root, entry, row));
         }
         return result;
@@ -385,67 +363,10 @@ class SourceActivityService {
             return SourceActivityService.position(entry);
         }
 
-        private @Nullable Visible person(@Nullable Visible value) {
-            return value != null
-                            && value.origin().equals(root.item().reference().origin())
-                            && "person".equals(value.kind())
-                            && "AVAILABLE".equals(value.availability())
-                    ? value
-                    : null;
-        }
-
         SourceActivityDTO dto(
                 boolean linked, @Nullable ActivityOutcomeDTO outcome, ScmWorkDetail.@Nullable Summary details) {
-            var events = entry.occurrences().stream()
-                    .limit(HISTORY)
-                    .map(event -> new SourceOccurrenceDTO(
-                            event.kind(),
-                            event.occurredAt(),
-                            person(event.actor()),
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            event.url()))
-                    .toList();
-            var actions = entry.counts().entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .map(count -> new SourceActionDTO(count.getKey(), count.getValue()))
-                    .toList();
-            int total = actions.stream().mapToInt(SourceActionDTO::count).sum();
-            var facts = entry.facts();
-            var participants = facts == null ? null : facts.participants();
-            if (participants != null && participants.stream().anyMatch(value -> person(value) == null))
-                participants = null;
-            return new SourceActivityDTO(
-                    root.item().id(),
-                    root.item().reference().withItemId(root.item().id()),
-                    person(entry.author()),
-                    events,
-                    actions,
-                    total - events.size(),
-                    scm == null ? linked : scm.hasLinkedWork(),
-                    outcome,
-                    scm == null
-                            ? null
-                            : new ActivityWorkDTO(
-                                    scm.id(),
-                                    scm.work(),
-                                    scm.actions(),
-                                    scm.lastOccurredAt(),
-                                    scm.people(),
-                                    scm.occurrences(),
-                                    scm.itemId(),
-                                    scm.hasLinkedWork(),
-                                    outcome),
-                    facts == null ? null : facts.replyCount(),
-                    participants,
-                    facts == null ? null : person(facts.lastEditor()),
-                    facts == null ? null : facts.stickyCount(),
-                    scm == null || scm.work() == null ? null : scm.work().checks(),
-                    details == null ? null : details.approvalCount(),
-                    details == null ? null : details.labels());
+            return SourceActivityDTO.from(
+                    root.item().id(), root.item().reference(), entry, linked, outcome, scm, details);
         }
     }
 }

@@ -86,8 +86,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // Whether workspaces may publish their activity page: the choice and its version, no account.
-            // The audit event names who changed it.
+            // The stored switch of the removed public activity pages: the choice and its version, no account.
             "public_activity_policy",
             // The time of an upgrade, from which a review is context for later reviews.
             "review_history",
@@ -182,7 +181,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_settings",
             "review_scope_repository",
             "pull_request_closing_issue",
-            "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
@@ -282,25 +280,28 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Set.of("connection.display_name", "repository_to_monitor.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
-    private static final Map<String, String> NOT_A_PERSON = Map.of(
-            "git_commit.authored_by_committer",
-            "Whether the author also committed the commit: a flag",
-            "git_commit.signature_was_signed_by_github",
-            "Whether GitHub signed the commit: a flag",
-            "item_event.found_by",
-            "How the event was found: a fixed code",
-            "organization.login",
-            "The login of a provider organization",
-            "git_commit.on_behalf_of_login",
-            "The login of the organization on whose behalf a web commit was made",
-            "llm_model.operated_by",
-            "Who operates the model: the own organisation or the provider",
-            "workspace_llm_model.operated_by",
-            "Who operates the model: the own organisation or the provider",
-            "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting",
-            "sync_job.held_by",
-            "The random value of the claim of the server that runs the job");
+    private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
+            Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
+            Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
+            Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry("organization.login", "The login of a provider organization"),
+            Map.entry(
+                    "git_commit.on_behalf_of_login",
+                    "The login of the organization on whose behalf a web commit was made"),
+            Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
+            Map.entry(
+                    "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
+            Map.entry(
+                    "workspace.public_activity_contributors_without_account",
+                    "Whether the public activity page names contributors without an account: a workspace setting"),
+            Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"),
+            Map.entry(
+                    "organization_membership.granted_by_group_id",
+                    "The native id of the GitLab group that grants access"),
+            Map.entry(
+                    "team_inherited_member.granted_by_group_id",
+                    "The native id of the GitLab group that grants access"),
+            Map.entry("team_membership.granted_by_group_id", "The native id of the GitLab group that grants access"));
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {

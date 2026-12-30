@@ -74,8 +74,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: /Ada Lovelace/u })).toBeVisible();
-		await expect(panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
+		await expect(panel.getByRole("heading", { name: "Ada Lovelace" })).toBeVisible();
+		await expect(panel.getByRole("link", { name: /^GitHub ada/u })).toHaveAttribute(
 			"href",
 			"https://github.com/ada",
 		);
@@ -194,8 +194,8 @@ export const LoginOnly = meta.story({
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("heading", { name: /ada.*GitHub/u })).toBeVisible();
-
-		await expect(panel.queryByRole("link", { name: /^ada.*GitHub/u })).not.toBeInTheDocument();
+		await expect(panel.getByRole("heading", { name: "ada" })).toBeVisible();
+		await expect(panel.getByText("ada", { selector: "dd bdi" })).toBeVisible();
+		await expect(panel.queryByRole("link", { name: /^GitHub ada/u })).not.toBeInTheDocument();
 	},
 });

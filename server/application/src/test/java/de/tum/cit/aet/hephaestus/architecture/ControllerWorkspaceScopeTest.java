@@ -9,7 +9,6 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -158,8 +157,7 @@ class ControllerWorkspaceScopeTest {
                 Arguments.of(WorkspaceAdminEndpoint.class, true, "a workspace admin gate on the endpoint"),
                 Arguments.of(WorkspaceOwnerController.class, true, "a workspace owner gate on the controller"),
                 Arguments.of(AgnosticController.class, true, "an explicit, reasoned workspace-agnostic controller"),
-                Arguments.of(WebhookController.class, true, "a provider delivery, named by class"),
-                Arguments.of(PublicActivityController.class, true, "the anonymous public pages, named by class"));
+                Arguments.of(WebhookController.class, true, "a provider delivery, named by class"));
     }
 
     @ParameterizedTest(name = "{2}")

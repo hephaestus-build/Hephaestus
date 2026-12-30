@@ -11,6 +11,7 @@ import {
 import { FEEDBACK_DECISION_DEFS } from "@/areas/reviews/vocabulary/feedback-decision-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
+import { first as recordedDiff } from "@/integrations/citations/reviewed-examples";
 import { formatDate, formatTime } from "@/lib/dates";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
@@ -297,6 +298,43 @@ export const Met = meta.story({
 		await expect(panel.getAllByText("Met")[0]).toBeVisible();
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
 		within(panel.getByRole("region", { name: "Evidence" })).getByText("1 passage");
+	},
+});
+
+const observed = "The discount starts above six passengers.";
+export const CitedMergeRequest = meta.story({
+	args: {
+		result: ready({
+			...resultDetail("55555555-5555-5555-5555-555555555555"),
+			item: gitlabMergeRequest,
+			explanation: observed,
+			feedback: [],
+			evidence: {
+				search: null,
+				inapplicability: null,
+				openQuestions: [],
+				citations: [
+					{
+						sourceKind: "scm.pull-request.diff",
+						sourcePath: null,
+						commit: recordedDiff.version,
+						side: recordedDiff.side,
+						path: recordedDiff.path,
+						startLine: recordedDiff.startLine,
+						endLine: recordedDiff.endLine,
+						quote: "return size > 6 ? 10 : 0;",
+						verification: null,
+						piece: { ...recordedDiff, source: gitlabMergeRequest.reference },
+					},
+				],
+			},
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const line = await panel.findByText("+43");
+		await expect(line.closest("figure")).toHaveTextContent(observed);
+		await expect(panel.getAllByText(observed)).toHaveLength(1);
 	},
 });
 

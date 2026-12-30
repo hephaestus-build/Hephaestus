@@ -628,8 +628,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
             SELECT count(c) > 0 FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.origin = :origin
-              AND c.root.type = :type AND c.root.nativeId = :nativeId AND c.providerAccountId IS NOT NULL
+            WHERE c.workspaceId = :workspaceId
+              AND c.kind = :kind AND c.root.type = :type
+              AND (c.origin, c.root.nativeId) = (:origin, :nativeId)
+              AND c.providerAccountId IS NOT NULL
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
               AND c.eraseAfter <= :now
             """)

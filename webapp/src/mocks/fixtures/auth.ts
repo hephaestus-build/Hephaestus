@@ -58,6 +58,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 		id: 1,
 		providerType: "GITHUB",
 		use: "SIGN_IN",
+		canDisconnect: true,
 		username: "octocat",
 		displayName: "The Octocat",
 		reference: exampleWireReference({
@@ -75,6 +76,7 @@ export const linkedIdentities: Wire<IdentityView>[] = [
 		id: 2,
 		providerType: "GITLAB",
 		use: "SIGN_IN",
+		canDisconnect: true,
 		username: "octocat-lrz",
 		displayName: "Octo (LRZ)",
 		reference: exampleWireReference({

@@ -43,7 +43,10 @@ export const Empty = meta.story({
 
 export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		for (const link of canvas.getAllByRole("link")) {
+			await expect(link.getBoundingClientRect().height).toBeLessThan(110);
+		}
 		await expectNoPageOverflow();
 	},
 });

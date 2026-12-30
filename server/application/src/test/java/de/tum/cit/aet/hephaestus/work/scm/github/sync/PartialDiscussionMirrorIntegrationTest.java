@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
@@ -69,6 +70,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConn
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThread;
@@ -159,6 +161,9 @@ import tools.jackson.databind.json.JsonMapper;
 class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private static final int NUMBER = 42;
     private static final OffsetDateTime AT = OffsetDateTime.of(2025, 1, 3, 10, 0, 0, 0, ZoneOffset.UTC);
+
+    @Autowired
+    private GitHubTimelineRecorder timelineRecorder;
 
     @Autowired
     private ApplicationContext context;
@@ -300,6 +305,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 clients,
                 context.getBean(GitHubPullRequestProcessor.class),
+                timelineRecorder,
                 closingIssues,
                 reviews,
                 reviewComments,
@@ -338,7 +344,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(transactions),
                 Runnable::run,
                 context.getBean(ActivityLedgerRepair.class),
-                context.getBean(GitHubBackfillRepair.class));
+                context.getBean(GitHubBackfillRepair.class),
+                timelineRecorder);
     }
 
     /** Applies the service's own {@code @Transactional} methods, as its Spring proxy does. */
@@ -1750,6 +1757,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private static GHPullRequestReviewComment comment(String id, long databaseId, String path) {
         var comment = new GHPullRequestReviewComment();
+        comment.setState(GHPullRequestReviewCommentState.SUBMITTED);
         comment.setId(id);
         comment.setFullDatabaseId(BigInteger.valueOf(databaseId));
         comment.setBody("Please change this " + id);

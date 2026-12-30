@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -59,6 +62,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     private final PullRequestContentSource comments;
     private final ScmCaptureConsent consent;
     private final ObjectMapper json;
+    private final ScmLinks links;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -76,15 +80,20 @@ class ChangeEvidence implements EvidenceReader.Local {
                         item.itemId(),
                         connection,
                         item.sourceTool(),
-                        ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                        ScmItemEvents.PULL_REQUEST.value(),
-                        ScmItemEvents.REPOSITORY.value(),
+                        ScmItemAccess.KINDS,
                         request.citation() == null
                                 || PullRequestContentSource.CHECKS.equals(
                                         request.citation().source()))
                 .orElse(null);
+        var required = item.kind().equals(ScmItemEvents.ISSUE)
+                ? Set.of(Feature.ISSUES)
+                : request.citation() == null
+                                || PullRequestContentSource.CHECKS.equals(
+                                        request.citation().source())
+                        ? Set.of(Feature.CHANGES)
+                        : Set.of(Feature.CHANGES, Feature.FILES);
         if (work == null
-                || access.proof(ws, connection, work.repositoryId(), request.reader())
+                || access.proof(ws, connection, work.repositoryId(), request.reader(), required)
                         .isEmpty()) return UNAVAILABLE;
         var page = references.page(ws).onConnection(connection);
         var place =
@@ -190,7 +199,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                         runs.runs().get(index))));
     }
 
-    private static Visible check(Visible source, String sha, @Nullable Instant at, int index, HeadCheckRuns.Run run) {
+    private Visible check(Visible source, String sha, @Nullable Instant at, int index, HeadCheckRuns.Run run) {
         return new Visible(
                 "AVAILABLE",
                 source.id() + "/" + sha + "/" + at + "/" + index,
@@ -200,7 +209,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 null,
                 plain(run.name()),
                 null,
-                ScmLinks.check(source, run.url()),
+                links.check(source, run.url()),
                 null,
                 new ProviderReference.State(plain(run.state()), plain(run.state()), at),
                 run.group() == null ? null : List.of(new ProviderReference.Fact("GROUP", plain(run.group()))),
@@ -361,7 +370,7 @@ class ChangeEvidence implements EvidenceReader.Local {
             if (entry.path("thread").asLong(0) != threadId) continue;
             var linked = commentsById.get(entry.path("id").asLong(0));
             if (linked == null) continue;
-            var turn = turn(source, entry, writers, ScmLinks.comment(source, linked.url()));
+            var turn = turn(source, entry, writers, links.comment(source, linked.url()));
             if (turn == null) continue;
             if (row.equals(entry)) selected = turns.size();
             turns.add(turn);

@@ -10,12 +10,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
@@ -33,7 +35,9 @@ import org.jspecify.annotations.Nullable;
  * GitLab keeps every reviewer listed and states each one's review.
  */
 @Entity
-@Table(name = "pull_request_requested_reviewers")
+@Table(
+        name = "pull_request_requested_reviewers",
+        indexes = @Index(name = "idx_requested_reviewer_requested_by", columnList = "requested_by_id"))
 // Two writers legitimately delete these rows: a refresh that drops a reviewer and the erasure sweep (#6188). An already
 // deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
 @SQLDelete(
@@ -99,6 +103,19 @@ public class RequestedReviewer {
     @Enumerated(EnumType.STRING)
     @Column(name = "review_state", length = 32)
     private @Nullable ReviewState reviewState;
+
+    /** When the request that stands now was made. Null where no event of the provider named it. */
+    @Column(name = "requested_at", insertable = false, updatable = false)
+    private @Nullable Instant requestedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "requested_by_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_requested_reviewer_requested_by"))
+    @ToString.Exclude
+    private @Nullable User requestedBy;
 
     /** Both must already be stored: the pair is the row's key. */
     public RequestedReviewer(PullRequest pullRequest, User user, @Nullable ReviewState reviewState) {

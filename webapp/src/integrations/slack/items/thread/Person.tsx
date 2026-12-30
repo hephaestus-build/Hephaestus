@@ -11,6 +11,8 @@ import s from "@/integrations/slack/foundations/Colors.module.css";
 
 export interface Person {
 	name: string;
+	/** The tool gave no name for this account. The face is a neutral glyph, never initials. */
+	unknown?: true;
 	photo?: string;
 	role?:
 		| "Member"

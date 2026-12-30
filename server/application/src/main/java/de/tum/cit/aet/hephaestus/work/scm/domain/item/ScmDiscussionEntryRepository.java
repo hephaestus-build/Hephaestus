@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import java.util.List;
@@ -53,7 +54,9 @@ interface ScmDiscussionEntryRepository extends Repository<Issue, Long> {
               ON c.issue_id=t.id AND c.provider_id=t.provider_id WHERE c.native_id=ANY(CAST(:#{#requested.issueComments()} AS bigint[])) AND c.body ~ '[^[:space:]]'
             UNION ALL
             SELECT 'INLINE_COMMENT',c.native_id FROM target t JOIN pull_request_review_comment c
-              ON c.pull_request_id=t.id AND c.provider_id=t.provider_id WHERE c.native_id=ANY(CAST(:#{#requested.inlineComments()} AS bigint[])) AND c.body ~ '[^[:space:]]'
+              ON c.pull_request_id=t.id AND c.provider_id=t.provider_id WHERE c.native_id=ANY(CAST(:#{#requested.inlineComments()} AS bigint[])) AND c.body ~ '[^[:space:]]' AND
+            """ + PullRequestReviewCommentRepository.SUBMITTED + """
+
             UNION ALL
             SELECT 'REVIEW_DECISION',r.native_id FROM target t JOIN pull_request_review r
               ON r.pull_request_id=t.id AND r.provider_id=t.provider_id WHERE r.native_id=ANY(CAST(:#{#requested.decisions()} AS bigint[]))

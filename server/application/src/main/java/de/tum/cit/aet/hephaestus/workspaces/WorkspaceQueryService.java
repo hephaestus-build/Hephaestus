@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -11,11 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.contract.PublicActivity;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceAddress;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.Comparator;
 import java.util.List;
@@ -31,16 +28,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @WorkspaceAgnostic("Manages workspaces themselves - operates at admin/registry level")
-public class WorkspaceQueryService implements PublicActivity {
+public class WorkspaceQueryService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
     private final People accounts;
     private final ConnectedProvider provider;
     private final ModelLinkHosts linkHosts;
-    private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
-    private final GitProviderRegistry actors;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
 
@@ -50,18 +45,14 @@ public class WorkspaceQueryService implements PublicActivity {
             People accounts,
             ConnectedProvider provider,
             ModelLinkHosts linkHosts,
-            PublicActivityPolicy publicActivityPolicy,
             WorkspaceAddress addresses,
-            GitProviderRegistry actors,
             AccountIdentityQuery identities,
             IdentityProviderLookup providers) {
-        this.actors = actors;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
         this.provider = provider;
         this.linkHosts = linkHosts;
-        this.publicActivityPolicy = publicActivityPolicy;
         this.addresses = addresses;
         this.identities = identities;
         this.providers = providers;
@@ -85,9 +76,8 @@ public class WorkspaceQueryService implements PublicActivity {
     }
 
     private List<String> ownActivitySources(List<ConnectedProvider.Provider> sources) {
-        var ids = CurrentScmIdentityHolder.getAccountActorIds();
-        if (sources.isEmpty() || ids.isEmpty()) return List.of();
-        var members = actors.actors(ids).values();
+        var members = CurrentScmIdentityHolder.getAccountActors().values();
+        if (sources.isEmpty() || members.isEmpty()) return List.of();
         return sources.stream()
                 .filter(source -> members.stream().filter(source::matches).count() == 1)
                 .map(source -> Long.toString(source.connectionId()))
@@ -99,7 +89,6 @@ public class WorkspaceQueryService implements PublicActivity {
      * authenticated user.
      */
     public List<WorkspaceListItemDTO> findAccessibleWorkspaceListItems() {
-        boolean publicActivityAllowed = publicActivityPolicy.allowed();
         var account = SecurityUtils.getCurrentAccountId();
         var listed = account.map(workspaceMembershipRepository::findListedByAccountId)
                 .orElseGet(List::of);
@@ -130,7 +119,6 @@ public class WorkspaceQueryService implements PublicActivity {
                     return WorkspaceListItemDTO.from(
                             workspace,
                             addresses.of(workspace.workspaceSlug()),
-                            publicActivityAllowed,
                             onlyOwned.contains(workspace.id()),
                             listing.map(ConnectedProvider.Listing::linkHosts)
                                     .map(linkHosts::withInstanceHosts)
@@ -197,19 +185,6 @@ public class WorkspaceQueryService implements PublicActivity {
                 })
                 .map(WorkspaceOwner::workspaceId)
                 .collect(Collectors.toSet());
-    }
-
-    @Override
-    public Optional<Published> published(String slug) {
-        var workspace = workspaceRepository.findPublicActivityWorkspace(slug);
-        if (!publicActivityPolicy.allowed()) {
-            return Optional.empty();
-        }
-        return workspace.map(selected -> new Published(
-                selected.getId(),
-                selected.getDisplayName(),
-                selected.isPublicActivityContributorsWithoutAccount(),
-                selected.isPublicActivitySearchEngines()));
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {

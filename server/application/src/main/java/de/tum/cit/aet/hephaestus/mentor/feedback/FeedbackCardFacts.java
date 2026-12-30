@@ -178,7 +178,9 @@ record FeedbackCardFacts(
             // later withdrawal (G25).
             return FeedbackVisibilityService.lastBy(decisions(row), developerId, WITHDRAW_OR_RESTORE)
                     .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
-                    .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
+                    .map(decision -> own.stream().anyMatch(copy -> copy.visibilityUnknown() || copy.located())
+                            ? Status.of(FeedbackCardCopyState.REMOVAL_ASKED)
+                            : Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
                     .orElseGet(() -> Status.of(FeedbackCardCopyState.NONE));
         }
         if (editing(row)) return Status.of(FeedbackCardCopyState.POSTED);

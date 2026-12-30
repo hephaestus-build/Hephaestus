@@ -11,8 +11,17 @@ function OutlineComparison({ workspaceSlug, itemId, from, to, children }: Compar
 		path: { workspaceSlug, itemId },
 		query: { from, to },
 	});
-	const result = useQuery({ ...options, gcTime: 0, retry: false, refetchOnWindowFocus: false });
+	const result = useQuery({
+		...options,
+		staleTime: 0,
+		gcTime: 0,
+		retry: false,
+		refetchOnWindowFocus: false,
+	});
 	useQueryReadRefusal(options.queryKey, result.isError, result.error);
+	if (!result.isFetchedAfterMount) {
+		return children({ status: "loading" });
+	}
 	if (result.isError && problemStatusOf(result.error) === 404) {
 		return children({ status: "unavailable" });
 	}

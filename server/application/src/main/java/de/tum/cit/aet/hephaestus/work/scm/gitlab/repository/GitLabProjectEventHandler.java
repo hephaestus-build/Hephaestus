@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>The inherited {@link GitLabEventHandling#handle} calls {@link GitLabEventPreparation} before it reads the
  * payload into the DTO. Through {@link GitLabRouteWrites}, preparation stores the project that GitLab reports to
- * the connection and adjusts the workspace's monitor. A destroy event can also close public activity when a
+ * the connection and adjusts the workspace's monitor. A destroy event can also end the project's public standing when a
  * separate, unauthenticated project lookup confirms loss of public access.
  */
 @Component

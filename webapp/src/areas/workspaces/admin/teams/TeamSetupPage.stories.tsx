@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -75,7 +75,7 @@ const goodFirstIssueLabel: LabelInfo = {
 };
 
 const teams: TeamInfo[] = [
-	{
+	exampleTeam({
 		id: 1,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -118,8 +118,8 @@ const teams: TeamInfo[] = [
 				}),
 			},
 		],
-	},
-	{
+	}),
+	exampleTeam({
 		id: 2,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -151,8 +151,8 @@ const teams: TeamInfo[] = [
 				}),
 			},
 		],
-	},
-	{
+	}),
+	exampleTeam({
 		id: 3,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -171,7 +171,7 @@ const teams: TeamInfo[] = [
 		repositories: [webAppRepo],
 		labels: [],
 		members: [],
-	},
+	}),
 ];
 
 function Teams(args: TeamSetupPageProps) {
@@ -300,36 +300,38 @@ export const MobileReflow = meta.story({
 
 export const SameNameOnDifferentServers = meta.story({
 	args: {
-		teams: ["code.example.org", "git.example.org"].map((host, i) => ({
-			id: i + 1,
-			slug: `platform-${i}`,
-			hidden: false,
-			membershipCount: 0,
-			repoPermissionCount: 1,
-			reference: exampleReference({
-				provider: "GITLAB",
-				kind: "team",
-				id: String(i + 1),
-				title: "Platform",
-				host,
-				noun: { one: "group", many: "groups" },
+		teams: ["code.example.org", "git.example.org"].map((host, i) =>
+			exampleTeam({
+				id: i + 1,
+				slug: `platform-${i}`,
+				hidden: false,
+				membershipCount: 0,
+				repoPermissionCount: 1,
+				reference: exampleReference({
+					provider: "GITLAB",
+					kind: "team",
+					id: String(i + 1),
+					title: "Platform",
+					host,
+					noun: { one: "group", many: "groups" },
+				}),
+				members: [],
+				labels: [],
+				repositories: [
+					{
+						id: i + 1,
+						hiddenFromContributions: false,
+						reference: exampleReference({
+							provider: "GITLAB",
+							kind: "scm.repository",
+							id: String(i + 1),
+							title: "platform/web",
+							host,
+						}),
+					},
+				],
 			}),
-			members: [],
-			labels: [],
-			repositories: [
-				{
-					id: i + 1,
-					hiddenFromContributions: false,
-					reference: exampleReference({
-						provider: "GITLAB",
-						kind: "scm.repository",
-						id: String(i + 1),
-						title: "platform/web",
-						host,
-					}),
-				},
-			],
-		})),
+		),
 	},
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(
