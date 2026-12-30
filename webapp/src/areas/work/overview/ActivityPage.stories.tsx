@@ -23,7 +23,7 @@ import {
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
-import { trendBlocks } from "@/stories/charts";
+import { activityTiles, trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import {
 	NO_CODE_SUMMARY,
@@ -172,7 +172,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	play: async ({ args, canvas, userEvent }) => {
+	play: async ({ args, canvas, canvasElement, userEvent }) => {
 		// The standard workspace width, as on the Workspace tab; loading and error states use it too.
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work" }))).toBe(
 			STANDARD_PAGE_WIDTH,
@@ -190,6 +190,9 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 		await expect(canvas.getByRole("heading", { name: "Repositories" })).toBeVisible();
+		// The timeline view has no card of the tool: its trends keep the tile and the block of requests.
+		await expect(activityTiles(canvasElement)).toHaveLength(4);
+		await expect(trendBlocks(canvasElement)).toHaveLength(4);
 		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
@@ -661,17 +664,15 @@ export const OverviewCut = meta.story({
 
 /**
  * Every chart open. The card and "Activity" count the reader's requests, so the trends have no
- * block of them.
+ * tile and no block of them.
  */
 export const OverviewAllCharts = meta.story({
 	args: Overview.input.args,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
-		await expect(trendBlocks(await canvas.findByRole("region", { name: "Trends" }))).toEqual([
-			"Reviews",
-			"Comments",
-			"Issues",
-		]);
+		const trends = await canvas.findByRole("region", { name: "Trends" });
+		await expect(activityTiles(trends)).toEqual(["Reviews", "Comments", "Issues"]);
+		await expect(trendBlocks(trends)).toEqual(["Reviews", "Comments", "Issues"]);
 	},
 });
 
