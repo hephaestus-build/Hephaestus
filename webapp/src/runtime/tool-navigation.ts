@@ -8,6 +8,12 @@ export { adapter as projectHost } from "@/integrations/github/integration";
 export const privacySettings = { ...messagePrivacy, ...reportPrivacy };
 
 export const toolNames = adapters.map(({ name }) => name);
+export const connectionKeywords = adapters
+	.filter((tool) => !tool.generalSettings)
+	.map((tool) => tool.name);
+export const generalKeywords = adapters.flatMap(({ name, generalSettings }) =>
+	generalSettings ? [name, ...generalSettings] : [],
+);
 export const reviewKeywords = adapters.flatMap(({ nouns }) => {
 	const request = nouns?.get("scm.pull_request");
 	return request ? [request.one, request.many] : [];

@@ -5,6 +5,7 @@ export const adapter = {
 	provider: "FIGMA",
 	scopeKind: "design.board",
 	name: "Figma",
+	generalSettings: ["FigJam", "board reviews"],
 	mark: Mark,
 	order: 4,
 	artwork: async (): Promise<Artwork> => {

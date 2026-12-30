@@ -101,7 +101,7 @@ describe("commandList", () => {
 		});
 	});
 
-	it.each(["GitHub", "GitLab", "Slack", "Outline", "Figma"])(
+	it.each(["GitHub", "GitLab", "Slack", "Outline"])(
 		"finds connection and account settings by %s",
 		(name) => {
 			const commands = commandList({ ...member, isAdmin: true });
@@ -110,6 +110,14 @@ describe("commandList", () => {
 			}
 		},
 	);
+
+	it("finds board reviews in workspace settings and the linked account in personal settings", () => {
+		const commands = commandList({ ...member, isAdmin: true });
+		const terms = (id: string) => commands.find((command) => command.id === id)?.keywords;
+		expect(terms("workspace-settings")).toEqual(expect.arrayContaining(["Figma", "FigJam"]));
+		expect(terms("integrations")).not.toContain("Figma");
+		expect(terms("user-settings")).toContain("Figma");
+	});
 
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
