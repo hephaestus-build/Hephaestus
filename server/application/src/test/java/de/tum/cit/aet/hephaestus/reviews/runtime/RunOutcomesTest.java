@@ -44,6 +44,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -243,6 +245,43 @@ class RunOutcomesTest {
         assertThat(target.getResultId()).isEqualTo(result);
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
         verifyNoInteractions(events, claims);
+    }
+
+    @Test
+    void shouldReportAnUnassignedItemEvenWhenEverySelectedTargetFinished() {
+        var item = ReviewItem.builder().practiceId(5).itemId(10).build();
+        target.close("checked", json.createObjectNode().put("kind", "checked"), null, null, Instant.EPOCH);
+        seal(List.of(target), List.of(item));
+        assertThat(item.getReason()).isEqualTo("NO_RESULT");
+        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEachItemsOwnReasonRegardlessOfTargetOrder(boolean reverse) {
+        var first = ReviewItem.builder().practiceId(5).itemId(9).build();
+        var second = ReviewItem.builder().practiceId(5).itemId(10).build();
+        var other = new ReviewTarget(run, 5, 6, 10, 15L, "AUTHOR");
+        var peer = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
+        target.close("invalid", json.createObjectNode(), null, "INVALID_ANSWER", Instant.EPOCH);
+        peer.close("failure", json.createObjectNode(), null, "WORKFLOW_FAILED", Instant.EPOCH);
+        other.close("missing", json.createObjectNode(), null, "UNAVAILABLE", Instant.EPOCH);
+        var selected = List.of(target, peer, other);
+        seal(reverse ? selected.reversed() : selected, List.of(first, second));
+        assertThat(first.getReason()).isEqualTo("INCOMPLETE");
+        assertThat(second.getReason()).isEqualTo("UNAVAILABLE");
+        assertThat(target.getReason()).isEqualTo("INVALID_ANSWER");
+        assertThat(peer.getReason()).isEqualTo("WORKFLOW_FAILED");
+        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+    }
+
+    private void seal(List<ReviewTarget> selected, List<ReviewItem> members) {
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(selected);
+        when(items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(7, review.getId()))
+                .thenReturn(members);
+        var locked = new RunAuthority.Locked(review, run, selected, Map.of(), Set.of());
+        assertThat(outcomes.reconcile(locked, "finished")).isTrue();
     }
 
     @Test

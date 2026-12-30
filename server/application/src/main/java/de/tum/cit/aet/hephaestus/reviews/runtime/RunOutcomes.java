@@ -223,12 +223,17 @@ class RunOutcomes {
         for (var item : items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(ws, id)) {
             if (item.getState() == ReviewItemState.WITHHELD) partial = true;
             if (item.getState() == ReviewItemState.LISTED) {
-                String reason = all.stream()
-                        .filter(t -> t.getPracticeId() == item.getPracticeId())
+                var reasons = all.stream()
+                        .filter(t -> t.getPracticeId() == item.getPracticeId() && t.getItemId() == item.getItemId())
                         .map(ReviewTarget::getReason)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse("CHECKED");
+                        .distinct()
+                        .toList();
+                String reason = switch (reasons.size()) {
+                    case 0 -> "NO_RESULT";
+                    case 1 -> Objects.requireNonNullElse(reasons.getFirst(), "CHECKED");
+                    default -> "INCOMPLETE";
+                };
+                if (reasons.isEmpty()) partial = true;
                 item.withhold(reason);
                 item.setAttemptedAt(clock.instant());
             }
