@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -22,9 +23,9 @@ class RuntimePackagesTest {
         assertThat(ShippedWorkflows.standard().meta().models()).containsExactly("judge");
         var files = new WorkflowFiles(JsonMapper.builder().build());
         var bundled = ShippedWorkflows.bundled();
-        assertThat(files.check(bundled.get("asks-answerable-questions")).meta().models())
+        assertThat(files.check(Objects.requireNonNull(bundled.get("asks-answerable-questions"))).meta().models())
                 .containsExactly("reader", "judge");
-        assertThat(files.check(bundled.get("merges-only-after-approval")).meta().models())
+        assertThat(files.check(Objects.requireNonNull(bundled.get("merges-only-after-approval"))).meta().models())
                 .isEmpty();
     }
 
