@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.manifest;
 
+import java.util.Objects;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -88,7 +89,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         var team = source.get().teamId();
         if (writers.stream()
                 .anyMatch(
-                        writer -> writer.providerId() != provider || !java.util.Objects.equals(writer.teamId(), team)))
+                        writer -> writer.providerId() != provider || !Objects.equals(writer.teamId(), team)))
             return Optional.empty();
         var subjects =
                 writers.stream().map(writer -> writer.subject()).distinct().toList();

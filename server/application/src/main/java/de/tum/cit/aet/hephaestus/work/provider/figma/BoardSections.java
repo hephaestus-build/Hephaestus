@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.provider.figma;
 
+import java.util.Objects;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
@@ -71,7 +72,7 @@ class BoardSections implements BoardSectionReader {
         var shown = new HashMap<String, String>();
         int budget = 16384;
         for (var id : ids) {
-            var words = display(java.util.Objects.requireNonNull(byId.get(id)));
+            var words = display(Objects.requireNonNull(byId.get(id)));
             if (words == null || words.length() > budget) return UNAVAILABLE;
             shown.put(id, words);
             budget -= words.length();

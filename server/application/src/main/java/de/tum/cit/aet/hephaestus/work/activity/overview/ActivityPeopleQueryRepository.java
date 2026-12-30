@@ -108,10 +108,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     // mark is a staff choice, and a count of one or none would tell a reader the mark on an author they know.
     String INTERNAL_HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
     String NORMALIZED_HELPED = " THEN pr.author_id END AS helped_id ";
-    /**
-     * The scope names its repositories, which {@link #findRepositories} read in the same transaction. Joining the
-     * monitors again here makes the planner expect one repository, and then it reads the events once per repository.
-     */
+    // A replacement connection can monitor the same repository without owning its previous events.
+    String OWNED_EVENT = " EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor rtm"
+            + " ON rtm.workspace_id = e.workspace_id AND rtm.connection_id = e.connection_id"
+            + " AND rtm.name_with_owner = r.name_with_owner WHERE r.id = e.repository_id AND "
+            + MonitoredRepositoryScope.NATIVE_RTM_R + ") ";
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
@@ -129,6 +130,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND""" + PUBLISHED;
     String COUNTED_EVENTS = """
               AND e.repository_id IN (:#{#scope.repositoryIds()})
+              AND""" + OWNED_EVENT + """
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
                   AND EXISTS (SELECT 1 FROM team_repository_permission p
@@ -398,7 +400,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                   AND""" + SHOWN + """
                   AND e.repository_id IN (:repositoryIds) AND EXISTS (
                   SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspace
-                      AND m.name_with_owner = r.name_with_owner AND
+                      AND m.connection_id = e.connection_id AND m.name_with_owner = r.name_with_owner AND
         """ + MONITOR_AUTHORITY + ")))", nativeQuery = true)
     Optional<ContributorRow> findContributor(
             @Param("workspace") long workspace,
@@ -426,7 +428,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
           AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
             WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
               AND r.provider_id = u.provider_id AND e.repository_id IN (:#{#scope.repositoryIds()})
-              AND""" + PUBLISHED + PUBLIC_REPOSITORY + """
+              AND""" + PUBLISHED + " AND " + OWNED_EVENT + PUBLIC_REPOSITORY_FILTER + """
           ) ORDER BY u.id LIMIT 2
         """, nativeQuery = true)
     List<ContributorRow> findPublicContributor(@Param("scope") ActivityScope scope, @Param("login") String login);
@@ -449,7 +451,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     )) AND (EXISTS (
                         SELECT 1 FROM organization o WHERE o.id = :organizationId AND o.provider_id = r.provider_id) OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id
-                            AND""" + SHOWN + """
+                            AND e.connection_id = m.connection_id AND""" + SHOWN + """
                     ))
                     ORDER BY r.name_with_owner
                     """,
@@ -515,6 +517,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 SELECT e.occurred_at FROM activity_event e
                 WHERE e.repository_id = r.id AND e.workspace_id = :#{#scope.workspaceId()}
                     AND e.event_type = kind.event_type AND e.actor_id IS NOT NULL
+                    AND""" + OWNED_EVENT + """
                 ORDER BY e.occurred_at LIMIT 1
             ) first
             WHERE r.id IN (:#{#scope.repositoryIds()})
@@ -559,7 +562,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             AND (:#{#scope.teamIds().isEmpty()} = true OR EXISTS (SELECT 1 FROM team_membership tm
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + """
+                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + " AND " + OWNED_EVENT + """
                     AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """, nativeQuery = true)

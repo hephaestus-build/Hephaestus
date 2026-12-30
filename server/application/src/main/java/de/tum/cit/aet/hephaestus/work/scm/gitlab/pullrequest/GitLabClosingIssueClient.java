@@ -40,9 +40,9 @@ public class GitLabClosingIssueClient {
     public @Nullable List<IssueRef> closesIssues(Long scopeId, long projectId, int mrIid) {
         try {
             var issues = gitlab.ofWorkspace(scopeId)
-                    .read(
+                    .<List<@Nullable IssueRef>>read(
                             REQUEST_TIMEOUT,
-                            new ParameterizedTypeReference<List<@Nullable IssueRef>>() {},
+                            new ParameterizedTypeReference<>() {},
                             "/projects/{project}/merge_requests/{iid}/closes_issues?per_page=100",
                             projectId,
                             mrIid);

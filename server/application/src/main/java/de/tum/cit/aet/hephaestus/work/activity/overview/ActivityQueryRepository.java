@@ -23,7 +23,13 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String COUNTED = """
             e.workspaceId = :#{#scope.workspaceId()}
             AND e.actorId IN :#{#scope.actorIds()}
-            AND (:#{#scope.repositoryIds().isEmpty()} = true OR e.repositoryId IN :#{#scope.repositoryIds()})
+            AND e.repositoryId IN :#{#scope.repositoryIds()}
+            AND EXISTS (
+                SELECT 1 FROM RepositoryToMonitor m, Repository r
+                WHERE r.id = e.repositoryId AND m.workspaceId = e.workspaceId AND m.connectionId = e.connectionId
+                  AND m.nameWithOwner = r.nameWithOwner
+                  AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+            )
             AND e.eventType IN :eventTypes
             AND e.occurredAt >= :#{#range.from()}
             AND e.occurredAt < :#{#range.to()}

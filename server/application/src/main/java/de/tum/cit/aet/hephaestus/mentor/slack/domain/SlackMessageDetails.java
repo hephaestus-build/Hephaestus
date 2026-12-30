@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
+import java.util.Arrays;
 import com.slack.api.model.Message;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
                     .flatMap(row -> row.getValue().stream())
                     .toList();
             if (values.size() != 1) return new Scopes(false, false);
-            var scopes = java.util.Arrays.stream(values.getFirst().split(","))
+            var scopes = Arrays.stream(values.getFirst().split(","))
                     .map(String::strip)
                     .toList();
             return new Scopes(scopes.contains("reactions:read"), scopes.contains("files:read"));

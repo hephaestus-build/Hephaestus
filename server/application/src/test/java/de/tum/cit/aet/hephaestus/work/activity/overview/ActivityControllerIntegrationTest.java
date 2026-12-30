@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import java.util.stream.IntStream;
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -3980,6 +3981,26 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class Work {
 
         @Test
+        void shouldExcludeAnEventThatHasLostItsConnectionEvenWhenTheRepositoryIsReadable() {
+            UUID hidden = record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY.plusSeconds(5));
+            assertThat(jdbc.update(
+                            "UPDATE activity_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
+                            workspace.getId(),
+                            hidden))
+                    .isOne();
+
+            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+            var summary = peopleService.people(workspace.getId(), range, null, Set.of());
+            assertThat(summary.actionSeries().days())
+                    .flatExtracting(ActivityActionBucketDTO::actions)
+                    .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
+            assertThat(work(uri -> uri).content())
+                    .extracting(ActivityWorkDTO::lastOccurredAt)
+                    .containsExactly(DAY.plusSeconds(5));
+        }
+
+        @Test
         void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {
             int moreThanOnePage = 31;
             for (int i = 1; i <= moreThanOnePage; i++) {
@@ -4112,7 +4133,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(active.actions()).containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 21));
             assertThat(active.occurrences())
                     .extracting(ActivityWorkDTO.ActivityOccurrenceDTO::occurredAt)
-                    .containsExactlyElementsOf(java.util.stream.IntStream.range(0, 20)
+                    .containsExactlyElementsOf(IntStream.range(0, 20)
                             .mapToObj(index -> DAY.plusSeconds(21L - index))
                             .toList());
             assertThat(entry(page, quiet).occurrences())

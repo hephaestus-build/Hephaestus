@@ -122,9 +122,9 @@ public final class GitLabMergeRequestFacts {
         String commit = ScmVersion.reviewedHead(request.version());
         var pipeline = head().flatMap(row -> row.pipelineFor(commit)).orElse(null);
         if (pipeline == null || !permission.pipeline(request, pipeline.id())) return Optional.empty();
-        var response = access.read(
+        var response = access.<List<@Nullable Job>>read(
                 TIMEOUT,
-                new ParameterizedTypeReference<List<@Nullable Job>>() {},
+                new ParameterizedTypeReference<>() {},
                 "/projects/{project}/pipelines/{pipeline}/jobs?include_retried=true&per_page={limit}",
                 projectId(),
                 pipeline.id(),
@@ -205,9 +205,9 @@ public final class GitLabMergeRequestFacts {
     public boolean closes(long nativeId, int iid) {
         if (nativeId <= 0 || iid <= 0 || !permission.closingIssue(request, nativeId, iid) || head().isEmpty())
             return false;
-        var issues = access.read(
+        var issues = access.<List<GitLabClosingIssueClient.@Nullable IssueRef>>read(
                         TIMEOUT,
-                        new ParameterizedTypeReference<List<GitLabClosingIssueClient.@Nullable IssueRef>>() {},
+                        new ParameterizedTypeReference<>() {},
                         REQUEST + "/closes_issues?per_page={limit}",
                         projectId(),
                         request.iid(),
@@ -275,9 +275,9 @@ public final class GitLabMergeRequestFacts {
     /** These times date the system notes. Neither the approval act nor its original SHA is attested here. */
     public Optional<List<DecisionNote>> recentDecisionNotes() {
         if (head().isEmpty()) return Optional.empty();
-        var notes = access.read(
+        var notes = access.<List<@Nullable Note>>read(
                         TIMEOUT,
-                        new ParameterizedTypeReference<List<@Nullable Note>>() {},
+                        new ParameterizedTypeReference<>() {},
                         REQUEST + "/notes?order_by=created_at&sort=desc&per_page={limit}",
                         projectId(),
                         request.iid(),
@@ -356,9 +356,9 @@ public final class GitLabMergeRequestFacts {
                 || !reviewed.base().equals(current.diffRefs().base())
                 || !reviewed.head().equals(current.diffRefs().head())
                 || !reviewed.start().equals(current.diffRefs().start())) return Optional.empty();
-        var versions = access.read(
+        var versions = access.<List<GitLabDiffVersionSource.@Nullable Entry>>read(
                         TIMEOUT,
-                        new ParameterizedTypeReference<List<GitLabDiffVersionSource.@Nullable Entry>>() {},
+                        new ParameterizedTypeReference<>() {},
                         REQUEST + "/versions?per_page={limit}",
                         projectId(),
                         request.iid(),

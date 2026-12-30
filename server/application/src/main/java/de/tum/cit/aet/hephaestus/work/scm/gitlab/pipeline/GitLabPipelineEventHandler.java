@@ -75,8 +75,10 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
                 || pipeline.sha() == null
                 || pipeline.status() == null
                 || attempt.completed(STEP)) return;
+        var state = pipeline.status();
+        var sha = pipeline.sha();
         var target = transactionTemplate.execute(status -> {
-            var context = contextResolver.resolve(project.pathWithNamespace(), pipeline.status(), "pipeline");
+            var context = contextResolver.resolve(project.pathWithNamespace(), state, "pipeline");
             if (context == null) return null;
             return contextResolver
                     .capture(context)
@@ -90,7 +92,7 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
         if (!ScmOrigin.same(connection.serverUrl(), access.serverUrl())) return;
         Instant requestedAt = Instant.now();
         var selected = GitLabMergeRequestHead.read(access, project.id(), named.id(), named.iid())
-                .flatMap(head -> head.pipelineFor(pipeline.sha()))
+                .flatMap(head -> head.pipelineFor(sha))
                 .filter(run -> run.id() == pipeline.id())
                 .orElse(null);
         if (selected == null) return;

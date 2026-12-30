@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import java.util.stream.Stream;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
@@ -743,7 +744,7 @@ public class OutlineDocumentSyncService {
             }
             if (pass.reader.isPresent()) {
                 var subject = pass.reader.get();
-                var listed = java.util.stream.Stream.concat(metas.stream(), archivedRows.stream())
+                var listed = Stream.concat(metas.stream(), archivedRows.stream())
                         .filter(meta -> meta.id() != null
                                 && isPublished(meta)
                                 && collectionId.equals(meta.collectionId())

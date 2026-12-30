@@ -221,7 +221,7 @@ public class GitHubActivity {
             if (issue == null
                     || !catalog.isSourceUsePermitted(IssueContentSource.CORE, purpose)
                     || issue.isAuthoredTextErased()
-                    || !repo.equals(issue.getRepository())) return Optional.empty();
+                    || !Objects.equals(repo, issue.getRepository())) return Optional.empty();
             detail = ticket(issue);
         } else {
             var provider = providers.findById(repo.getProviderId()).orElse(null);
@@ -237,7 +237,7 @@ public class GitHubActivity {
                 var pull = pulls.findById(id).orElse(null);
                 if (pull == null
                         || pull.isAuthoredTextErased()
-                        || !repo.equals(pull.getRepository())
+                        || !Objects.equals(repo, pull.getRepository())
                         || !catalog.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
                         || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                                 .isEmpty()) return Optional.empty();
@@ -317,10 +317,10 @@ public class GitHubActivity {
                         || posted.inline().contains(comment.getNativeId())
                         || !admit(author, provider, writers)) continue;
                 var thread = comment.getThread();
-                if (thread != null && !pull.equals(thread.getPullRequest())) continue;
+                if (thread != null && !Objects.equals(pull, thread.getPullRequest())) continue;
                 var parent = comment.getInReplyTo();
                 Long reply = parent != null
-                                && pull.equals(parent.getPullRequest())
+                                && Objects.equals(pull, parent.getPullRequest())
                                 && parent.getProviderId().equals(pull.getProviderId())
                                 && posted.inlineFeedback().contains(parent.getNativeId())
                         ? parent.getNativeId()
@@ -341,7 +341,7 @@ public class GitHubActivity {
         List<Closing> closing = new ArrayList<>();
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             var targets = pull.getClosingIssues().stream()
-                    .filter(issue -> pull.requireRepository().equals(issue.getRepository())
+                    .filter(issue -> Objects.equals(pull.requireRepository(), issue.getRepository())
                             && issue.getDeletedAt() == null
                             && !issue.isAuthoredTextErased())
                     .sorted(Comparator.comparing(Issue::getNumber))

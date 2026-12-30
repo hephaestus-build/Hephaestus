@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
+import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.JdbcTypeCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -77,7 +79,7 @@ public class SlackMessage {
     private @Nullable String text;
 
     @Column(name = "current_details", columnDefinition = "jsonb")
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @JdbcTypeCode(SqlTypes.JSON)
     private @Nullable SlackMessageDetails currentDetails;
 
     @Column(name = "edited_at")

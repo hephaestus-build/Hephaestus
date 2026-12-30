@@ -31,9 +31,9 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String DOCUMENT_OF_PERSON = """
-        EXISTS (SELECT 1 FROM\s\
+        EXISTS (SELECT 1 FROM
         """ + OutlinePersonSubjects.ROWS + """
-        WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s\
+        WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND
         """;
 
     private final NamedParameterJdbcTemplate jdbc;

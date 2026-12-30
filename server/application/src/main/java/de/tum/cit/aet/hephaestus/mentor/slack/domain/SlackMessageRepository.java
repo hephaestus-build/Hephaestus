@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
+import java.util.UUID;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -352,7 +353,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             String teamId,
             String channel,
             long connection,
-            java.util.UUID epoch,
+            UUID epoch,
             Instant floor,
             long generation,
             String ts,
