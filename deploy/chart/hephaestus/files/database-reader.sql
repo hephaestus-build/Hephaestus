@@ -295,8 +295,8 @@ DECLARE
             "reasoning_effort", "forced_tool_choice", "operated_by", "brand", "enabled", "created_at", "updated_at"],
         "llm_call_pool": ["id", "slug", "dedicated", "max_concurrent_calls", "requests_per_minute",
             "tokens_per_minute", "tokens_per_call", "input_tokens_per_minute", "output_tokens_per_minute",
-            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "baseline_first_token_ms",
-            "window_first_token_ms", "window_samples", "created_at", "updated_at"],
+            "learned_limit", "limit_credit", "throttled_at", "no_call_before", "created_at",
+            "updated_at"],
         "llm_call_permit": ["id", "pool_id", "workspace_id", "source_id", "attempt", "band", "state", "worker_id",
             "lapsed", "requests", "tokens", "input_tokens", "output_tokens", "acquired_at",
             "granted_at", "renewed_at", "closed_at"]
