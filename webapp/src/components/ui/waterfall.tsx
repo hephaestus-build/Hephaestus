@@ -107,6 +107,7 @@ function clockTicks([from, to]: readonly [number, number], max: number): number[
 	return ticks;
 }
 
+/** What a screen reader hears for a bar. A span without a time, or without an end, claims none. */
 const barLabel: NonNullable<ComponentProps<typeof Root>["getBarLabel"]> = (
 	item: WaterfallSpan,
 	{ start, duration },
@@ -115,7 +116,7 @@ const barLabel: NonNullable<ComponentProps<typeof Root>["getBarLabel"]> = (
 		return "Not started";
 	}
 	return item.running === true
-		? `Started at ${start}, runs for ${duration}`
+		? `Started at ${start}, still running after ${duration}`
 		: `Starts at ${start}, lasts ${duration}`;
 };
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -110,10 +110,17 @@ export const Running = meta.story({
 		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
 		await expect(canvas.getByRole("rowheader", { name: /Check practices 1 of 3/u })).toBeVisible();
 		await expect(canvas.getByRole("row", { name: /Check access/u })).not.toHaveTextContent("ms");
-		await expect(canvas.getByRole("gridcell", { name: "Not started" })).toBeVisible();
+		// A bar claims no time that the span does not have yet.
 		await expect(
-			canvas.getAllByRole("gridcell", { name: /^Started at 4,000ms, runs for 9,000ms$/u }),
-		).toHaveLength(2);
+			within(canvas.getByRole("row", { name: /Check access/u })).getByRole("gridcell", {
+				name: "Not started",
+			}),
+		).toBeVisible();
+		await expect(
+			within(canvas.getByRole("row", { name: /Check practices/u })).getByRole("gridcell", {
+				name: "Started at 4,000ms, still running after 9,000ms",
+			}),
+		).toBeVisible();
 	},
 });
 
