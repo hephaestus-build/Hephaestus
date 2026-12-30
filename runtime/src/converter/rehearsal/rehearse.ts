@@ -339,7 +339,25 @@ async function afterDrop(run: Scenario) {
 		),
 		[{ erasure_export_owners: "9812" }],
 	);
+	// The sweep that this change set writes again still moves the profile to the account that stays.
+	await run.query(`INSERT INTO learning_goal (id, account_id, words, started_by, state)
+		VALUES ('${id("f1")}', 9814, 'Test the edge cases.', 'PERSON', 'ACTIVE');
+		INSERT INTO own_note (id, account_id, text, revision)
+		VALUES ('${id("f2")}', 9811, 'Kept.', 1), ('${id("f3")}', 9814, 'Joined.', 1);
+		INSERT INTO feedback_preference (id, account_id, words)
+		VALUES ('${id("f4")}', 9811, 'Short.'), ('${id("f5")}', 9814, 'Long.')`);
 	await run.query(sweep("ACCOUNT_ABSORB", 9814, 9811));
+	assert.deepEqual(
+		await run.query(`DELETE FROM learning_goal WHERE id = '${id("f1")}' RETURNING account_id`),
+		[{ account_id: "9811" }],
+	);
+	assert.deepEqual(await run.query("SELECT account_id, text, joined_ids FROM own_note"), [
+		{ account_id: "9811", text: "Kept.\n\nJoined.", joined_ids: [id("f3")] },
+	]);
+	assert.deepEqual(
+		await run.query("SELECT account_id, words, joined_ids FROM feedback_preference"),
+		[{ account_id: "9811", words: "Short.", joined_ids: [id("f5")] }],
+	);
 	await run.query(`DELETE FROM feedback WHERE id = '${id("e2")}'`);
 	await run.query(sweep("WORKSPACE_PURGE", 9801, null));
 }
