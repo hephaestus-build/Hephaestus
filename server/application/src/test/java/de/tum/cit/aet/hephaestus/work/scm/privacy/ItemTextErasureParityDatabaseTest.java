@@ -127,9 +127,32 @@ class ItemTextErasureParityDatabaseTest {
                             "title",
                             "Another author's title"));
             jdbc.update("UPDATE issue SET author_id = ? WHERE id = 997701", AUTHOR);
+            long project = REPOSITORY + 1;
+            rows.insert("repository", Map.of("id", project, "native_id", project, "provider_id", GITLAB));
+            rows.insert(
+                    "issue",
+                    Map.of(
+                            "id",
+                            997_704L,
+                            "native_id",
+                            997_704L,
+                            "provider_id",
+                            GITLAB,
+                            "repository_id",
+                            project,
+                            "author_id",
+                            AUTHOR_ON_GITLAB,
+                            "number",
+                            4,
+                            "issue_type",
+                            "PULL_REQUEST",
+                            "state",
+                            "OPEN",
+                            "title",
+                            "Test the new route"));
             jdbc.update("""
                     UPDATE issue SET head_pipeline_details = '{"testReport":{"suites":[{"name":"unit"}]}}'::jsonb
-                    WHERE id = 997701
+                    WHERE id = 997704
                     """);
             rows.insert(
                     "milestone",
@@ -220,7 +243,7 @@ class ItemTextErasureParityDatabaseTest {
     @Test
     void shouldExportThePipelineAndKeepItErasedWhenAnOlderReadArrives() throws Exception {
         rolledBack(jdbc -> {
-            var scope = new PersonScope(null, List.of(), List.of(AUTHOR));
+            var scope = new PersonScope(null, List.of(), List.of(AUTHOR_ON_GITLAB));
             var store = (PersonDataCatalog.Store) itemStore(jdbc, "issue");
             var selection = store.select(scope);
             assertThat(store.export(selection, scope))
@@ -228,17 +251,18 @@ class ItemTextErasureParityDatabaseTest {
                                     .asString())
                             .isEqualTo("unit"));
             assertThat(store.erase(selection, scope)).isPositive();
-            jdbc.update("UPDATE issue SET head_pipeline_details = '{}'::jsonb WHERE id = 997701");
+            jdbc.update("UPDATE issue SET head_pipeline_details = '{}'::jsonb WHERE id = 997704");
             assertThat(jdbc.queryForObject(
-                            "SELECT head_pipeline_details IS NULL FROM issue WHERE id = 997701", Boolean.class))
+                            "SELECT head_pipeline_details IS NULL FROM issue WHERE id = 997704", Boolean.class))
                     .isTrue();
-            return storedText(jdbc, "issue", 997701);
+            return storedText(jdbc, "issue", 997704);
         });
     }
 
     @ParameterizedTest(name = "{0} {2}")
     @CsvSource({
         "issue, issue, 997701, trg_issue_keeps_authored_text_erased",
+        "issue, issue, 997704, trg_issue_keeps_authored_text_erased",
         "milestone, milestone, 997711, trg_milestone_keeps_authored_text_erased",
         "issue_comment, issue_comment, 997721, trg_issue_comment_keeps_authored_text_erased",
         "pull_request_review, pull_request_review, 997731, trg_pull_request_review_keeps_authored_text_erased",
