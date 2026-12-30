@@ -99,7 +99,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
         lenient().when(connections.retentionDays(WS)).thenReturn(30);
         lenient()
-                .when(channels.findConsentState(eq(WS), eq(TEAM), anyString()))
+                .when(channels.findConsentState(eq(WS), eq(17L), eq(TEAM), anyString()))
                 .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(channels.advanceHistoryWatermark(eq(WS), anyString(), any(), any()))
@@ -146,6 +146,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         channel.setId(51L);
         channel.setWorkspaceId(WS);
         channel.setSlackTeamId(TEAM);
+        channel.setConnectionId(17L);
         channel.setSlackChannelId(channelId);
         channel.setConsentState(ConsentState.ACTIVE);
         channel.setConsentAnnouncedAt(ANNOUNCED);
@@ -369,7 +370,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     @Test
     void shouldRemoveNothingWhenConsentChangesDuringTheRead() {
         storedOlder(row(DAY_ONE));
-        when(channels.findConsentState(WS, TEAM, CHANNEL))
+        when(channels.findConsentState(WS, 17L, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the window's request
                 .thenReturn(Optional.of(ConsentState.ACTIVE)) // the first page of the older day
                 .thenReturn(Optional.of(ConsentState.PAUSED));

@@ -76,19 +76,19 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
         for (var key : selection.rows()) {
             int affected = jdbc.update(
                     "UPDATE slack_thread t SET message_count=(SELECT count(*) FROM slack_message m WHERE"
-                            + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
-                            + " m.slack_channel_id=t.slack_channel_id AND"
-                            + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
-                            + " NULL),first_ts=(SELECT min(m.slack_ts) FROM slack_message m WHERE"
-                            + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
-                            + " m.slack_channel_id=t.slack_channel_id AND"
-                            + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
-                            + " NULL),last_ts=(SELECT max(m.slack_ts) FROM slack_message m WHERE"
-                            + " m.workspace_id=t.workspace_id AND m.slack_team_id=t.slack_team_id AND"
-                            + " m.slack_channel_id=t.slack_channel_id AND"
-                            + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
-                            + " NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids,"
-                            + " :account) WHERE id=:id",
+                        + " m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND"
+                        + " m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),first_ts=(SELECT min(m.slack_ts) FROM slack_message m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND"
+                        + " m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),last_ts=(SELECT max(m.slack_ts) FROM slack_message m WHERE"
+                        + " m.workspace_id=t.workspace_id AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND"
+                        + " m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id AND"
+                        + " COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS"
+                        + " NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids,"
+                        + " :account) WHERE id=:id",
                     Map.of("id", Long.valueOf(key.columns().get("id")), "account", account(frozenScope)));
             if (added.isEmpty() || added.contains(key)) rows += affected;
         }

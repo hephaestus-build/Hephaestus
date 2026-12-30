@@ -144,7 +144,8 @@ public class SlackChannelHistorySyncService {
         String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
         List<SlackMonitoredChannel> channels =
                 monitoredChannelRepository.findForHistorySync(workspaceId, ConsentState.ACTIVE).stream()
-                        .filter(c -> connection.teamId().equals(c.getSlackTeamId()))
+                        .filter(c -> connection.teamId().equals(c.getSlackTeamId())
+                                && Long.valueOf(connection.connectionId()).equals(c.getConnectionId()))
                         .filter(c -> channelRowId == null || channelRowId.equals(c.getId()))
                         .toList();
 
@@ -288,7 +289,7 @@ public class SlackChannelHistorySyncService {
             // Re-check consent before every request: a channel revoked mid-sync must stop consuming budget, and its
             // just-erased history must not be re-fetched.
             ConsentState state = monitoredChannelRepository
-                    .findConsentState(workspaceId, channel.getSlackTeamId(), channelId)
+                    .findConsentState(workspaceId, connection.connectionId(), channel.getSlackTeamId(), channelId)
                     .orElse(null);
             if (state != ConsentState.ACTIVE) {
                 return null;

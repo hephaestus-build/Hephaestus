@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A Slack thread aggregate (root message + its replies) keyed by {@code slack_thread_ts}. Workspace-scoped
- * (scalar {@code workspaceId}); loosely coupled to {@link SlackMessage} by {@code (workspaceId, slackTeamId, slackChannelId, slackThreadTs)}
+ * (scalar {@code workspaceId}); loosely coupled to {@link SlackMessage} by {@code (workspaceId, connectionId, slackTeamId, slackChannelId, slackThreadTs)}
  * rather than a hard FK, so message ingestion and thread bookkeeping stay independently idempotent.
  */
 @Entity
@@ -31,7 +31,13 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_slack_thread",
-                    columnNames = {"workspace_id", "slack_team_id", "slack_channel_id", "slack_thread_ts"})
+                    columnNames = {
+                        "workspace_id",
+                        "connection_id",
+                        "slack_team_id",
+                        "slack_channel_id",
+                        "slack_thread_ts"
+                    })
         })
 @Getter
 @Setter
@@ -44,6 +50,10 @@ public class SlackThread {
 
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
+
+    /** An unproven import is never reassigned when the workspace reconnects. */
+    @Column(name = "connection_id", updatable = false)
+    private @Nullable Long connectionId;
 
     /** A thread without evidence of its original team remains unavailable. */
     @Column(name = "slack_team_id", length = 32)

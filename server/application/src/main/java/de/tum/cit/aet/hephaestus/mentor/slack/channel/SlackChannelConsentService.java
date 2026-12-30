@@ -131,7 +131,9 @@ public class SlackChannelConsentService {
             return connected(
                     workspaceId,
                     existing.get().getSlackTeamId(),
-                    () -> applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName, attempt));
+                    existing.get().getConnectionId(),
+                    () -> applyExistingRegistrationInTx(
+                            workspaceId, slackChannelId, existing.get().getConnectionId(), resolvedName, attempt));
         }
 
         var source = slackConnections
@@ -146,13 +148,14 @@ public class SlackChannelConsentService {
         boolean needsJoin = info != null && !info.privateChannel() && !info.member() && !info.archived();
         String resolvedName = resolveName(channelName, info);
 
-        return connected(workspaceId, teamId, () -> {
+        return connected(workspaceId, teamId, source.connection().connectionId(), () -> {
             // Re-check inside the tx: a concurrent registration (e.g. the bot's own member_joined_channel from the
             // queued join) may have created the row since the pre-tx read.
             if (monitoredChannelRepository
                     .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
                     .isPresent()) {
-                return applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName, attempt);
+                return applyExistingRegistrationInTx(
+                        workspaceId, slackChannelId, source.connection().connectionId(), resolvedName, attempt);
             }
             if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
                 return new RegistrationOutcome(
@@ -177,10 +180,16 @@ public class SlackChannelConsentService {
 
     /** DB-only tail of a registration that found an existing row; must run inside the caller's transaction. */
     private RegistrationOutcome applyExistingRegistrationInTx(
-            long workspaceId, String slackChannelId, @Nullable String resolvedName, EventSteps attempt) {
+            long workspaceId,
+            String slackChannelId,
+            @Nullable Long connectionId,
+            @Nullable String resolvedName,
+            EventSteps attempt) {
         SlackMonitoredChannel channel = channelLocks
                 .hold(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
+        if (connectionId == null || !connectionId.equals(channel.getConnectionId()))
+            throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
         if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
             return new RegistrationOutcome(describe(channel), false);
         }
@@ -221,7 +230,9 @@ public class SlackChannelConsentService {
                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
         Supplier<SlackMonitoredChannelDTO> change = () -> transitionInTx(workspaceId, slackChannelId, target, reason);
-        return target == ConsentState.ACTIVE ? connected(workspaceId, channel.getSlackTeamId(), change) : inTx(change);
+        return target == ConsentState.ACTIVE
+                ? connected(workspaceId, channel.getSlackTeamId(), channel.getConnectionId(), change)
+                : inTx(change);
     }
 
     private SlackMonitoredChannelDTO transitionInTx(
@@ -273,14 +284,17 @@ public class SlackChannelConsentService {
         return describe(channel);
     }
 
-    private <T> T connected(long workspaceId, String teamId, Supplier<T> work) {
+    private <T> T connected(long workspaceId, String teamId, @Nullable Long connectionId, Supplier<T> work) {
         return inTx(() -> {
-            // An admin's choice about a channel does not depend on the token, only on the team that is connected now.
+            // An admin's choice about a channel does not depend on the token, only on the connection that owns the
+            // monitor.
             boolean connected =
                     locks.holdActive(workspaceId, IntegrationKind.SLACK).isPresent()
                             && slackConnections
                                     .findActive(workspaceId)
-                                    .filter(team -> team.teamId().equals(teamId))
+                                    .filter(team -> team.teamId().equals(teamId)
+                                            && Long.valueOf(team.connection().connectionId())
+                                                    .equals(connectionId))
                                     .isPresent();
             if (!connected) throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
             return work.get();

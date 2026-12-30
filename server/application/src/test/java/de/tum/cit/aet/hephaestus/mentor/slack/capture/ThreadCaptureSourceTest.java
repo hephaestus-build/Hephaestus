@@ -69,6 +69,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
         var connection = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "T1", 21L);
         when(connections.findUse(7L, 21L)).thenReturn(messageUse(connection));
         thread.setSlackTeamId("T1");
+        thread.setConnectionId(21L);
         thread.setWorkspaceId(7L);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(THREAD_TS);

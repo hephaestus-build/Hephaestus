@@ -94,6 +94,8 @@ public class ThreadCaptureSource {
                         || !Objects.equals(candidate.get().getConnectionId(), integration.connectionId())))
             return noProvider();
         var row = thread.get();
+        if (!Objects.equals(row.getConnectionId(), integration.connectionId())
+                || !Objects.equals(row.getSlackTeamId(), integration.providerAccountId())) return noProvider();
         var readability = projection.threadReadability(
                 row.getWorkspaceId(),
                 Objects.requireNonNull(integration.providerAccountId()),

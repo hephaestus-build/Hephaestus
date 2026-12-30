@@ -172,9 +172,10 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
         projector.forEachWorkspaceMessage(WORKSPACE, message -> fail("A message was read"));
 
-        verify(messageRepository, never()).isMessageReadable(anyLong(), anyString(), anyString(), anyString());
+        verify(messageRepository, never())
+                .isMessageReadable(anyLong(), anyLong(), anyString(), anyString(), anyString());
         verify(messageRepository, never()).countReadableTurns(anyLong(), anyString(), anyString(), anyString());
-        verify(messageRepository, never()).streamWorkspaceMessages(anyLong(), anyString());
+        verify(messageRepository, never()).streamWorkspaceMessages(anyLong(), anyLong(), anyString());
     }
 
     @Test
@@ -408,7 +409,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     private void threads(Object[]... rows) {
         when(threadRepository.findParticipatingThreadRows(
-                        WORKSPACE, "T1", DEVELOPER, SlackThreadProjector.MAX_THREADS + 1))
+                        WORKSPACE, 21L, "T1", DEVELOPER, SlackThreadProjector.MAX_THREADS + 1))
                 .thenReturn(List.of(rows));
     }
 

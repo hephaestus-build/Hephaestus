@@ -29,10 +29,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * The consent lifecycle state of one allow-listed channel, if the row exists. Read by the ingest
      * gate: a message is only persisted when this is {@link ConsentState#ACTIVE}.
      */
-    @Query("SELECT c.consentState FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
+    @Query("SELECT c.consentState FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND"
+            + " c.connectionId=:connectionId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<ConsentState> findConsentState(
             @Param("workspaceId") Long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("teamId") String teamId,
             @Param("slackChannelId") String slackChannelId);
 

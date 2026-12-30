@@ -269,7 +269,7 @@ public class SlackHistoryReconciler {
         Map<String, Message> returned = new HashMap<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channel) || !budget.acquire(cancelled)) {
+            if (!active(connection, channel) || !budget.acquire(cancelled)) {
                 return null;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
@@ -298,7 +298,7 @@ public class SlackHistoryReconciler {
         Set<String> present = new HashSet<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channel) || !repliesBudget.acquire(cancelled)) {
+            if (!active(connection, channel) || !repliesBudget.acquire(cancelled)) {
                 return false;
             }
             HistoryPage page;
@@ -323,9 +323,13 @@ public class SlackHistoryReconciler {
         return true;
     }
 
-    private boolean active(long workspaceId, SlackMonitoredChannel channel) {
+    private boolean active(MessageGrant connection, SlackMonitoredChannel channel) {
         return monitoredChannelRepository
-                        .findConsentState(workspaceId, channel.getSlackTeamId(), channel.getSlackChannelId())
+                        .findConsentState(
+                                connection.workspaceId(),
+                                connection.connectionId(),
+                                channel.getSlackTeamId(),
+                                channel.getSlackChannelId())
                         .orElse(null)
                 == ConsentState.ACTIVE;
     }

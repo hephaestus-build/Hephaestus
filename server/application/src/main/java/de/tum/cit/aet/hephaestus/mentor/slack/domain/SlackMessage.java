@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * An ingested Slack message — the PII-bearing content surface. Stores text and bounded current details separately. Workspace-scoped (scalar {@code workspaceId}), idempotent
- * on {@code (workspaceId, slackTeamId, slackChannelId, slackTs)}. {@code editedAt}/{@code deletedAt} carry Slack
+ * on {@code (workspaceId, connectionId, slackTeamId, slackChannelId, slackTs)}. {@code editedAt}/{@code deletedAt} carry Slack
  * {@code message_changed}/{@code message_deleted} tombstones (GDPR Art. 17). {@code idx_slack_message_ingest}
  * drives the bounded-retention sweep; {@code idx_slack_message_thread} covers the {@code slack_thread_ts} branch
  * of the thread-read query ({@code uk_slack_message} already covers its {@code slack_ts} branch).
@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_slack_message",
-                    columnNames = {"workspace_id", "slack_team_id", "slack_channel_id", "slack_ts"})
+                    columnNames = {"workspace_id", "connection_id", "slack_team_id", "slack_channel_id", "slack_ts"})
         },
         indexes = {
             @Index(name = "idx_slack_message_ingest", columnList = "workspace_id, ingested_at"),
@@ -50,6 +50,10 @@ public class SlackMessage {
 
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
+
+    /** An unproven import is never reassigned when the workspace reconnects. */
+    @Column(name = "connection_id", updatable = false)
+    private @Nullable Long connectionId;
 
     @Column(name = "slack_team_id", nullable = false, length = 32)
     private String slackTeamId;

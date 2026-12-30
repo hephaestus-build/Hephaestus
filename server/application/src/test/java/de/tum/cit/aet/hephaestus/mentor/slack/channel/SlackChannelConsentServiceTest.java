@@ -156,6 +156,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         c.setId(1L);
         c.setWorkspaceId(WS);
         c.setSlackTeamId("T1");
+        c.setConnectionId(5L);
         c.setSlackChannelId(CHANNEL);
         c.setConsentState(state);
         c.setConsentAnnouncedAt(announcedAt);

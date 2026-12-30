@@ -125,7 +125,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
         when(participants.admitIngestionWrite(42L, "T1", "U1", "1790000000.000100"))
                 .thenReturn(true);
         when(channels.holdForWrite(42L, "C1")).thenReturn(Optional.of(7L));
-        when(channels.findConsentState(42L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
+        when(channels.findConsentState(42L, 1L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
         var event = MAPPER.createObjectNode()
                 .put("type", "message")
                 .put("channel", "C1")

@@ -87,7 +87,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         lenient().when(slackMessageService.connection(WS)).thenReturn(Optional.of(CONNECTION));
         lenient().when(retention.retentionDays(WS)).thenReturn(30);
         lenient()
-                .when(monitoredChannelRepository.findConsentState(WS, TEAM, CHANNEL))
+                .when(monitoredChannelRepository.findConsentState(WS, 17L, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any()))
@@ -127,6 +127,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         SlackMonitoredChannel c = new SlackMonitoredChannel();
         c.setWorkspaceId(WS);
         c.setSlackTeamId(TEAM);
+        c.setConnectionId(17L);
         c.setSlackChannelId(CHANNEL);
         c.setConsentState(ConsentState.ACTIVE);
         c.setConsentAnnouncedAt(announcedAt);
@@ -139,7 +140,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     private SlackMonitoredChannel earlierChannel() {
         SlackMonitoredChannel earlier = channel(ANNOUNCED, null);
         earlier.setSlackChannelId("C0");
-        when(monitoredChannelRepository.findConsentState(WS, TEAM, "C0")).thenReturn(Optional.of(ConsentState.ACTIVE));
+        when(monitoredChannelRepository.findConsentState(WS, 17L, TEAM, "C0"))
+                .thenReturn(Optional.of(ConsentState.ACTIVE));
         lenient()
                 .when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq("C0"), any(), any()))
                 .thenReturn(1);
@@ -341,7 +343,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void consentRevokedMidSync_stopsBeforeTheNextRequest_andNeverAdvances() {
         stubChannels(channel(ANNOUNCED, null));
-        when(monitoredChannelRepository.findConsentState(WS, TEAM, CHANNEL))
+        when(monitoredChannelRepository.findConsentState(WS, 17L, TEAM, CHANNEL))
                 .thenReturn(Optional.of(ConsentState.REVOKED));
 
         var summary = service.syncWorkspace(WS);

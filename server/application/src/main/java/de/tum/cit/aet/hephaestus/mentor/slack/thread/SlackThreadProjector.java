@@ -96,18 +96,18 @@ public class SlackThreadProjector implements ThreadProjection {
     public boolean isMessageReadable(long workspaceId, String channelId, String messageTs) {
         return connections
                 .findActive(workspaceId)
-                .map(MessageTeam::teamId)
-                .filter(teamId -> messageRepository.isMessageReadable(workspaceId, teamId, channelId, messageTs))
+                .filter(team -> messageRepository.isMessageReadable(
+                        workspaceId, team.connection().connectionId(), team.teamId(), channelId, messageTs))
                 .isPresent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public void forEachWorkspaceMessage(long workspaceId, Consumer<ObjectNode> consumer) {
-        String teamId =
-                connections.findActive(workspaceId).map(MessageTeam::teamId).orElse(null);
-        if (teamId == null) return;
-        try (var messages = messageRepository.streamWorkspaceMessages(workspaceId, teamId)) {
+        var team = connections.findActive(workspaceId).orElse(null);
+        if (team == null) return;
+        try (var messages = messageRepository.streamWorkspaceMessages(
+                workspaceId, team.connection().connectionId(), team.teamId())) {
             messages.forEach(message -> {
                 recordNative(message.getAuthorSlackUserId(), message.getSlackTeamId());
                 ObjectNode record = objectMapper.createObjectNode();
@@ -159,13 +159,10 @@ public class SlackThreadProjector implements ThreadProjection {
 
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
-        String team = connections
-                .findUse(workspaceId)
-                .allowed()
-                .map(MessageTeam::teamId)
-                .filter(id -> !id.isBlank())
-                .orElse(null);
-        if (team == null) return unavailable(root, "Slack is not connected or not active for this workspace.");
+        var grant = connections.findUse(workspaceId).allowed().orElse(null);
+        if (grant == null || grant.teamId().isBlank())
+            return unavailable(root, "Slack is not connected or not active for this workspace.");
+        String team = grant.teamId();
         // A read never registers the Slack provider. Without its row, no account has a Slack identity yet.
         List<String> subjects = linkedSubjects(audienceAccountId, team);
         // An opted-out author's messages are never stored, so their threads cannot be found either.
@@ -180,7 +177,7 @@ public class SlackThreadProjector implements ThreadProjection {
                     "This developer's account has no linked identity in the workspace's Slack, so their Slack"
                             + " conversations are unknown, not none.");
 
-        List<ThreadKey> found = findParticipatingThreads(workspaceId, team, audienceAccountId);
+        List<ThreadKey> found = findParticipatingThreads(workspaceId, grant, audienceAccountId);
         List<ThreadKey> threads = found.subList(0, Math.min(found.size(), MAX_THREADS));
         ArrayNode conversations = root.putArray("conversations");
         for (ThreadKey key : threads) {
@@ -364,9 +361,9 @@ public class SlackThreadProjector implements ThreadProjection {
      * Newest-active first. GIN-backed membership test ({@code = ANY}), via the native
      * {@link de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository#findParticipatingThreadRows}.
      */
-    private List<ThreadKey> findParticipatingThreads(long workspaceId, String teamId, long audienceAccountId) {
-        List<Object[]> rows =
-                threadRepository.findParticipatingThreadRows(workspaceId, teamId, audienceAccountId, MAX_THREADS + 1);
+    private List<ThreadKey> findParticipatingThreads(long workspaceId, MessageTeam grant, long audienceAccountId) {
+        List<Object[]> rows = threadRepository.findParticipatingThreadRows(
+                workspaceId, grant.connection().connectionId(), grant.teamId(), audienceAccountId, MAX_THREADS + 1);
         List<ThreadKey> keys = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             keys.add(new ThreadKey((String) row[0], (String) row[1], (String) row[2], ((Number) row[3]).longValue()));
