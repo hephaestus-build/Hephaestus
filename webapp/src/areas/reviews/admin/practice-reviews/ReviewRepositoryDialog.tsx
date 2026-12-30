@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { describeText, referenceScope } from "@/integrations/items/ladder";
 import { isAvailableReference } from "@/lib/item-reference";
 
@@ -28,7 +29,13 @@ import {
 } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
 import { formatCapUsd } from "@/lib/money";
 import { reviewBudgetError } from "@/lib/review-budget";
@@ -82,8 +89,15 @@ function ReviewRepositoryForm({
 		repositories.status === "ready"
 			? repositories.options.filter(({ reference }) => isAvailableReference(reference))
 			: [];
-	const chosen = options.some(({ itemId }) => itemId === selection) ? selection : null;
-	const scope = referenceScope(options.map(({ reference }) => reference));
+	const references = options.map(({ reference }) => reference);
+	const scope = referenceScope(references);
+	const items = options.map(({ itemId, reference }) => ({
+		value: itemId,
+		label: describeText(reference, "placed", undefined, scope),
+		content: <ItemReference to={reference} level="placed" interactive={false} />,
+	}));
+	const selected = items.find(({ value }) => value === selection);
+	const chosen = selected?.value ?? null;
 	const budgetError = reviewBudgetError(budget);
 	const missingRepository = submitted && chosen === null && options.length > 0;
 	const shownBudgetError = submitted ? budgetError : null;
@@ -123,26 +137,33 @@ function ReviewRepositoryForm({
 						) : (
 							<>
 								<FieldLabel>Repository</FieldLabel>
-								<Select
-									items={options.map((option) => ({
-										value: option.itemId,
-										label: describeText(option.reference, "placed", undefined, scope),
-									}))}
-									value={chosen}
-									disabled={pending || options.length === 0}
-									onValueChange={setSelection}
-								>
-									<SelectTrigger className="w-full">
-										<SelectValue
-											placeholder={
-												repositories.status === "loading"
-													? "Loading repositories…"
-													: "Choose a monitored repository"
-											}
-										/>
-									</SelectTrigger>
-									<SelectContent aria-label="Monitored repositories" />
-								</Select>
+								<ItemScope items={references}>
+									<Select
+										items={items}
+										value={chosen}
+										disabled={pending || options.length === 0}
+										onValueChange={setSelection}
+									>
+										<SelectTrigger className="w-full">
+											{selected?.content ?? (
+												<SelectValue
+													placeholder={
+														repositories.status === "loading"
+															? "Loading repositories…"
+															: "Choose a monitored repository"
+													}
+												/>
+											)}
+										</SelectTrigger>
+										<SelectContent aria-label="Monitored repositories">
+											{items.map(({ value, label, content }) => (
+												<SelectItem key={value} value={value} label={label}>
+													{content}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								</ItemScope>
 							</>
 						)}
 						{repositories.status === "ready" && repositories.options.length === 0 && (
