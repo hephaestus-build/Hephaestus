@@ -56,7 +56,14 @@ public class RuntimeClient {
 
     public JsonNode control(
             long workspace, UUID run, String principal, long generation, String audience, boolean erase) {
-        String op = erase ? "erase" : "stop";
+        return control(workspace, run, principal, generation, audience, erase ? "erase" : "stop");
+    }
+
+    public JsonNode status(long workspace, UUID run, String principal, long generation, String audience) {
+        return control(workspace, run, principal, generation, audience, "status");
+    }
+
+    private JsonNode control(long workspace, UUID run, String principal, long generation, String audience, String op) {
         var body = JsonNodeFactory.instance.objectNode().put("op", op).put("generation", generation);
         body.putObject("owner").put("kind", "run").put("id", run.toString());
         return post(

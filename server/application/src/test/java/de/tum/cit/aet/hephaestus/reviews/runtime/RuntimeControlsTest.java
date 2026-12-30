@@ -107,4 +107,19 @@ class RuntimeControlsTest {
         verify(client).control(5, run.getRunId(), "system", 1, "PERSONAL", true);
         verifyNoInteractions(reviews);
     }
+
+    @Test
+    void shouldStopOnlyTheEndedRunWhileASiblingIsStillActive() {
+        var request = command(false);
+        when(runs.findByWorkspaceIdAndRunId(5, run.getRunId())).thenReturn(Optional.of(run));
+        controls.deliver(request);
+        verifyNoInteractions(client);
+        run.record(0, true, Instant.EPOCH);
+        var reply = RuntimeProtocol.object().put("ok", true);
+        reply.putObject("value").put("state", "canceled");
+        when(client.control(5, run.getRunId(), "account:13", 1, "PERSONAL", false))
+                .thenReturn(reply);
+        controls.deliver(request);
+        verify(client).control(5, run.getRunId(), "account:13", 1, "PERSONAL", false);
+    }
 }

@@ -31,16 +31,18 @@ public class RuntimeControls {
             long workspaceId, UUID reviewId, UUID runId, String audience, long generation, boolean erase) {}
 
     public void request(Review review, boolean erase) {
-        for (var run : runs.findByWorkspaceIdAndReviewId(review.getWorkspaceId(), review.getId())) {
-            var binding = RuntimeBinding.of(review, run.getRunId());
-            events.publishEvent(new Command(
-                    binding.workspace(),
-                    review.getId(),
-                    binding.run(),
-                    binding.audience(),
-                    binding.generation(),
-                    erase));
-        }
+        for (var run : runs.findByWorkspaceIdAndReviewId(review.getWorkspaceId(), review.getId()))
+            publish(review, run, erase);
+    }
+
+    void stop(Review review, ReviewRun run) {
+        publish(review, run, false);
+    }
+
+    private void publish(Review review, ReviewRun run, boolean erase) {
+        var binding = RuntimeBinding.of(review, run.getRunId());
+        events.publishEvent(new Command(
+                binding.workspace(), review.getId(), binding.run(), binding.audience(), binding.generation(), erase));
     }
 
     /** Resolve routing IDs before the parent's cascade removes the assignments. */
@@ -68,7 +70,11 @@ public class RuntimeControls {
         if (!binding.audience().equals(command.audience()) || binding.generation() != command.generation())
             return Optional.empty();
         if (command.erase()) return review.getRuntimePin() == null ? Optional.of("system") : Optional.empty();
-        if (!review.isCancelRequested() && !review.getStatus().isTerminal()) return Optional.empty();
+        if (!review.isCancelRequested()
+                && !review.getStatus().isTerminal()
+                && runs.findByWorkspaceIdAndRunId(workspace, command.runId())
+                        .filter(r -> r.getEndedAt() != null)
+                        .isEmpty()) return Optional.empty();
         return Optional.of(binding.principal());
     }
 

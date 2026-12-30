@@ -82,7 +82,7 @@ class RunAuthority {
 
     <T> T held(long workspace, UUID runId, Function<Locked, T> action) {
         return transactions.writeOfWorkspace(workspace, () -> {
-            require(transactions.tryShareContext(workspace), "stale");
+            if (!transactions.tryShareContext(workspace)) throw new IllegalStateException("Review authority is busy");
             var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
             // A projection keeps the unlocked parent out of the persistence context.
             // Account absorption can change a recipient between the first read and the lock.

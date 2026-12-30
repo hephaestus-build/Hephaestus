@@ -165,11 +165,31 @@ class RunOutcomes {
         gaps(targets.findByWorkspaceIdAndReviewIdOrderById(event.workspaceId(), event.reviewId()), "STOPPED");
     }
 
+    /** Only an absent, unacknowledged run can start again. Never issue a second purchase to repair a lost run. */
+    boolean reconcile(RunAuthority.Locked locked, String state) {
+        var run = locked.run();
+        if (run.getEndedAt() != null) return true;
+        if ("absent".equals(state) && run.getStartAckAt() == null) return false;
+        switch (state) {
+            case "queued", "running", "waiting" -> run.acknowledge(clock.instant());
+            default -> {
+                String reason = "absent".equals(state) ? "UNAVAILABLE" : RuntimeProtocol.gap(state, "");
+                run.record(run.getLastPosition(), true, clock.instant());
+                gaps(locked.targets(), reason);
+                seal(locked.review());
+            }
+        }
+        return true;
+    }
+
     void fail(long workspace, UUID runId, String reason) {
         var reviewId = runs.review(workspace, runId).orElseThrow();
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
         var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
-        if (run.getEndedAt() != null || run.getStartAckAt() != null) return;
+        if (run.getEndedAt() != null) return;
+        if ("WITHHELD".equals(reason)) {
+            if (review.getRuntimePin() != null) controls.stop(review, run);
+        } else if (run.getStartAckAt() != null) return;
         run.record(run.getLastPosition(), true, clock.instant());
         gaps(
                 targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()

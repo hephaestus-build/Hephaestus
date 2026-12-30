@@ -13,15 +13,16 @@ import org.springframework.data.jpa.repository.Query;
 
 interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     @Query("""
-        select r.runId from ReviewRun r where r.workspaceId=:workspaceId and r.startAckAt is null
-        and r.endedAt is null order by coalesce(r.lastStartAttemptAt,r.queuedAt), r.runId limit 32
+        select r.runId from ReviewRun r where r.workspaceId=:workspaceId and r.endedAt is null
+        and (r.startAckAt is null or coalesce(r.lastStartAttemptAt,r.startAckAt) <= :checkBefore)
+        order by coalesce(r.lastStartAttemptAt,r.queuedAt), r.runId limit 32
         """)
-    List<UUID> pending(long workspaceId);
+    List<UUID> pending(long workspaceId, Instant checkBefore);
 
     @Modifying
     @Query("""
         update ReviewRun r set r.lastStartAttemptAt= :at
-        where r.workspaceId=:workspaceId and r.runId=:run and r.startAckAt is null and r.endedAt is null
+        where r.workspaceId=:workspaceId and r.runId=:run and r.endedAt is null
         """)
     int rotate(long workspaceId, UUID run, Instant at);
 

@@ -50,7 +50,8 @@ class RuntimeStarts {
     @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M")
     public void dispatch() {
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {
-            for (var run : transactions.writeOfWorkspace(workspace, () -> runs.pending(workspace))) {
+            for (var run : transactions.writeOfWorkspace(
+                    workspace, () -> runs.pending(workspace, clock.instant().minusSeconds(60)))) {
                 try {
                     start(workspace, run);
                 } catch (RuntimeException unavailable) {
@@ -106,6 +107,12 @@ class RuntimeStarts {
         if (proposed.isEmpty()) return;
         var request = proposed.orElseThrow();
         var binding = request.binding();
+        // The pin commits before transport. A lost reply can hide a running or already completed workflow.
+        if (request.pin() != null) {
+            var status = client.status(workspace, run, binding.principal(), binding.generation(), binding.audience());
+            require(status.path("ok").isBoolean() && status.path("ok").booleanValue(), "unavailable");
+            if (reconcile(binding, status)) return;
+        }
         JsonNode pin;
         try {
             pin = request.pin() != null
@@ -128,7 +135,7 @@ class RuntimeStarts {
             fail(workspace, run, "denied".equals(refused.getMessage()) ? "WITHHELD" : "UNAVAILABLE");
             return;
         }
-        JsonNode body;
+        Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
                 held.active();
@@ -137,9 +144,9 @@ class RuntimeStarts {
                         binding.equals(held.binding())
                                 && review.getId().equals(request.review())
                                 && review.getItemId() == request.item()
-                                && request.revision().equals(review.getItemVersion())
-                                && held.run().getStartAckAt() == null,
+                                && request.revision().equals(review.getItemVersion()),
                         "stale");
+                if (held.run().getStartAckAt() != null) return Optional.empty();
                 if (review.getRuntimePin() == null) {
                     review.setRuntimeManifestId(UUID.fromString(text(pin.path("manifest"), "id")));
                     review.setRuntimePin(pin);
@@ -152,26 +159,31 @@ class RuntimeStarts {
                                 Objects.requireNonNull(review.getRuntimePin())),
                         "denied");
                 require(review.start(clock.instant()), "stale");
-                return body(held, Objects.requireNonNull(review.getRuntimePin()));
+                return Optional.of(body(held, Objects.requireNonNull(review.getRuntimePin())));
             });
         } catch (IllegalArgumentException refused) {
             fail(workspace, run, "WITHHELD");
             return;
         }
+        if (body.isEmpty()) return;
         var reply = client.start(
-                workspace, binding.owner(), binding.principal(), binding.generation(), binding.audience(), body);
+                workspace,
+                binding.owner(),
+                binding.principal(),
+                binding.generation(),
+                binding.audience(),
+                body.orElseThrow());
         if (reply.path("ok").isBoolean() && !reply.path("ok").booleanValue()) {
             fail(workspace, run, "WORKFLOW_FAILED");
             return;
         }
-        require(
-                reply.path("ok").isBoolean()
-                        && Set.of("queued", "running", "waiting", "finished", "failed", "canceled")
-                                .contains(text(reply.path("value"), "state")),
-                "invalid");
-        authority.held(workspace, run, held -> {
-            held.run().acknowledge(clock.instant());
-            return true;
+        require(reply.path("ok").isBoolean() && reconcile(binding, reply), "invalid");
+    }
+
+    private boolean reconcile(RuntimeBinding binding, JsonNode reply) {
+        return authority.held(binding.workspace(), binding.run(), held -> {
+            require(binding.equals(held.binding()), "denied");
+            return outcomes.reconcile(held, text(reply.path("value"), "state"));
         });
     }
 

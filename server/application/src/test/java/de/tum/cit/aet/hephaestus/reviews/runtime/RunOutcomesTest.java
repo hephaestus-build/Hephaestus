@@ -71,11 +71,13 @@ class RunOutcomesTest {
     private final ReviewClosure closure = mock(ReviewClosure.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
             targets,
-            mock(ReviewRepository.class),
+            reviews,
             practices,
             items,
             mock(FeedbackModeQuery.class),
@@ -84,7 +86,7 @@ class RunOutcomesTest {
             json,
             events,
             Clock.systemUTC(),
-            mock(RuntimeControls.class));
+            controls);
     private final RunJudgment evidence = new RunJudgment(Map.of(
             "a",
             new PinnedSources.Entry(
@@ -215,5 +217,60 @@ class RunOutcomesTest {
         assertThat(warrant).isNotNull();
         assertThat(warrant.lookedFor()).isEqualTo("reviewed");
         assertThat(warrant.boundary()).isEqualTo("discussion");
+    }
+
+    @Test
+    void shouldRecoverAfterLosingTheStartReplyAndThenTheEndEventWithoutLosingAResult() {
+        var selected = selected();
+        var result = UUID.randomUUID();
+        target.close("first", answer(), result, null, Instant.EPOCH);
+        var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
+        var both = List.of(target, other);
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of());
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
+        assertThat(outcomes.reconcile(locked, "absent")).isFalse();
+        assertThat(run.getStartAckAt()).isNull();
+        assertThat(outcomes.reconcile(locked, "waiting")).isTrue();
+        assertThat(run.getStartAckAt()).isNotNull();
+        assertThat(run.getEndedAt()).isNull();
+        assertThatThrownBy(() -> outcomes.reconcile(locked, "unknown")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(other.getClosedAt()).isNull();
+        assertThat(outcomes.reconcile(locked, "failed")).isTrue();
+        assertThat(outcomes.reconcile(locked, "failed")).isTrue();
+        assertThat(run.getEndedAt()).isNotNull();
+        assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
+        assertThat(target.getResultId()).isEqualTo(result);
+        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verifyNoInteractions(events, claims);
+    }
+
+    @Test
+    void shouldNeverRestartAnAcknowledgedRunAfterRuntimeStorageLoss() {
+        var locked = selected();
+        run.acknowledge(Instant.EPOCH);
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
+        assertThat(outcomes.reconcile(locked, "absent")).isTrue();
+        assertThat(target.getReason()).isEqualTo("UNAVAILABLE");
+        assertThat(run.getEndedAt()).isNotNull();
+    }
+
+    @Test
+    void shouldStopAnAcknowledgedRunWhenConsentIsWithdrawnButIgnoreALateTransportError() {
+        run.acknowledge(Instant.EPOCH);
+        review.setRuntimePin(RuntimeProtocol.object());
+        when(runs.review(7, run.getRunId())).thenReturn(Optional.of(review.getId()));
+        when(reviews.lockByIdAndWorkspaceId(review.getId(), 7)).thenReturn(Optional.of(review));
+        when(runs.findByWorkspaceIdAndRunId(7, run.getRunId())).thenReturn(Optional.of(run));
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target));
+        outcomes.fail(7, run.getRunId(), "WORKFLOW_FAILED");
+        assertThat(run.getEndedAt()).isNull();
+        outcomes.fail(7, run.getRunId(), "WITHHELD");
+        assertThat(target.getReason()).isEqualTo("WITHHELD");
+        assertThat(run.getEndedAt()).isNotNull();
+        verify(controls).stop(review, run);
+        verifyNoInteractions(events, claims);
     }
 }
