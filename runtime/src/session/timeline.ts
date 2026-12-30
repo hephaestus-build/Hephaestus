@@ -3,6 +3,9 @@ import type { Turn } from "./journal.ts";
 import type { Inspection } from "./wire.ts";
 
 const self = "hephaestus";
+// How often one turn runs. A release can stop the process during one try, and a model can
+// fail in another.
+export const tries = 3;
 export type Posted = Said & {
 	id: string;
 	position: number;
@@ -65,11 +68,17 @@ export class Timeline {
 	get epoch() {
 		return this.kv.get<number>("epoch") ?? 0;
 	}
-	open(room: string, original?: string) {
+	// A conversation has a public id. A converted one keeps the id that it had.
+	open(room: string, original: string = crypto.randomUUID()) {
 		const key = `conversation:${room}`;
 		if (this.kv.get(key) === undefined) {
-			this.kv.put(key, original ?? crypto.randomUUID());
+			this.kv.put(key, original);
+			this.kv.put(`original:${original}`, room);
 		}
+	}
+	// The conversation behind an address: its own name, or its public id.
+	named(room: string) {
+		return this.kv.get<string>(`original:${room}`) ?? room;
 	}
 	location(m: Posted) {
 		const room = m.conversation;
@@ -102,6 +111,7 @@ export class Timeline {
 			status: "QUEUED",
 			surface: surface(turn.asked?.surface),
 			attempt: 0,
+			maxAttempts: tries,
 			change: turn.position,
 			page: turn.asked?.pageContext !== undefined,
 			read: [],
@@ -116,7 +126,7 @@ export class Timeline {
 		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
-			attempt: 1,
+			attempt: turn.try,
 			status: "RUNNING",
 			activity,
 			tool,
@@ -287,7 +297,7 @@ export class Timeline {
 		if (q.section === "changes" && q.after === position) {
 			return { position };
 		}
-		const focus = q.conversation ?? standing;
+		const focus = q.conversation === undefined ? standing : this.named(q.conversation);
 		const inScope = (room: string) =>
 			q.section === "submission" ||
 			q.section === "entry" ||

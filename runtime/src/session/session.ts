@@ -294,7 +294,11 @@ export class Session extends DurableObject<Env> {
 					? success(previous.value ?? { position: previous.position })
 					: refused("conflict");
 			}
-			if (kv.get<boolean>("closed") === true && entry.body.kind !== "erase") {
+			// A closed session starts no work. A deletion, a correction or a receipt still reaches it.
+			if (
+				kv.get<boolean>("closed") === true &&
+				(entry.body.kind === "said" || entry.body.kind === "wake")
+			) {
 				return refused("gone");
 			}
 			await storage.setAlarm(Date.now() + 1);
@@ -693,7 +697,8 @@ export class Session extends DurableObject<Env> {
 		// A new transcript never starts from zero: it opens with the newest messages of its
 		// conversation, as far as a quarter of the model's context holds them.
 		const earlier: Posted[] = [];
-		if (storage.kv.get(`pi:room:${turn.room}`) === undefined) {
+		const opens = storage.kv.get(`pi:room:${turn.room}`) === undefined;
+		if (opens) {
 			let size = 0;
 			for (const message of journal.messages(turn.room).toReversed()) {
 				if (message.turnId === turn.id || message.deleted === true) {
@@ -704,6 +709,11 @@ export class Session extends DurableObject<Env> {
 					break;
 				}
 				earlier.unshift(message);
+			}
+			// A thread hangs on one message of another conversation.
+			const head = journal.head(turn.room);
+			if (head) {
+				earlier.unshift(head);
 			}
 		}
 		const { asked } = turn;
@@ -753,7 +763,7 @@ export class Session extends DurableObject<Env> {
 				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
 				return;
 			}
-			journal.observe(turn, earlier);
+			journal.rests(turn, opens ? earlier : undefined);
 			storage.kv.put(key, content);
 			return content;
 		});
@@ -765,8 +775,7 @@ export class Session extends DurableObject<Env> {
 			return;
 		}
 		this.active.add(turn.position);
-		const fail = (reason: string) =>
-			storage.transactionSync(() => journal.finish(turn, { state: "failed", reason }));
+		const again = (reason: string) => storage.transactionSync(() => journal.again(turn, reason));
 		try {
 			if (this.closing) {
 				return;
@@ -797,10 +806,10 @@ export class Session extends DurableObject<Env> {
 				cx,
 			);
 			await submission.wait(cx);
-			fail("The turn ended without a decision.");
+			again("The turn ended without a decision.");
 		} catch {
 			if (!this.closing) {
-				fail("The turn could not finish.");
+				again("The turn could not finish.");
 			}
 		} finally {
 			this.active.delete(turn.position);

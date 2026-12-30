@@ -240,7 +240,6 @@ export async function restore(
 			} else {
 				kv.put(`parent:${id}`, "main");
 			}
-			kv.put(roomKey, id);
 			kv.put(`metadata:${id}`, row);
 			if (row.read !== null) {
 				kv.put(`read:${id}`, row.read);

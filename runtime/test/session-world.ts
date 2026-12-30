@@ -67,6 +67,8 @@ export class World extends AsyncDisposableStack {
 	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
+	// Answers in a direct message of a tool, by key.
+	readonly sent = new Map<string, string>();
 	// Wakes for sessions that this package does not run.
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
@@ -152,6 +154,10 @@ export class World extends AsyncDisposableStack {
 			}
 			case "retention": {
 				return this.retention;
+			}
+			case "reply": {
+				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
+				return { state: "pending", reason: "Waiting for the tool" };
 			}
 			case "opens": {
 				const { of } = z.object({ of: z.array(z.unknown()) }).parse(body);
@@ -343,11 +349,18 @@ export class World extends AsyncDisposableStack {
 		await this.down;
 	}
 	// Java repeats a request with the same key until it has an answer.
-	async post(address: Address, op: string, key: string, body: object, person?: string) {
+	async post(
+		address: Address,
+		op: string,
+		key: string,
+		body: object,
+		person?: string,
+		headers: Record<string, string> = {},
+	) {
 		for (let attempt = 0; ; attempt += 1) {
 			await this.down;
 			try {
-				return await this.once(address, op, key, body, person);
+				return await this.once(address, op, key, body, person, headers);
 			} catch (error) {
 				if (attempt === 40) {
 					throw error;
@@ -356,7 +369,14 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 	}
-	private async once(address: Address, op: string, key: string, body: object, person?: string) {
+	private async once(
+		address: Address,
+		op: string,
+		key: string,
+		body: object,
+		person: string | undefined,
+		headers: Record<string, string>,
+	) {
 		const response = await fetch(
 			`http://127.0.0.1:${String(this.host?.port)}/internal/runtime/${op}`,
 			{
@@ -368,6 +388,7 @@ export class World extends AsyncDisposableStack {
 					"x-runtime-generation": "1",
 					"x-runtime-owner": `session:${address}`,
 					"x-runtime-audience": address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
+					...headers,
 				},
 				body: JSON.stringify({ workspace: this.workspace, key, body, op }),
 			},

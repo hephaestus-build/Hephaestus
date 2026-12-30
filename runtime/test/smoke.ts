@@ -724,57 +724,6 @@ async function erasure() {
 	});
 	assert.deepEqual(await req.json(), { ok: false, reason: "gone" });
 }
-async function resultEvent(
-	result: string,
-	person: string,
-	overrides: Record<string, string> = {},
-	review = "review",
-) {
-	const key = `${result}/${person}`;
-	const event = {
-		to: { kind: "mentor", person },
-		cause: { source: "review", id: key, at: "2026-02-01T00:00:00Z" },
-		event: { kind: "result", review, result },
-	};
-	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
-		method: "POST",
-		headers: {
-			...headers,
-			"x-runtime-owner": `mentor:${person}`,
-			"x-runtime-principal": `account:${person}`,
-			...overrides,
-		},
-		body: JSON.stringify({ op: "event", workspace: "17", key, body: event }),
-	});
-	return response.json();
-}
-async function notify() {
-	const first = { ok: true, value: { position: 1 } };
-	const next = randomUUID();
-	const id = randomUUID();
-	const invalid: Record<string, string>[] = [
-		{ "x-runtime-owner": "mentor:8" },
-		{ "x-runtime-principal": "account:8" },
-		{ "x-runtime-workspace": "18" },
-		{ "x-runtime-generation": "2" },
-		{ "x-runtime-audience": "OPERATIONAL" },
-	];
-	for (const override of invalid) {
-		assert.deepEqual(await resultEvent(id, "7", override), { ok: false, reason: "denied" });
-	}
-	assert.deepEqual(await Promise.all([resultEvent(id, "7"), resultEvent(id, "7")]), [first, first]);
-	await interrupt("notify");
-	assert.deepEqual(await resultEvent(id, "7"), first);
-	assert.deepEqual(await resultEvent(id, "7", {}, "changed"), { ok: false, reason: "conflict" });
-	assert.deepEqual(await resultEvent(id, "8"), first);
-	// Incoming events and the Activity they cause now share a sequence.
-	const second = await resultEvent(next, "7", { "x-runtime-audience": "BOARD" });
-	assert.match(
-		JSON.stringify(second),
-		/^\{"ok":true,"value":\{"position":(?:[2-9]|[1-9]\d+)\}\}$/u,
-	);
-	assert.deepEqual(await resultEvent(next, "7", { "x-runtime-audience": "BOARD" }), second);
-}
 async function wake() {
 	for (let n = 0; n < 40 && !records.some((r) => r.includes('"waiting"')); n += 1) {
 		await delay(50);
@@ -865,9 +814,6 @@ async function exercise() {
 	await stopping;
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
-	if (fault === "notify") {
-		await notify();
-	}
 	if (fault === "timeout") {
 		inspectDetails();
 		await erasure();

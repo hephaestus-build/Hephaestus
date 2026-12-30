@@ -10,7 +10,6 @@ for (const scenario of [
 	"wide",
 	"parts",
 	"overlap",
-	"notify",
 	"isolated",
 	"trial",
 	"sibling",
@@ -47,9 +46,13 @@ for (const scenario of [
 await test("calibration session", () => {
 	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
 });
-await test("mentor session", () => {
-	execFileSync(execPath, ["test/mentor-workerd.ts"], { cwd });
-});
-await test("mentor account absorption", () => {
-	execFileSync(execPath, ["test/mentor-absorption.ts"], { cwd });
-});
+for (const [name, file] of [
+	["sessions that work together", "session-workerd"],
+	["what a session shows and accepts", "session-door"],
+	["retention of a session", "session-retention"],
+	["one Mentor from two accounts", "session-absorption"],
+]) {
+	await test(String(name), () => {
+		execFileSync(execPath, [`test/${String(file)}.ts`], { cwd });
+	});
+}

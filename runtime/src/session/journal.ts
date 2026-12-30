@@ -17,7 +17,7 @@ import type { Together } from "#src/together/contract.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, type Posted, type State } from "./timeline.ts";
+import { Timeline, tries, type Posted, type State } from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -52,8 +52,9 @@ export interface Turn {
 	// Ids of problems, plan entries and threads that the turn read. A text for a person names none.
 	known: string[];
 	calls: Call[];
-	// Raised when the transcript is built again.
+	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
+	try: number;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
 }
@@ -198,6 +199,7 @@ export class Journal {
 			known: [],
 			calls: [],
 			epoch: 0,
+			try: 1,
 		};
 		this.timeline.start(turn, at);
 		this.kv.put(key("pending:", position), turn);
@@ -290,10 +292,28 @@ export class Journal {
 			}
 		}
 	}
-	finish(turn: Turn, end: End, text?: string) {
-		if (!this.kv.delete(key("pending:", turn.position))) {
+	// The turn ended without a decision: the process stopped during a model call, the model
+	// could not answer, or it called no tool. What the turn did has keys, so it can run again.
+	again(tried: Turn, reason: string) {
+		const turn = this.turn(tried.position);
+		// A turn whose transcript was built again meanwhile runs again anyway.
+		if (!turn || turn.epoch !== tried.epoch) {
 			return;
 		}
+		if (turn.try === tries) {
+			this.finish(turn, { state: "failed", reason });
+			return;
+		}
+		this.kv.delete(`pi:input:${turn.position}`);
+		this.save({ ...turn, try: turn.try + 1, epoch: turn.epoch + 1 });
+	}
+	finish({ position }: Turn, end: End, text?: string) {
+		// The stored turn knows every call that it made. The caller's copy can be older.
+		const turn = this.turn(position);
+		if (!turn) {
+			return;
+		}
+		this.kv.delete(key("pending:", position));
 		const reason = "reason" in end ? end.reason : undefined;
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const common = { kind: "act", conversation: turn.room, turn: turn.id } as const;
@@ -351,6 +371,16 @@ export class Journal {
 			reason: reason ?? end.state,
 		});
 	}
+	// What an answer rests on: its question and what the model could read. A transcript that
+	// goes on holds everything before it, and the answer before this one already rests on that.
+	rests(turn: Turn, opened: readonly Posted[] | undefined) {
+		const room = this.messages(turn.room);
+		const last = room.findLastIndex((m) => m.sender === self);
+		this.observe(turn, [
+			...(opened ?? room.slice(Math.max(0, last))),
+			...room.filter((m) => m.turnId === turn.id),
+		]);
+	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
 		const uses = new Set(this.kv.get<number[]>(name));
@@ -375,6 +405,12 @@ export class Journal {
 	}
 	messages(room: string) {
 		return this.rows<Posted>("message:").filter((m) => m.conversation === room);
+	}
+	// The message that a thread hangs on.
+	head(room: string) {
+		return room.startsWith("thread:")
+			? this.rows<Posted>("message:").find((m) => m.id === room.slice(7) && m.deleted !== true)
+			: undefined;
 	}
 	// A conversation finds only what all its readers may open.
 	history(query: History, from: Conversation): HistoryPage {
@@ -521,19 +557,25 @@ export class Journal {
 		if (event.text !== null && !newerRevision(previous, event.revision, at)) {
 			return;
 		}
-		this.redact(previous.conversation, previous.nativeId);
-		if (event.text !== null) {
-			if (previous.imported === true) {
-				this.kv.put(`slack:${previous.id}`, place);
-			}
+		if (event.text === null) {
+			this.redact(previous.conversation, previous.nativeId);
+		} else {
+			// The answers to the earlier words stay. No transcript and no note keeps those words,
+			// and a question that waits for its answer is answered in its new words.
 			this.kv.put(key("message:", previous.position), {
 				...previous,
 				text: event.text,
 				revision: event.revision,
 				edited: at,
 				change: this.next(),
-				turnId: undefined,
 			});
+			this.memory.lost([{ kind: "message", id: previous.nativeId }]);
+			for (const turn of this.pending()) {
+				if (turn.id === previous.turnId && turn.asked) {
+					this.save({ ...turn, asked: { ...turn.asked, text: event.text } });
+				}
+			}
+			this.reset();
 		}
 		this.record(cause, {
 			kind: "edited",
@@ -816,9 +858,10 @@ export class Journal {
 			this.kv.delete(`read:${room}`);
 			this.kv.delete(`conversation:${room}`);
 			this.kv.delete(`parent:${room}`);
-			const metadata = this.kv.get<{ id: string }>(`metadata:${room}`);
-			if (metadata) {
-				this.kv.delete(`original:${metadata.id}`);
+			for (const [name, named] of this.kv.list<string>({ prefix: "original:" })) {
+				if (named === room) {
+					this.kv.delete(name);
+				}
 			}
 			this.kv.delete(`metadata:${room}`);
 		}
