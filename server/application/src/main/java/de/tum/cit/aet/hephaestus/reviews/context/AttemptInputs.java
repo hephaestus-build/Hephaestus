@@ -148,7 +148,10 @@ public class AttemptInputs {
     }
 
     private List<RecordedFile> complete(ReviewJob job) {
-        var stored = rows.findFiles(job.getWorkspaceId(), job.getId());
+        return verify(rows.findFiles(job.getWorkspaceId(), job.getId()));
+    }
+
+    private static List<RecordedFile> verify(List<ReviewAttemptInputRepository.File> stored) {
         if (stored.isEmpty()) return List.of();
         var files = stored.stream()
                 .map(file -> new RecordedFile(file.getPath(), file.getSha256(), file.getPermissions()))
@@ -168,13 +171,26 @@ public class AttemptInputs {
         return complete(job).stream()
                 .filter(file -> file.path().equals(CAPTURED_INPUTS))
                 .findFirst()
-                .map(file -> {
-                    byte[] content = content(job, file.path());
-                    if (!file.sha256().equals(ProvenanceDigest.sha256Hex(content)))
-                        throw new CheckoutUnverifiedException(
-                                CheckoutUnverifiedException.Reason.MISMATCH, "A recorded file differs from its digest");
-                    return JSON.readValue(content, CapturedInputs.class);
-                });
+                .map(file -> JSON.readValue(
+                        verifiedContent(job, file.path(), file.sha256(), Long.MAX_VALUE), CapturedInputs.class));
+    }
+
+    /** Skip a large change before fetching its bytes. The SQL bound still applies if the row changes after the list. */
+    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
+        var stored = rows.findFiles(job.getWorkspaceId(), job.getId());
+        verify(stored);
+        return stored.stream()
+                .filter(file -> file.getPath().equals(path) && file.getBytes() <= maxBytes)
+                .findFirst()
+                .map(file -> verifiedContent(job, path, file.getSha256(), maxBytes));
+    }
+
+    private byte[] verifiedContent(ReviewJob job, String path, String digest, long maxBytes) {
+        byte[] content = content(job, path, maxBytes);
+        if (!digest.equals(ProvenanceDigest.sha256Hex(content)))
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.MISMATCH, "A recorded file differs from its digest");
+        return content;
     }
 
     /**
@@ -186,7 +202,7 @@ public class AttemptInputs {
         return content(job, path, Long.MAX_VALUE);
     }
 
-    byte[] content(ReviewJob job, String path, long maxBytes) {
+    private byte[] content(ReviewJob job, String path, long maxBytes) {
         byte[] content = rows.findContent(job.getWorkspaceId(), job.getId(), path, maxBytes);
         if (content == null)
             throw new CheckoutUnverifiedException(

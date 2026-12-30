@@ -42,28 +42,23 @@ class HistoryCustodyQueryAdapterTest extends BaseUnitTest {
         var capture = EvidenceSnapshotFixtures.snapshot(mapper);
         var source = EvidenceSnapshotFixtures.availableSource(capture, "scm.pull-request.diff", null);
         EvidenceSnapshotFixtures.file(capture, source, "inputs/sources/scm/diff.patch", "a".repeat(64));
+        var full = mapper.treeToValue(capture.remove("manifest"), JobFolderIndex.class);
+        capture.set("sourceSummary", mapper.valueToTree(full.retained()));
         job.setCapture(capture);
     }
 
     @Test
-    void shouldReadTheCaptureTimeOfTheReviewsOwnJobFromItsFullOrRetiredManifest() {
+    void shouldReadTheCaptureTimeOfTheReviewsOwnJobFromItsSummary() {
         stored(1, job);
         assertThat(capturedAt(1, RuntimeReviewTestData.REVIEW))
                 .containsOnlyKeys(receipt(RuntimeReviewTestData.REVIEW))
                 .containsValue(CAPTURED_AT);
-
-        var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
-        var full = mapper.treeToValue(capture.path("manifest"), JobFolderIndex.class);
-        capture.set("manifest", mapper.valueToTree(full.retained()));
-        assertThat(capture.path("manifest").has("files")).isFalse();
-        stored(1, job);
-        assertThat(capturedAt(1, RuntimeReviewTestData.REVIEW)).containsValue(CAPTURED_AT);
     }
 
     @Test
     void shouldNotReadAJobOfAnotherReviewOrAnotherWorkspace() {
         stored(1, job);
-        when(jobs.findCaptureManifests(2L, List.of(job.getId()))).thenReturn(List.of());
+        when(jobs.findSourceSummaries(2L, List.of(job.getId()))).thenReturn(List.of());
 
         assertThat(capturedAt(1, UUID.randomUUID())).isEmpty();
         assertThat(capturedAt(2, RuntimeReviewTestData.REVIEW)).isEmpty();
@@ -74,27 +69,27 @@ class HistoryCustodyQueryAdapterTest extends BaseUnitTest {
         var undatedJob = RuntimeReviewTestData.job();
         var dated = receipt(RuntimeReviewTestData.REVIEW);
         var undated = new HistoryCustodyQuery.Receipt(RuntimeReviewTestData.REVIEW, undatedJob.getId());
-        var manifest = mapper.writeValueAsString(
-                Objects.requireNonNull(job.getCapture()).path("manifest"));
-        when(jobs.findCaptureManifests(eq(1L), any()))
-                .thenReturn(List.of(manifest(job, manifest), manifest(undatedJob, null)));
+        var summary = mapper.writeValueAsString(
+                Objects.requireNonNull(job.getCapture()).path("sourceSummary"));
+        when(jobs.findSourceSummaries(eq(1L), any()))
+                .thenReturn(List.of(summary(job, summary), summary(undatedJob, null)));
 
         assertThat(adapter.capturedAt(1, List.of(dated, undated))).isEqualTo(Map.of(dated, CAPTURED_AT));
-        verify(jobs).findCaptureManifests(eq(1L), any());
+        verify(jobs).findSourceSummaries(eq(1L), any());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"no capture", "no manifest", "text manifest", "no time", "invalid time", "invalid digest"})
-    void shouldLeaveTheCaptureTimeUnknownWhenTheManifestCannotShowIt(String defect) {
+    @ValueSource(strings = {"no capture", "no summary", "text summary", "no time", "invalid time", "invalid digest"})
+    void shouldLeaveTheCaptureTimeUnknownWhenTheSummaryCannotShowIt(String defect) {
         var capture = (ObjectNode) Objects.requireNonNull(job.getCapture());
-        var manifest = (ObjectNode) capture.path("manifest");
+        var summary = (ObjectNode) capture.path("sourceSummary");
         switch (defect) {
             case "no capture" -> job.setCapture(null);
-            case "no manifest" -> capture.remove("manifest");
-            case "text manifest" -> capture.put("manifest", EvidenceSnapshotFixtures.CAPTURED_AT);
-            case "no time" -> manifest.remove("capturedAt");
-            case "invalid time" -> manifest.put("capturedAt", "yesterday");
-            case "invalid digest" -> manifest.put("catalogDigest", "not-a-digest");
+            case "no summary" -> capture.remove("sourceSummary");
+            case "text summary" -> capture.put("sourceSummary", EvidenceSnapshotFixtures.CAPTURED_AT);
+            case "no time" -> summary.remove("capturedAt");
+            case "invalid time" -> summary.put("capturedAt", "yesterday");
+            case "invalid digest" -> summary.put("catalogDigest", "not-a-digest");
             default -> throw new IllegalArgumentException(defect);
         }
         stored(1, job);
@@ -105,7 +100,7 @@ class HistoryCustodyQueryAdapterTest extends BaseUnitTest {
     @Test
     void shouldPropagateAFailedJobRead() {
         var failure = new DataAccessResourceFailureException("The database is unavailable");
-        when(jobs.findCaptureManifests(1L, List.of(job.getId()))).thenThrow(failure);
+        when(jobs.findSourceSummaries(1L, List.of(job.getId()))).thenThrow(failure);
 
         assertThatThrownBy(() -> capturedAt(1, RuntimeReviewTestData.REVIEW)).isSameAs(failure);
     }
@@ -118,17 +113,17 @@ class HistoryCustodyQueryAdapterTest extends BaseUnitTest {
         return adapter.capturedAt(workspaceId, List.of(receipt(reviewId)));
     }
 
-    /** The repository projects only the manifest out of the stored capture, as SQL's {@code capture->'manifest'}. */
+    /** The repository projects only the summary out of the stored capture, as SQL's {@code capture->'sourceSummary'}. */
     private void stored(long workspaceId, ReviewJob row) {
         var capture = row.getCapture();
-        var manifest = capture == null || capture.path("manifest").isMissingNode()
+        var summary = capture == null || capture.path("sourceSummary").isMissingNode()
                 ? null
-                : mapper.writeValueAsString(capture.path("manifest"));
-        when(jobs.findCaptureManifests(workspaceId, List.of(row.getId()))).thenReturn(List.of(manifest(row, manifest)));
+                : mapper.writeValueAsString(capture.path("sourceSummary"));
+        when(jobs.findSourceSummaries(workspaceId, List.of(row.getId()))).thenReturn(List.of(summary(row, summary)));
     }
 
-    private static ReviewJobRepository.CaptureManifest manifest(ReviewJob row, @Nullable String manifest) {
-        return new ReviewJobRepository.CaptureManifest() {
+    private static ReviewJobRepository.SourceSummary summary(ReviewJob row, @Nullable String summary) {
+        return new ReviewJobRepository.SourceSummary() {
             @Override
             public UUID getId() {
                 return row.getId();
@@ -140,8 +135,8 @@ class HistoryCustodyQueryAdapterTest extends BaseUnitTest {
             }
 
             @Override
-            public @Nullable String getManifest() {
-                return manifest;
+            public @Nullable String getSummary() {
+                return summary;
             }
         };
     }

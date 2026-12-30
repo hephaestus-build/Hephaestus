@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /** The canonical captured-file inventory; domain version strings remain opaque. */
 public final class CapturedEvidence {
@@ -44,13 +42,6 @@ public final class CapturedEvidence {
 
     public static CapturedEvidence of(JobFolderIndex manifest) {
         return new CapturedEvidence(manifest);
-    }
-
-    public static CapturedEvidence of(@Nullable JsonNode capture, ObjectMapper mapper) {
-        if (capture == null || !capture.path("manifest").isObject()) {
-            throw new JobDeliveryException("The attempt has no captured source manifest");
-        }
-        return of(mapper.treeToValue(capture.get("manifest"), JobFolderIndex.class));
     }
 
     public Set<SourceKind> availableSources() {
