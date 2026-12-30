@@ -16,6 +16,7 @@ const config :Workerd.Config = (
     (name="PROVIDER",service="provider"),(name="MODELS",fromEnvironment="MODEL_BINDINGS"),
     (name="TOKEN",fromEnvironment="HEPHAESTUS_RUNTIME_TOKEN"),
     (name="RUN",durableObjectNamespace="Run"),(name="SESSION",durableObjectNamespace="Session"),(name="CALIBRATION",durableObjectNamespace="Calibration"),
+    (name="INSTANCES",durableObjectNamespace=(className="miniflare-workflows-review")),
     (name="FLOW",wrapped=(moduleName="cloudflare-internal:workflows-api",innerBindings=[(name="fetcher",service= .flow)]))
    ],
    workflowsEngine=(actorClass=(name="workflows",entrypoint="Engine"),workflows=[(className="Review",name="review",bindingService= .flow)]))),

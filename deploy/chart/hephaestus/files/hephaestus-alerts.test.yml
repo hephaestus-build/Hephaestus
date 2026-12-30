@@ -4691,6 +4691,29 @@ tests:
         alertname: HephaestusContainerOomKilled
         exp_alerts: []
 
+  - name: an out-of-memory kill of the runtime executor, a sidecar, fires
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_init_container_status_last_terminated_reason{namespace="hephaestus",pod="hephaestus-runtime-0",container="executor",reason="OOMKilled"}'
+        values: "_x4 1x25"
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="hephaestus",pod="hephaestus-runtime-0",container="executor"}'
+        values: "0x4 1x25"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusContainerOomKilled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: HephaestusContainerOomKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              pod: hephaestus-runtime-0
+              container: executor
+            exp_annotations:
+              summary: The kernel killed a container, or a process in it, for its memory
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a kernel kill of one process in a running container that cAdvisor counts fires, a still counter does not
     interval: 1m
     input_series:
@@ -5746,11 +5769,11 @@ tests:
     input_series:
       - series: 'kube_pod_container_status_restarts_total{namespace="alpha",pod="worker",container="engine"}'
         values: "0 1 2 3"
-      - series: 'kube_pod_container_status_restarts_total{namespace="alpha",pod="worker",container="executor"}'
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="alpha",pod="worker",container="executor"}'
         values: "0 2 2 3"
       - series: 'kube_pod_container_status_restarts_total{namespace="beta",pod="worker",container="engine"}'
         values: "0+5x3"
-      - series: 'kube_pod_container_status_restarts_total{namespace="alpha",pod="other",container="executor"}'
+      - series: 'kube_pod_init_container_status_restarts_total{namespace="alpha",pod="other",container="executor"}'
         values: "0+5x3"
     alert_rule_test:
       - eval_time: 2m

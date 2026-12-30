@@ -6,9 +6,9 @@ import {
 	type ConversationId,
 	type Harness,
 } from "@earendil-works/pi-durable";
-import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import type { Conversation, Envelope, Profile } from "#src/contract/session.ts";
+import { Erasable, forget } from "#src/erasable.ts";
 import {
 	append,
 	interrupt,
@@ -162,7 +162,8 @@ export async function receiveSession(
 	if (!permitted(headers, workspace, address, body)) {
 		return Response.json(refused("denied"));
 	}
-	const session = env.SESSION.getByName(await name(workspace, address));
+	const object = await name(workspace, address);
+	const session = env.SESSION.getByName(object);
 	const at = { workspace, address };
 	try {
 		if ("to" in body) {
@@ -179,14 +180,23 @@ export async function receiveSession(
 			if (person === undefined || key !== `absorb/${body.source}` || person === body.source) {
 				return Response.json(refused("denied"));
 			}
-			return Response.json(await session.absorb(at, body.source));
+			const answer = await session.absorb(at, body.source);
+			if ("value" in answer && answer.value.state === "finished") {
+				const merged = await name(workspace, `mentor:${workspace}/${body.source}`);
+				await forget(() => env.SESSION.getByName(merged));
+			}
+			return Response.json(answer);
 		}
 		if (body.op === "import") {
 			return Response.json(
 				person === undefined ? refused("denied") : await session.restore(at, body),
 			);
 		}
-		return Response.json(await session.control(at, body.op, body.cursor));
+		const answer = await session.control(at, body.op, body.cursor);
+		if (body.op === "erase" && answer.ok) {
+			await forget(() => env.SESSION.getByName(object));
+		}
+		return Response.json(answer);
 	} catch {
 		return new Response(null, { status: 503 });
 	}
@@ -195,7 +205,7 @@ export async function receiveSession(
 // One durable session. Its address is `kind:subject` and never changes. The journal, the
 // notes and the conversations are the store. The transcripts are a cache that is built
 // from them. Rows of PostgreSQL are read through Java when a turn needs them, never copied.
-export class Session extends DurableObject<Env> {
+export class Session extends Erasable<Env> {
 	private session?: Promise<{ harness: Harness }>;
 	private readonly active = new Set<number>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
@@ -386,24 +396,6 @@ export class Session extends DurableObject<Env> {
 				: { state: "unavailable" },
 		);
 	}
-	private purge() {
-		const { storage } = this.ctx;
-		// A crash between clearing the store and writing the tombstone would let an old
-		// request create an erased session again.
-		storage.transactionSync(() => {
-			const { kv } = storage;
-			for (;;) {
-				const keys = Array.from(kv.list({ limit: 32 }), ([key]) => key);
-				for (const key of keys) {
-					kv.delete(key);
-				}
-				if (keys.length < 32) {
-					break;
-				}
-			}
-			kv.put("revoked", true);
-		});
-	}
 	async control(at: Identity, op: z.infer<typeof control>["op"], cursor?: string) {
 		const { storage } = this.ctx;
 		const { kv } = storage;
@@ -417,7 +409,7 @@ export class Session extends DurableObject<Env> {
 				this.journal.reset();
 				await this.reset();
 			}
-			this.purge();
+			await this.clear("revoked");
 			return success({ state: "canceled" });
 		}
 		if (this.revoked()) {
@@ -500,7 +492,7 @@ export class Session extends DurableObject<Env> {
 		}
 		storage.kv.put("revoked", true);
 		await storage.deleteAlarm();
-		this.purge();
+		await this.clear("revoked");
 	}
 	async absorb(at: Identity, source: string) {
 		const { storage } = this.ctx;

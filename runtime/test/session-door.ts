@@ -285,9 +285,10 @@ console.log("ok the web app");
 	const exported = JSON.stringify(await control("export"));
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
+	world.holds(["And now?"]);
 	await accepted(control("erase"));
 	assert.deepEqual(await world.say("7", "Again"), gone);
-	assert.ok(!world.stored().includes("And now?"));
+	await world.forgets(["And now?"]);
 }
 console.log("ok a direct message, a closed history and erasure");
 

@@ -294,3 +294,11 @@ Every other shutdown phase has 20 seconds.
 
 If the drain time ends, the server logs `agent.review.drain.expired` with the count of runs that remain, and closes.
 Any server takes back those runs when their leases expire ([Review drain deadline](./log-records#review-drain-deadline)).
+
+The runtime Pod runs the reviews and conversations of the workflow runtime.
+On `SIGTERM`, its engine has 320 seconds to finish the requests in flight, and Kubernetes stops the Pod after 360 seconds.
+The engine cancels a model request after half of its stop time, so a request of up to 150 seconds can finish.
+Its state is in the state bucket. The next runtime Pod continues each review from the last finished step.
+
+If the Pod ends without a normal stop, the next Pod waits about 20 seconds for the lease of the old one.
+A model request that was in flight at that time can be charged. The review does not repeat it and records the check as not completed.

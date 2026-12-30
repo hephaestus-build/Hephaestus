@@ -295,13 +295,14 @@ assert.equal(erased[2]?.text, "");
 await seed("10", at, "HELPFUL");
 assert.deepEqual(await absorb("10", "9"), running(0));
 const erase = { owner: owner("9"), generation: 1, op: "erase" };
+world.holds(["USER 10", "USER 7", "Private 3"]);
 await accepted(world.post(world.mentor("9"), "control", "erase", erase));
 await world.restart();
 await complete("10", "9");
 for (const person of ["9", "10"]) {
 	assert.deepEqual(await query(person), gone);
 }
-assert.ok(!/USER 10|USER 7|Private 3/u.test(world.stored()));
+await world.forgets(["USER 10", "USER 7", "Private 3"]);
 console.log("ok a chain, and erasure during a move");
 
 // A converted direct message keeps its place in the tool through two moves.

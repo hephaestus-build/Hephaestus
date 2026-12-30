@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -58,7 +60,7 @@ class ReviewOperationsTest {
             .runtimePin(pin)
             .status(ReviewStatus.RUNNING)
             .build();
-    private final ReviewRun run =
+    private ReviewRun run =
             new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
 
     private JsonNode checks() {
@@ -109,6 +111,76 @@ class ReviewOperationsTest {
                 .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
     }
 
+    private ReviewRun continuing(UUID earlier) {
+        return new ReviewRun(
+                5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), earlier, Instant.EPOCH);
+    }
+
+    private static ObjectNode earlier(String id) {
+        return RuntimeProtocol.object().put("op", "earlier").put("id", id);
+    }
+
+    private static final JsonNode UNAVAILABLE = RuntimeProtocol.object().put("state", "unavailable");
+
+    @Test
+    void shouldReadOnlyTheRunThatItContinuesAndOnlyWhileThatRunMayReadItsSource() {
+        assertThatThrownBy(() -> invoke(true, "context", earlier(STEP))).hasMessage("denied");
+
+        run = continuing(source);
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.empty());
+        assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
+        verify(evidence, never()).detail(any(), any(), any(), any(), any(), any());
+
+        var before = UUID.randomUUID();
+        var access = RuntimeBinding.of(review, source).access("run", source);
+        var step = new RunHistory.KeptStep(before, source, access, pin, "d".repeat(64));
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
+        when(evidence.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new PinnedEvidence.Detail("available", text));
+        var first = invoke(true, "context", earlier(STEP)).required("value");
+        var next = invoke(
+                        true,
+                        "context",
+                        earlier(STEP).put("cursor", first.path("cursor").asString()))
+                .required("value");
+        assertThat(first.path("text").asString() + next.path("text").asString()).isEqualTo(text);
+
+        // The source closes while the bucket answers.
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP))
+                .thenReturn(Optional.of(step), Optional.empty());
+        assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
+
+        when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
+        when(evidence.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new PinnedEvidence.Detail("expired", null));
+        assertThat(invoke(true, "context", earlier(STEP)))
+                .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
+    }
+
+    @Test
+    void shouldKeepATextForThePeopleOfTheEarlierTextsThatItContinues() {
+        var part = RuntimeProtocol.object()
+                .put("id", STEP)
+                .put("digest", "c".repeat(64))
+                .put("part", 1)
+                .put("parts", 1)
+                .put("text", "one");
+        part.putArray("continued").add("e".repeat(64));
+        assertThatThrownBy(() -> invoke(true, "detail", part)).hasMessage("denied");
+        run = continuing(source);
+        assertThatThrownBy(() -> invoke(true, "detail", part.deepCopy().put("continued", "e")))
+                .hasMessage("invalid");
+        invoke(true, "detail", part);
+        verify(evidence)
+                .keepDetail(
+                        any(),
+                        eq(review.getId()),
+                        eq(run.getRunId()),
+                        eq(pin),
+                        eq(new PinnedEvidence.DetailPart(STEP, "c".repeat(64), 1, 1, "one")),
+                        eq(List.of(new PinnedEvidence.KeptDetail(source, "e".repeat(64)))));
+    }
+
     @Test
     void shouldKeepAWellFormedPartOnlyWhileTheRunIsActive() {
         var body = RuntimeProtocol.object()
@@ -131,7 +203,8 @@ class ReviewOperationsTest {
                         eq(review.getId()),
                         eq(run.getRunId()),
                         eq(pin),
-                        eq(new PinnedEvidence.DetailPart(STEP, "c".repeat(64), 1, 2, "one")));
+                        eq(new PinnedEvidence.DetailPart(STEP, "c".repeat(64), 1, 2, "one")),
+                        eq(List.of()));
         review.requestCancel();
         assertThatThrownBy(() -> invoke(true, "detail", body)).hasMessage("stale");
     }

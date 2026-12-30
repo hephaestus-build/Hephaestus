@@ -1,22 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import {
-	mkdtempDisposableSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempDisposableSync, writeFileSync, readFileSync, unlinkSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { platform, argv, env } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { Workers } from "./workers.ts";
+import { answered, bucket, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -207,6 +199,7 @@ const records: string[] = [];
 const reservations = new Set<string>();
 const queries: unknown[] = [];
 const kept = new Map<string, string[]>();
+const continued: unknown[] = [];
 // Larger than the old limit of a stored detail, and than one part.
 const long = "One long line. ".repeat(50_000);
 
@@ -359,6 +352,7 @@ function page(query: unknown) {
 function keep(body: object) {
 	assert.ok("id" in body && "digest" in body && "part" in body && "text" in body);
 	assert.ok(typeof body.part === "number" && typeof body.text === "string");
+	continued.push("continued" in body ? body.continued : undefined);
 	const pieces = kept.get(String(body.digest)) ?? [];
 	pieces[body.part - 1] = body.text;
 	kept.set(String(body.digest), pieces);
@@ -596,31 +590,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 		res.destroy();
 	}
 }
-using disks = mkdtempDisposableSync(path.join(tmpdir(), "review-state-"));
+using disk = mkdtempDisposableSync(path.join(tmpdir(), "review-state-"));
 await using workers = new Workers();
-// With a bucket, each engine starts on an empty disk: only the bucket can carry a run past a crash.
-const bucket = env.WORKERD_CLUSTER_BUCKET;
-const cluster: NodeJS.ProcessEnv =
-	bucket === undefined
-		? {}
-		: {
-				WORKERD_CLUSTER_BUCKET: `${bucket}/${run}`,
-				WORKERD_CLUSTER_KEY: randomBytes(32).toString("hex"),
-				WORKERD_CLUSTER_STOP_TIMEOUT_MS: env.WORKERD_CLUSTER_STOP_TIMEOUT_MS,
-				AWS_ENDPOINT_URL_S3: env.AWS_ENDPOINT_URL_S3,
-				AWS_REGION: env.AWS_REGION,
-				AWS_ACCESS_KEY_ID: env.AWS_ACCESS_KEY_ID,
-				AWS_SECRET_ACCESS_KEY: env.AWS_SECRET_ACCESS_KEY,
-			};
-function disk() {
-	if (bucket === undefined) {
-		return disks.path;
-	}
-	for (const old of readdirSync(disks.path)) {
-		rmSync(path.join(disks.path, old), { recursive: true });
-	}
-	return mkdtempSync(path.join(disks.path, "engine-"));
-}
 const config = `smoke-${run}`;
 writeFileSync(
 	`dist/${config}.capnp`,
@@ -640,11 +611,9 @@ const engine = async () =>
 		[
 			`--external-addr=java=127.0.0.1:${callback}`,
 			`--external-addr=executor=127.0.0.1:${executor.port}`,
-			`--directory-path=do-storage=${disk()}`,
-			...(bucket === undefined ? [] : ["--cluster-addr=127.0.0.1:0"]),
+			`--directory-path=do-storage=${disk.path}`,
 		],
 		{
-			...cluster,
 			HEPHAESTUS_RUNTIME_TOKEN: token,
 			MODEL_BINDINGS: JSON.stringify({
 				"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
@@ -652,19 +621,14 @@ const engine = async () =>
 		},
 	);
 let host = await engine();
-async function post(body: unknown, auth = headers, tries = bucket === undefined ? 1 : 60) {
-	const r = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
-		method: "POST",
-		headers: auth,
-		body: JSON.stringify({ op: "start", key: run, workspace: "17", body }),
-	});
-	// An engine that replaces a lost one refuses the run until the lease of the lost one ends.
-	// Java sends the start again.
-	if (r.status >= 500 && tries > 1) {
-		await r.body?.cancel();
-		await delay(1000);
-		return post(body, auth, tries - 1);
-	}
+async function post(body: unknown, auth = headers) {
+	const r = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
+			method: "POST",
+			headers: auth,
+			body: JSON.stringify({ op: "start", key: run, workspace: "17", body }),
+		}),
+	);
 	return r.json();
 }
 async function signal(id: string, author: string, thread: string) {
@@ -711,6 +675,8 @@ async function control(
 	return req.json();
 }
 async function erasure() {
+	const personal = ["sample detail", "account:7"];
+	workers.holds(personal);
 	const absent = { ok: true, value: { state: "absent" } };
 	const denied = { ok: false, reason: "denied" };
 	for (const op of ["status", "stop", "revoke"]) {
@@ -723,6 +689,7 @@ async function erasure() {
 	assert.deepEqual(await control("erase"), absent);
 	assert.deepEqual(await control("erase"), absent);
 	assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
+	await workers.forgets(personal);
 	const late = randomUUID();
 	assert.deepEqual(await control("erase", late), absent);
 	const req = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
@@ -891,6 +858,11 @@ function assertCalls() {
 		// The step asked Java for round one and round two of the same step in the earlier run.
 		assert.equal(earlierQuestions.length, fault === "continues" ? 2 : 0);
 		assert.equal(remembered, fault === "continues");
+		// Java keeps the new text for the people of the one earlier text that the step read.
+		assert.deepEqual(
+			continued.filter((steps) => steps !== undefined),
+			fault === "continues" ? [[z.object({ id: z.string() }).parse(earlierQuestions[0]).id]] : [],
+		);
 	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
 		assert.ok(!records.some((r) => r.includes("sample detail")));

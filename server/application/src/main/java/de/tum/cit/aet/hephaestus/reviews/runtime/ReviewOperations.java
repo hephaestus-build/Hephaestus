@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,8 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 class ReviewOperations {
     private static final int MAX_PARTS = 64;
+    /** The steps of the earlier run that one run may read. */
+    private static final int MAX_CONTINUED = 1024;
     /** The runtime reads at most 4 MiB. JSON escapes one character into at most six bytes. */
     private static final int PART = 524_288;
 
@@ -49,9 +52,11 @@ class ReviewOperations {
             case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
             case "record" -> held(binding, locked -> outcomes.record(locked, body));
             case "context" ->
-                text(body, "op").equals("step")
-                        ? original(binding, body)
-                        : held(binding, locked -> context(locked, body));
+                switch (text(body, "op")) {
+                    case "step" -> original(binding, body);
+                    case "earlier" -> earlier(binding, body);
+                    default -> held(binding, locked -> context(locked, body));
+                };
             case "detail" -> keep(binding, body);
             case "read" -> {
                 fields(body, "owner pin query audience");
@@ -161,7 +166,8 @@ class ReviewOperations {
 
     private record Read(UUID review, PinnedSources.Access access) {}
 
-    private record Pinned(UUID review, PinnedSources.Access access, JsonNode pin) {}
+    private record Pinned(
+            UUID review, PinnedSources.Access access, JsonNode pin, List<PinnedEvidence.KeptDetail> continued) {}
 
     private record Source(long account, UUID run, String digest) {}
 
@@ -179,7 +185,7 @@ class ReviewOperations {
     }
 
     private JsonNode keep(RuntimeBinding binding, JsonNode body) {
-        fields(body, "owner id digest part parts text");
+        fields(body, "owner id digest part parts text continued");
         var text = body.path("text");
         var part = new PinnedEvidence.DetailPart(
                 hash(body, "id"),
@@ -189,43 +195,102 @@ class ReviewOperations {
                 text.asString(""));
         require(text.isString() && !part.text().isEmpty() && part.part() <= part.parts(), "invalid");
         require(part.parts() <= MAX_PARTS, "invalid");
+        var steps = body.path("continued");
+        require(!body.has("continued") || (steps.isArray() && steps.size() <= MAX_CONTINUED), "invalid");
+        var ids = steps.valueStream().map(id -> hash(id.asString(""))).toList();
         var source = held(binding, locked -> {
             locked.active();
             var review = locked.review();
-            return new Pinned(review.getId(), locked.access(), Objects.requireNonNull(review.getRuntimePin()));
+            var earlier = locked.run().getEarlierRunId();
+            require(ids.isEmpty() || earlier != null, "denied");
+            return new Pinned(
+                    review.getId(),
+                    locked.access(),
+                    Objects.requireNonNull(review.getRuntimePin()),
+                    earlier == null
+                            ? List.of()
+                            : ids.stream()
+                                    .map(id -> new PinnedEvidence.KeptDetail(earlier, id))
+                                    .toList());
         });
-        evidence.keepDetail(source.access(), source.review(), binding.run(), source.pin(), part);
+        evidence.keepDetail(source.access(), source.review(), binding.run(), source.pin(), part, source.continued());
         return object().put("id", part.id()).put("digest", part.digest());
     }
 
     private static String hash(JsonNode body, String name) {
-        var value = text(body, name);
+        return hash(text(body, name));
+    }
+
+    private static String hash(String value) {
         require(value.matches("[0-9a-f]{64}"), "invalid");
         return value;
+    }
+
+    private static int from(JsonNode body) {
+        if (!body.has("cursor")) return 0;
+        var cursor = text(body, "cursor");
+        require(cursor.matches("[1-9][0-9]{0,8}"), "invalid");
+        return Integer.parseInt(cursor);
+    }
+
+    private static JsonNode page(String text, int from) {
+        require(from < text.length(), "invalid");
+        int to = Math.min(from + PART, text.length());
+        if (to < text.length() && Character.isHighSurrogate(text.charAt(to - 1))) to--;
+        var value = object().put("text", text.substring(from, to));
+        if (to < text.length()) value.put("cursor", Integer.toString(to));
+        return object().put("state", "available").set("value", value);
+    }
+
+    /**
+     * A step of the run that this run continues. A text that ended, or that the earlier run could no longer read now, is
+     * no failure: the step starts from zero.
+     */
+    private JsonNode earlier(RuntimeBinding binding, JsonNode body) {
+        fields(body, "owner op id cursor");
+        String id = hash(body, "id");
+        int from = from(body);
+        var step = earlier(binding, id).orElse(null);
+        if (step == null) return object().put("state", "unavailable");
+        PinnedEvidence.Detail detail;
+        try {
+            detail = evidence.detail(step.access(), step.review(), step.run(), step.pin(), id, step.digest());
+        } catch (IllegalStateException | SecurityException unreadable) {
+            return object().put("state", "unavailable");
+        }
+        var text = detail.text();
+        if (text == null) return object().put("state", detail.state());
+        // The source can close while the bucket answers.
+        if (!Optional.of(step).equals(earlier(binding, id))) return object().put("state", "unavailable");
+        return page(text, from);
+    }
+
+    private Optional<RunHistory.KeptStep> earlier(RuntimeBinding binding, String id) {
+        return held(binding, locked -> {
+            locked.active();
+            var earlier = locked.run().getEarlierRunId();
+            require(earlier != null, "denied");
+            return history.finishedStep(
+                    binding.workspace(),
+                    Objects.requireNonNull(earlier),
+                    locked.review().getAudience(),
+                    id);
+        });
     }
 
     /** A trial reads only the step that its request names, with the current access of the person who asked for it. */
     private JsonNode original(RuntimeBinding binding, JsonNode body) {
         fields(body, "owner op id cursor");
         String id = hash(body, "id");
-        int from = 0;
-        if (body.has("cursor")) {
-            var cursor = text(body, "cursor");
-            require(cursor.matches("[1-9][0-9]{0,8}"), "invalid");
-            from = Integer.parseInt(cursor);
-        }
+        int from = from(body);
         var source = source(binding, id);
         var step = history.step(
                 new RunHistory.Reader(binding.workspace(), source.account(), null, () -> true), source.run(), id);
         var text = step.value();
         if (text == null) return object().put("state", step.state());
-        require(CanonicalDigest.sha256Hex(text).equals(source.digest()) && from < text.length(), "invalid");
+        require(CanonicalDigest.sha256Hex(text).equals(source.digest()), "invalid");
         require(source.equals(source(binding, id)), "denied");
-        int to = Math.min(from + PART, text.length());
-        if (to < text.length() && Character.isHighSurrogate(text.charAt(to - 1))) to--;
-        var value = object().put("text", text.substring(from, to));
-        if (to < text.length()) value.put("cursor", Integer.toString(to));
-        return object().put("state", "available").set("value", value);
+        return page(text, from);
     }
 
     private Source source(RuntimeBinding binding, String id) {

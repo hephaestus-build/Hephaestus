@@ -14,7 +14,7 @@ import { z } from "zod";
 import { Database, type Facts } from "#src/together/fake.ts";
 import type { Address } from "#src/together/forms.ts";
 
-import { Workers } from "./workers.ts";
+import { answered, Workers } from "./workers.ts";
 
 export interface Call {
 	name: string;
@@ -398,9 +398,8 @@ export class World extends AsyncDisposableStack {
 		person: string | undefined,
 		headers: Record<string, string>,
 	) {
-		const response = await fetch(
-			`http://127.0.0.1:${String(this.host?.port)}/internal/runtime/${op}`,
-			{
+		const response = await answered(async () =>
+			fetch(`http://127.0.0.1:${String(this.host?.port)}/internal/runtime/${op}`, {
 				method: "POST",
 				headers: {
 					authorization: `Bearer ${this.token}`,
@@ -412,7 +411,7 @@ export class World extends AsyncDisposableStack {
 					...headers,
 				},
 				body: JSON.stringify({ workspace: this.workspace, key, body, op }),
-			},
+			}),
 		);
 		assert.equal(response.status, 200);
 		return z
@@ -421,6 +420,22 @@ export class World extends AsyncDisposableStack {
 				z.object({ ok: z.literal(false), reason: z.string() }),
 			])
 			.parse(await response.json());
+	}
+	/** Guards `forgets`: it proves nothing about a text that the store never held. */
+	holds(texts: string[]) {
+		assert.deepEqual(this.written(texts), texts);
+		this.workers.holds(texts);
+	}
+	/** Nothing of these texts is left: no file, also not in its free pages, and no object of the bucket. */
+	async forgets(texts: string[]) {
+		assert.deepEqual(this.written(texts), []);
+		await this.workers.forgets(texts);
+	}
+	private written(texts: string[]) {
+		const files = globSync("**/*.sqlite*", { cwd: this.disk.path }).map((file) =>
+			readFileSync(path.join(this.disk.path, file)),
+		);
+		return texts.filter((text) => files.some((file) => file.includes(text)));
 	}
 	// Every stored row of every session as text: its key-value rows and its transcripts.
 	stored() {
