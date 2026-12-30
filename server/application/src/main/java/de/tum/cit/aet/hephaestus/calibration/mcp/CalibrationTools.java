@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.calibration.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
@@ -15,6 +13,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.TestCaseOperations;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -27,7 +26,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-@ConditionalOnProperty("hephaestus.runtime.url")
+@ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 class CalibrationTools {
     private final CalibrationOperations operations;
@@ -134,7 +132,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "open", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Open implements McpTool {
@@ -147,7 +145,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.open(workspace(), account(), tools.input(args, CalibrationDTO.OpenDTO.class));
@@ -158,7 +155,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "session",
@@ -175,7 +172,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.session(
@@ -189,7 +185,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "steer", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Steer implements McpTool {
@@ -202,7 +198,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -214,7 +209,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "stop", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Stop implements McpTool {
@@ -227,7 +222,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -239,7 +233,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "resume", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Resume implements McpTool {
@@ -252,7 +246,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -264,7 +257,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "tryVersion", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Run implements McpTool {
@@ -277,7 +270,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.tryVersion(
@@ -289,7 +281,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -306,7 +298,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -328,7 +319,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "edit", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Edit implements McpTool {
@@ -342,7 +333,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The draft has immutable versions and changes no active workflow")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.edit(workspace(), account(), tools.input(args, CalibrationDTO.EditDTO.class));
@@ -353,7 +343,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -370,7 +360,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -382,7 +371,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -400,7 +389,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var workflow = McpTools.requiredString(args, "workflow");
@@ -419,7 +407,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -436,7 +424,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -448,7 +435,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "setting", scope = McpScope.PRACTICES_PUBLISH)
     @RequiredArgsConstructor
     static class Setting implements McpTool {
@@ -461,7 +448,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The workflow history records the decision and the admin")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.setting(
@@ -473,7 +459,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "adopt", scope = McpScope.PRACTICES_PUBLISH)
     @RequiredArgsConstructor
     static class Adopt implements McpTool {
@@ -486,7 +472,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The workflow history records the decision and the admin")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -498,7 +483,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -515,7 +500,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -551,12 +535,8 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "listTestCases",
-            scope = McpScope.PRACTICES_READ,
-            savesNothing = true)
+    @ConditionalOnAgentRuntime
+    @McpToolFor(controller = CalibrationController.class, method = "listTestCases", scope = McpScope.PRACTICES_READ)
     @RequiredArgsConstructor
     static class TestCases implements McpTool {
         private final CalibrationTools tools;
@@ -572,8 +552,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
-        @AuditExempt(reason = "A read of test cases changes nothing")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             int size = args.get("size") instanceof Number n ? Math.clamp(n.intValue(), 1, 50) : 20;
             var cursor = args.containsKey("cursor") ? McpTools.requiredString(args, "cursor") : null;
@@ -585,7 +563,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "saveTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SaveTestCase implements McpTool {
@@ -602,7 +580,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test case changes no workspace settings and no review")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -614,7 +591,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "deleteTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class DeleteTestCase implements McpTool {
@@ -631,7 +608,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test case changes no workspace settings and no review")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var id = caseId(args);
@@ -643,7 +619,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "setExpectation", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SetExpectation implements McpTool {
@@ -660,7 +636,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The expectation records who changed it and its revision")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var id = caseId(args);
@@ -675,7 +650,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "runTests", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class RunTests implements McpTool {
@@ -692,7 +667,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test posts nothing and records no review result")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.testCases.runTests(
@@ -704,7 +678,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "testReport",
@@ -725,7 +699,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A read of tests changes nothing")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.testCases.testReport(

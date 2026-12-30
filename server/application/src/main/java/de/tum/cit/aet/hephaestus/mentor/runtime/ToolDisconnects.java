@@ -124,8 +124,6 @@ public class ToolDisconnects {
                             workspace,
                             "session:" + address,
                             "system",
-                            1,
-                            address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
                             id,
                             MentorOperations.envelope(address, "event", id, id, at, input)));
         } catch (ResponseStatusException failure) {

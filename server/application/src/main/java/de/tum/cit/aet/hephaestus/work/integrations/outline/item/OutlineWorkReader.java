@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
@@ -24,11 +25,14 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -47,7 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources, PlaceReader {
+class OutlineWorkReader
+        implements SourceActivityReader, WorkDetailReader, WorkSources, PlaceReader, WorkActivityReader {
     private final Outline sources;
     private final OutlineReaders viewers;
     private final OutlineWorkRepository documents;
@@ -86,17 +91,23 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
     }
 
     private Optional<Access> access(long workspace, long account, @Nullable String source) {
+        return server(workspace, source).flatMap(server -> granted(workspace, account, server));
+    }
+
+    private Optional<Server> server(long workspace, @Nullable String source) {
         return sources.active(workspace).stream()
                 .filter(server -> server.origin() != null)
                 .filter(server ->
                         source == null || Long.toString(server.connectionId()).equals(source))
-                .findFirst()
-                .flatMap(server -> viewers.viewer(workspace, account, server)
-                        .map(reader -> new Access(
-                                server,
-                                reader,
-                                Origin.connection(
-                                        server.connectionId(), IntegrationKind.OUTLINE, server.serverUrl()))));
+                .findFirst();
+    }
+
+    private Optional<Access> granted(long workspace, long account, Server server) {
+        return viewers.viewer(workspace, account, server).map(reader -> new Access(server, reader, origin(server)));
+    }
+
+    private static Origin origin(Server server) {
+        return Origin.connection(server.connectionId(), IntegrationKind.OUTLINE, server.serverUrl());
     }
 
     private static final int EVERYTHING = Integer.MAX_VALUE;
@@ -232,6 +243,50 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                             : entry;
                 })
                 .toList();
+    }
+
+    @Override
+    public boolean covers(IntegrationKind tool) {
+        return IntegrationKind.OUTLINE.equals(tool);
+    }
+
+    @Override
+    public Found activity(long workspaceId, long accountId, Instant from, Instant to) {
+        var server = server(workspaceId, null);
+        if (server.isEmpty()) return Found.NOTHING;
+        var grant = granted(workspaceId, accountId, server.get());
+        // Hephaestus cannot say here whether the reader has no account in the tool or its access could not be proven.
+        if (grant.isEmpty()) return new Found(List.of(), Set.of(origin(server.get())));
+        var access = grant.get();
+        boolean stale = collections.hasStaleReaders(
+                workspaceId, access.server().connectionId(), access.reader().since());
+        var rows = rows(
+                access, 0, new Query(workspaceId, accountId, new TimeRange(from, to), false, null, null, EVERYTHING));
+        var accounts = viewers.accounts(
+                access.server(),
+                rows.stream().flatMap(row -> Stream.ofNullable(row.actor())).collect(Collectors.toSet()));
+        return new Found(
+                rows.stream()
+                        .map(row -> new Event(
+                                access.item(row),
+                                access.origin(),
+                                person(access, row, accounts),
+                                row.kind(),
+                                row.occurred()))
+                        .toList(),
+                stale ? Set.of(access.origin()) : Set.of());
+    }
+
+    /** Null for a publication: Outline does not say who clicked Publish. */
+    private static @Nullable Person person(Access access, Occurrence row, Map<String, Long> accounts) {
+        var actor = row.actor();
+        return actor == null
+                ? null
+                : new Person(
+                        PlaceReader.key(IntegrationKind.OUTLINE, "account", actor),
+                        access.origin().person(actor, null, row.actorName(), null),
+                        false,
+                        accounts.get(actor));
     }
 
     @Override

@@ -54,6 +54,8 @@ import java.lang.reflect.AnnotatedElement;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -154,7 +156,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final String W = "/workspaces/{workspaceSlug}";
 
     private static final Set<String> WORK_ROUTES =
-            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}");
+            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
+    /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
+    private static final Map<String, String> QUESTIONS = Map.of(
+            W + "/work/items",
+            "type=figma.board",
+            W + "/work/counts",
+            "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/durations",
+            "measure=merge");
+
     private static final String OWN_EVIDENCE = W + "/practices/results/{resultId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -289,6 +303,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -315,6 +330,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
             Map.entry(W + "/places", "Places visible to the reader in each tool."),
+            Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
@@ -858,6 +874,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
                 continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
+            // A map without a name takes every parameter of the request. With a name it is one required parameter.
+            if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
             names.add(name);
         }
@@ -867,6 +885,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static String fill(Route route, Map<String, String> values) {
         String path = VARIABLE.matcher(route.path())
                 .replaceAll(match -> Objects.requireNonNull(value(route, match.group(1), values), match.group(1)));
+        var question = QUESTIONS.get(route.path());
+        if (question != null) return path + "?" + question;
         var required = requiredParameters(route);
         if (required.isEmpty()) return path;
         return path + "?"

@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-/** A position in a list ordered by time and then id, both descending. */
+/** A position in a list ordered by time and then id, both in the same direction. The list checks access itself. */
 public record TimeIdCursor(Instant at, long id) {
 
     /** The opaque form clients hand back; they never read it. */

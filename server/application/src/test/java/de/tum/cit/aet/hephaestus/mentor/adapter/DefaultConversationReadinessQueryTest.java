@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -39,8 +40,8 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
     void setUp() {
         Workspace workspace = new Workspace();
         workspace.resume();
-        when(runtime.isPresent()).thenReturn(true);
-        when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+        lenient().when(runtime.isPresent()).thenReturn(true);
+        lenient().when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
         query = new DefaultConversationReadinessQuery(
                 runtime, routes, WorkspacePortFixtures.queries(workspaceRepository));
     }

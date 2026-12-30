@@ -92,11 +92,13 @@ public class ResultAdmissionWriter {
                                 .candidates()
                                 .stream()
                                 .filter(c -> c.practiceId() == first.practiceId() && c.itemId() == first.itemId())
+                                .map(ResultProofMapper::asStored)
                                 .toList()
                         : rows.stream()
                                 .map(row -> proof.snapshot(row).candidate())
                                 .toList();
-                // A stored result gives its candidate back without what only the run knew of a quote.
+                // A stored result gives its candidate back without what only the run knew, so all are compared without
+                // it.
                 if (prior.size() != group.size()
                         || !prior.containsAll(
                                 group.stream().map(ResultProofMapper::asStored).toList()))

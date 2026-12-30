@@ -11,6 +11,8 @@ import type {
 
 /**
  * Save how you want feedback
+ *
+ * There is one preference for each practice or place, and one that always applies.
  */
 export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
 	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
@@ -27,7 +29,7 @@ export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile/preferences/{id}",
+		url: "/user/mentor-profile/preferences",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

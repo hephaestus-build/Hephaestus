@@ -113,10 +113,10 @@ export const Staged = meta.story({
 			canvas.getByText(/^If posting has not started by .+, the copy is not posted\.$/u),
 		).toBeVisible();
 		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /^Open in GitHub/u })).toHaveAttribute(
-			"href",
-			"https://github.com/acme/shop/pull/42",
-		);
+		// The preview of the work loads its code when it shows.
+		await expect(
+			await canvas.findByRole("link", { name: /^Open in GitHub/u }, { timeout: 3000 }),
+		).toHaveAttribute("href", "https://github.com/acme/shop/pull/42");
 		await expect(canvas.getByText("src/refunds/RefundService.java, lines 40 to 48")).toBeVisible();
 		await expect(canvas.getByText("docs/refunds.md")).toBeVisible();
 		await expect(canvas.getByText("The refund reason is not documented")).toBeVisible();

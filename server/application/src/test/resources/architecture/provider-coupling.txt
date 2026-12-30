@@ -10,7 +10,6 @@ de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java O
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.repository | Moved from mentor/handler/composition. A tree citation must match a side of the pinned diff.
-de/tum/cit/aet/hephaestus/mentor/conversation/ConversationContextPathBuilder.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntry.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryRepository.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryService.java SLACK

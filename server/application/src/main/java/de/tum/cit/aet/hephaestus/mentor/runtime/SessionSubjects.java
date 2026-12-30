@@ -32,8 +32,6 @@ public class SessionSubjects {
                             event.workspaceId(),
                             "session:" + event.session(),
                             "system",
-                            1,
-                            event.session().startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
                             id,
                             MentorOperations.envelope(event.session(), "event", id, id, clock.instant(), input)));
         } catch (ResponseStatusException failure) {

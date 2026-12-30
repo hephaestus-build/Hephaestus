@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -48,9 +49,21 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onDeletedInTool(RepositoryDeletedInToolEvent event) {
-        writer.idsOfNativeSource(
-                        event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId())
-                .forEach(itemId -> removeWithWork(event.workspaceId(), itemId));
+        // An item keeps the native ID only when its repository ends. A stopped GitLab project is still indexed by its
+        // row.
+        var items = new HashSet<>(writer.idsOfNativeSource(
+                event.workspaceId(), ScmItemEvents.REPOSITORY.value(), event.providerId(), event.nativeId()));
+        repositories
+                .findByNativeIdAndProviderId(event.nativeId(), event.providerId())
+                .ifPresent(repository -> items.addAll(writer.idsOfSources(
+                                event.workspaceId(),
+                                List.of(new ItemIndexService.Source(
+                                        ScmItemEvents.REPOSITORY.value(), repository.getId())))
+                        .keySet()));
+        writer.findAll(event.workspaceId(), items).values().stream()
+                .filter(item ->
+                        event.connectionId() == null || event.connectionId().equals(item.connectionId()))
+                .forEach(item -> removeWithWork(event.workspaceId(), item.itemId()));
     }
 
     private void removeWithWork(long workspaceId, long itemId) {

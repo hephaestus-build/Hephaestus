@@ -28,6 +28,12 @@ import type {
 	AddLabelToTeamData,
 	AddLabelToTeamErrors,
 	AddLabelToTeamResponses,
+	AddLearningGoalData,
+	AddLearningGoalErrors,
+	AddLearningGoalResponses,
+	AddOwnNoteData,
+	AddOwnNoteErrors,
+	AddOwnNoteResponses,
 	AddRepositoryToMonitorData,
 	AddRepositoryToMonitorErrors,
 	AddRepositoryToMonitorResponses,
@@ -5507,6 +5513,30 @@ export const getMentorProfile = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Add a learning goal
+ *
+ * The same words again add no second active goal.
+ */
+export const addLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<AddLearningGoalData, ThrowOnError>,
+): RequestResult<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/goals",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Remove a learning goal
  */
 export const removeLearningGoal = <ThrowOnError extends boolean = false>(
@@ -5543,6 +5573,30 @@ export const saveLearningGoal = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/mentor-profile/goals/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Write about yourself
+ *
+ * You have one note. The same text again changes nothing.
+ */
+export const addOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<AddOwnNoteData, ThrowOnError>,
+): RequestResult<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/notes",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -5591,6 +5645,34 @@ export const saveOwnNote = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Save how you want feedback
+ *
+ * There is one preference for each practice or place, and one that always applies.
+ */
+export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SaveFeedbackPreferenceResponses,
+		SaveFeedbackPreferenceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/preferences",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Remove a feedback preference
  */
 export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
@@ -5610,32 +5692,6 @@ export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/mentor-profile/preferences/{id}",
 		...options,
-	});
-
-/**
- * Save how you want feedback
- */
-export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
-	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
-): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SaveFeedbackPreferenceResponses,
-		SaveFeedbackPreferenceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile/preferences/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -11822,7 +11878,7 @@ export const listReviewedPractices = <ThrowOnError extends boolean = false>(
 /**
  * List practice reviews with result and feedback outcomes
  *
- * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews whose job waits for a server, is on hold for budget or runs now, as the queue counts them.
+ * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */
 export const listReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewsData, ThrowOnError>,
@@ -13677,7 +13733,7 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 /**
  * List the work that a query selects and that you can open in its tool
  *
- * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
+ * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkItemsData, ThrowOnError>,

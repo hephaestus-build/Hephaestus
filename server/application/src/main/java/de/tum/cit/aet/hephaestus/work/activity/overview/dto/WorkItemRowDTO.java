@@ -11,35 +11,14 @@ import org.jspecify.annotations.Nullable;
 public record WorkItemRowDTO(
         @NonNull String id,
 
-        @NonNull @Schema(description = "The stored kind of the item")
-        String kind,
-
-        @NonNull @Schema(description = "The tool that holds the item")
-        String tool,
+        @NonNull
+        @Schema(description = "The type of the work: its tool and the tool's name, such as `github.pull_request`")
+        String type,
 
         ProviderReference.@NonNull Visible reference,
 
-        @Nullable @Schema(description = "Key of the place that holds the item, as the list of places gives it")
-        String place,
-
-        @Nullable
-        @Schema(description = "The tool's own state code in lower case; absent for a thread, document or board")
-        String state,
-
-        @Nullable @Schema(description = "Absent for an issue")
-        Boolean draft,
-
-        @NonNull List<WorkLabelDTO> labels,
-
-        @Nullable @Schema(description = "Absent if the tool did not report a count")
-        Integer commentCount,
-
-        @Nullable String sourceBranch,
-
-        @Nullable String targetBranch,
-
-        @Nullable @Schema(description = "Title of the milestone")
-        String milestone,
+        @Nullable @Schema(description = "The one status of the item, as its tool lists it; absent if its type has none")
+        String status,
 
         @NonNull
         @Schema(description = "The author, assignees and requested reviewers. A person you cannot see is left out")
@@ -47,11 +26,10 @@ public record WorkItemRowDTO(
 
         @Nullable Instant openedAt,
 
-        @Nullable Instant closedAt,
-
-        @Nullable Instant mergedAt,
-
-        @Nullable @Schema(description = "When the tool last recorded a change of the item")
+        @Nullable
+        @Schema(
+                description =
+                        "When the tool last recorded a change. For activity, when the latest event of the query was")
         Instant lastEventAt,
 
         @Nullable @Schema(description = "What that change was, where the tool told it")
@@ -60,12 +38,14 @@ public record WorkItemRowDTO(
         @Nullable
         @Schema(
                 description =
-                        "The earliest open review request with a stored time; absent if none is open or no time is stored")
-        Instant reviewRequestedAt) {
-
-    @Schema(name = "WorkLabel")
-    public record WorkLabelDTO(
-            @NonNull String name, @Nullable String color) {}
+                        "Since when the item waits for the reader; absent if it does not, or if that is not known."
+                                + " In GitHub and GitLab: when the reader's own review was requested, while it is open."
+                                + " That it waits for somebody else is only in the item")
+        Instant waitingSince) {
+    /** The same row in a list of activity, with the latest event that the question selects. */
+    public WorkItemRowDTO withLast(Instant at, String event) {
+        return new WorkItemRowDTO(id, type, reference, status, people, openedAt, at, event, waitingSince);
+    }
 
     @Schema(name = "WorkPerson")
     public record WorkPersonDTO(

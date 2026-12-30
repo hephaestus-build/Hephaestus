@@ -24,8 +24,9 @@ const milliseconds = {
 	maximumFractionDigits: 3,
 } satisfies Intl.NumberFormatOptions;
 
+// The wide form starts where the axis appears. Below that width, 30% leaves the name of a nested row too little room.
 const columns =
-	"grid grid-cols-[44%_minmax(0,1fr)_26%] @sm/waterfall:grid-cols-[30%_minmax(0,1fr)_6rem]";
+	"grid grid-cols-[44%_minmax(0,1fr)_26%] @xl/waterfall:grid-cols-[30%_minmax(0,1fr)_6rem]";
 
 /** A span of UI SDK's waterfall, with what its row shows beside the name and how its bar reads. */
 export type WaterfallSpan = Omit<WaterfallDataItem, "children"> & {

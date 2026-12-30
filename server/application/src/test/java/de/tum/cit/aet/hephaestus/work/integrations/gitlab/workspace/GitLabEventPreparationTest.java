@@ -83,6 +83,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -181,7 +182,8 @@ class GitLabEventPreparationTest {
                 transactionManager,
                 projectAdmission,
                 observations,
-                unusedRepositories);
+                unusedRepositories,
+                mock(ApplicationEventPublisher.class));
         preparation = new GitLabEventPreparation(
                 proof.holds(),
                 sources,

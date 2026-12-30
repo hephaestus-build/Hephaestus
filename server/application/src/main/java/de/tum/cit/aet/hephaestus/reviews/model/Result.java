@@ -109,9 +109,16 @@ public class Result {
     @Column(name = "revision", columnDefinition = "TEXT", updatable = false)
     private @Nullable String revision;
 
+    /**
+     * The Hephaestus account whose contribution was judged, in the role {@link #aboutRole}: the author of the work only
+     * where the role is AUTHOR. The person who asked for the review is {@code Review.requestedById}. Null names no
+     * person, so nobody gets the result as their own: it is about the work, or, where the practice is about a role,
+     * the person was not known. It changes only when the person claims the account.
+     */
     @Column(name = "about_account_id", updatable = false)
     private @Nullable Long aboutAccountId;
 
+    /** Null exactly when {@link #aboutAccountId} is. UNKNOWN where an earlier release did not record the role. */
     @Column(name = "about_role", length = 32, updatable = false)
     private @Nullable String aboutRole;
 

@@ -58,8 +58,6 @@ public class SessionWakes {
                     workspace,
                     "session:" + session,
                     "system",
-                    1,
-                    person == null ? "OPERATIONAL" : "PERSONAL",
                     id,
                     MentorOperations.envelope(session, "event", id, id, clock.instant(), input)));
         } catch (ResponseStatusException failure) {

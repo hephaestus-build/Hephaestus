@@ -388,18 +388,39 @@ public class ScmPlaces implements PlaceReader {
     }
 
     /**
-     * The accounts behind stored users, by user. The caller took the users from work that its reader may open. An
-     * account of a source that the workspace does not connect is left out, and so is each account that a hidden member
-     * has or had.
+     * The accounts behind stored users, by the connection whose work names them and by user. Two connections can be of
+     * one server, so the server alone does not say whose work it is. The caller took the users from work that its reader
+     * may open. An account of a server that the connection does not have is left out, and so is each account that a hidden
+     * member has or had.
      */
-    public Map<Long, Person> accounts(long workspaceId, Collection<Long> users) {
-        var page = references.page(workspaceId);
+    public Map<Long, Map<Long, Person>> accounts(long workspaceId, Map<Long, Set<Long>> usersByConnection) {
+        var users = usersByConnection.values().stream()
+                .flatMap(Set::stream)
+                .distinct()
+                .toArray(Long[]::new);
+        if (users.length == 0) return Map.of();
         var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
-        var result = new HashMap<Long, Person>();
-        for (var row : places.accounts(workspaceId, users.toArray(Long[]::new)))
-            if (!hidden.contains(row.getUserId()) && page.sources().containsKey(row.getProviderId()))
-                result.put(row.getUserId(), person(row, page));
+        var rows = places.accounts(workspaceId, users).stream()
+                .filter(row -> !hidden.contains(row.getUserId()))
+                .toList();
+        var page = references.page(workspaceId);
+        var result = new HashMap<Long, Map<Long, Person>>();
+        usersByConnection.forEach((connectionId, named) -> {
+            var connection = page.onConnection(connectionId);
+            var known = connection.sources().keySet();
+            result.put(
+                    connectionId,
+                    rows.stream()
+                            .filter(row -> named.contains(row.getUserId()) && known.contains(row.getProviderId()))
+                            .collect(Collectors.toMap(
+                                    ScmPlaceRepository.Account::getUserId, row -> person(row, connection))));
+        });
         return result;
+    }
+
+    /** The stored users that these members linked. Whether a reader is told so is for the caller to check. */
+    public Set<Long> linked(long workspaceId, Collection<Long> accountIds) {
+        return accountIds.isEmpty() ? Set.of() : places.linked(workspaceId, accountIds.toArray(Long[]::new));
     }
 
     private static Person person(ScmPlaceRepository.Account row, ScmReferences.Page page) {

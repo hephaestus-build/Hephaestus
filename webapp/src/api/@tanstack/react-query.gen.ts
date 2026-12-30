@@ -82,6 +82,8 @@ export { acknowledgeCatalogGroupMutation } from "./react-query/acknowledgeCatalo
 export { acknowledgeCatalogPracticeMutation } from "./react-query/acknowledgeCatalogPractice.gen.js";
 export { activatePracticeDraftMutation } from "./react-query/activatePracticeDraft.gen.js";
 export { addLabelToTeamMutation } from "./react-query/addLabelToTeam.gen.js";
+export { addLearningGoalMutation } from "./react-query/addLearningGoal.gen.js";
+export { addOwnNoteMutation } from "./react-query/addOwnNote.gen.js";
 export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen.js";

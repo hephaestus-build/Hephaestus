@@ -135,7 +135,7 @@ public class MentorOperations {
     }
 
     private JsonNode send(long workspace, long account, String op, String key, JsonNode body) {
-        return runtime.post(op, workspace, owner(workspace, account), "account:" + account, 1, "PERSONAL", key, body);
+        return runtime.post(op, workspace, owner(workspace, account), "account:" + account, key, body);
     }
 
     static JsonNode value(JsonNode response) {
@@ -218,8 +218,6 @@ public class MentorOperations {
                 workspace,
                 owner(workspace, account),
                 "system",
-                1,
-                "PERSONAL",
                 event,
                 envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
     }

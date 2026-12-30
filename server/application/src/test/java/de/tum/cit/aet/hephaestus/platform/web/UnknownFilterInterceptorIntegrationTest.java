@@ -1,0 +1,31 @@
+package de.tum.cit.aet.hephaestus.platform.web;
+
+import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WithUser;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+@WithUser
+class UnknownFilterInterceptorIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private WebTestClient http;
+
+    @Test
+    void shouldRefuseAnUnknownFilterAtTheAddressesOfWorkActivityPeopleAndTools() {
+        createWorkspace("unknown-filters", "Filters", "unknown-filters", AccountType.ORG, persistUser("testuser"));
+        for (var address : List.of("/work/items", "/activity/people", "/activity/work/list", "/people", "/tools"))
+            http.get()
+                    .uri("/workspaces/unknown-filters" + address + "?nothing=1")
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("This address has no such filter. Check the address.");
+    }
+}

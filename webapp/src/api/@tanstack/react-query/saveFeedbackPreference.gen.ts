@@ -12,6 +12,8 @@ import type {
 
 /**
  * Save how you want feedback
+ *
+ * There is one preference for each practice or place, and one that always applies.
  */
 export const saveFeedbackPreferenceMutation = (
 	options?: Partial<Options<SaveFeedbackPreferenceData>>,

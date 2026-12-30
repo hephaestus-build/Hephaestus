@@ -11,12 +11,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
@@ -36,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewLineageIntegrationTest extends BaseIntegrationTest {
@@ -73,7 +70,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
     ReviewLineageService lineage;
 
     @Autowired
-    ProblemRepository problems;
+    JdbcTemplate jdbc;
 
     @Autowired
     SightingRepository sightings;
@@ -107,26 +104,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
         var problem = sightings
                 .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                 .getFirst();
-        var sibling = problems.saveAndFlush(Problem.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(result.getWorkspaceId())
-                .itemId(result.getItemId())
-                .practiceId(result.getPracticeId())
-                .aboutAccountId(result.getAboutAccountId())
-                .aboutRole(result.getAboutRole())
-                .key(ResultProofMapper.CHOSEN_KEY + "problem-2")
-                .build());
-        sightings.saveAndFlush(Sighting.builder()
-                .resultId(result.getId())
-                .problemId(sibling.getId())
-                .workspaceId(result.getWorkspaceId())
-                .seen(true)
-                .position(1)
-                .severity(problem.getSeverity())
-                .statement("A different problem")
-                .explanation(problem.getExplanation())
-                .basis(problem.getBasis())
-                .build());
+        var sibling = ReviewIntegrationData.seeAnotherProblem(jdbc, result.getId(), problem.getProblemId());
         var specific = feedbackFrom(result, problem.getProblemId());
         var wholeResult = feedbackFrom(result, null);
 
@@ -142,7 +120,7 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                         new ReviewLineageEdgeDTO("result:" + result.getId(), "feedback:" + wholeResult, "BASIS"));
         assertThat(graph.edges())
                 .noneMatch(edge -> edge.relation().equals("BASIS")
-                        && (edge.from().equals("problem:" + sibling.getId())
+                        && (edge.from().equals("problem:" + sibling)
                                 || (edge.from().equals("problem:" + problem.getProblemId())
                                         && edge.to().equals("feedback:" + wholeResult))));
     }

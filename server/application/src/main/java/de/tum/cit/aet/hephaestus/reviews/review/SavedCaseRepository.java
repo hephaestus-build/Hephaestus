@@ -172,6 +172,35 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             """)
     List<UUID> findCaptureIds(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
+    /** The calibration sessions of the owner, in ID order. Those of no case are in the list only if asked. */
+    @NativeQuery("""
+            SELECT id FROM calibration_session
+            WHERE workspace_id=:workspaceId AND account_id=:accountId
+              AND (CAST(:includeUnbound AS boolean) OR case_id IS NOT NULL)
+            ORDER BY id
+            """)
+    List<UUID> findSessionIds(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("includeUnbound") boolean includeUnbound);
+
+    @NativeQuery("""
+            SELECT id FROM calibration_session
+            WHERE workspace_id=:workspaceId AND account_id=:accountId AND case_id=:captureId
+            ORDER BY id
+            """)
+    List<UUID> findSessionIdsOfCase(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("captureId") UUID captureId);
+
+    @NativeQuery("""
+            SELECT EXISTS(SELECT 1 FROM calibration_session
+              WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id)
+            """)
+    boolean existsSession(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("id") UUID id);
+
     /** This projection is also the execution boundary. It never selects the note or expected answer. */
     @NativeQuery("SELECT" + CAPTURE + """
             FROM calibration_capture c

@@ -8,7 +8,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -25,7 +24,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class CalibrationCleanup {
     private final OwnerScope owners;
     private final SavedCaseRepository cases;
-    private final JdbcTemplate jdbc;
     private final RuntimeClient client;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate read;
@@ -33,13 +31,11 @@ public class CalibrationCleanup {
     CalibrationCleanup(
             OwnerScope owners,
             SavedCaseRepository cases,
-            JdbcTemplate jdbc,
             RuntimeClient client,
             ApplicationEventPublisher events,
             PlatformTransactionManager transactions) {
         this.owners = owners;
         this.cases = cases;
-        this.jdbc = jdbc;
         this.client = client;
         this.events = events;
         read = new TransactionTemplate(transactions);
@@ -52,21 +48,13 @@ public class CalibrationCleanup {
     private List<UUID> addresses(long ws, long account, boolean includeUnbound) {
         return Objects.requireNonNull(read.execute(status -> {
             owners.ofJob(account);
-            return jdbc.queryForList("""
-                SELECT id FROM calibration_session
-                WHERE workspace_id=? AND account_id=? AND (? OR case_id IS NOT NULL)
-                ORDER BY id
-                """, UUID.class, ws, account, includeUnbound);
+            return cases.findSessionIds(ws, account, includeUnbound);
         }));
     }
 
     void capture(long ws, long account, UUID capture) {
-        var ids = jdbc.queryForList("""
-                SELECT id FROM calibration_session
-                WHERE workspace_id=? AND account_id=? AND case_id=?
-                ORDER BY id
-                """, UUID.class, ws, account, capture);
-        for (var id : ids) events.publishEvent(new Removed(ws, account, Objects.requireNonNull(id)));
+        for (var id : cases.findSessionIdsOfCase(ws, account, capture))
+            events.publishEvent(new Removed(ws, account, id));
     }
 
     public void workspace(long ws, boolean includeUnbound) {
@@ -88,7 +76,7 @@ public class CalibrationCleanup {
     private JsonNode control(long ws, UUID id, String principal, String op) {
         var body = JsonNodeFactory.instance.objectNode().put("generation", 1).put("op", op);
         body.putObject("owner").put("kind", "calibration").put("id", id.toString());
-        var reply = client.post("control", ws, "calibration:" + id, principal, 1, "OPERATIONAL", id + "/" + op, body);
+        var reply = client.post("control", ws, "calibration:" + id, principal, id + "/" + op, body);
         if (!reply.path("ok").asBoolean(false)) throw new IllegalStateException("Calibration control failed.");
         return reply.required("value");
     }
@@ -104,12 +92,7 @@ public class CalibrationCleanup {
         // A source purge can leave unrelated cases intact. A delayed or repeated event cannot erase a live session.
         if (Boolean.TRUE.equals(read.execute(status -> {
             owners.ofJob(command.accountId());
-            return jdbc.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM calibration_session WHERE workspace_id=? AND account_id=? AND id=?)",
-                    Boolean.class,
-                    ws,
-                    command.accountId(),
-                    id);
+            return cases.existsSession(ws, command.accountId(), id);
         }))) return;
         var reply = control(ws, id, "system", "erase");
         if (!"canceled".equals(reply.path("state").asString("")))

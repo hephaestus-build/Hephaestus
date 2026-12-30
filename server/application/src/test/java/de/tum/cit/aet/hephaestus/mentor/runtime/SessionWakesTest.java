@@ -61,8 +61,7 @@ class SessionWakesTest {
     }
 
     private void answer(String answer) {
-        when(runtime.post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any()))
-                .thenReturn(json.readTree(answer));
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any())).thenReturn(json.readTree(answer));
     }
 
     @Test
@@ -79,8 +78,6 @@ class SessionWakesTest {
                         eq(11L),
                         eq("session:mentor:11/7"),
                         eq("system"),
-                        eq(1L),
-                        eq("PERSONAL"),
                         eq(woken.id().toString()),
                         body.capture());
         assertThat(body.getValue().required("to").asString()).isEqualTo("mentor:11/7");
@@ -127,6 +124,6 @@ class SessionWakesTest {
                 .check(11, 7);
         assertThatThrownBy(() -> wakes.wake(new SessionWoken(11, "mentor:11/7")))
                 .isInstanceOf(ResponseStatusException.class);
-        verify(runtime, never()).post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any());
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }
 }

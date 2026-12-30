@@ -387,17 +387,20 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             "mentor.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
                             "mentor.integrations.slack.conversation.MentorSlackTest"
-                                    + "#shouldTakeBackTheAnswerAndPassAnEditOnOnlyForThePersonWhoHoldsIt"),
+                                    + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
-                    List.of("mentor.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed"),
-                    "A Slack disconnect stays open until each Mentor confirms that the words from Slack are gone. The"
-                            + " notes of a work session stay after its repository or document is removed, until the"
-                            + " workspace is purged: a gap."),
+                    List.of(
+                            "mentor.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
+                            "mentor.runtime.ToolDisconnectsTest"
+                                    + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
+                    "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
+                            + " it wrote after a look at that time. The notes of a work session stay after its"
+                            + " repository or document is removed, until the workspace is purged: a gap."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SESSION_STORE,
@@ -525,7 +528,7 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("PostgreSQL retained occasion evidence", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("Temporary review capture and context copies", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
-                    "Server-local repository mirrors, checkout caches and attempt folders",
+                    "Server-local repository mirrors, checkout caches and temporary evidence copies",
                     EnumSet.noneOf(CascadeDependent.class)),
             Map.entry(
                     "Research datasets outside the instance database, held by the research team at `[location]`",
@@ -568,6 +571,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
             "PostgreSQL durable work",
+            "PostgreSQL feedback plan of an item",
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",

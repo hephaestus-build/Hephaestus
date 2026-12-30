@@ -66,45 +66,39 @@ public class Expectations {
     public record Written(boolean saved, @Nullable Expectation current) {}
 
     /**
-     * Writes the expectation if {@code revision} is the stored one. Revision 0 means that the admin saw none. An absent
-     * outcome leaves the expectation open. An erasure waits for the commit. After an erasure of the case, the write fails.
+     * What an admin decides about one expectation. An absent outcome leaves the expectation open.
+     *
+     * @param version the practice version that the admin decided at
+     * @param revision the revision that the admin read; 0 means that the admin saw none
+     */
+    public record Answer(long version, @Nullable ResultOutcome expected, String why, long revision) {}
+
+    /**
+     * Writes the expectation if the revision of {@code answer} is the stored one. An erasure waits for the commit.
+     * After an erasure of the case, the write fails.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Written write(
-            long ws, long account, Key key, long version, @Nullable ResultOutcome expected, String why, long revision) {
+    public Written write(long ws, long account, Key key, Answer answer) {
         fence.holdForCapture();
         owners.ofWorkspaceJob(ws);
         if (!workspaces.holdActive(ws) || !access.mayAdminister(ws, account))
             throw new EntityNotFoundException("We could not find this test case.");
-        var outcome = expected == null ? null : expected.name();
-        var at = clock.instant();
-        int changed = revision == 0
-                ? store.insert(
-                        UUID.randomUUID(),
-                        ws,
-                        key.caseId(),
-                        key.practiceId(),
-                        key.aboutAccountId(),
-                        key.aboutRole(),
-                        version,
-                        outcome,
-                        why,
-                        "person",
-                        account,
-                        at)
-                : store.update(
-                        ws,
-                        key.caseId(),
-                        key.practiceId(),
-                        key.aboutAccountId(),
-                        key.aboutRole(),
-                        revision,
-                        version,
-                        outcome,
-                        why,
-                        "person",
-                        account,
-                        at);
+        var expected = answer.expected();
+        var change = new CaseExpectationRepository.Change(
+                ws,
+                key.caseId(),
+                key.practiceId(),
+                key.aboutAccountId(),
+                key.aboutRole(),
+                answer.version(),
+                expected == null ? null : expected.name(),
+                answer.why(),
+                "person",
+                account,
+                clock.instant());
+        int changed = answer.revision() == 0
+                ? store.insert(UUID.randomUUID(), change)
+                : store.update(change, answer.revision());
         var current = store.find(ws, key.caseId(), key.practiceId(), key.aboutAccountId(), key.aboutRole())
                 .map(Expectations::value)
                 .orElse(null);

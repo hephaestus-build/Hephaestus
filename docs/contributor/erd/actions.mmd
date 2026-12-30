@@ -120,6 +120,30 @@ erDiagram
         BOOLEAN resolve_written "NOT NULL"
     }
 
+    ToolAction {
+        BIGINT workspace_id PK,FK
+        VARCHAR(200) action_key PK
+        VARCHAR(16) tool "NOT NULL"
+        VARCHAR(32) name "NOT NULL"
+        BIGINT connection_id "NOT NULL"
+        VARCHAR(64) item_kind "NOT NULL"
+        VARCHAR(200) item "NOT NULL"
+        VARCHAR(200) target_key
+        VARCHAR(16) outcome "NOT NULL"
+        TEXT native_id
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ ended_at
+    }
+
+    WorkspaceActionSetting {
+        BIGINT workspace_id PK,FK
+        VARCHAR(16) tool PK
+        VARCHAR(32) action PK
+        BOOLEAN enabled "NOT NULL"
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Connection["Connection · Connections"]
     Workspace["Workspace · Workspaces"]
@@ -133,6 +157,8 @@ erDiagram
     Account ||--o{ NotificationSubscription : has
     Account ||--o{ SilentMode : has
     Workspace ||--o{ ThreadMessage : has
+    Workspace ||--o{ ToolAction : has
+    Workspace ||--o{ WorkspaceActionSetting : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

@@ -92,7 +92,7 @@ public class ResultRetentionService {
                 // Then the items, as admission does: a result gives a problem a sighting only under its item's lock,
                 // so a problem that loses its last sighting below gets no new one before commit.
                 for (long item : worked) items.lock(workspaceId, item);
-                // FOR UPDATE, in the id order of every deletion of results: unlike the JPA write lock (FOR NO KEY
+                // FOR UPDATE, in the id order of every deletion of results: unlike the lock of a mark (FOR NO KEY
                 // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
                 // deleted.
                 if (results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).size() != ids.size())
