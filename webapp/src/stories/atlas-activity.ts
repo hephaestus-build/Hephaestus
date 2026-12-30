@@ -164,6 +164,10 @@ function sourceItem(
 		hasLinkedWork: false,
 		lastOccurredAt: occurrences[0]?.occurredAt ?? events[0][2],
 		occurrences,
+		actions: [...new Set(occurrences.map(({ kind }) => kind))].map((kind) => ({
+			kind,
+			count: occurrences.filter((event) => event.kind === kind).length,
+		})),
 		omitted: 0,
 	};
 }

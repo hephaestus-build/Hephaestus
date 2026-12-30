@@ -82,6 +82,7 @@ it("orders other tools by the reader’s own review only within the selected per
 		hasLinkedWork: false,
 		lastOccurredAt: day(2),
 		occurrences: [{ kind: "PUBLISHED", occurredAt: day(2) }],
+		actions: [{ kind: "PUBLISHED", count: 1 }],
 		omitted: 0,
 	};
 	const submission = {
@@ -90,6 +91,7 @@ it("orders other tools by the reader’s own review only within the selected per
 		itemId: "submission",
 		lastOccurredAt: day(3),
 		occurrences: [{ kind: "SUBMITTED", occurredAt: day(3) }],
+		actions: [{ kind: "SUBMITTED", count: 1 }],
 	};
 	const history = (recordedAt: Date) =>
 		memberActivity([], period, day(10), [

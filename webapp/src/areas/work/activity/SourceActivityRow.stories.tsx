@@ -25,6 +25,10 @@ const discussion = {
 	hasLinkedWork: true,
 	lastOccurredAt: recent,
 	omitted: 0,
+	actions: [
+		{ kind: "CREATED", count: 1 },
+		{ kind: "REPLIED", count: 1 },
+	],
 	occurrences: [
 		{ kind: "REPLIED", occurredAt: recent, actor },
 		{ kind: "CREATED", occurredAt: earlier },
@@ -61,6 +65,10 @@ export const Document = meta.story({
 		item: {
 			...discussion,
 			reference: notes,
+			actions: [
+				{ kind: "PUBLISHED", count: 1 },
+				{ kind: "REVISED", count: 1 },
+			],
 			hasLinkedWork: false,
 			occurrences: [
 				{ kind: "REVISED", occurredAt: recent },
@@ -86,12 +94,14 @@ export const SubmittedVersion = meta.story({
 			hasLinkedWork: false,
 			occurrences: [{ kind: "SUBMITTED", occurredAt: recent }],
 			omitted: 2,
+			actions: [{ kind: "SUBMITTED", count: 3 }],
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(await canvas.findByRole("button", { name: /Submitted/u }));
 		await expect(await canvas.findByText(/Stripes mark dates/u)).toBeVisible();
 		await expect(canvas.getByText("Latest 1 of 3 events")).toBeVisible();
+		await expect(canvas.getByText("3 board submissions")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -103,6 +113,7 @@ export const ReviewedVersion = meta.story({
 			reference: board,
 			hasLinkedWork: false,
 			occurrences: [{ kind: "SUBMITTED", occurredAt: recent }],
+			actions: [{ kind: "SUBMITTED", count: 1 }],
 			outcome: {
 				reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
 				resultIds: ["9114548c-5874-458a-afaf-86429f0ab101"],

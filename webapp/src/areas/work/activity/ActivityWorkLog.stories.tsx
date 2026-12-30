@@ -599,6 +599,7 @@ function eventItem(
 		hasLinkedWork: false,
 		omitted: 0,
 		occurrences: [{ kind, occurredAt, actor }],
+		actions: [{ kind, count: 1 }],
 	};
 }
 const replies = eventItem({ ...thread, place: channel }, "REPLIED", 26, 18);
@@ -606,6 +607,10 @@ const sourceItems = [
 	eventItem({ ...notes, place: collection }, "PUBLISHED", 22, 13),
 	{
 		...replies,
+		actions: [
+			{ kind: "CREATED", count: 1 },
+			{ kind: "REPLIED", count: 5 },
+		],
 		omitted: 3,
 		occurrences: [
 			...replies.occurrences,
@@ -623,7 +628,7 @@ const sourceItems = [
 
 export const ConnectedWork = meta.story({
 	args: { state: { ...memberState, sourceItems }, subject: { people: "several" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const groups = canvas.getAllByRole("list");
 		await expect(groups).toHaveLength(5);
 		await expect(groups[0]).toHaveAccessibleName(/#maps/u);
@@ -639,6 +644,9 @@ export const ConnectedWork = meta.story({
 			await canvas.findByRole("button", { name: /Where did the stops go.*Replied/u }),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Show all 6" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Where did the stops go.*Replied/u }));
+		await expect(await canvas.findByText("5 replies")).toBeVisible();
+		await expect(canvas.getByText("1 first message")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
