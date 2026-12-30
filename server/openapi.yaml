@@ -54,6 +54,8 @@ tags:
   name: Feedback Response
 - description: What a workspace sets for the sending of its feedback
   name: Feedback Settings
+- description: The repositories that a GitHub connection reads
+  name: GitHub repositories
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
     \ of one team are under its workspace. They accept no account session."
   name: Host
@@ -75,7 +77,7 @@ tags:
 - name: Notification preferences
 - description: Who runs this server
   name: Operator
-- description: Per-workspace Outline collection mirroring control plane
+- description: The collections that an Outline connection reads
   name: Outline collections
 - name: Passkeys
 - description: Members of a workspace and the accounts in its connected tools
@@ -119,8 +121,8 @@ tags:
   name: Review Settings
 - description: Current user's Slack privacy preferences
   name: Slack User Preferences
-- description: Per-workspace Slack channel consent + activation
-  name: Slack channel activation
+- description: The channels that a Slack connection reads
+  name: Slack channels
 - description: The scopes of the workspace's Slack connection
   name: Slack connection
 - description: Integration sync observability and manual controls
@@ -10540,6 +10542,991 @@ paths:
       summary: Live state of the API key behind this workspace's Outline connection
       tags:
       - Connections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/channels:
+    get:
+      operationId: listConnectionChannels
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionChannelList"
+          description: "Each included channel, also a paused one"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the channels of a Slack connection
+      tags:
+      - Slack channels
+    post:
+      operationId: includeConnectionChannels
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeChannelsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedChannels"
+          description: "Each channel of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no channel, too many, or one without an\
+            \ ID"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected, or its token or a scope no longer\
+            \ works"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include channels in what a Slack connection reads
+      tags:
+      - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/channels/available:
+    get:
+      operationId: listAvailableConnectionChannels
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableChannels"
+          description: The channels. The answer is not cached
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The search is too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack is not connected, or its token or a scope no longer\
+            \ works"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Slack gave no complete answer, or it limits requests"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Slack which channels the connection can read and does not include
+      tags:
+      - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}:
+    delete:
+      operationId: endConnectionChannel
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the channel anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or the channel changed since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "End a channel: withdraw its consent and erase its messages in Hephaestus"
+      tags:
+      - Slack channels
+    get:
+      operationId: getConnectionChannel
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionChannelDetail"
+          description: The channel
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one channel of a Slack connection, and what its end removes"
+      tags:
+      - Slack channels
+    patch:
+      operationId: updateConnectionChannel
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionChannelRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionChannel"
+          description: The channel after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The consent is absent or not one that an admin can choose
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or the consent cannot change\
+            \ to this state now"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Activate, pause or resume a channel. Its messages stay"
+      tags:
+      - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events:
+    get:
+      operationId: listConnectionChannelConsentEvents
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackChannelConsentEvent"
+          description: "Each change of consent, oldest first"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Slack connection with this ID, or it\
+            \ does not include this channel"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: The immutable history of the consent for one Slack channel
+      tags:
+      - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections:
+    get:
+      operationId: listConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollectionList"
+          description: "Each included collection, also a paused one"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the collections of an Outline connection
+      tags:
+      - Outline collections
+    post:
+      operationId: includeConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeCollectionsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedCollections"
+          description: "Each collection of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no collection, too many, or one without\
+            \ an ID"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline gave no usable answer
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline limits requests. Retry-After says how many seconds
+            to wait
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include collections in what an Outline connection reads
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections/available:
+    get:
+      operationId: listAvailableConnectionCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableCollections"
+          description: The collections. The answer is not cached
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The search is too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline gave no usable answer
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Outline limits requests. Retry-After says how many seconds
+            to wait
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Outline which collections the connection can read and does not
+        include
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}:
+    delete:
+      operationId: endConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the collection anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or the collection was included\
+            \ again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a collection and erase its documents in Hephaestus
+      tags:
+      - Outline collections
+    get:
+      operationId: getConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollectionDetail"
+          description: The collection
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one collection of an Outline connection, and what its end removes"
+      tags:
+      - Outline collections
+    patch:
+      operationId: updateConnectionCollection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionCollectionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionCollection"
+          description: The collection after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no Outline connection with this ID, or it\
+            \ does not include this collection"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The collection was deleted in Outline
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Pause or resume a collection. Its documents stay
+      tags:
+      - Outline collections
+  /workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs:
+    get:
+      operationId: listSlackOptOuts
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SlackOptOut"
+          description: "Excluded senders, most recent exclusion first"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no Slack connection with this ID
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List people whose Slack messages Hephaestus excludes
+      tags:
+      - Slack channels
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
     get:
       operationId: listConnectionProviderResourceCleanups
@@ -10678,6 +11665,342 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - provider-resource-cleanup
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories:
+    get:
+      operationId: listConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryList"
+          description: "Each included repository, also one that GitHub does not show\
+            \ anymore"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the repositories of a GitHub connection
+      tags:
+      - GitHub repositories
+    post:
+      operationId: includeConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeRepositoriesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedRepositories"
+          description: "Each repository of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no repository, too many, or one without\
+            \ an ID or a name"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include repositories in what a GitHub connection reads
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available:
+    get:
+      operationId: listAvailableConnectionRepositories
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableRepositories"
+          description: "The repository, or none. The answer is not cached"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The full name is absent or too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or its repositories are chosen\
+            \ in GitHub"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Ask GitHub for the repository with this full name, if the connection\
+        \ can read it and does not include it"
+      tags:
+      - GitHub repositories
+  /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}:
+    delete:
+      operationId: endConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the repository anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, its repositories are chosen\
+            \ in GitHub, or the repository was included again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a repository and remove its work from Hephaestus
+      tags:
+      - GitHub repositories
+    get:
+      operationId: getConnectionRepository
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionRepositoryDetail"
+          description: The repository
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitHub connection with this ID, or it\
+            \ does not include this repository"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one repository of a GitHub connection, and what its end removes"
+      tags:
+      - GitHub repositories
   /workspaces/{workspaceSlug}/connections/{connectionId}/sync:
     get:
       operationId: getConnectionSyncStatus
@@ -14590,337 +15913,6 @@ paths:
       summary: List workspace account links available for onboarding requirements
       tags:
       - workspace-onboarding
-  /workspaces/{workspaceSlug}/outline/collections:
-    get:
-      operationId: listOutlineCollections
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineCollection"
-          description: Mirrored collections returned
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the workspace's mirrored Outline collections with their sync state
-      tags:
-      - Outline collections
-    post:
-      operationId: registerOutlineCollection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterOutlineCollectionRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection was already registered (idempotent repeat)
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection registered; the Location header points at the collection
-            resource
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The collection ID is absent or not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A concurrent registration of the same collection won the race
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline does not know the requested collection id
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The Outline server could not be reached or answered with an
-            error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline limited the request rate. The Retry-After header carries
-            the seconds to wait before retrying.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Register an Outline collection for mirroring (lands ENABLED + PENDING;
-        idempotent on the id)
-      tags:
-      - Outline collections
-  /workspaces/{workspaceSlug}/outline/collections/candidates:
-    get:
-      description: "Proxies Outline's collections.list with the stored API key under\
-        \ a bounded interactive page budget. Served with Cache-Control: no-store —\
-        \ the live upstream view must not be cached."
-      operationId: listOutlineCollectionCandidates
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OutlineCollectionCandidate"
-          description: "Candidate collections returned (Cache-Control: no-store)"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "502":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The Outline server could not be reached or answered with an
-            error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Outline limited the request rate. The Retry-After header carries
-            the seconds to wait before retrying.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the Outline collections available to mirror (live proxy; doubles
-        as connectivity probe)
-      tags:
-      - Outline collections
-  /workspaces/{workspaceSlug}/outline/collections/{collectionId}:
-    delete:
-      operationId: deleteOutlineCollection
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: collectionId
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: Collection removed and its mirrored documents erased
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The collection is not registered for this workspace, or the\
-            \ workspace has no ACTIVE Outline connection"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Remove a collection from the mirror and erase its mirrored documents
-        (terminal)
-      tags:
-      - Outline collections
-    patch:
-      description: Resuming (PAUSED → ENABLED) resets the sync status to PENDING and
-        kicks a targeted sync; requesting the current state is an idempotent no-op.
-      operationId: updateOutlineCollectionState
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: collectionId
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateOutlineCollectionStateRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineCollection"
-          description: Collection state after the transition returned
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The target state is absent or not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The collection is not registered for this workspace, or the\
-            \ workspace has no ACTIVE Outline connection"
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The collection was deleted in Outline
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Transition a mirrored collection to a target mirror state (pause /
-        resume)
-      tags:
-      - Outline collections
   /workspaces/{workspaceSlug}/passkey-policy:
     get:
       operationId: getWorkspacePasskeyPolicy
@@ -22154,352 +23146,6 @@ paths:
       summary: Whether the workspace's own setup is still open
       tags:
       - Workspace Setup
-  /workspaces/{workspaceSlug}/slack/channels:
-    get:
-      operationId: listSlackChannels
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: "Each channel that the workspace allows, with its consent state"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the workspace's allow-listed Slack channels with their consent
-        state
-      tags:
-      - Slack channel activation
-    post:
-      operationId: registerSlackChannel
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterSlackChannelRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: The channel was already on the list
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: The channel is new on the list and waits for consent
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The channel ID is absent or not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Slack is not connected for this workspace
-        "412":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Slack is not connected, or its token no longer works"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Allow-list a Slack channel (lands in PENDING; idempotent on the natural
-        key)
-      tags:
-      - Slack channel activation
-  /workspaces/{workspaceSlug}/slack/channels/candidates:
-    get:
-      operationId: listSlackChannelCandidates
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SlackChannelCandidate"
-          description: Each channel that Slack returned. The list is empty if Slack
-            is not connected or gives no answer.
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List Slack channels available to add to monitoring
-      tags:
-      - Slack channel activation
-  /workspaces/{workspaceSlug}/slack/channels/opt-outs:
-    get:
-      operationId: listSlackOptOuts
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SlackOptOut"
-          description: "Excluded senders, most recent exclusion first"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace does not exist, or the account cannot open it"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List people whose Slack messages Hephaestus excludes
-      tags:
-      - Slack channel activation
-  /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}:
-    patch:
-      operationId: updateSlackChannelConsent
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: slackChannelId
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateSlackChannelConsentRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SlackMonitoredChannel"
-          description: The channel after the change
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The consent state is absent or not one that an admin can choose
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no channel with this ID, or Slack is not\
-            \ connected"
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The channel cannot change from its current state to this one
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Transition a Slack channel to a target consent state (activate / pause
-        / resume / revoke)
-      tags:
-      - Slack channel activation
-  /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events:
-    get:
-      operationId: listSlackChannelConsentEvents
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: slackChannelId
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SlackChannelConsentEvent"
-          description: "Each change of consent, oldest first"
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no channel with this ID
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: The immutable consent-transition audit trail of one Slack channel
-      tags:
-      - Slack channel activation
   /workspaces/{workspaceSlug}/slack/me/personal-context:
     delete:
       operationId: revokeSlackPersonalContext
@@ -25387,6 +26033,56 @@ components:
       - id
       - occurredAt
       - result
+    AvailableChannel:
+      type: object
+      description: A channel that an admin can include
+      properties:
+        name:
+          type: string
+        nativeId:
+          type: string
+          description: ID of the channel in Slack
+        privateChannel:
+          type: boolean
+          description: Whether the channel is private; one appears only if Hephaestus
+            was invited to it
+      required:
+      - name
+      - nativeId
+      - privateChannel
+    AvailableChannels:
+      type: object
+      description: The channels that a Slack connection can read and does not include
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableChannel"
+      required:
+      - channels
+    AvailableCollection:
+      type: object
+      description: A collection that an admin can include
+      properties:
+        name:
+          type: string
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+      required:
+      - name
+      - nativeId
+    AvailableCollections:
+      type: object
+      description: The collections that an Outline connection can read and does not
+        include
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableCollection"
+      required:
+      - collections
     AvailableLlmModel:
       type: object
       description: A model available for this workspace to bind a Task to
@@ -25440,6 +26136,30 @@ components:
       - id
       - pricingMode
       - scope
+    AvailableRepositories:
+      type: object
+      description: "The repository with the full name of the search, if the connection\
+        \ can read it and does not include it"
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableRepository"
+      required:
+      - repositories
+    AvailableRepository:
+      type: object
+      description: A repository that an admin can include
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+      required:
+      - name
+      - nativeId
     AvailableWorkspaceProvider:
       type: object
       description: A provider that a new workspace can start with
@@ -26120,6 +26840,35 @@ components:
           $ref: "#/components/schemas/PracticeState"
       required:
       - state
+    ChannelEnding:
+      type: object
+      description: What the end of a channel removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
+    ChannelToInclude:
+      type: object
+      description: One channel to include
+      properties:
+        nativeId:
+          type: string
+          description: ID of the channel in Slack
+          maxLength: 32
+          minLength: 0
+          pattern: "^[CG][A-Z0-9]{8,}$"
+      required:
+      - nativeId
     CheckState:
       type: string
       enum:
@@ -26236,6 +26985,34 @@ components:
           $ref: "#/components/schemas/ResearchDisclosureClosure"
       required:
       - closure
+    CollectionEnding:
+      type: object
+      description: What the end of a collection removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
+    CollectionToInclude:
+      type: object
+      description: One collection to include
+      properties:
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+          maxLength: 64
+          minLength: 0
+      required:
+      - nativeId
     Comparison:
       type: string
       enum:
@@ -26599,6 +27376,167 @@ components:
           - SLACK
       required:
       - kind
+    ConnectionChannel:
+      type: object
+      description: "A channel that a Slack connection includes, also one that is paused\
+        \ or waits for consent"
+      properties:
+        can:
+          type: array
+          description: What an admin can do with the channel now
+          items:
+            $ref: "#/components/schemas/ConnectionChannelSlackChannelAction"
+        channelId:
+          type: string
+          description: ID of the channel in Hephaestus
+        consent:
+          $ref: "#/components/schemas/ConnectionChannelSlackChannelConsent"
+          description: How far the consent for the channel is
+        name:
+          type: string
+          description: "Name of the channel, or its ID if Slack did not give the name"
+        nativeId:
+          type: string
+          description: ID of the channel in Slack
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        state:
+          $ref: "#/components/schemas/ConnectionChannelSlackChannelReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: The last time that its messages were read
+        version:
+          type: string
+          description: Send it back to end the channel. It changes when the consent
+            is asked for again
+      required:
+      - can
+      - channelId
+      - consent
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionChannelDetail:
+      type: object
+      description: "One channel of a Slack connection, and what its end does"
+      properties:
+        channel:
+          $ref: "#/components/schemas/ConnectionChannel"
+        ending:
+          $ref: "#/components/schemas/ChannelEnding"
+      required:
+      - channel
+      - ending
+    ConnectionChannelList:
+      type: object
+      description: The channels that a Slack connection includes
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionChannel"
+      required:
+      - channels
+    ConnectionChannelSlackChannelAction:
+      type: string
+      enum:
+      - activate
+      - pause
+      - resume
+      - end
+    ConnectionChannelSlackChannelConsent:
+      type: string
+      enum:
+      - pending
+      - activating
+      - active
+      - paused
+      - revoked
+      - failed
+    ConnectionChannelSlackChannelReading:
+      type: string
+      enum:
+      - waiting
+      - importing
+      - reading
+      - paused
+      - failed
+    ConnectionCollection:
+      type: object
+      description: "A collection that an Outline connection includes, also one that\
+        \ is paused"
+      properties:
+        can:
+          type: array
+          description: What an admin can do with the collection now
+          items:
+            $ref: "#/components/schemas/ConnectionCollectionOutlineCollectionAction"
+        collectionId:
+          type: string
+          description: ID of the collection in Hephaestus
+        name:
+          type: string
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        state:
+          $ref: "#/components/schemas/ConnectionCollectionOutlineCollectionReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: The last time that its documents were read
+        version:
+          type: string
+          description: Send it back to end the collection. It changes when the collection
+            is included again
+      required:
+      - can
+      - collectionId
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionCollectionDetail:
+      type: object
+      description: "One collection of an Outline connection, and what its end does"
+      properties:
+        collection:
+          $ref: "#/components/schemas/ConnectionCollection"
+        ending:
+          $ref: "#/components/schemas/CollectionEnding"
+      required:
+      - collection
+      - ending
+    ConnectionCollectionList:
+      type: object
+      description: The collections that an Outline connection includes
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionCollection"
+      required:
+      - collections
+    ConnectionCollectionOutlineCollectionAction:
+      type: string
+      enum:
+      - pause
+      - resume
+      - end
+    ConnectionCollectionOutlineCollectionReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - paused
+      - failed
+      - not_found
     ConnectionDetail:
       type: object
       description: "A connection, with what is known about its token and what is wrong\
@@ -26731,6 +27669,83 @@ components:
       - WEBHOOK_AT_OTHER_ADDRESS
       - WEBHOOK_CONNECTION_ERROR
       - WEBHOOK_HTTP_ERROR
+    ConnectionRepository:
+      type: object
+      description: A repository that a GitHub connection includes
+      properties:
+        can:
+          type: array
+          description: What an admin can do with the repository now
+          items:
+            $ref: "#/components/schemas/ConnectionRepositoryGitHubRepositoryAction"
+        name:
+          type: string
+          description: "Full name, with the owner"
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        repositoryId:
+          type: string
+          description: ID of the repository in Hephaestus; absent until its first
+            import
+        state:
+          $ref: "#/components/schemas/ConnectionRepositoryGitHubRepositoryReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Its issues and pull requests are read up to this time; absent
+            until both are read once
+        version:
+          type: string
+          description: Send it back to end the repository. It changes when the repository
+            is included again
+      required:
+      - can
+      - name
+      - nativeId
+      - state
+      - version
+    ConnectionRepositoryDetail:
+      type: object
+      description: "One repository of a GitHub connection, and what its end does"
+      properties:
+        ending:
+          $ref: "#/components/schemas/RepositoryEnding"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - ending
+      - repository
+    ConnectionRepositoryGitHubRepositoryAction:
+      type: string
+      enum:
+      - end
+    ConnectionRepositoryGitHubRepositoryReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - archived
+      - failed
+      - not_found
+    ConnectionRepositoryList:
+      type: object
+      description: The repositories that a GitHub connection includes
+      properties:
+        chosenInGitHub:
+          type: boolean
+          description: "Whether the repositories are chosen in GitHub, because the\
+            \ connection uses the GitHub App. Then none can be included or ended here"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionRepository"
+      required:
+      - chosenInGitHub
+      - repositories
     ConnectionState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -31420,6 +32435,120 @@ components:
           type: string
         ruledOutBy:
           type: string
+    IncludeChannelsRequest:
+      type: object
+      description: The channels to include in what a Slack connection reads
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - channels
+    IncludeCollectionsRequest:
+      type: object
+      description: The collections to include in what an Outline connection reads
+      properties:
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollectionToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - collections
+    IncludeRepositoriesRequest:
+      type: object
+      description: The repositories to include in what a GitHub connection reads
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - repositories
+    IncludedChannel:
+      type: object
+      description: "One channel of the request, included or refused"
+      properties:
+        channel:
+          $ref: "#/components/schemas/ConnectionChannel"
+          description: The included channel; absent if it was refused
+        nativeId:
+          type: string
+          description: ID of the channel in Slack
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+      required:
+      - nativeId
+    IncludedChannels:
+      type: object
+      description: "What happened to each channel of a request to include some, in\
+        \ the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedChannel"
+      required:
+      - results
+    IncludedCollection:
+      type: object
+      description: "One collection of the request, included or refused"
+      properties:
+        collection:
+          $ref: "#/components/schemas/ConnectionCollection"
+          description: The included collection; absent if it was refused
+        nativeId:
+          type: string
+          description: ID of the collection in Outline
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+      required:
+      - nativeId
+    IncludedCollections:
+      type: object
+      description: "What happened to each collection of a request to include some,\
+        \ in the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedCollection"
+      required:
+      - results
+    IncludedRepositories:
+      type: object
+      description: "What happened to each repository of a request to include some,\
+        \ in the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedRepository"
+      required:
+      - results
+    IncludedRepository:
+      type: object
+      description: "One repository of the request, included or refused"
+      properties:
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+        repository:
+          $ref: "#/components/schemas/ConnectionRepository"
+          description: The included repository; absent if it was refused
+      required:
+      - nativeId
     InstallationUsage:
       type: object
       description: The current choice and the selected month's spend on instance model
@@ -33893,139 +35022,6 @@ components:
             \ is unaffected."
       required:
       - accepted
-    OutlineCollection:
-      type: object
-      description: A mirrored Outline collection with its sync state and live document
-        count
-      properties:
-        collectionId:
-          type: string
-          description: Outline collection id (UUID; the natural key)
-        color:
-          type:
-          - string
-          - "null"
-          description: Collection color as configured in Outline
-        createdAt:
-          type: string
-          format: date-time
-          description: When the collection was registered for mirroring
-        description:
-          type:
-          - string
-          - "null"
-          description: Collection description as shown in Outline
-        documentCount:
-          type: integer
-          format: int64
-          description: Live (non-tombstoned) mirrored document count
-        documentsUpstream:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: Documents upstream reported for this collection at the last
-            enumeration (coverage denominator)
-        exportsSkippedForBudget:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: Exports the last pass skipped because the shared budget ran
-            out (0 on a clean pass)
-        icon:
-          type:
-          - string
-          - "null"
-          description: Collection icon as configured in Outline
-        id:
-          type: string
-          description: Internal registry row id
-          pattern: "^[1-9][0-9]*$"
-        lastSyncError:
-          type:
-          - string
-          - "null"
-          description: "Last sync failure for this collection, cleared on the next\
-            \ clean pass"
-        lastSyncedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "When this collection last completed a full reconcile pass,\
-            \ if any"
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        state:
-          $ref: "#/components/schemas/OutlineCollectionMirrorState"
-          description: "Mirror lifecycle state (PAUSED freezes sync but keeps documents;\
-            \ DELETED: deleted in Outline, and its documents are cleared)"
-        syncStatus:
-          $ref: "#/components/schemas/OutlineCollectionSyncStatus"
-          description: Whether a clean full pass has completed since registration
-            or the last resume
-        urlId:
-          type:
-          - string
-          - "null"
-          description: Outline url id (the short slug in collection URLs)
-      required:
-      - collectionId
-      - color
-      - createdAt
-      - description
-      - documentCount
-      - documentsUpstream
-      - exportsSkippedForBudget
-      - icon
-      - id
-      - lastSyncError
-      - lastSyncedAt
-      - reference
-      - state
-      - syncStatus
-      - urlId
-    OutlineCollectionCandidate:
-      type: object
-      description: "An Outline collection the API key can see, offered in the add-collection\
-        \ picker"
-      properties:
-        alreadyMirrored:
-          type: boolean
-          description: Whether this collection is already registered for mirroring
-        collectionId:
-          type: string
-          description: Outline collection id (UUID)
-        color:
-          type: string
-          description: Collection color as configured in Outline
-        description:
-          type: string
-          description: Collection description as shown in Outline
-        icon:
-          type: string
-          description: Collection icon as configured in Outline
-        name:
-          type: string
-          description: Collection name as shown in Outline
-        urlId:
-          type: string
-          description: Outline url id (the short slug in collection URLs)
-      required:
-      - alreadyMirrored
-      - collectionId
-    OutlineCollectionMirrorState:
-      type: string
-      enum:
-      - ENABLED
-      - PAUSED
-      - DELETED
-    OutlineCollectionSyncStatus:
-      type: string
-      enum:
-      - PENDING
-      - COMPLETE
     OutlineComment:
       type: object
       properties:
@@ -37834,17 +38830,6 @@ components:
       - answer
       - at
       - reason
-    RegisterOutlineCollectionRequest:
-      type: object
-      description: Register an Outline collection for mirroring (lands ENABLED + PENDING)
-      properties:
-        collectionId:
-          type: string
-          description: Outline collection id (UUID)
-          maxLength: 64
-          minLength: 0
-      required:
-      - collectionId
     RegisterPasskeyRequest:
       type: object
       properties:
@@ -37863,24 +38848,6 @@ components:
       - challengeId
       - credentialJson
       - label
-    RegisterSlackChannelRequest:
-      type: object
-      description: Allow-list a Slack channel (lands in PENDING)
-      properties:
-        channelName:
-          type: string
-          description: Optional human-readable channel name to store alongside the
-            id
-          maxLength: 256
-          minLength: 0
-        slackChannelId:
-          type: string
-          description: Slack public/private channel id (stable C… or G… id)
-          maxLength: 32
-          minLength: 0
-          pattern: "^[CG][A-Z0-9]{8,}$"
-      required:
-      - slackChannelId
     ReleaseChannel:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -38100,6 +39067,23 @@ components:
           minLength: 1
       required:
       - token
+    RepositoryEnding:
+      type: object
+      description: What the end of a repository removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
     RepositoryInfo:
       type: object
       description: Information about a git repository
@@ -38139,6 +39123,24 @@ components:
       enum:
       - ALL
       - SELECTED
+    RepositoryToInclude:
+      type: object
+      description: One repository to include. It is refused if its name now names
+        another repository
+      properties:
+        name:
+          type: string
+          description: "Full name, with the owner"
+          maxLength: 200
+          minLength: 0
+        nativeId:
+          type: string
+          description: ID of the repository in GitHub
+          maxLength: 20
+          minLength: 0
+      required:
+      - name
+      - nativeId
     ResearchConsent:
       type: object
       properties:
@@ -43233,31 +44235,6 @@ components:
       required:
       - engaged
       - etag
-    SlackChannelCandidate:
-      type: object
-      description: A Slack channel the app can offer in the workspace channel picker
-      properties:
-        archived:
-          type: boolean
-          description: Whether Slack reports the channel as archived
-        channelName:
-          type: string
-          description: Current Slack channel name
-        consentState:
-          $ref: "#/components/schemas/SlackMonitoredChannelConsentState"
-          description: "Existing Hephaestus monitoring state, if already allow-listed"
-        member:
-          type: boolean
-          description: Whether the app bot is already a member
-        privateChannel:
-          type: boolean
-          description: Whether this is a private channel
-        slackChannelId:
-          type: string
-          description: Stable Slack channel id
-      required:
-      - channelName
-      - slackChannelId
     SlackChannelConsentEvent:
       type: object
       description: An immutable Slack channel consent-transition audit entry
@@ -43304,47 +44281,8 @@ components:
     SlackChannelConsentTarget:
       type: string
       enum:
-      - ACTIVE
-      - PAUSED
-      - REVOKED
-    SlackMonitoredChannel:
-      type: object
-      description: An allow-listed Slack channel with its consent state
-      properties:
-        consentAnnouncedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: When the in-channel consent announcement was posted (stamped
-            on first activation)
-        consentState:
-          $ref: "#/components/schemas/SlackMonitoredChannelConsentState"
-          description: Current per-channel consent lifecycle state
-        createdAt:
-          type: string
-          format: date-time
-          description: When the channel was first discovered / allow-listed
-        id:
-          type: string
-          description: Internal allow-list row id
-          pattern: "^[1-9][0-9]*$"
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        slackChannelId:
-          type: string
-          description: Slack channel id (stable C…/G… id; the natural key)
-        slackTeamId:
-          type: string
-          description: ID of the Slack workspace that the channel belongs to
-      required:
-      - consentAnnouncedAt
-      - consentState
-      - createdAt
-      - id
-      - reference
-      - slackChannelId
-      - slackTeamId
+      - active
+      - paused
     SlackMonitoredChannelConsentState:
       type: string
       enum:
@@ -44408,6 +45346,28 @@ components:
       enum:
       - ACTIVE
       - BLOCKED
+    UpdateConnectionChannelRequest:
+      type: object
+      description: "Activate, pause or resume a channel"
+      properties:
+        consent:
+          $ref: "#/components/schemas/SlackChannelConsentTarget"
+          description: The consent that an admin asks for
+        reason:
+          type: string
+          description: Optional text that is kept in the history of the consent
+          maxLength: 2000
+          minLength: 0
+      required:
+      - consent
+    UpdateConnectionCollectionRequest:
+      type: object
+      description: Pause or resume a collection. Its documents stay
+      properties:
+        paused:
+          type: boolean
+      required:
+      - paused
     UpdateFeedbackSettingsRequest:
       type: object
       description: Update what a workspace sets for the sending of its feedback. Null
@@ -44645,21 +45605,6 @@ components:
       - name
       - statementUrl
       - supportResources
-    UpdateOutlineCollectionStateRequest:
-      type: object
-      description: Transition a mirrored Outline collection to a target mirror state
-        (pause / resume)
-      properties:
-        state:
-          $ref: "#/components/schemas/UpdateOutlineCollectionStateRequestTarget"
-          description: Target mirror state
-      required:
-      - state
-    UpdateOutlineCollectionStateRequestTarget:
-      type: string
-      enum:
-      - ENABLED
-      - PAUSED
     UpdatePersonalAiSettingsRequest:
       type: object
       description: "Replaces the settings for personal conversations as a whole: null\
@@ -44851,20 +45796,6 @@ components:
           minLength: 0
       required:
       - engaged
-    UpdateSlackChannelConsentRequest:
-      type: object
-      description: Transition a Slack channel to a target consent state
-      properties:
-        consentState:
-          $ref: "#/components/schemas/SlackChannelConsentTarget"
-          description: Target consent state
-        reason:
-          type: string
-          description: Optional free-text reason recorded in the immutable audit trail
-          maxLength: 2000
-          minLength: 0
-      required:
-      - consentState
     UpdateSlackUserPreferencesRequest:
       type: object
       properties:
