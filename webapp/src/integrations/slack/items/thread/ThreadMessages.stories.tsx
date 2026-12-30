@@ -40,7 +40,9 @@ export const Complete = meta.story({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(message.text)).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Thread messages" })).toContainElement(
+			canvas.getByText(message.text),
+		);
 		await expect(canvas.getByText("35 minutes ago")).toBeVisible();
 		await expect(canvas.queryByText("Reply")).toBeNull();
 		await expect(canvas.queryByText("This is part of the thread.")).toBeNull();

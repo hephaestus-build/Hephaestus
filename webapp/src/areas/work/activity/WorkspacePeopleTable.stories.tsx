@@ -752,7 +752,7 @@ function sample(
 		to: endDate,
 		tools: connectedTools,
 		showPlaces: true,
-		people,
+		people: [...people].sort((a, b) => a.name.localeCompare(b.name)),
 		connected,
 		items,
 		weeks,
@@ -791,9 +791,9 @@ function sampleItem(
 	if (refKey(reference) !== refKey(codeItem(pull, 0))) {
 		return item;
 	}
-	const author = workspace.people[0]?.accounts.find(
-		(account) => account.origin.provider === reference.origin.provider,
-	);
+	const author = workspace.people
+		.find((row) => row.key === "1")
+		?.accounts.find((account) => account.origin.provider === reference.origin.provider);
 	if (!author) {
 		return item;
 	}
@@ -1073,7 +1073,9 @@ export const AllFiveTools = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table).toBeVisible();
-		await expect(within(table).getAllByRole("row")).toHaveLength(21);
+		const rows = within(table).getAllByRole("row");
+		await expect(rows).toHaveLength(21);
+		await expect(rows[1]).toHaveTextContent("Alexandra Papadopoulou");
 		await expect(within(table).getByRole("columnheader", { name: "Activity" })).toBeVisible();
 		await expect(
 			within(canvas.getByRole("table", { name: "Automation" })).getByRole("columnheader", {
@@ -1088,7 +1090,7 @@ export const ActivityColumn = meta.story({
 		await expect(table.getByRole("columnheader", { name: "Activity" })).toBeVisible();
 		await expect(table.getAllByRole("columnheader")).toHaveLength(4);
 		await expect(table.getByText("No activity in the last 30 days")).toBeVisible();
-		const last = table.getAllByRole("row")[2];
+		const last = table.getAllByRole("row").find((row) => row.textContent.includes("You"));
 		if (!last) {
 			throw new Error("Missing reviewer");
 		}
@@ -1098,7 +1100,7 @@ export const ActivityColumn = meta.story({
 export const MoreOpenWork = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "+4 more open items" }));
+		await userEvent.click(canvas.getByRole("link", { name: "More open work for Imani Cole" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Imani Cole" })).toBeVisible();
 		await expect(panel.getByText("Places")).toBeVisible();

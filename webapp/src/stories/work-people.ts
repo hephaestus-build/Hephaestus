@@ -1,23 +1,16 @@
+import { subDays } from "date-fns";
 import type { WorkspacePeople } from "@/areas/work/activity/WorkspacePeopleTable";
 import { adapters } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
-import { daysBefore } from "./story-clock";
 import { itemReference, personReference } from "./world/world-api";
 import { TOOLS, type World } from "./world/world-model";
 
-const eventKinds = new Map([
-	["MESSAGE_POSTED", "CREATED"],
-	["REPLY_POSTED", "REPLIED"],
-	["DOCUMENT_EDITED", "REVISED"],
-	["DOCUMENT_PUBLISHED", "PUBLISHED"],
-	["DOCUMENT_COMMENTED", "COMMENTED"],
-]);
 type Row = WorkspacePeople["people"][number];
 
 /** The world gives each person an identity before it generates any accounts or events. */
 export function worldPeople(world: World): WorkspacePeople {
-	const from = daysBefore(30);
+	const from = subDays(world.now, 30);
 	const people: Row[] = [];
 	const automation: Row[] = [];
 	const rows = new Map<number, Row>();
@@ -26,7 +19,7 @@ export function worldPeople(world: World): WorkspacePeople {
 			personReference(person, tool),
 		);
 		const row: Row = {
-			key: String(person.id),
+			key: `p${person.id}`,
 			name: person.name ?? personReference(person).title ?? "Unknown person",
 			accounts,
 			own: person.id === world.cast.maintainer,
@@ -40,9 +33,7 @@ export function worldPeople(world: World): WorkspacePeople {
 	const readable = new Map(
 		world.items.flatMap((item) => {
 			const reference = itemReference(world, item);
-			return isAvailableReference(reference)
-				? [[item.id, { item, reference: { ...reference, itemId: String(item.sequence) } }] as const]
-				: [];
+			return isAvailableReference(reference) ? [[item.id, { item, reference }] as const] : [];
 		}),
 	);
 	for (const { item, reference } of readable.values()) {
@@ -61,7 +52,9 @@ export function worldPeople(world: World): WorkspacePeople {
 			const reviewer = requests.find((request) => request.personId === id) ?? requests[0];
 			rows.get(id)?.current.push({
 				reference,
-				request: reviewer ? { reviewer: rows.get(reviewer.personId)?.name } : undefined,
+				request: reviewer
+					? { reviewer: rows.get(reviewer.personId)?.name, since: reviewer.requestedAt }
+					: undefined,
 			});
 		}
 	}
@@ -79,7 +72,7 @@ export function worldPeople(world: World): WorkspacePeople {
 		const event = {
 			reference,
 			provider,
-			kind: eventKinds.get(action.kind) ?? action.kind,
+			kind: action.kind,
 			occurredAt: action.at,
 		};
 		row.events.push(event);
@@ -123,14 +116,13 @@ export function worldPeople(world: World): WorkspacePeople {
 				: undefined,
 		});
 	}
-	const latestFirst = (a: Row, b: Row) =>
-		(b.lastWork?.occurredAt.getTime() ?? 0) - (a.lastWork?.occurredAt.getTime() ?? 0);
+	const byName = (a: Row, b: Row) => a.name.localeCompare(b.name);
 	return {
 		period: { kind: "preset", preset: "30d" },
 		from,
 		to: world.now,
-		people: people.sort(latestFirst),
-		automation: automation.sort(latestFirst),
+		people: people.sort(byName),
+		automation: automation.sort(byName),
 		tools: adapters.filter((tool) => TOOLS.some((provider) => provider === tool.provider)),
 		showPlaces: true,
 		latest: [],

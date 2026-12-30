@@ -44,7 +44,8 @@ export function ThreadMessages({
 	);
 	const replies = discussion.messages.filter((message) => message.reply).length;
 	return (
-		<div
+		<section
+			aria-label="Thread messages"
 			className={cn(s.root, s.surface, v.thread, "grid min-w-0 grid-cols-1 rounded-lg border py-2")}
 		>
 			{discussion.partial && <p className={cn(s.meta, v.divider)}>This is part of the thread.</p>}
@@ -100,6 +101,6 @@ export function ThreadMessages({
 					</Fragment>
 				),
 			)}
-		</div>
+		</section>
 	);
 }

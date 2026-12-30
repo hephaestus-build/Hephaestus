@@ -3,203 +3,23 @@ import preview from "#.storybook/preview";
 import { merge, sam } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
+import { hoursBefore } from "@/stories/story-clock";
+import {
+	author,
+	bug,
+	checkRuns,
+	labels,
+	maps,
+	mergeRequestDetail as detail,
+	noThreads,
+	routeEditorSuite,
+	staleRoute,
+	testReport,
+	web,
+	work,
+} from "./work-examples";
 import { WorkContent, WorkSidebar, type WorkContentProps } from "./WorkContent";
 
-const web = "https://code.example.org/atlas/web";
-const person = (id: number, login: string, title: string) => ({
-	id,
-	login,
-	reference: {
-		...sam,
-		id: String(id),
-		nativeLabel: login,
-		title,
-		url: `https://code.example.org/${login}`,
-	},
-});
-const author = person(7, "sam-l", "Sam Lee");
-const nia = person(42, "nia", "Nia Vale");
-const lee = person(43, "lee", "Lee Park");
-const work = {
-	id: 18,
-	type: "PULL_REQUEST",
-	state: "OPEN",
-	isDraft: false,
-	reference: merge,
-	author,
-	createdAt: daysBefore(1),
-	updatedAt: hoursBefore(1),
-} satisfies WorkContentProps["detail"]["work"];
-const noThreads = { partial: false, threads: [] };
-const bug = {
-	id: 1,
-	color: "6941ab",
-	reference: exampleReference({
-		...merge.origin,
-		id: "1",
-		kind: "scm.label",
-		title: "type::bug",
-	}),
-};
-const maps = {
-	id: 2,
-	color: "1f75cb",
-	reference: exampleReference({
-		...merge.origin,
-		id: "2",
-		kind: "scm.label",
-		title: "group::maps",
-	}),
-};
-const labels = [bug, maps];
-const headSha = "a1b2c3d4e5f6789012345678901234567890abcd";
-const checkRuns = {
-	sha: headSha,
-	observedAt: minutesBefore(1),
-	complete: true,
-	runs: [
-		{
-			name: "compile",
-			group: "build",
-			state: "success",
-			finished: true,
-			startedAt: minutesBefore(9),
-			finishedAt: minutesBefore(6),
-			url: `${web}/-/jobs/817`,
-		},
-		{
-			name: "map routes",
-			group: "test",
-			state: "failed",
-			finished: true,
-			startedAt: minutesBefore(6),
-			finishedAt: minutesBefore(4),
-			url: `${web}/-/jobs/818`,
-		},
-		{
-			name: "map routes",
-			group: "test",
-			state: "running",
-			finished: false,
-			startedAt: minutesBefore(2),
-			url: `${web}/-/jobs/819`,
-		},
-	],
-};
-const routeEditorSuite = {
-	name: "Route editor",
-	total: 14,
-	passed: 12,
-	failed: 1,
-	skipped: 0,
-	errors: 1,
-};
-const testReport = {
-	sha: headSha,
-	total: 25,
-	passed: 21,
-	failed: 2,
-	skipped: 1,
-	errors: 1,
-	partial: false,
-	suites: [
-		routeEditorSuite,
-		{ name: "Map", total: 11, passed: 9, failed: 1, skipped: 1, errors: 0 },
-	],
-};
-const mapFile = "src/map/load-route.ts";
-const staleRoute = {
-	id: "note",
-	resolved: false,
-	anchor: { sha: headSha, side: "LEFT", line: 17, path: mapFile, original: false },
-} as const;
-/** Every part is present, and the jobs, the tests, the changes and the threads are at one commit. */
-const detail = {
-	work: {
-		...work,
-		checks: "PENDING",
-		reviewDecision: "REVIEW_REQUIRED",
-		reviewers: [
-			{ state: "APPROVED", user: nia },
-			{ state: "COMMENTED", user: lee },
-		],
-	},
-	sourceBranch: "routes/restore-on-reload",
-	targetBranch: "main",
-	pipelineStatus: "running",
-	pipelineUrl: `${web}/-/pipelines/492`,
-	headSha,
-	commitUrl: `${web}/-/commit/${headSha}`,
-	changedFiles: 1,
-	additions: 1,
-	deletions: 1,
-	checkRuns,
-	testReport,
-	labels,
-	body: "Reloading a saved route used to open a blank map. The editor now reads the route ID from the address before it loads the stops.\n\n## Test plan\n\n- Reload a saved route with three stops.\n- Open the same address in a new tab and check the stop order.",
-	discussions: {
-		partial: false,
-		threads: [
-			{
-				...staleRoute,
-				comments: [
-					{
-						id: "7",
-						author: nia.reference,
-						body: "The route might be out of date.",
-						createdAt: hoursBefore(3),
-						url: `${web}/-/merge_requests/18#note_7`,
-					},
-					{
-						id: "8",
-						author: author.reference,
-						body: "I added a reload.",
-						createdAt: hoursBefore(2),
-						url: `${web}/-/merge_requests/18#note_8`,
-					},
-				],
-			},
-			{
-				id: "overview",
-				comments: [
-					{
-						id: "9",
-						author: lee.reference,
-						body: "I opened a saved route in a new tab. The stops keep their order.",
-						createdAt: minutesBefore(40),
-						url: `${web}/-/merge_requests/18#note_9`,
-					},
-				],
-			},
-		],
-	},
-	changes: {
-		baseSha: "5b91e28c83d2a7c6e3f0b4a81c9d5e7f20a4b6c8",
-		headSha,
-		partial: false,
-		files: [
-			{
-				path: mapFile,
-				status: "modified",
-				additions: 1,
-				deletions: 1,
-				url: `${web}/-/merge_requests/18/diffs#map`,
-				partial: false,
-				lines: [
-					{ oldLine: 16, newLine: 16, text: "const route = await read(id);" },
-					{ oldLine: 17, text: "return route;" },
-					{
-						newLine: 17,
-						text: "return reload(route);",
-						url: `${web}/-/merge_requests/18/diffs#map_0_17`,
-					},
-					{ oldLine: 18, newLine: 18, text: "}" },
-				],
-			},
-		],
-	},
-} satisfies WorkContentProps["detail"];
 const meta = preview.meta({
 	component: WorkContent,
 	args: { detail, level: 2 },

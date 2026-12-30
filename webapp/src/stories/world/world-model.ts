@@ -1,4 +1,5 @@
 import { addJourneys } from "./world-journeys";
+import { VISITS_AGO } from "./world-monday";
 import { buildPeople, byLogin, fillTeams } from "./world-people";
 import { buildPlaces } from "./world-places";
 import { createRandom } from "./world-random";
@@ -101,9 +102,15 @@ export function buildWorld(options: WorldOptions = {}): World {
 
 	const cast = gitHubCast(draft);
 	addOldWork(draft, cast);
+	// The last week is not over: it carries the part of a week that has passed.
+	const elapsed = Math.max(
+		0.03,
+		(draft.now - need(draft.weekStarts[LAST_WEEK], "week").getTime()) / WEEK,
+	);
 	for (let week = 0; week < WORLD_WEEKS; week += 1) {
 		const random = draft.root.fork(`week-${week}`);
-		const load = need(WEEK_LOAD[week], "week load") * draft.scale * (week === LAST_WEEK ? 0.4 : 1);
+		const load =
+			need(WEEK_LOAD[week], "week load") * draft.scale * (week === LAST_WEEK ? elapsed : 1);
 		gitHubWeek(draft, random, week, load, cast);
 		dependencyBatch(draft, random, week, cast);
 		courseWeek(draft, random, week);
@@ -111,7 +118,8 @@ export function buildWorld(options: WorldOptions = {}): World {
 	}
 	const scene = sceneOf(draft, cast);
 	const picks = addStories(scene, away);
-	const { developer, busyReviewer, outsider, ...journeys } = addJourneys(scene);
+	const { mondayReader, weeklyLead, weeklyMember, busyReviewer, outsider, ...journeys } =
+		addJourneys(scene);
 	addLinks(draft);
 	const milestones = buildMilestones(draft);
 
@@ -137,7 +145,14 @@ export function buildWorld(options: WorldOptions = {}): World {
 		events,
 		releases: buildReleases(draft),
 		milestones,
-		cast: castOf(draft, away, left, { developer, busyReviewer, outsider }),
+		visits: VISITS_AGO.map((ago) => new Date(draft.now - ago)),
+		cast: castOf(draft, away, left, {
+			mondayReader,
+			weeklyLead,
+			weeklyMember,
+			busyReviewer,
+			outsider,
+		}),
 		picks: { ...picks, ...journeys },
 	};
 }

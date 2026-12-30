@@ -154,3 +154,18 @@
 	gap: var(--gh-8);
 	border-block-end: var(--gh-1) solid var(--gh-border);
 }
+.columns {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--gh-16);
+}
+/* A phone or a tablet in portrait keeps one column, however wide the frame is. */
+@media (width >= 64rem) {
+	@container (width >= 48rem) {
+		.columns:not([data-compact]) {
+			grid-template-columns: minmax(0, 1fr) var(--gh-sidebar);
+			gap: var(--gh-24);
+		}
+	}
+}

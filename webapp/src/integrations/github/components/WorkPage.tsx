@@ -358,7 +358,11 @@ function FilesPanel({
 	changes,
 	notes,
 	density,
-}: Pick<WorkPageProps, "detail" | "density"> & { changes: WorkChanges; notes: LineNotes }) {
+	partLink,
+}: Pick<WorkPageProps, "detail" | "density" | "partLink"> & {
+	changes: WorkChanges;
+	notes: LineNotes;
+}) {
 	return (
 		<>
 			<div className={cn(s.group, s.muted)}>
@@ -375,7 +379,11 @@ function FilesPanel({
 					<div className={cn(s.box, c.tree)}>
 						<GitHubFiles files={tree(changes.files)} />
 					</div>
-					<GitHubFilesChanged files={changes.files} notes={notes} />
+					<GitHubFilesChanged
+						files={changes.files}
+						notes={notes}
+						fileLink={partLink && ((path) => partLink(`file:${path}`))}
+					/>
 				</div>
 			)}
 		</>
@@ -393,6 +401,7 @@ export function WorkPage({
 	links,
 	history,
 	open,
+	partLink,
 }: WorkPageProps) {
 	const [view, setView] = useState("conversation");
 	// The files must be on screen before the page scrolls to a cited line.
@@ -406,7 +415,7 @@ export function WorkPage({
 	const Heading = `h${level}` as const;
 	const aside = <Aside detail={detail} level={level} links={links} />;
 	const conversation = (
-		<div className={c.columns} data-compact={density === "level" || undefined}>
+		<div className={w.columns} data-compact={density === "level" || undefined}>
 			<div className={cn(s.stack, c.conversation)}>
 				<Heading className="sr-only">Description</Heading>
 				<GitHubComment
@@ -486,7 +495,13 @@ export function WorkPage({
 					)}
 					{changes && (
 						<TabsContent value="files" keepMounted className={s.stack}>
-							<FilesPanel detail={detail} changes={changes} notes={notes} density={density} />
+							<FilesPanel
+								detail={detail}
+								changes={changes}
+								notes={notes}
+								density={density}
+								partLink={partLink}
+							/>
 						</TabsContent>
 					)}
 				</Tabs>

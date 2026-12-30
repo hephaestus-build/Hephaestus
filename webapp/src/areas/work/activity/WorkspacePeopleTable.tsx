@@ -366,7 +366,6 @@ function WorkCount({
 	const links = items.flatMap(({ reference }) =>
 		isAvailableReference(reference) && reference.url !== undefined ? [reference.url] : [],
 	);
-	const reviews = items.flatMap(({ review }) => (review ? [review] : []));
 
 	const [open, setOpen] = useState(false);
 	return (
@@ -379,31 +378,8 @@ function WorkCount({
 					aria-label={`${title}, ${amount}`}
 					title={measure.label}
 				>
-					{reviews.length > 0 ? (
-						<span className="flex items-center gap-1">
-							{reviews.slice(0, 3).map(({ event, author }) => (
-								<span
-									className="relative me-1 @2xl/people:@max-4xl/people:not-first:hidden"
-									key={refKey(event.reference)}
-									title={author?.name}
-								>
-									{author?.avatarUrl !== undefined && <PersonAvatar size="sm" person={author} />}
-									<span
-										className={cn(
-											"flex",
-											author?.avatarUrl !== undefined &&
-												"absolute -end-1.5 -bottom-1 rounded-full bg-card p-px",
-										)}
-									>
-										<EventMark event={event} />
-									</span>
-								</span>
-							))}
-						</span>
-					) : (
-						<CountIcon measure={measure} tool={tool} />
-					)}
-					{amount}
+					<CountIcon measure={measure} tool={tool} />
+					<span className="min-w-[2ch] text-end font-normal tabular-nums">{amount}</span>
 				</PopoverTrigger>
 			)}
 			<PopoverContent data-agent-hidden className="w-96">
@@ -487,9 +463,9 @@ function CurrentWork({ items, person }: { items: Person["current"]; person: Pers
 						size="xs"
 						className="shrink-0"
 						render={personLink(person.key)}
-						aria-label={`+${formatNumber(items.length - 1)} more open items`}
+						aria-label={`More open work for ${person.name}`}
 					>
-						+{formatNumber(items.length - 1)}
+						More
 					</InlineLink>
 				)}
 			</div>

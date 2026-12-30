@@ -70,7 +70,7 @@ function Jump({
 	onNavigate?: () => void;
 }) {
 	return (
-		<InlineLink href={`#${id}`} tone="action" onClick={onNavigate}>
+		<InlineLink href={`#${id}`} tone="prose" onClick={onNavigate}>
 			{children}
 		</InlineLink>
 	);

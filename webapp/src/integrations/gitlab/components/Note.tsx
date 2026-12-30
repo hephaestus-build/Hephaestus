@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
@@ -14,6 +15,8 @@ import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Note {
 	text: string;
+	/** The formatted text of a note from the tool. It replaces `text` on the screen. */
+	body?: ReactNode;
 	location?: string;
 	author?: Actor;
 	age?: string;
@@ -71,8 +74,8 @@ export function GitLabNote({ note, register }: { note: Note; register: Register 
 							</div>
 						</div>
 					)}
-					<div dir="auto" className={css.prose}>
-						{note.text}
+					<div dir="auto" className={cn(css.prose, note.body !== undefined && css.rich)}>
+						{note.body ?? note.text}
 					</div>
 					{edited !== undefined && <div className={css.subtle}>Edited {edited}</div>}
 					{reactions && reactions.length > 0 && (

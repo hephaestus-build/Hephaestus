@@ -8,8 +8,9 @@ import {
 	TerminalIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -668,10 +669,13 @@ export function GitHubDiff({
 	children,
 	diff,
 	review,
+	fileLink,
 	layout = "unified",
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	/** Opens the file inside Hephaestus. The line numbers keep their links to GitHub. */
+	fileLink?: ReactElement;
 	metadata?: ReactNode;
 	children?: ReactNode;
 	review?: LineReview;
@@ -687,7 +691,13 @@ export function GitHubDiff({
 						<FileCodeIcon />
 						{location !== undefined && (
 							<code className={s.grow} dir="ltr">
-								<ProviderLink href={diff.url}>{location}</ProviderLink>
+								{fileLink ? (
+									<InlineLink render={fileLink} tone="inherit">
+										{location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{location}</ProviderLink>
+								)}
 							</code>
 						)}
 						{metadata}
