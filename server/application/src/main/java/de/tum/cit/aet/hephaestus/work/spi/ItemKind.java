@@ -25,6 +25,10 @@ public record ItemKind(String value) {
         return value.startsWith("scm.");
     }
 
+    public boolean isDocument() {
+        return value.equals("docs.document");
+    }
+
     /** A board that a member sent for a review. */
     public static final String CAPTURED_BOARD = "design.board";
 

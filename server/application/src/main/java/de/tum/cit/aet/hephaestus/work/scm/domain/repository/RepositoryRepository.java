@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -225,6 +226,13 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         )
         """)
     Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
+
+    @Query(value = """
+        SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
+            JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
+            WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
+              AND rtm.unavailable_since IS NULL AND proof.is_current AND\s""" + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
+    boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
 
     /** Requires the workspace monitor's exact path, native identity and configured SCM provider. */
     @Query("""

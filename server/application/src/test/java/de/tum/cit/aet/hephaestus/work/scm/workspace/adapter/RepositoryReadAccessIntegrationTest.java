@@ -211,6 +211,20 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
 
         assertThat(confirmed()).containsExactly(named.getId());
+
+        long source = WorkspaceTestFixtures.sourceId(id(workspace));
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isTrue();
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_access_generation=proof_access_generation+1"
+                        + " WHERE workspace_id=? AND native_id=?",
+                id(workspace),
+                named.getNativeId());
+        assertThat(confirmed())
+                .as("a recent collaborator list cannot restore a quarantined monitor")
+                .isEmpty();
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isFalse();
     }
 
     private void connect(IdentityProviderType type) {

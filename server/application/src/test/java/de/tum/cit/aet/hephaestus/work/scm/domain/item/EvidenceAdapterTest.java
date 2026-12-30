@@ -54,7 +54,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void monitorTheRepository() {
-        when(repositories.isMonitored(WORKSPACE, REPOSITORY)).thenReturn(true);
+        when(repositories.isMonitoredOnConnection(WORKSPACE, 5L, REPOSITORY)).thenReturn(true);
     }
 
     @ParameterizedTest
@@ -122,6 +122,8 @@ class EvidenceAdapterTest extends BaseUnitTest {
         NOT_STORED,
         DELETED,
         NOT_MONITORED,
+        UNBOUND,
+        WRONG_TOOL,
         PULL_REQUEST_STORED_FOR_AN_ISSUE,
         NO_SOURCE_CONTROL
     }
@@ -143,8 +145,13 @@ class EvidenceAdapterTest extends BaseUnitTest {
                 deleted.setDeletedAt(Instant.EPOCH);
                 when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(deleted));
             }
+            case UNBOUND ->
+                when(items.find(WORKSPACE, ITEM))
+                        .thenReturn(Optional.of(new ItemRef(WORKSPACE, ITEM, ScmItemEvents.ISSUE, WORK, PARENT, null)));
+            case WRONG_TOOL -> provider(IdentityProviderType.GITLAB);
             case NOT_MONITORED ->
-                when(repositories.isMonitored(WORKSPACE, REPOSITORY)).thenReturn(false);
+                when(repositories.isMonitoredOnConnection(WORKSPACE, 5L, REPOSITORY))
+                        .thenReturn(false);
             case PULL_REQUEST_STORED_FOR_AN_ISSUE -> {
                 var pullRequest = work(new PullRequest());
                 when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(pullRequest));
@@ -160,7 +167,10 @@ class EvidenceAdapterTest extends BaseUnitTest {
         return evidence.place(WORKSPACE, ITEM, version.value(), version.baseVersion());
     }
 
+    private String tool = "GITHUB";
+
     private void provider(IdentityProviderType type) {
+        tool = type.name();
         when(providers.findById(PROVIDER))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(PROVIDER, type, SERVER)));
     }
@@ -190,7 +200,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
     }
 
     private ItemRef item(ItemKind kind, long sourceId) {
-        var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT, null);
+        var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT, null, 5L, tool);
         when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
         return item;
     }

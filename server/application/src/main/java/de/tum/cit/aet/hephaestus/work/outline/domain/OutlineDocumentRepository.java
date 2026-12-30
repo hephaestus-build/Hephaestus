@@ -94,16 +94,25 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
 
     /** The ids among these of the workspace's documents that are not tombstoned. A plain read. */
     @Query(
-            value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId"
-                    + " AND id = ANY(CAST(:ids AS bigint[])) AND deleted_at IS NULL",
+            value =
+                    "SELECT id FROM outline_document WHERE workspace_id = :workspaceId"
+                            + " AND connection_id=ANY(CAST(:connections AS bigint[])) AND id = ANY(CAST(:ids AS bigint[])) AND deleted_at IS NULL",
             nativeQuery = true)
-    List<Long> findLiveIds(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
+    List<Long> findLiveIds(long workspaceId, Long[] connections, Long[] ids);
 
-    /** Locks the workspace's mirrored rows, in id order, and returns their ids. */
+    /** Locks the connection's mirrored rows, in id order, and returns their ids. */
     @Query(
-            value = "SELECT id FROM outline_document WHERE workspace_id = :workspaceId ORDER BY id FOR UPDATE",
+            value =
+                    "SELECT id FROM outline_document WHERE workspace_id = :workspaceId AND connection_id=:connectionId ORDER BY id FOR UPDATE",
             nativeQuery = true)
-    List<Long> lockIdsOfWorkspace(@Param("workspaceId") long workspaceId);
+    List<Long> lockIdsOfConnection(long workspaceId, long connectionId);
+
+    @NativeQuery("SELECT id FROM outline_document WHERE workspace_id=:workspaceId AND connection_id=:connectionId")
+    List<Long> idsOnConnection(long workspaceId, long connectionId);
+
+    @NativeQuery(
+            "SELECT id FROM outline_document WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND id=ANY(CAST(:ids AS bigint[]))")
+    List<Long> idsOnConnection(long workspaceId, long connectionId, Long[] ids);
 
     /**
      * Hard-deletes these mirrored rows: an erasure removes the bodies, it does not tombstone them. It must not clear

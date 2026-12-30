@@ -10,7 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.LockedReview;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
@@ -45,6 +47,27 @@ class DerivedResultEraserOrderTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser =
             new DerivedResultEraser(rows, calls, termination, copies, erasure, reports, results, context, items);
+
+    @Test
+    void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        eraser.erase(WORKSPACE, ErasedWork.imports(source));
+        verify(items).imports(source);
+        verify(rows).lockReviews(WORKSPACE, "%", false, new Long[0], null, null);
+        verify(rows).eraseCases(WORKSPACE, null, new Long[0]);
+        verify(rows).resultIds(WORKSPACE, "%", false, new Long[0], null);
+    }
+
+    @Test
+    void shouldExpireOnlyTheSavedTrialsAndResultsOfTheImportedDocument() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        var local = List.of(101L);
+        when(items.documentImports(source, local)).thenReturn(List.of(56L));
+        eraser.expire(WORKSPACE, ErasedWork.documents(source, local));
+        verify(rows).lockReviews(WORKSPACE, "docs.document", false, new Long[] {56L}, null, null);
+        verify(rows).eraseCases(WORKSPACE, "docs.document", new Long[] {56L});
+        verify(rows).resultIds(WORKSPACE, "docs.document", false, new Long[] {56L}, null);
+    }
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {

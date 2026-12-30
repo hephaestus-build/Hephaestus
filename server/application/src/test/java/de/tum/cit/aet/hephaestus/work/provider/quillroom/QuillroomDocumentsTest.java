@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -56,6 +57,12 @@ class QuillroomDocumentsTest extends BaseUnitTest {
             assertThat(labels).containsOnlyKeys(DRAFT.itemId());
             assertThat(labels.get(DRAFT.itemId()).title()).isEqualTo("Plan");
         }
+        var readers = List.<ItemSourceAccess>of(outline, source);
+        assertThat(ItemSourceAccess.owner(readers, WIKI)).contains(outline);
+        assertThat(ItemSourceAccess.owner(readers, DRAFT)).contains(source);
+        assertThat(ItemSourceAccess.owner(readers, unbound)).isEmpty();
+        assertThat(ItemSourceAccess.owner(List.of(outline), DRAFT)).isEmpty();
+        assertThat(ItemSourceAccess.owner(List.of(source, source), DRAFT)).isEmpty();
         verifyNoInteractions(documents);
 
         var withdrawn = new ItemSourceRegistry(List.of(outline));

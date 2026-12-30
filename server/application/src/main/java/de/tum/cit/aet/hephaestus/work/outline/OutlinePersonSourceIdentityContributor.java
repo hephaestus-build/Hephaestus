@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.Collection;
@@ -24,11 +26,31 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class OutlinePersonSourceIdentityContributor implements SourcePeople, OutlinePersonCopyScope {
+public class OutlinePersonSourceIdentityContributor implements SourcePeople.Documents, OutlinePersonCopyScope {
     private final OutlineDocumentRepository repository;
     private final IdentityProviderLookup providers;
     private final OutlinePersonSubjects subjects;
     private final OutlineDocumentPermission permission;
+
+    @Override
+    public String tool() {
+        return IntegrationKind.OUTLINE.name();
+    }
+
+    @Override
+    public boolean owns(ItemRef item) {
+        Long id = item.sourceId();
+        Long connection = item.connectionId();
+        return id != null
+                && connection != null
+                && tool().equals(item.sourceTool())
+                && repository
+                        .findAccess(item.workspaceId(), id)
+                        .filter(row -> row.workspaceId() == item.workspaceId()
+                                && row.id() == id
+                                && row.connectionId() == connection)
+                        .isPresent();
+    }
 
     @Override
     public PersonSourceScope scope() {

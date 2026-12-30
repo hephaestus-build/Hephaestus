@@ -23,6 +23,13 @@ public interface SourcePeople {
 
     Set<String> itemKinds();
 
+    /** An adapter-local document needs a verified connection as well as a row number. */
+    interface Documents extends SourcePeople {
+        String tool();
+
+        boolean owns(ItemRef item);
+    }
+
     /** Instance-wide source ids, selected only through verified native identities or stable user keys. */
     List<Long> sourceIds(PersonScope person);
 

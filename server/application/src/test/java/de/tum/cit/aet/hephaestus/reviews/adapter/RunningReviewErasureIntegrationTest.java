@@ -590,7 +590,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     private OnADocument resultOnADocument(Connection connection) {
         var document = OutlineTestFixtures.document(documents, connection);
-        var work = data.onOtherWork(base, new ItemKind("docs.document"), document.getId());
+        var work = data.onOtherWork(base, new ItemKind("docs.document"), document.getId(), connection.getId());
         return new OnADocument(document, data.result(work, ResultOutcome.NOT_MET, Instant.now()));
     }
 
@@ -598,11 +598,12 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     @ParameterizedTest
     @CsvSource({"DELETED_AT_TOOL, false", "REMOVED_HERE, true"})
     void shouldStopTheOpenReviewOfADocumentOnlyWhenItIsRemovedHere(ItemErasure.Reason reason, boolean stopped) {
-        var erased = running("docs.document");
-        var kept = running("docs.document");
+        var connection = OutlineTestFixtures.connection(connections, base.workspace());
+        var erased = runningDocument(connection);
+        var kept = runningDocument(connection);
 
-        transactions.executeWithoutResult(status -> modules.forEach(
-                module -> module.erase(workspace, new ItemKind("docs.document"), List.of(source(erased)), reason)));
+        transactions.executeWithoutResult(status ->
+                modules.forEach(module -> module.eraseDocuments(connection.toRef(), List.of(source(erased)), reason)));
 
         assertThat(state(erased)).isEqualTo(tuple("RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
@@ -610,12 +611,13 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Test
     void shouldForgetTheCapturedWorkOfAnOpenReviewWhenItsToolDeletedTheDocument() {
-        var deleted = running("docs.document");
-        var kept = running("docs.document");
+        var connection = OutlineTestFixtures.connection(connections, base.workspace());
+        var deleted = runningDocument(connection);
+        var kept = runningDocument(connection);
         var deletedCopy = CapturedCopies.store(jdbc, workspace, deleted.jobId());
         var keptCopy = CapturedCopies.store(jdbc, workspace, kept.jobId());
-        var ended = running("docs.document");
-        var sealed = running("docs.document");
+        var ended = runningDocument(connection);
+        var sealed = runningDocument(connection);
         ReviewStepFixtures.store(workspace, deleted.jobId(), deletedCopy);
         ReviewStepFixtures.store(workspace, kept.jobId(), keptCopy);
         ReviewStepFixtures.store(workspace, ended.jobId(), UUID.randomUUID());
@@ -627,9 +629,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
                 ended.jobId());
 
-        transactions.executeWithoutResult(status -> modules.forEach(module -> module.erase(
-                workspace,
-                new ItemKind("docs.document"),
+        transactions.executeWithoutResult(status -> modules.forEach(module -> module.eraseDocuments(
+                connection.toRef(),
                 List.of(source(deleted), source(ended), source(sealed)),
                 ItemErasure.Reason.DELETED_AT_TOOL)));
 
@@ -666,9 +667,18 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 base, new ItemKind(kind), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
     }
 
+    private ReviewAdmissionData.Pending runningDocument(Connection connection) {
+        var document = OutlineTestFixtures.document(documents, connection);
+        return running(data.onOtherWork(base, new ItemKind("docs.document"), document.getId(), connection.getId()));
+    }
+
     private ReviewAdmissionData.Pending running(String kind) {
+        return running(on(kind));
+    }
+
+    private ReviewAdmissionData.Pending running(Scenario work) {
         var pending = admissions.pending(
-                on(kind), Instant.now(), Objects.requireNonNull(base.account().getId()));
+                work, Instant.now(), Objects.requireNonNull(base.account().getId()));
         admissions.running(pending, 1);
         return pending;
     }

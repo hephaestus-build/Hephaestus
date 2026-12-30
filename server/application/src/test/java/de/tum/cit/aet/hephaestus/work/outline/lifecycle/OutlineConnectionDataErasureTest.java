@@ -48,8 +48,8 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
         erasure.hold(REF);
 
         var order = inOrder(collections, documents);
-        order.verify(collections).lockWorkspaceForRemoval(5L);
-        order.verify(documents).lockWorkspace(5L);
+        order.verify(collections).findLockedByWorkspaceIdAndConnectionIdOrderByIdAsc(5L, 7L);
+        order.verify(documents).lockConnection(5L, 7L);
         verifyNoMoreInteractions(collections, documents);
         verifyNoInteractions(context);
     }
@@ -60,8 +60,8 @@ class OutlineConnectionDataErasureTest extends BaseUnitTest {
 
         var order = inOrder(context, documents, collections);
         order.verify(context).requireExcluded(5L);
-        order.verify(documents).eraseWorkspace(5L);
-        order.verify(collections).deleteByWorkspaceId(5L);
+        order.verify(documents).eraseConnection(5L, 7L);
+        order.verify(collections).deleteByWorkspaceIdAndConnectionId(5L, 7L);
     }
 
     @Test

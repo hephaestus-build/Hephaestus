@@ -74,6 +74,17 @@ public class PracticeModelTestFixtures {
     /** As above, reviewed for {@code audience}. */
     @Transactional
     public Work work(Workspace workspace, String slug, String kind, long sourceId, ReviewAudience audience) {
+        return work(workspace, slug, kind, sourceId, audience, null);
+    }
+
+    @Transactional
+    public Work work(
+            Workspace workspace,
+            String slug,
+            String kind,
+            long sourceId,
+            ReviewAudience audience,
+            @Nullable Long connectionId) {
         var manager = Objects.requireNonNull(entities);
         var itemKind = new ItemKind(kind);
         var definition = DefinitionTestFixtures.withLineNotes(
@@ -87,6 +98,7 @@ public class PracticeModelTestFixtures {
         item.setWorkspaceId(workspace.getId());
         item.setKind(itemKind);
         item.setSourceId(sourceId);
+        item.setConnectionId(connectionId);
         item.setCreatedAt(Instant.now());
         manager.persist(item);
         manager.flush();

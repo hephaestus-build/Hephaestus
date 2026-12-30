@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.util.Collection;
 
 /**
@@ -20,6 +21,9 @@ public interface ItemErasure {
      *     erased before it became an item, so a module that finds its data by the row must not look for an item first
      */
     void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason);
+
+    /** Local row numbers are meaningful only within the original connection. */
+    void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason);
 
     /** Why Work erases the items. */
     enum Reason {

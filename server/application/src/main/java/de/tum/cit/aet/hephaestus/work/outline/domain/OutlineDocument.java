@@ -55,14 +55,14 @@ public class OutlineDocument {
     @Column(name = "version", nullable = false)
     private Long version;
 
-    @Column(name = "workspace_id", nullable = false)
+    @Column(name = "workspace_id", updatable = false, nullable = false)
     private Long workspaceId;
 
-    @Column(name = "connection_id", nullable = false)
+    @Column(name = "connection_id", updatable = false, nullable = false)
     private Long connectionId;
 
     /** Outline document id (UUID). */
-    @Column(name = "document_id", nullable = false, length = 64)
+    @Column(name = "document_id", updatable = false, nullable = false, length = 64)
     private String documentId;
 
     /** Outline collection id (UUID) the document belongs to. */

@@ -243,25 +243,26 @@ public class ReviewAttemptsContentSource implements ContentSource {
     }
 
     /**
-     * The label of each listed item. One read of the live documents decides both the title and the source, so the file
-     * holds the title of a document exactly when the document is named for it. The handoff refuses a document that is
-     * deleted.
+     * Record the document even if the label is unavailable. The handoff checks that the original source still permits a read.
      */
     private Map<Long, ItemLabel> labels(
             long workspaceId, List<ItemRef> listed, ConversationContextRequest.Sources sources, String file) {
         Map<Long, ItemLabel> named = new HashMap<>(labels.modelLabels(workspaceId, listed));
         var reviewed = listed.stream()
-                .filter(item -> item.kind().equals(DOCUMENT) && named.containsKey(item.itemId()))
+                .filter(item -> item.kind().equals(DOCUMENT))
                 .distinct()
                 .toList();
         var live = documents.live(
                 workspaceId,
                 reviewed.stream()
+                        .filter(documents::owns)
                         .map(ItemRef::sourceId)
                         .filter(Objects::nonNull)
                         .toList());
         for (var document : reviewed) {
             Long sourceId = document.sourceId();
+            sources.documentItem(document.itemId(), file);
+            if (!documents.owns(document)) continue;
             if (sourceId != null && live.contains(sourceId)) sources.outlineDocument(sourceId, file);
             else named.computeIfPresent(document.itemId(), (id, label) -> label.withoutTitle());
         }
@@ -269,9 +270,9 @@ public class ReviewAttemptsContentSource implements ContentSource {
     }
 
     private boolean permitsConversation(ItemRef item) {
-        return sources.stream()
-                .filter(source -> source.kinds().contains(item.kind()))
-                .anyMatch(source -> source.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING));
+        return ItemSourceAccess.owner(sources, item)
+                .filter(source -> source.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .isPresent();
     }
 
     private record Listed(ObjectNode row, ItemRef item, AssessmentPort.ReviewedItem reviewed) {}

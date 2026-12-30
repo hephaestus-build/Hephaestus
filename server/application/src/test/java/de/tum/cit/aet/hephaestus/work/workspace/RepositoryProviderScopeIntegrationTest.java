@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -316,6 +317,22 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 result.cancel(true);
             }
         }
+    }
+
+    @Test
+    void shouldKeepAnUnassignedSelectionRestrictiveForEachSourceWithoutItsOwnChoice() {
+        var own = workspace("pending-selection", persistUser("selection-owner"));
+        connect(own, provider("https://pending.example.test"));
+        long id = own.getId();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO workspace_sync_state(workspace_id,repository_selection) VALUES (?,'SELECTED')",
+                        id);
+        long connection = WorkspaceTestFixtures.sourceId(id);
+        assertThat(syncStates.followsSelectedOnly(id, connection)).isTrue();
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
+        assertThat(syncStates.followsSelectedOnly(id, connection)).isFalse();
+        assertThat(syncStates.followsSelectedOnly(id, connection + 1)).isTrue();
     }
 
     @Test

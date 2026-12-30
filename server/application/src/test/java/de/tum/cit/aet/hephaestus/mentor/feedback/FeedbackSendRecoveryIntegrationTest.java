@@ -454,8 +454,18 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
      */
     @Test
     void shouldReleaseTheWorkWhenAnErasureDeletesTheFeedbackBeforeItsRecheckSettles() {
-        prepare(true);
         long workspaceId = workspace.getId();
+        var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        var ended = connections.saveAndFlush(connection).toRef();
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,connection_id,kind,source_id,created_at) VALUES (?,?,'scm.pull_request',42,now()) RETURNING id",
+                Long.class,
+                workspaceId,
+                ended.connectionId())));
+        workIs(itemId, TARGET);
+        prepareDelivery();
+        prepare(true);
         var uncertain = leaveNoteUncertain();
         store.recheck(workspaceId, feedbackId, developerId);
         var reconciling = claimSend(feedbackId);
@@ -476,7 +486,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             contextLocks.exclude(List.of(workspaceId));
-            resultErasure.erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, "instance", 1L));
+            resultErasure.erase(ended);
         });
 
         assertThat(feedback.findById(feedbackId)).isEmpty();

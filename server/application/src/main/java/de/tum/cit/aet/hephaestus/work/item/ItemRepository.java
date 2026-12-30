@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,6 +56,18 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
               AND connection_id IS NOT DISTINCT FROM CAST(:connectionId AS bigint)
             """, nativeQuery = true)
     Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, @Nullable Long connectionId);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool AND kind=:kind AND source_id=ANY(CAST(:ids AS bigint[])) ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool, String kind, Long[] ids);
 
     /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
     @Query(
@@ -121,7 +134,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds)"
-                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))",
+                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))"
+                    + " AND (kind<>'docs.document' OR " + SourceItemsAdapter.OUTLINE_IMPORT + ")",
             nativeQuery = true)
     List<Long> findWorkspaceIdsWithSources(
             @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);

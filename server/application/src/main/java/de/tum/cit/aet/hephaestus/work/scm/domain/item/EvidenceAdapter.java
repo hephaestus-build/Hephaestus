@@ -90,11 +90,15 @@ class EvidenceAdapter implements Evidence {
     private Optional<Monitored> monitored(ItemRef item) {
         var work = stored(item).filter(found -> found.getDeletedAt() == null).orElse(null);
         var repository = work == null ? null : work.getRepository();
-        if (work == null || repository == null || !repositories.isMonitored(item.workspaceId(), repository.getId()))
+        Long connection = item.connectionId();
+        if (work == null
+                || repository == null
+                || connection == null
+                || !repositories.isMonitoredOnConnection(item.workspaceId(), connection, repository.getId()))
             return Optional.empty();
         return providers.findById(repository.getProviderId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
-            if (provider == null) return Optional.empty();
+            if (provider == null || !provider.name().equals(item.sourceTool())) return Optional.empty();
             return ScmManifest.find(manifests, provider)
                     .map(manifest -> new Monitored(item, work, repository, manifest, instance.serverUrl()));
         });

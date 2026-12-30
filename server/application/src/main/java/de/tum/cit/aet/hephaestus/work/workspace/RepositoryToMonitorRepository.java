@@ -260,7 +260,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
                     + " m.readers_synced_at AS \"readersAt\", coalesce(("
                     + PublicRepositoryVisibility.MONITOR
                     + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
-                    + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL",
+                            + " JOIN repository_proof current_proof ON current_proof.monitor_id=m.id AND current_proof.workspace_id=m.workspace_id"
+                            + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL AND current_proof.is_current",
             nativeQuery = true)
     List<AvailableMonitorRow> findAvailable(
             @Param("workspaceId") long workspaceId, @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);

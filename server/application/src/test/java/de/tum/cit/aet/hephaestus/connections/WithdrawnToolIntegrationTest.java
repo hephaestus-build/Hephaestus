@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -22,14 +24,22 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomDocuments;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomStore;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +78,24 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private SourceItems copies;
+
+    @Autowired
+    private PersonalReviews personalReviews;
+
+    @Autowired
+    private OutlineDocumentRepository mirrors;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ResultRepository results;
 
     @BeforeEach
     void clean() {
@@ -115,7 +143,8 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadAndEraseTheRestoredDocumentWithoutAnAccountProviderOrInstalledAdapter() {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("quillroom"));
+        var scenario = data.scenario();
+        var workspace = scenario.workspace();
         var settings = new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team");
         var connection = new Connection(Objects.requireNonNull(workspace.getId()), QuillroomConnection.KIND, settings);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
@@ -127,15 +156,42 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.getOrigin()).isEqualTo(QuillroomConnection.SERVER);
         assertThat(stored.getConfig().sourceNamespace(stored.getKind())).isEmpty();
         assertThat(strategies.find(stored.getKind())).isEmpty();
-        var item = new ItemRef(
-                stored.getWorkspaceId(),
-                42L,
+        var outline = OutlineTestFixtures.connection(connections, workspace);
+        long source = OutlineTestFixtures.document(mirrors, outline).getId();
+        long ws = stored.getWorkspaceId();
+        var target = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, source, id);
+        var peer = data.onOtherWork(scenario, DocumentEvents.DOCUMENT, source, outline.getId());
+        var other = data.scenario();
+        var elsewhere = data.onOtherWork(
+                other,
                 DocumentEvents.DOCUMENT,
-                19L,
-                null,
-                null,
-                id,
-                stored.getKind().name());
+                source,
+                OutlineTestFixtures.connection(connections, other.workspace()).getId());
+        var item = items.importRoot(new ItemRegistration(ws, DocumentEvents.DOCUMENT, source, null, null), id);
+        assertThat(item.itemId()).isEqualTo(target.item().getId());
+        assertThat(item.sourceTool()).isEqualTo(stored.getKind().name());
+        var removed = data.result(target, ResultOutcome.NOT_MET, Instant.now()).getId();
+        var result = data.result(peer, ResultOutcome.NOT_MET, Instant.now());
+        var retained = result.getId();
+        var isolated =
+                data.result(elsewhere, ResultOutcome.NOT_MET, Instant.now()).getId();
+        assertThat(items.workspacesWithSources(Set.of(DocumentEvents.DOCUMENT.value()), List.of(source)))
+                .containsExactly(ws);
+        var partKind = new ItemKind("test.part");
+        var child = items.upsert(
+                new ItemRegistration(ws, partKind, null, peer.item().getId(), "notes"));
+        items.upsert(new ItemRegistration(ws, partKind, null, item.itemId(), "notes"));
+        var exported = new SourceItems.Match(ws, peer.item().getId(), true);
+        var part = new SourceItems.Match(ws, child.itemId(), false);
+        assertThat(personalReviews.reviewIds(null, List.of(), List.of(), List.of(source)))
+                .containsExactly(result.getReviewId());
+        assertThat(items.idsOfSources(
+                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source))))
+                .isEmpty();
+        assertThat(items.idsOfSources(
+                        ws, List.of(new ItemIndexService.Source(DocumentEvents.DOCUMENT.value(), source, id))))
+                .containsOnlyKeys(item.itemId());
+        assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
         documents.select(item);
         var authors = Set.of(new PersonIdentity(9L, "ari", null));
         var steps = mock(EventSteps.class);
@@ -160,6 +216,11 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         assertThat(documents.read(item)).isEmpty();
         documents.deselect(item);
         assertThat(restored.disconnectAgain(stored.getWorkspaceId(), id)).isFalse();
+        assertThat(results.findByIdAndWorkspaceId(removed, ws)).isEmpty();
+        assertThat(results.findByIdAndWorkspaceId(retained, ws)).isPresent();
+        assertThat(results.findByIdAndWorkspaceId(isolated, other.workspace().getId()))
+                .isPresent();
+        assertThat(copies.find(List.of(), List.of(), List.of(source))).containsExactlyInAnyOrder(exported, part);
     }
 
     private Connection store() {

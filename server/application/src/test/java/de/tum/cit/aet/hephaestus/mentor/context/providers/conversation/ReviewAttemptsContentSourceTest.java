@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -57,6 +58,9 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     private final ReviewAttemptHistory jobs = mock(ReviewAttemptHistory.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
+    private static final ItemRef DOCUMENT =
+            new ItemRef(1, 2, new ItemKind("docs.document"), 20L, null, null, 3L, "OUTLINE");
+    private final DocumentItemSource outline = mock(DocumentItemSource.class);
     private final ItemSourceAccess source = mock(ItemSourceAccess.class);
     private final RegisteredItemLabels labels = mock(RegisteredItemLabels.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
@@ -66,11 +70,13 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
             mock(ResultHistoryQuery.class), assignments, labels, mock(DeveloperPracticeStandings.class));
 
     private ReviewAttemptsContentSource attempts() {
-        when(source.kinds()).thenReturn(Set.of(RuntimeReviewTestData.ITEM.kind()));
-        when(source.permits(RuntimeReviewTestData.ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(outline.kinds()).thenReturn(Set.of(DOCUMENT.kind()));
+        when(outline.supports(DOCUMENT)).thenReturn(true);
+        when(documents.owns(DOCUMENT)).thenReturn(true);
+        when(outline.permits(DOCUMENT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         return new ReviewAttemptsContentSource(
-                jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper());
+                jobs, assignments, assessments, List.of(outline), labels, items, documents, new JsonMapper());
     }
 
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
@@ -108,7 +114,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     private static ReviewAssignmentQuery.Retained about(@Nullable Long developer) {
         return new ReviewAssignmentQuery.Retained(
-                ASSIGNMENT, RuntimeReviewTestData.ITEM, developer == null ? List.of() : List.of(developer));
+                ASSIGNMENT, DOCUMENT, developer == null ? List.of() : List.of(developer));
     }
 
     @ParameterizedTest
@@ -145,7 +151,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .isTrue();
         assertThat(payload.path("coverage").has("attributionNote")).isFalse();
         assertThat(payload.path("about").asString()).contains("not reviews by people");
-        when(source.permits(RuntimeReviewTestData.ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(outline.permits(DOCUMENT, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(false);
         assertThat(attempts.overview(1, 5).path("attempts"))
                 .as("the source no longer permits conversation use on the reviewed work")
@@ -378,7 +384,11 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveTheTitleOfAReviewedDocumentAndNameItOnlyWhileItIsLive(boolean live) {
-        var document = new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null);
+        var document =
+                new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null, 3L, "OUTLINE");
+        var reader = mock(DocumentItemSource.class);
+        when(reader.supports(document)).thenReturn(true);
+        when(documents.owns(document)).thenReturn(true);
         var run = RuntimeReviewTestData.job();
         attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, document, List.of(5L))));
         listed(run);
@@ -387,8 +397,8 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(labels.modelLabels(1L, List.of(document))).thenReturn(Map.of(ASSIGNMENT.itemId(), label));
         when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), document));
         when(documents.live(1L, List.of(69L))).thenReturn(live ? Set.of(69L) : Set.of());
-        when(source.kinds()).thenReturn(Set.of(document.kind()));
-        when(source.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+        when(reader.kinds()).thenReturn(Set.of(document.kind()));
+        when(reader.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         var named = new ArrayList<String>();
         var sources = new ConversationContextRequest.Sources() {
@@ -400,7 +410,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
         var files = new HashMap<String, byte[]>();
         new ReviewAttemptsContentSource(
-                        jobs, assignments, assessments, List.of(source), labels, items, documents, new JsonMapper())
+                        jobs, assignments, assessments, List.of(reader), labels, items, documents, new JsonMapper())
                 .contribute(
                         new ConversationContextRequest(1L, 5L, UUID.randomUUID(), null, Access.FULL, sources), files);
 

@@ -185,7 +185,13 @@ public class ReviewIntegrationData {
     /** The same developer and practice in the same workspace, on the work {@code sourceId} of {@code kind}. */
     @Transactional
     public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId) {
+        return onOtherWork(s, kind, sourceId, null);
+    }
+
+    @Transactional
+    public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId, @Nullable Long connectionId) {
         var item = new Item();
+        item.setConnectionId(connectionId);
         item.setWorkspaceId(s.workspace().getId());
         item.setKind(kind);
         item.setSourceId(sourceId);

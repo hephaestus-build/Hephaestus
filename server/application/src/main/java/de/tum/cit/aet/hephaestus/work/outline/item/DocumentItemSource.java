@@ -67,13 +67,16 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
-        return permitted(item, SourceReadAudience.PROCESSING);
+        return permits(item, purpose, SourceReadAudience.PROCESSING);
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
-        return permitted(item, Objects.requireNonNull(audience));
+        return permitted(item, Objects.requireNonNull(audience))
+                && (purpose != SourceUsePurpose.CONVERSATIONAL_MENTORING
+                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(
+                                item.workspaceId(), Objects.requireNonNull(item.sourceId())));
     }
 
     private boolean permitted(ItemRef item, SourceReadAudience audience) {
@@ -97,7 +100,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private boolean owns(ItemRef item, long sourceId) {
         return documents
                 .findAccess(item.workspaceId(), sourceId)
-                .filter(row -> Objects.equals(row.connectionId(), item.connectionId()))
+                .filter(row -> row.workspaceId() == item.workspaceId()
+                        && row.id() == sourceId
+                        && Objects.equals(row.connectionId(), item.connectionId()))
                 .isPresent();
     }
 
@@ -189,9 +194,13 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private Optional<OutlineDocument> readable(ItemRef item, long documentId) {
         long workspaceId = item.workspaceId();
         return activeServers.active(workspaceId).stream()
-                .filter(source -> Objects.equals(item.connectionId(), source.connectionId()))
+                .filter(source -> source.active() && Objects.equals(item.connectionId(), source.connectionId()))
                 .flatMap(source ->
                         documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
+                .filter(doc -> doc.getWorkspaceId() == workspaceId
+                        && doc.getId() == documentId
+                        && Objects.equals(doc.getConnectionId(), item.connectionId())
+                        && !doc.getDocumentId().isBlank())
                 .findFirst();
     }
 
@@ -262,6 +271,11 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
             if (!record.isObject())
                 throw new ItemCaptureException(
                         ItemCaptureCode.SOURCE_NOT_READY, "Captured document record must be an object");
+            if (!Long.toString(pinned.item().itemId()).equals(record.path("id").asString())
+                    || !Objects.requireNonNull(pinned.item().sourceId())
+                            .toString()
+                            .equals(record.path("sourceId").asString()))
+                throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
             return record;
         } catch (JacksonException failure) {
             throw new ItemCaptureException(
@@ -304,6 +318,8 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 .documentById(pinned.item().workspaceId(), sourceId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Document evidence is withheld"));
+        if (projected.mirrorId() != sourceId || !doc.getDocumentId().equals(projected.sourceId()))
+            return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
         var metadata = mapper.createObjectNode();
         metadata.put("id", Long.toString(pinned.item().itemId()));
         metadata.put("sourceId", doc.getId().toString());

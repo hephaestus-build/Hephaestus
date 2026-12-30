@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The reviewed work that an erasure removes: the items of one provider family, or of one kind ({@link #of}). It can be
- * limited to the items of these sources, or to the work that is about one person.
+ * The work of one import, a set of mirror rows or one person. A connection with no imports selects no items.
  *
  * @param kinds the SQL pattern of the items' kinds
- * @param sources the source ids of the items; null for every item of these kinds
+ * @param sources the local source ids, or null for all that match the other filters
+ * @param origin the original connection for a disconnect or adapter-local deletion
  * @param person the account that the review members and results are about
  * @param copiedPerson the identity that a trial copied, as JSON. With neither person nor identity, erase all.
  */
@@ -17,17 +19,27 @@ record ErasedWork(
         String kinds,
         @Nullable Collection<Long> sources,
         @Nullable Long person,
-        @Nullable String copiedPerson) {
-    static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null);
-    static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null);
-    static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null);
+        @Nullable String copiedPerson,
+        @Nullable WorkspaceConnectionRef origin) {
+    static final ErasedWork CODE = new ErasedWork("scm.%", null, null, null, null);
+    static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null, null, null);
+    static final ErasedWork THREADS = new ErasedWork("chat.%", null, null, null, null);
 
     static ErasedWork of(ItemKind kind, Collection<Long> sources) {
-        return new ErasedWork(kind.value(), sources, null, null);
+        if (kind.isDocument()) throw new IllegalArgumentException("A document needs its connection");
+        return new ErasedWork(kind.value(), sources, null, null, null);
+    }
+
+    static ErasedWork imports(WorkspaceConnectionRef origin) {
+        return new ErasedWork("%", null, null, null, origin);
+    }
+
+    static ErasedWork documents(WorkspaceConnectionRef origin, Collection<Long> sources) {
+        return new ErasedWork("docs.document", List.copyOf(sources), null, null, origin);
     }
 
     ErasedWork about(@Nullable Long account, @Nullable String copied) {
-        return new ErasedWork(kinds, sources, account, copied);
+        return new ErasedWork(kinds, sources, account, copied, origin);
     }
 
     boolean personal() {
@@ -35,6 +47,6 @@ record ErasedWork(
     }
 
     boolean everySource() {
-        return sources == null;
+        return origin == null && sources == null;
     }
 }

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.spi;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.Set;
 
@@ -10,6 +12,13 @@ import java.util.Set;
  * decide which titles to give. An erasure can commit after that answer, so the handoff checks these documents again.
  */
 public interface OutlineDocumentStates {
+    boolean owns(ItemRef item);
+
+    Collection<Long> matching(WorkspaceConnectionRef source, Collection<Long> ids);
+
+    /** Only the rows of this Outline connection, including tombstones. */
+    Collection<Long> stored(WorkspaceConnectionRef source);
+
     /** The ids among these that name a document of the workspace that is not tombstoned or gone. A plain read. */
     Set<Long> live(long workspaceId, Collection<Long> documentIds);
 }

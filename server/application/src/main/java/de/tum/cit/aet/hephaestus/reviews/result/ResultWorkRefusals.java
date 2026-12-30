@@ -74,16 +74,19 @@ class ResultWorkRefusals {
     /** What a result says it read. {@code consulted} is null when one of its sources is not named. */
     private record Named(@Nullable Set<SourceKind> consulted, Set<String> cited) {}
 
-    /** The one source access that owns the kind of {@code item}; empty when none or more than one do. */
+    /** The one source access that owns {@code item}; empty when none or more than one do. */
     Optional<ItemSourceAccess> owner(ItemRef item) {
-        var owners = access.stream()
-                .filter(owner -> owner.kinds().contains(item.kind()))
-                .toList();
-        return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+        return ItemSourceAccess.owner(access, item);
     }
 
     /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
     Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items) {
+        if (kind.isDocument())
+            return items.stream()
+                    .filter(item -> item.workspaceId() != workspaceId
+                            || sources.document(item).suppressed())
+                    .map(ItemRef::itemId)
+                    .collect(Collectors.toSet());
         var suppressed = sources.suppressed(
                 workspaceId,
                 kind.value(),

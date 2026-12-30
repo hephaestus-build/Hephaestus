@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
@@ -44,6 +46,24 @@ public class ItemIndexService {
                 .map(ItemIndexService::ref);
     }
 
+    /** Includes retired items. This lookup remains available after removal of the adapter or its mirror. */
+    @Transactional(readOnly = true)
+    public List<Long> imports(WorkspaceConnectionRef source) {
+        return repository.importedIds(
+                source.workspaceId(), source.connectionId(), source.kind().name());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> documentImports(WorkspaceConnectionRef source, Collection<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return repository.importedIds(
+                source.workspaceId(),
+                source.connectionId(),
+                source.kind().name(),
+                DocumentEvents.DOCUMENT.value(),
+                ids.toArray(Long[]::new));
+    }
+
     /** A shared mirror can be erased across all its imports. Adapter-local rows name their connection. */
     public record Source(
             String kind, long sourceId, @Nullable Long connectionId) {
@@ -67,11 +87,13 @@ public class ItemIndexService {
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
         for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId(), row.getConnectionId());
+            if (DocumentEvents.DOCUMENT.value().equals(row.getKind()) && row.getConnectionId() == null) continue;
             if (wanted.contains(source)) {
                 ids.put(row.getId(), source);
             } else {
                 var shared = new Source(row.getKind(), row.getSourceId());
-                if (wanted.contains(shared)) ids.put(row.getId(), shared);
+                if (!DocumentEvents.DOCUMENT.value().equals(row.getKind()) && wanted.contains(shared))
+                    ids.put(row.getId(), shared);
             }
         }
         return Map.copyOf(ids);
@@ -151,6 +173,7 @@ public class ItemIndexService {
                 : repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new));
     }
 
+    /** Children inherit the connection from their parent, even if another connection now reads the same mirror. */
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
         Long connectionId = parentId == null
@@ -162,7 +185,7 @@ public class ItemIndexService {
         return register(registration, connectionId);
     }
 
-    /** Children inherit the connection from their parent, even if a different connection now reads the same mirror. */
+    /** Register the root on its original connection. */
     public ItemRef importRoot(ItemRegistration registration, long connectionId) {
         if (registration.parentId() != null) throw new IllegalArgumentException("An imported root has no parent");
         return register(registration, connectionId);

@@ -12,6 +12,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class SourceItemsAdapter implements SourceItems {
+    // PersonScope records Outline mirror ids. Another document adapter can use the same local numbers.
+    static final String OUTLINE_IMPORT = """
+            item.source_tool='OUTLINE' AND EXISTS (SELECT FROM outline_document d WHERE
+                (d.workspace_id,d.connection_id,d.id)=(item.workspace_id,item.connection_id,item.source_id))
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     @Override
@@ -21,16 +27,19 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.query(
                 """
                 WITH sources AS (
-                    SELECT workspace_id, id FROM item
+                    SELECT workspace_id, id, connection_id, source_tool FROM item
                     WHERE (kind IN ('scm.issue','scm.pull_request') AND source_id=ANY(:issues))
                        OR (kind='chat.thread' AND source_id=ANY(:threads))
-                       OR (kind='docs.document' AND source_id=ANY(:documents))
+                       OR (kind='docs.document' AND source_id=ANY(:documents) AND\s""" + OUTLINE_IMPORT + """
+                       )
                 )
                 SELECT workspace_id, id, bool_or(direct) FROM (
                     SELECT workspace_id, id, true AS direct FROM sources
                     UNION ALL
                     SELECT child.workspace_id, child.id, false FROM sources s JOIN item child
                         ON (child.workspace_id,child.parent_id)=(s.workspace_id,s.id)
+                        AND child.connection_id IS NOT DISTINCT FROM s.connection_id
+                        AND child.source_tool IS NOT DISTINCT FROM s.source_tool
                 ) matches GROUP BY workspace_id, id
                 """,
                 Map.of(
