@@ -430,9 +430,10 @@ class GitLabEventPreparationTest {
                     () -> seen.set(GitLabEventPreparation.current().orElseThrow()));
 
             assertThat(admitted).isTrue();
+            var expected = Objects.requireNonNull(proof.prove(WORKSPACE_ID, workEvent(PROJECT_A, path), webhook()));
             assertThat(seen.get())
                     .isEqualTo(new GitLabEventPreparation.AdmittedRoute(
-                            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, RENAMED_GROUP, route.proof()));
+                            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, RENAMED_GROUP, expected));
             verify(syncTargets, never()).recordRepositoryLoss(any());
             assertNothingRemoved();
         }
