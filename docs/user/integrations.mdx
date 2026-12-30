@@ -79,8 +79,7 @@ The workspace connection does not change the AI choice of a member.
 
 An Outline connection mirrors the collections that you choose.
 Hephaestus reads them and posts no feedback in Outline.
-Any member of the workspace can get content from these collections in an answer, even if they cannot open them in Outline.
-Add only collections that the whole workspace may read.
+Hephaestus uses a document in an answer only if it can confirm that the member's linked Outline account can read the collection.
 A review of a pull request, a merge request or an issue does not read Outline documents.
 
 Hephaestus writes to Outline only to manage its own webhook subscription.
@@ -168,7 +167,7 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
 6. Select **Add collection**.
-7. Choose only collections that the whole workspace may read. Select the collections to mirror, then select the **Add** button.
+7. Select the collections to mirror, then select the **Add** button.
 
 The documents of each collection appear after its first sync.
 In the actions menu of a collection, **Pause** and **Resume** stop and start its sync.
