@@ -143,31 +143,31 @@ export function DetailBoundary({
 	}
 	return (
 		<DetailLink value={detailLink}>
-			{list ? (
-				<DismissDetail value={view ? () => router.history.go(-depth) : undefined}>
+			<DismissDetail value={list && view ? () => router.history.go(-depth) : undefined}>
+				{list ? (
 					<SelectedDetailPath
 						value={view && (trail === undefined ? target?.pathname : parent?.pathname)}
 					>
 						<div className={view && beside ? "pe-116" : undefined}>{children}</div>
 					</SelectedDetailPath>
-				</DismissDetail>
-			) : (
-				children
-			)}
-			{target &&
-				(view ? (
-					<DetailPanel
-						list={list}
-						beside={beside}
-						trail={trail}
-						view={view}
-						depth={depth}
-						entry={target.state.__TSR_key ?? target.href}
-						address={target}
-					/>
 				) : (
-					<Navigate to={target.pathname} search={target.search} hash={target.hash} replace />
-				))}
+					children
+				)}
+				{target &&
+					(view ? (
+						<DetailPanel
+							list={list}
+							beside={beside}
+							trail={trail}
+							view={view}
+							depth={depth}
+							entry={target.state.__TSR_key ?? target.href}
+							address={target}
+						/>
+					) : (
+						<Navigate to={target.pathname} search={target.search} hash={target.hash} replace />
+					))}
+			</DismissDetail>
 		</DetailLink>
 	);
 }
