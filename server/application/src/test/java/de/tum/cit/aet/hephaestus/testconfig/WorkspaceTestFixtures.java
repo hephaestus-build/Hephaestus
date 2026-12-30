@@ -114,26 +114,20 @@ public final class WorkspaceTestFixtures {
             GitLabWorkspaceBuilder builder,
             String serverUrl) {
         Workspace saved = workspaceRepository.save(builder.build());
-        connectGitLab(connectionRepository, saved, serverUrl, Objects.requireNonNull(saved.getAccountLogin()));
+        connectGitLab(connectionRepository, saved, serverUrl);
         return saved;
     }
 
-    /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
+    /** The fixture's account login supplies the GitLab group path. A missing login leaves the root unbound. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
-        connectGitLab(connectionRepository, workspace, serverUrl, null);
-    }
-
-    private static void connectGitLab(
-            ConnectionRepository connectionRepository,
-            Workspace workspace,
-            String serverUrl,
-            @Nullable String groupPath) {
         GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
+        String groupPath = workspace.getAccountLogin();
         if (groupPath != null)
-            ConnectionFixtures.confirmRoot(connection, new Connection.Root(42L, AccountType.ORG, groupPath, null));
+            ConnectionFixtures.confirmRoot(
+                    connection, new Connection.Root(cfg.connectedGroupId(), AccountType.ORG, groupPath, null));
 
-        connection.setDisplayName(workspace.getAccountLogin());
+        connection.setDisplayName(groupPath);
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         long connectionId = connectionRepository.save(connection).getId();
         if (workspace.getAccountType() == AccountType.ORG) {
