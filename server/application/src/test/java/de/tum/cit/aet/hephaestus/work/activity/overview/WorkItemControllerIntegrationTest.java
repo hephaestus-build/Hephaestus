@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Arrays;
@@ -247,8 +248,30 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(review.get("n"))).isEqualTo(1);
         assertThat(String.valueOf(review.get("median"))).isEqualTo("7200");
 
+        // The links to the work of a person and of a place, never with work that the reader may not open.
+        String place = "place=github.repository." + open.getId();
+        String peerWork = "/items?person=github.account." + peer.getId();
+        assertThat(titles(workspace, "/items?person=me&role=author"))
+                .containsExactlyInAnyOrder("Draft", "Asked", "Early", "Late");
+        assertThat(titles(workspace, peerWork)).containsExactlyInAnyOrder("Asked", "Early");
+        assertThat(titles(workspace, peerWork + "&role=reviewed&" + place)).containsExactly("Early");
+        assertThat(titles(workspace, peerWork + "&role=author")).isEmpty();
+        assertThat(titles(workspace, "/items?person=github.account.999999999")).isEmpty();
+
         get(workspace, "/counts?by=day").expectStatus().isBadRequest().expectBody(Void.class);
         get(workspace, "/durations").expectStatus().isBadRequest().expectBody(Void.class);
+
+        // Hidden stays hidden when the account is no longer linked.
+        String reviewers = "/counts?by=person&role=reviewer";
+        assertThat(body(workspace, reviewers).toString()).contains("github.account." + peer.getId());
+        assertThat(body(workspace, "/items").toString()).contains("peer");
+        var hidden = ensureMembership(workspace, peer, WorkspaceRole.MEMBER);
+        hidden.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(hidden);
+        jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", hidden.getAccountId());
+        assertThat(titles(workspace, peerWork)).isEmpty();
+        assertThat(body(workspace, "/items").toString()).doesNotContain("peer");
+        assertThat(asList(body(workspace, reviewers).get("groups"))).isEmpty();
 
         listed(workspace, open);
         assertThat(body(workspace, "/counts?by=lane")).doesNotContainKey("total");
@@ -327,6 +350,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private List<String> titles(Workspace workspace, String path) {
+        return asList(body(workspace, path).get("content")).stream()
+                .map(row -> String.valueOf(asMap(asMap(row).get("reference")).get("title")))
+                .toList();
     }
 
     /** The count of each group by the value of its one key. */
