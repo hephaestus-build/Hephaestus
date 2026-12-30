@@ -1018,34 +1018,41 @@ describe("a signed-in person who is not a member", () => {
 		expect(paths.filter((path) => /^\/workspaces\/[^/]+\//u.test(path))).toStrictEqual([]);
 	});
 
-	it("names work across sources without choosing a workspace provider", async () => {
-		visit();
-		const bob = person("bob", "Bob Brenner");
-		server.use(
-			http.get("*/public/workspaces/:slug/activity", () =>
-				HttpResponse.json(
-					publicActivity({
-						people: [
-							person("ada", "Ada Lovelace"),
-							{
-								...bob,
-								reference: exampleWireReference({
-									provider: "GITLAB",
-									kind: "person",
-									id: "bob",
-									title: "Bob Brenner",
-									url: "https://gitlab.com/bob",
-								}),
-							},
-						],
-					}),
+	it.each([
+		{ repositories: [], label: "Work" },
+		{ repositories: publicActivity().repositories, label: "Pull requests" },
+	])(
+		"uses the published repositories to name the $label column, never a person's account",
+		async ({ repositories, label }) => {
+			visit();
+			const bob = person("bob", "Bob Brenner");
+			server.use(
+				http.get("*/public/workspaces/:slug/activity", () =>
+					HttpResponse.json(
+						publicActivity({
+							repositories,
+							people: [
+								person("ada", "Ada Lovelace"),
+								{
+									...bob,
+									reference: exampleWireReference({
+										provider: "GITLAB",
+										kind: "person",
+										id: "bob",
+										title: "Bob Brenner",
+										url: "https://gitlab.com/bob",
+									}),
+								},
+							],
+						}),
+					),
 				),
-			),
-		);
-		renderRouteAtWithRouter("/w/acme");
-		await screen.findByRole("columnheader", { name: /^Work$/u }, ROUTE_RENDER_WAIT);
-		expect(document.documentElement.dataset.provider).toBeUndefined();
-	});
+			);
+			renderRouteAtWithRouter("/w/acme");
+			await screen.findByRole("columnheader", { name: label }, ROUTE_RENDER_WAIT);
+			expect(document.documentElement.dataset.provider).toBeUndefined();
+		},
+	);
 });
 
 describe("a signed-in person whose consent is pending", () => {
