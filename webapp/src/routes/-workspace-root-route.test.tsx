@@ -339,6 +339,20 @@ describe("the address of a workspace", () => {
 		expect(workReads[0]?.searchParams.getAll("repo")).toStrictEqual([`source:${githubAlias}`]);
 	});
 
+	it("filters public activity by tool and clears the filter without changing the period", async () => {
+		const user = userEvent.setup();
+		publishTools();
+		const { router } = renderRouteAtWithRouter("/w/acme?range=30d");
+		await user.click(await screen.findByRole("combobox", { name: "Tool" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("option", { name: /GitLab/u }));
+		await screen.findByRole("button", { name: "Reset" });
+		expect(router.state.location.search.repo).toBe(`source:${gitlabAlias}`);
+		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Reset" }));
+		await screen.findByRole("heading", { name: "GitHub" });
+		expect(router.state.location.href).toBe("/w/acme?range=30d");
+	});
+
 	it("resolves an old host link to the unique published alias without dropping the project", async () => {
 		const reads = publishTools();
 		const { router } = renderRouteAtWithRouter(

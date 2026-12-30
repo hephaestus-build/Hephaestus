@@ -90,6 +90,7 @@ export function PublicActivityPage({
 	const headingId = useId();
 
 	const noun = repositoryNoun(repositories);
+	const coverageText = coverage && coverageNote(coverage, noun);
 
 	const matches =
 		people.status === "ready"
@@ -124,7 +125,7 @@ export function PublicActivityPage({
 						state: {
 							status: "ready" as const,
 							people: { ...people.people, people: rows },
-							stale: updating,
+							stale: people.stale || updating,
 						},
 						note: undefined,
 						change: requestNoun({ adapter }),
@@ -136,7 +137,7 @@ export function PublicActivityPage({
 						title: "Activity by person",
 						state:
 							people.status === "ready" ? { ...people, stale: people.stale || updating } : people,
-						note: coverage && coverageNote(coverage, noun),
+						note: coverageText,
 						change: requestNoun(grammar),
 					},
 				];
@@ -189,8 +190,8 @@ export function PublicActivityPage({
 			{refreshError !== undefined && (
 				<QueryErrorAlert title="We could not refresh activity" {...refreshError} />
 			)}
-			{groups && groups.length > 1 && coverage && (
-				<p className="text-sm text-muted-foreground">{coverageNote(coverage, noun)}</p>
+			{groups && groups.length > 1 && coverageText !== undefined && (
+				<p className="text-sm text-muted-foreground">{coverageText}</p>
 			)}
 			{sections.map(({ origin, state, title, note, change }) => (
 				<ActivityProvider
