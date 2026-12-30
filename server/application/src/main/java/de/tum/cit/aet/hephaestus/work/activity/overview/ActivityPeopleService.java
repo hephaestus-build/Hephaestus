@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeriesDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeriesDTO.ActivityActionBucketDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityBreakdownDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
@@ -35,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -207,6 +211,7 @@ public class ActivityPeopleService {
         return new ActivityPeopleDTO(
                 range.from(),
                 range.to(),
+                actionSeries(scope, range, 0, false),
                 people,
                 all.stream()
                         .filter(row -> row.kind() != ActivityContributorKind.PERSON)
@@ -232,6 +237,26 @@ public class ActivityPeopleService {
         var contributor = queries.contributor(source, workspace, userId, own, List.copyOf(scope.repositoryIds()));
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return detail(source, scope, range, userId, own, contributor, repositories);
+    }
+
+    private ActivityActionSeriesDTO actionSeries(ActivityScope scope, TimeRange range, long person, boolean own) {
+        if (scope.publicOnly()) return new ActivityActionSeriesDTO(List.of(), List.of());
+
+        Map<Instant, List<ActivityActionDTO>> days = new LinkedHashMap<>();
+        Map<Instant, List<ActivityActionDTO>> weeks = new LinkedHashMap<>();
+        for (var row : queries.findActions(scope, range, person, own)) {
+            var kind = ActivityKind.of(ActivityEventType.valueOf(row.getEventType())).orElseThrow();
+            var buckets = row.getWeekly() ? weeks : days;
+            buckets.computeIfAbsent(row.getBucketStart(), key -> new ArrayList<>())
+                    .add(new ActivityActionDTO(kind, row.getOccurrences()));
+        }
+        return new ActivityActionSeriesDTO(buckets(days), buckets(weeks));
+    }
+
+    private static List<ActivityActionBucketDTO> buckets(Map<Instant, List<ActivityActionDTO>> counts) {
+        return counts.entrySet().stream()
+                .map(entry -> new ActivityActionBucketDTO(entry.getKey(), List.copyOf(entry.getValue())))
+                .toList();
     }
 
     private ActivityPersonDetailDTO detail(
@@ -272,6 +297,7 @@ public class ActivityPeopleService {
         return new ActivityPersonDetailDTO(
                 range.from(),
                 range.to(),
+                actionSeries(scope, range, userId, own),
                 total.person(),
                 total.kind(),
                 total.counts(),

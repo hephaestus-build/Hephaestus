@@ -168,9 +168,42 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String PUBLIC_EVENTS = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
     String NORMALIZED = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
 
-    String INTERNAL_NORMALIZED = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
+    String INTERNAL_EVENTS = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
             + NORMALIZED_HELPED
-            + INTERNAL_SOURCE + NORMALIZED_TAIL;
+            + INTERNAL_SOURCE + NORMALIZED_EVENTS_END;
+    String INTERNAL_NORMALIZED = INTERNAL_EVENTS + MARKED_HEAD;
+
+    // Normalize across the whole range before grouping. A repeated event can cross a day or week boundary.
+    @Query(value = INTERNAL_EVENTS + """
+        , actions AS (
+            SELECT event_type, week, date_trunc('day', occurred_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start
+            FROM normalized n JOIN "user" u ON u.id = n.actor_id
+            WHERE :person <> 0 OR (u.type = 'USER' AND NOT EXISTS (
+                SELECT 1 FROM activity_automation a
+                WHERE a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = n.actor_id))
+        )
+        SELECT grouping(day_start) = 1 AS weekly, coalesce(day_start, week) AS bucket_start,
+            event_type, count(*) AS occurrences
+        FROM actions
+        GROUP BY GROUPING SETS ((day_start, event_type), (week, event_type))
+        ORDER BY bucket_start, event_type
+        """, nativeQuery = true)
+    List<ActionCount> findActions(
+            @Param("scope") ActivityScope scope,
+            @Param("range") TimeRange range,
+            @Param("person") long person,
+            @Param("own") boolean own);
+
+    interface ActionCount {
+        boolean getWeekly();
+
+        Instant getBucketStart();
+
+        String getEventType();
+
+        int getOccurrences();
+    }
+
     String HEADLINE_COUNTS = """
                 count(*) FILTER (WHERE event_type = 'PULL_REQUEST_OPENED') AS opened,
                 count(*) FILTER (WHERE event_type = 'PULL_REQUEST_MERGED') AS merged,
