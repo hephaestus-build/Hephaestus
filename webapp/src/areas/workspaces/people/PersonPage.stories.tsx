@@ -30,6 +30,7 @@ export const Person = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "Memberships" }));
 		await expect(table.getAllByRole("rowheader")).toHaveLength(7);
+		await expect(table.getByRole("columnheader", { name: "Name" })).toBeVisible();
 		await expect(table.getByRole("columnheader", { name: "Role" })).toBeVisible();
 		await expect(table.getByRole("columnheader", { name: "Source" })).toBeVisible();
 		await expect(table.queryByRole("columnheader", { name: "Expires" })).not.toBeInTheDocument();
@@ -48,6 +49,8 @@ export const OneOrganization = meta.story({
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
 		await expect(main.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+		await expect(main.getByRole("columnheader", { name: "Organization" })).toBeVisible();
+		await expect(main.getByRole("columnheader", { name: "Teams" })).toBeVisible();
 		await expect(main.getByRole("link", { name: "Lab operations" })).toBeVisible();
 		await expect(main.getByText("Maintainer")).toBeVisible();
 	},

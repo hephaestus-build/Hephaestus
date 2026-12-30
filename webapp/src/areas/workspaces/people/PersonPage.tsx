@@ -88,17 +88,23 @@ function personGroups(places: PeoplePlace[], person: string, selected?: PeoplePl
 		if (current) {
 			memberships.sort((a, b) => Number(b.place === selected) - Number(a.place === selected));
 		}
-		return [{ root, facts, memberships, noun: view?.children, current }];
+		return [{ root, facts, memberships, kind: view?.name, noun: view?.children, current }];
 	});
 	return groups.sort((a, b) => Number(b.current) - Number(a.current));
+}
+
+function commonLabel([first, ...rest]: (string | undefined)[]) {
+	return rest.every((label) => label === first) ? first : undefined;
 }
 
 function ChildMemberships({
 	memberships,
 	noun,
+	showNoun,
 }: {
 	memberships: { place: PeoplePlace; member: PlaceMembership }[];
 	noun?: string;
+	showNoun: boolean;
 }) {
 	const first = memberships[0];
 	if (!first) {
@@ -124,7 +130,7 @@ function ChildMemberships({
 						{role} in {memberships.length} {noun.toLowerCase()}
 					</span>
 				) : (
-					noun
+					showNoun && noun
 				)}
 				{commonSource &&
 					membershipDetails(first.place, {
@@ -194,12 +200,14 @@ export function PersonProfile({
 	}
 	const columns = [...new Set(groups.flatMap((group) => [...group.facts.keys()]))];
 	const hasChildren = groups.some((group) => group.memberships.length > 0);
+	const kind = commonLabel(groups.map((group) => group.kind));
+	const noun = commonLabel(groups.map((group) => group.noun));
 	return (
 		<Table aria-label="Memberships" stacked className="table-fixed" data-agent-hidden>
 			<TableHeader>
 				<TableRow>
 					<TableHead scope="col" className="w-[30%] ps-0">
-						Place
+						{kind ?? "Name"}
 					</TableHead>
 					{columns.map((column) => (
 						<TableHead scope="col" key={column} className="w-[15%] px-1">
@@ -208,7 +216,7 @@ export function PersonProfile({
 					))}
 					{hasChildren && (
 						<TableHead scope="col" className="pe-0">
-							Memberships
+							{noun ?? "Memberships"}
 						</TableHead>
 					)}
 				</TableRow>
@@ -229,8 +237,15 @@ export function PersonProfile({
 							</TableCell>
 						))}
 						{hasChildren && (
-							<TableCell className="pe-0 align-top wrap-anywhere whitespace-normal @max-2xl/table:empty:hidden">
-								<ChildMemberships memberships={group.memberships} noun={group.noun} />
+							<TableCell
+								label={noun}
+								className="pe-0 align-top wrap-anywhere whitespace-normal @max-2xl/table:empty:hidden"
+							>
+								<ChildMemberships
+									memberships={group.memberships}
+									noun={group.noun}
+									showNoun={noun === undefined}
+								/>
 							</TableCell>
 						)}
 					</TableRow>
