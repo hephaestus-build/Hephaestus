@@ -35,7 +35,7 @@ public class MentorSlack implements SessionReplies {
     private final MessageTeams teams;
     private final ConnectionLocks locks;
     private final SlackConversationIdentityResolver identities;
-    private final SlackNoticeActions actions;
+    private final SlackNoticeActions delivery;
     private final MentorOperations operations;
     private final ApplicationEventPublisher events;
 
