@@ -48,8 +48,7 @@ export const REVIEW_STATUS_DEFS = {
 		label: "Queued",
 		icon: ClockIcon,
 		badgeVariant: "secondary",
-		description:
-			"Waiting to start: for capacity, for room for its sandbox, for the workspace’s AI budget, or for a retry.",
+		description: "Waiting to start: for capacity or for a retry.",
 	},
 	RUNNING: {
 		label: "Running",

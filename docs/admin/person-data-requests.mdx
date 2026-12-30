@@ -875,15 +875,3 @@ Otherwise, in step 2, select that you could not confirm that every copy is gone.
 2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.
-
-### A server with evidence is offline
-
-**Cause:** Erasure marks the evidence copies as erased without waiting for a server.
-A server that returns later removes its erased local copies in its next cleanup pass.
-
-**Fix:**
-
-1. Keep detached evidence volumes under access control until their server removed the erased copies.
-2. Before you reuse a volume, start its server, and let its cleanup pass complete.
-
-**Check:** `evidence_reconcile_last_success_seconds` is less than one minute old on each server.

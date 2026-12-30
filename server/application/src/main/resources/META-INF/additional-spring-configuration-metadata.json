@@ -182,7 +182,7 @@
     {
       "name": "hephaestus.fabric.root",
       "type": "java.lang.String",
-      "description": "Local directory for the bare Git mirrors and the evidence folders of running reviews. The process must be able to write to it. Its contents are not durable application state.",
+      "description": "Local directory for the bare Git mirrors. The process must be able to write to it. Its contents are not durable application state.",
       "sourceType": "de.tum.cit.aet.hephaestus.work.fabric.FabricLayout"
     },
     {

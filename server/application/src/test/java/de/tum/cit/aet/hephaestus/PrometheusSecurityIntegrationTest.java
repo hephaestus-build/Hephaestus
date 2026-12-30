@@ -79,7 +79,6 @@ class PrometheusSecurityIntegrationTest {
             registry.counter(AgentMetrics.LLM_BUDGET_EXHAUSTED).increment();
             registry.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "agent_job", "cap", "instance")
                     .increment();
-            registry.counter(AgentMetrics.AGENT_JOB_TOTAL, "outcome", "failed").increment();
             Gauge.builder(InboxMetricNames.OLDEST_DUE_SECONDS, () -> 0.0)
                     .tag("provider", "github")
                     .register(registry);
@@ -92,7 +91,6 @@ class PrometheusSecurityIntegrationTest {
                             "kind=\"github\"",
                             "llm_budget_exhausted_total",
                             "llm_budget_blocked_total",
-                            "agent_job_total",
                             "integration_inbox_oldest_due_seconds",
                             listenerId);
             assertNoListenerProbe(client, "127.0.0.1", managementPort, listenerId);

@@ -312,7 +312,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * R11 and R12: a hidden review's job counts in waiting, but takes no place in the head and no part in the oldest
+     * R11 and R12: a hidden review's run counts in waiting, but takes no place in the head and no part in the oldest
      * wait, because its place among exact waits would bound its own.
      */
     @Test
@@ -320,8 +320,8 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        waitSince(queued.getId(), HIDDEN_AT);
-        waitSince(twin.getId(), LATER_AT);
+        data.waitingRun(queued, HIDDEN_AT);
+        data.waitingRun(twin, LATER_AT);
 
         var outside = body("/practices/reviews/queue");
         assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
@@ -338,7 +338,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     void shouldReportAStallOfOnlyHiddenReviewsWithCountsAndNoDetail() {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
-        waitSince(queued.getId(), Instant.now().minus(3, ChronoUnit.HOURS));
+        data.waitingRun(queued, Instant.now().minus(3, ChronoUnit.HOURS));
         asTheAdministrator();
 
         var outside = call("get_review_health", Map.of());
@@ -354,15 +354,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private void waitSince(UUID review, Instant at) {
-        jdbc.sql("UPDATE agent_run SET available_at = :at WHERE id IN (SELECT run_id FROM review_job WHERE"
-                        + " workspace_id = :ws AND review_id = :review)")
-                .param("at", Timestamp.from(at))
-                .param("ws", ws)
-                .param("review", review)
-                .update();
     }
 
     private UUID batch(Result result) {
