@@ -200,7 +200,7 @@ export function RepositoryConnection({
 				{hasConnection && (
 					<Card>
 						<CardHeader>
-							<CardTitle render={<h2>{capitalise(scm.scope.one)} sync state</h2>} />
+							<CardTitle render={<h2>{capitalise(scm.scope.one)} sync status</h2>} />
 						</CardHeader>
 						<CardContent>
 							<WorkspaceSyncResourcesTable

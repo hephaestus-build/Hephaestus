@@ -106,7 +106,7 @@ export function OutlineConnection({
 						{hasConnection && (
 							<Card>
 								<CardHeader>
-									<CardTitle render={<h2>Collection sync state</h2>} />
+									<CardTitle render={<h2>Collection sync status</h2>} />
 								</CardHeader>
 								<CardContent>
 									<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />

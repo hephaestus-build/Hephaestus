@@ -881,12 +881,12 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("The repository sync state may be out of date");
+		canvas.getByText("The repository sync status may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await userEvent.type(canvas.getByRole("searchbox"), "Artemis");
 		canvas.getByText(/1 of 5 repositories/iu);
 		await expect(
-			canvas.queryByText("Couldn’t load the repository sync state"),
+			canvas.queryByText("Couldn’t load repository sync status"),
 		).not.toBeInTheDocument();
 
 		await userEvent.type(canvas.getByRole("searchbox"), "-missing");
