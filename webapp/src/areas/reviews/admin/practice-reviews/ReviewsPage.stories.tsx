@@ -62,6 +62,7 @@ const meta = preview.meta({
 	decorators: [withWidePage, withStandardPage],
 	tags: ["page"],
 	args: {
+		workspaceSlug: "demo",
 		search: { status: undefined },
 		onSearchChange: fn(),
 		reviews: loadedList(reviews),
@@ -101,10 +102,11 @@ export const Default = meta.story({
 			within(table).queryByRole("link", { name: /opens in a new tab/u }),
 		).not.toBeInTheDocument();
 		await expect(
-			levelsOpenedBy(
-				within(table).getByRole("link", { name: /^Open review of Hephaestus#1423,/u }),
-			),
-		).toEqual(["review:11111111-1111-1111-1111-111111111111"]);
+			within(table).getByRole("link", { name: /^Open review of Hephaestus#1423,/u }),
+		).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/11111111-1111-1111-1111-111111111111?view=workspace`,
+		);
 	},
 });
 

@@ -1,4 +1,5 @@
 import type { ReviewSummary } from "@/api/types.gen";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { refText } from "@/integrations/items/sentence";
 
@@ -10,7 +11,6 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
@@ -27,7 +27,6 @@ import { formatCalendarDate, formatDayTime } from "@/lib/dates";
 
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
 import type { RowReviewRequest } from "./RequestReviewAction";
-import { reviewLevel } from "./review-levels";
 import { useTracked } from "./use-tracked";
 
 export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
@@ -37,6 +36,7 @@ export const REVIEW_SUMMARY_COLUMNS: readonly RecordTableColumn[] = [
 ];
 
 export interface ReviewSummaryRowProps {
+	workspaceSlug: string;
 	review: ReviewSummary;
 	workName?: string;
 	open?: boolean;
@@ -52,6 +52,7 @@ export function reviewListedDate(review: ReviewSummary): Date {
 }
 
 export function ReviewSummaryRow({
+	workspaceSlug,
 	review,
 	workName,
 	open = false,
@@ -70,7 +71,7 @@ export function ReviewSummaryRow({
 			link={{
 				text: "Open review",
 				name: `of ${name}, ${when}`,
-				render: <DetailStackLink entry={reviewLevel(review.id)} single />,
+				render: <ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} view="workspace" />,
 			}}
 			variant={tracked ? "highlighted" : undefined}
 			action={

@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { ReviewActor } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
 
@@ -13,7 +13,6 @@ import type {
 	ScanReportItem,
 	ScanReportProblem,
 } from "@/api/types.gen";
-import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import {
@@ -24,7 +23,6 @@ import {
 	type ScanEntryStatus,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -124,11 +122,7 @@ export function ReviewReportPage({
 				back={
 					<PageBackLink
 						render={
-							<Link
-								to="/w/$workspaceSlug/admin/practices/reviews"
-								params={{ workspaceSlug }}
-								search={detailSearch(reviewLevel(reviewId))}
-							/>
+							<ReviewLink workspaceSlug={workspaceSlug} reviewId={reviewId} view="workspace" />
 						}
 					>
 						Back to the review

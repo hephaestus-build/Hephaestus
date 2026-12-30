@@ -105,7 +105,7 @@ export const Complete = meta.story({
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`review:${COMPLETE_REVIEW.id}`),
+			`/w/aet/reviews/${COMPLETE_REVIEW.id}?view=workspace`,
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Export SARIF" }));
 		await expect(args.exportSarif.onRun).toHaveBeenCalledOnce();

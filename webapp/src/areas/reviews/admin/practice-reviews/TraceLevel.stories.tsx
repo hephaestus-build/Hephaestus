@@ -115,6 +115,7 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 				}
 				return record?.kind === "result" ? (
 					<ResultLevel
+						workspaceSlug="demo"
 						nested={level.nested}
 						path={path}
 						result={{

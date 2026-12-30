@@ -1,5 +1,6 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
 import { use, type ReactNode } from "react";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
@@ -57,7 +58,7 @@ import {
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { ResultEvidence } from "./ResultEvidence";
-import { feedbackLevel, practiceLevel, problemLevel, reviewLevel } from "./review-levels";
+import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkflowFacts } from "./WorkflowFacts";
@@ -74,6 +75,7 @@ const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>,
 };
 
 export interface ResultLevelProps {
+	workspaceSlug: string;
 	nested?: boolean;
 	path: LevelPath;
 	result: PanelState<{ result: ReviewResultDetail }>;
@@ -107,7 +109,13 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 }
 
 // A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
-export function ResultLevel({ nested, path, result: state, marks }: ResultLevelProps) {
+export function ResultLevel({
+	workspaceSlug,
+	nested,
+	path,
+	result: state,
+	marks,
+}: ResultLevelProps) {
 	const result = state.status === "ready" ? state.result : undefined;
 	const header = (
 		<ReviewLevelHeader
@@ -260,7 +268,13 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 						<DescriptionList variant="grid">
 							<DescriptionListRow label="Review">
 								<InlineLink
-									render={<DetailStackLink entry={reviewLevel(record.reviewId)} single />}
+									render={
+										<ReviewLink
+											workspaceSlug={workspaceSlug}
+											reviewId={record.reviewId}
+											view="workspace"
+										/>
+									}
 								>
 									Open the review that recorded it
 								</InlineLink>

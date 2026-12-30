@@ -431,12 +431,14 @@ export const RequestedReviewRunning = meta.story({
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("Running");
 		history.getByText(/Withheld/u);
-		await expect(levelsOpenedBy(history.getByRole("link", { name: "Requested review" }))).toEqual([
-			`review:${requestedReview.id}`,
-		]);
-		await expect(levelsOpenedBy(panel.getByRole("link", { name: "Open review" }))).toEqual([
-			`review:${requestedReview.id}`,
-		]);
+		await expect(history.getByRole("link", { name: "Requested review" })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${requestedReview.id}?view=workspace`,
+		);
+		await expect(panel.getByRole("link", { name: "Open review" })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${requestedReview.id}?view=workspace`,
+		);
 		await expect(panel.getByRole("button", { name: "Request review" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -495,9 +497,10 @@ export const RequestedReviewComplete = meta.story({
 		const history = within(panel.getByRole("list", { name: "History" }));
 		history.getByText("Complete");
 		history.getByText(/Withheld/u);
-		await expect(levelsOpenedBy(history.getByRole("link", { name: "Requested review" }))).toEqual([
-			`review:${requestedReview.id}`,
-		]);
+		await expect(history.getByRole("link", { name: "Requested review" })).toHaveAttribute(
+			"href",
+			`/w/demo/reviews/${requestedReview.id}?view=workspace`,
+		);
 		await expect(panel.getByRole("button", { name: "Request review" })).not.toHaveAttribute(
 			"aria-disabled",
 			"true",

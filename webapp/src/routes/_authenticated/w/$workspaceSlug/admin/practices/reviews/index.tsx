@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
@@ -7,7 +8,6 @@ import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job
 import {
 	parsePracticeReviewLevels,
 	practiceReviewsHead,
-	reviewLevel,
 } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import {
 	ACTIVE_REVIEW_POLL_MS,
@@ -23,7 +23,6 @@ import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -74,6 +73,7 @@ function ReviewsRoute() {
 	return (
 		<>
 			<ReviewsPage
+				workspaceSlug={workspaceSlug}
 				search={search}
 				onSearchChange={updateSearch}
 				reviews={reviews}
@@ -96,7 +96,11 @@ function ReviewsRoute() {
 					) : (
 						<ReviewRequestedNotice
 							review={
-								<DetailStackLink entry={reviewLevel(repositoryReview.startedReviewId)} single />
+								<ReviewLink
+									workspaceSlug={workspaceSlug}
+									reviewId={repositoryReview.startedReviewId}
+									view="workspace"
+								/>
 							}
 						/>
 					)

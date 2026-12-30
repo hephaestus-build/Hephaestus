@@ -1,11 +1,11 @@
 import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { ReviewQueue, ReviewQueueItem } from "@/api/types.gen";
 import { type InfoLine, InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
 import {
@@ -29,7 +29,6 @@ import type { PanelState } from "@/lib/panel-state";
 
 import { type CardFigure, FigureCaption, FigureRow } from "./CardFigures";
 import { OVERVIEW_TYPE } from "./overview-type-scale";
-import { reviewLevel } from "./review-levels";
 import {
 	oldestWaitSeconds,
 	QUEUE_ROWS,
@@ -194,7 +193,13 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 				longest === undefined
 					? undefined
 					: {
-							render: <DetailStackLink entry={reviewLevel(longest.reviewId)} single />,
+							render: (
+								<ReviewLink
+									workspaceSlug={workspaceSlug}
+									reviewId={longest.reviewId}
+									view="workspace"
+								/>
+							),
 							// The name says the figure too: the link's own name hides the hold's words.
 							label: `${durationText(oldest)} oldest wait${waitsLong(queue) ? ", needs a look" : ""}: open that review`,
 						},
@@ -204,7 +209,7 @@ function QueueFigures({ workspaceSlug, queue }: { workspaceSlug: string; queue: 
 		<>
 			<FigureRow label="Queue now" figures={figures} />
 			{total === 0 && <p className={OVERVIEW_TYPE.empty}>Nothing waits or runs.</p>}
-			{rows.length > 0 && <QueueTable queue={queue} rows={rows} />}
+			{rows.length > 0 && <QueueTable workspaceSlug={workspaceSlug} queue={queue} rows={rows} />}
 			{total > rows.length && (
 				<p className="text-sm">
 					<InlineLink
@@ -297,7 +302,15 @@ const QUEUE_CELL = "px-0 py-0.5";
  * the work takes what room is left and truncates first, so the time is never cut off. A held
  * review's time runs from its request, since its hold points at the next check of the cap.
  */
-function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly ReviewQueueItem[] }) {
+function QueueTable({
+	workspaceSlug,
+	queue,
+	rows,
+}: {
+	workspaceSlug: string;
+	queue: ReviewQueue;
+	rows: readonly ReviewQueueItem[];
+}) {
 	return (
 		<Table aria-label="First in the queue">
 			<TableHeader>
@@ -316,7 +329,7 @@ function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly Review
 			<ItemScope items={rows.map(({ item }) => item.reference)}>
 				<TableBody>
 					{rows.map((item) => (
-						<QueueRow key={item.jobId} queue={queue} item={item} />
+						<QueueRow workspaceSlug={workspaceSlug} key={item.jobId} queue={queue} item={item} />
 					))}
 				</TableBody>
 			</ItemScope>
@@ -324,7 +337,15 @@ function QueueTable({ queue, rows }: { queue: ReviewQueue; rows: readonly Review
 	);
 }
 
-function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }) {
+function QueueRow({
+	workspaceSlug,
+	queue,
+	item,
+}: {
+	workspaceSlug: string;
+	queue: ReviewQueue;
+	item: ReviewQueueItem;
+}) {
 	const state = queueItemState(item);
 	// A review between attempts waits like any other, but it moved on: saying only "Waiting" reads as stuck.
 	const def =
@@ -342,7 +363,9 @@ function QueueRow({ queue, item }: { queue: ReviewQueue; item: ReviewQueueItem }
 					tone="action"
 					className="max-w-full"
 					title={refText(item.item.reference, "placed")}
-					render={<DetailStackLink entry={reviewLevel(item.reviewId)} single />}
+					render={
+						<ReviewLink workspaceSlug={workspaceSlug} reviewId={item.reviewId} view="workspace" />
+					}
 				>
 					<ItemReference to={item.item.reference} level="short" interactive={false} />
 				</InlineLink>

@@ -101,6 +101,7 @@ const meta = preview.meta({
 	decorators: [withPageBehind],
 	tags: ["drawer-level"],
 	args: {
+		workspaceSlug: "demo",
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		result: ready(reviewResultDetail),
 		marks: markActions,
