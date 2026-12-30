@@ -7,7 +7,6 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { FOCUS_RING_INSET } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
@@ -16,7 +15,7 @@ import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-ev
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
-import { formatDayTime } from "@/lib/dates";
+import { formatDate, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { ActionChips } from "./ActionChip";
@@ -43,9 +42,8 @@ export interface ActivityTimelineFrameProps extends TimelineProps {
 }
 
 const grid =
-	"grid grid-cols-1 items-center ps-8 pe-2 @min-[54rem]/log:grid-cols-[minmax(0,35fr)_minmax(0,65fr)] @min-[54rem]/log:gap-x-3";
-const track = "grid grid-cols-1 gap-y-1 @min-[54rem]/log:grid-cols-[minmax(0,24fr)_minmax(0,41fr)]";
-const cells = "grid grid-flow-col auto-cols-fr";
+	"grid grid-cols-1 items-center ps-8 pe-2 @min-[38rem]/log:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] @min-[54rem]/log:grid-cols-[minmax(0,35fr)_minmax(0,24fr)_minmax(0,41fr)]";
+const cells = "col-span-full grid grid-flow-col auto-cols-fr @min-[54rem]/log:col-span-1";
 
 function Axis({ columns }: Pick<TimelineProps, "columns">) {
 	return (
@@ -57,27 +55,26 @@ function Axis({ columns }: Pick<TimelineProps, "columns">) {
 			)}
 		>
 			<span className="hidden @min-[54rem]/log:block">Item</span>
-			<div className={track}>
-				<span className="hidden @min-[54rem]/log:block">Activity</span>
-				<div className={cells}>
-					{columns.map(({ first, label, top, bottom }, index) => (
+
+			<span className="hidden @min-[54rem]/log:block">Latest event</span>
+			<div className={cells}>
+				{columns.map(({ first, label, top, bottom }, index) => (
+					<span
+						key={first.getTime()}
+						title={label}
+						className="@container/tick flex justify-center text-center tabular-nums"
+					>
 						<span
-							key={first.getTime()}
-							title={label}
-							className="@container/tick flex justify-center text-center tabular-nums"
+							className={cn(
+								"flex flex-col items-center",
+								(columns.length - index) % 2 === 0 && "@max-[2rem]/tick:hidden",
+							)}
 						>
-							<span
-								className={cn(
-									"flex flex-col items-center",
-									(columns.length - index) % 2 === 0 && "@max-[2rem]/tick:hidden",
-								)}
-							>
-								<span>{top}</span>
-								<span className="text-foreground">{bottom}</span>
-							</span>
+							<span>{top}</span>
+							<span className="text-foreground">{bottom}</span>
 						</span>
-					))}
-				</div>
+					</span>
+				))}
 			</div>
 		</div>
 	);
@@ -186,6 +183,8 @@ function EventText({
 	if (reviewId !== undefined && workspaceSlug !== undefined) {
 		return (
 			<InlineLink
+				tone="prose"
+				className="text-pretty"
 				render={
 					<Link
 						to="/w/$workspaceSlug/practices"
@@ -221,8 +220,13 @@ function EventText({
 
 function Stamp({ at, today }: { at: Date; today: Date }) {
 	return (
-		<time className="text-xs text-muted-foreground tabular-nums" dateTime={at.toISOString()}>
-			{formatDayTime(at, today)}
+		<time
+			className="text-xs text-muted-foreground tabular-nums"
+			title={formatDayTime(at, today)}
+			dateTime={at.toISOString()}
+		>
+			{at.getFullYear() === today.getFullYear() ? formatShortDay(at) : formatDate(at)},{" "}
+			<span className="whitespace-nowrap">{formatTime(at)}</span>
 		</time>
 	);
 }
@@ -264,11 +268,11 @@ function History({
 			{cutoff && <p>Stripes mark dates with incomplete history.</p>}
 			<ol className="space-y-2">
 				{[...events].reverse().map((event, index) => (
-					<li key={index} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-						<span className="w-40">
+					<li key={index} className="flex items-start gap-1.5">
+						<span className="w-20 shrink-0 @min-[28rem]/log:w-32">
 							<Stamp at={event.at} today={today} />
 						</span>
-						<span className="flex min-w-0 basis-44 items-center gap-2 @sm/log:flex-1">
+						<span className="flex min-w-0 flex-1 items-center gap-1.5">
 							<event.icon aria-hidden className={cn("shrink-0", event.ink)} size={16} />
 							<EventText event={event} subjectId={subjectId} workspaceSlug={workspaceSlug} />
 						</span>
@@ -301,12 +305,13 @@ export function ActivityTimelineRow({
 			events={events}
 			omitted={omitted}
 			cutoff={cutoff}
-			totals={<PeriodTotals item={item} />}
+			totals={omitted > 0 || !events.length ? <PeriodTotals item={item} /> : undefined}
 			title={
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						{work && (
 							<WorkRowContent
+								latestEvent={events[0]?.label}
 								inPlace={inPlace}
 								reference={work.reference}
 								author={showsAuthor ? undefined : work.author}
@@ -346,7 +351,7 @@ export function ActivityTimelineFrame({
 						"relative gap-y-1 py-1.5 text-sm hover:bg-muted/30 has-[[data-open]]:bg-muted/40",
 					)}
 				>
-					<div className="min-w-0">
+					<div className="min-w-0 pe-2">
 						{title}
 						{omitted > 0 && shown > 0 && (
 							<span className="block ps-5 text-xs font-medium wrap-anywhere">
@@ -356,43 +361,36 @@ export function ActivityTimelineFrame({
 						)}
 					</div>
 					{latest ? (
-						<CollapsibleTrigger
-							className={cn(
-								track,
-								FOCUS_RING_INSET,
-								"group min-h-9 w-full items-center self-stretch rounded-md text-start",
-							)}
-						>
-							<span className="flex min-w-0 flex-wrap items-center gap-1">
-								<span className="absolute inset-y-0 start-0 grid w-8 place-items-center rounded-s-md group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-inset">
-									<ChevronRightIcon
-										aria-hidden
-										className="size-4 shrink-0 text-muted-foreground group-data-open:rotate-90 rtl:-scale-x-100"
-									/>
-								</span>
-								<span className="sr-only">Events for {name}. Latest event </span>
-								<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 @min-[54rem]/log:flex-col @min-[54rem]/log:pe-2">
-									<span className="flex min-w-0 flex-wrap items-center gap-1">
-										{latest.reviewId !== undefined && <HephaestusMark label="Hephaestus" />}
-										<EventText event={latest} subjectId={subjectId} />
+						<>
+							<CollapsibleTrigger className="group min-h-6 w-full self-stretch text-start focus-visible:outline-hidden focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:rounded-sm focus-visible:after:ring-3 focus-visible:after:ring-focus-halo focus-visible:after:outline-1 focus-visible:after:-outline-offset-1 focus-visible:after:outline-ring focus-visible:after:ring-inset">
+								<span className="flex min-w-0 flex-wrap items-center gap-1">
+									<span className="absolute inset-y-0 start-0 grid w-8 place-items-center">
+										<ChevronRightIcon
+											aria-hidden
+											className="size-4 shrink-0 text-muted-foreground group-data-open:rotate-90 rtl:-scale-x-100"
+										/>
 									</span>
-									<Stamp at={latest.at} today={today} />
+									<span className="sr-only">Events for {name}. Latest event </span>
+									<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 @min-[38rem]/log:flex-col @min-[38rem]/log:pe-2">
+										<span className="flex min-w-0 flex-wrap items-center gap-1">
+											{latest.reviewId !== undefined && <HephaestusMark label="Hephaestus" />}
+											<EventText event={latest} subjectId={subjectId} />
+										</span>
+										<Stamp at={latest.at} today={today} />
+									</span>
 								</span>
-							</span>
+							</CollapsibleTrigger>
 							<EventStrip events={events} cutoff={cutoff} columns={columns} today={today} />
-						</CollapsibleTrigger>
+						</>
 					) : (
-						<div
-							data-aggregate
-							className={cn(
-								track,
-								"@max-[54rem]/log:mt-1 @max-[54rem]/log:border-t @max-[54rem]/log:pt-2",
-							)}
-						>
-							<div className="flex min-w-0 flex-col gap-1">
+						<>
+							<div data-aggregate className="flex min-w-0 flex-col gap-1 pe-2">
 								{totals}
 								<span className="text-xs text-muted-foreground">
-									Last activity · <Stamp at={lastOccurredAt} today={today} />
+									Last activity ·{" "}
+									<time dateTime={lastOccurredAt.toISOString()}>
+										{formatDayTime(lastOccurredAt, today)}
+									</time>
 								</span>
 							</div>
 							<div aria-hidden className={cells}>
@@ -408,7 +406,7 @@ export function ActivityTimelineFrame({
 									</span>
 								))}
 							</div>
-						</div>
+						</>
 					)}
 				</div>
 				<CollapsibleContent>

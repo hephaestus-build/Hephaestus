@@ -51,6 +51,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						<WorkRowContent
+							latestEvent={events[0]?.label}
 							reference={reference}
 							inPlace={inPlace || placeName(reference) === undefined}
 							captions={[]}

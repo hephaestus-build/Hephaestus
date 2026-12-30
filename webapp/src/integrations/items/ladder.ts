@@ -143,8 +143,8 @@ export function referenceScope(items: readonly ProviderReference[]) {
 			continue;
 		}
 		const key = refKey(to);
-		const { local, named, short, qualified, placed, host } = names(to);
-		for (const name of [local, short, qualified, join(qualified, host), named, placed]) {
+		const { title, local, named, short, qualified, placed, host } = names(to);
+		for (const name of [title, local, short, qualified, join(qualified, host), named, placed]) {
 			const ids = byName.get(name) ?? new Set<string>();
 			ids.add(key);
 			byName.set(name, ids);

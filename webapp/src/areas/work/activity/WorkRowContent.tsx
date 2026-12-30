@@ -12,12 +12,14 @@ export function WorkRowContent({
 	reference,
 	author,
 	inPlace = false,
+	latestEvent,
 	captions,
 }: {
 	reference: WorkItem["reference"];
 	author?: UserInfo;
 	/** The enclosing group already names the source and place. */
 	inPlace?: boolean;
+	latestEvent?: string;
 	captions: readonly ReactNode[];
 }) {
 	const scope = useRefScope();
@@ -45,9 +47,12 @@ export function WorkRowContent({
 						),
 						ref && (
 							<span key="state" className="text-balance">
-								{[capitalise(ref.to.noun.one), ...richDetails(ref).map(({ text }) => text)].join(
-									"\u00A0·\u00A0",
-								)}
+								{[
+									capitalise(ref.to.noun.one),
+									...richDetails(ref).flatMap(({ kind, text }) =>
+										kind === "state" && text === latestEvent ? [] : [text],
+									),
+								].join("\u00A0·\u00A0")}
 							</span>
 						),
 						author && ref && (

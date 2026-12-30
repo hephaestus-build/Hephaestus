@@ -471,10 +471,16 @@ export function ItemReference({
 	const linked = interactive && description.active;
 	const beside =
 		!omitSymbol && !description.mark && !description.expanded && linked && isPerson(visible);
+	const nameAlone =
+		quiet &&
+		detail === "named" &&
+		isPerson(visible) &&
+		!description.needsOrigin &&
+		scope.byName.get(description.label)?.size === 1;
 	const spelling = (
 		<Spelling
 			textOnly={omitSymbol || beside}
-			description={description}
+			description={nameAlone ? { ...description, suffix: undefined } : description}
 			details={details}
 			interactive={interactive}
 		/>

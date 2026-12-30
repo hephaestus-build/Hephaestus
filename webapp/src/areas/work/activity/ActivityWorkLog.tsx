@@ -139,8 +139,8 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 			{refreshAlert}
 			<ItemScope
 				items={[
-					...workLogReferences(state.items),
-					...sourceItems.map((item) => item.reference),
+					...(timeline ? [] : workLogReferences(state.items)),
+
 					...(timeline?.places.flatMap((group) => (group.place ? [group.place] : [])) ?? []),
 				]}
 			>
@@ -304,36 +304,47 @@ function PlaceGroup({
 					</Button>
 				)}
 			</div>
-			<ItemGroup render={<ol />} className="gap-0 divide-y" aria-labelledby={labelId}>
-				{shown.map((item) => {
-					if ("reference" in item) {
-						return <SourceActivityRow key={item.itemId} item={item} {...frame} />;
-					}
-					if (isVisibleReference(item.work?.reference)) {
+			<ItemScope
+				items={items.flatMap((item) =>
+					"reference" in item
+						? [
+								item.reference,
+								...item.occurrences.flatMap((event) => (event.actor ? [event.actor] : [])),
+							]
+						: [...workLogReferences([item]), ...item.people.map((person) => person.reference)],
+				)}
+			>
+				<ItemGroup render={<ol />} className="gap-0 divide-y" aria-labelledby={labelId}>
+					{shown.map((item) => {
+						if ("reference" in item) {
+							return <SourceActivityRow key={item.itemId} item={item} {...frame} />;
+						}
+						if (isVisibleReference(item.work?.reference)) {
+							return (
+								<ActivityTimelineRow
+									key={item.id}
+									subjectId={subject.people === "one" ? subject.userId : undefined}
+									item={item}
+									{...frame}
+								/>
+							);
+						}
 						return (
-							<ActivityTimelineRow
+							<WorkLogRow
 								key={item.id}
-								subjectId={subject.people === "one" ? subject.userId : undefined}
 								item={item}
-								{...frame}
+								subject={subject}
+								when={
+									<time dateTime={item.lastOccurredAt.toISOString()}>
+										{formatDayTime(item.lastOccurredAt, today)}
+									</time>
+								}
+								linkedWork={<LinkedWorkAction item={item} />}
 							/>
 						);
-					}
-					return (
-						<WorkLogRow
-							key={item.id}
-							item={item}
-							subject={subject}
-							when={
-								<time dateTime={item.lastOccurredAt.toISOString()}>
-									{formatDayTime(item.lastOccurredAt, today)}
-								</time>
-							}
-							linkedWork={<LinkedWorkAction item={item} />}
-						/>
-					);
-				})}
-			</ItemGroup>
+					})}
+				</ItemGroup>
+			</ItemScope>
 		</div>
 	);
 }

@@ -553,7 +553,8 @@ export const Unplaced = meta.story({
 		await expect(canvas.getByText("Other activity")).toBeVisible();
 		const expand = canvas.getByRole("button", { name: /Events for.*!42.*Approved.*Chen Wei/u });
 		await userEvent.click(expand);
-		await expect(await canvas.findByText("Period totals")).toBeVisible();
+		await expect(expand).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.queryByText("Period totals")).toBeNull();
 		await expect(canvas.queryByText(/aet\/pipelines/u)).toBeNull();
 	},
 });
@@ -645,7 +646,7 @@ export const NoCodeAccount = meta.story({
 			await canvas.findByRole("button", { name: /Journey maps.*Submitted/u }),
 		).toBeVisible();
 		await expect(
-			canvas.getByRole("button", { name: /Crossing the river.*Published/u }),
+			await canvas.findByRole("button", { name: /Crossing the river.*Published/u }),
 		).toBeVisible();
 		await expect(canvas.queryByText("No activity in this range")).toBeNull();
 		await expectNoPageOverflow();
@@ -665,6 +666,9 @@ export const AtlasWeek = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const groups = canvas.getAllByRole("list");
 		await expect(groups).toHaveLength(5);
+		await expect(within(groups[0]).getByText("Maya Chen")).toBeVisible();
+		await expect(within(groups[0]).queryByText("maya")).toBeNull();
+		await expect(within(groups[0]).queryAllByText(/Merge request · Merged/u)).toHaveLength(0);
 		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
 		await expect(groups[1]).toHaveAccessibleName(/atlas\/maps/u);
 		await expect(groups[2]).toHaveAccessibleName(/#field-tests/u);
