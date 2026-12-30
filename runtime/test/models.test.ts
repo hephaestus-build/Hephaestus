@@ -76,3 +76,11 @@ void test("paid calls are distinct across workspaces, trials and repeated positi
 	}
 	assert.notEqual(await invocation(root, [...path, "2"]), key);
 });
+const refuseDispatch = async () => ({ ok: false, reason: "unbound" });
+const forbidden = async () => assert.fail("purchase after refusal");
+void test("an explicit dispatch refusal releases a new grant but cannot release a lost dispatch", async () => {
+	const fresh = await purchase(config, "17", grant, messages, refuseDispatch, forbidden);
+	const lost = await purchase(config, "17", grant, messages, refuseDispatch, forbidden, true);
+	assert.equal(fresh.state, "refused");
+	assert.equal(lost.state, "uncertain");
+});

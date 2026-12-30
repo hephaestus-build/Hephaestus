@@ -106,16 +106,36 @@ export async function runReview(host: Host, a: Start) {
 		if (!result) {
 			throw new WorkflowError("BAD_TARGET");
 		}
-		const body = {
+		const common = {
 			run,
 			review,
 			pin,
 			version: a.version,
 			target,
 			coverage: [first, ...coverage.slice(1)] as const,
-			...result,
 		};
-		const sent = host.java("close", target, body, admission(a.mode, a.review, a.run, target));
+		const schema = admission(a.mode, a.review, a.run, target);
+		const deliver = async () => {
+			try {
+				return await host.java("close", JSON.stringify([target]), { ...common, ...result }, schema);
+			} catch (error) {
+				// Only an explicit admission refusal permits a different closure. An absent acknowledgement can mean success.
+				if (
+					!(error instanceof WorkflowError) ||
+					error.cause !== "invalid" ||
+					result.kind === "unchecked"
+				) {
+					throw error;
+				}
+				return host.java(
+					"close",
+					JSON.stringify([target, "rejected"]),
+					{ ...common, kind: "unchecked", reason: error.reason },
+					schema,
+				);
+			}
+		};
+		const sent = deliver();
 		closed.set(target, sent);
 		return sent;
 	}

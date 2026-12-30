@@ -15,6 +15,7 @@ for (const scenario of [
 	"wait",
 	"timeout",
 	"known",
+	"reject",
 	"before-reserve",
 	"after-reserve",
 	"before-dispatch",

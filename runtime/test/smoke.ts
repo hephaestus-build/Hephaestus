@@ -130,6 +130,9 @@ function packageFor(body: object) {
 		roles: ["judge"],
 	};
 }
+function rejection(op: string, body: object) {
+	return fault === "reject" && op === "close" && "judgment" in body;
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -163,6 +166,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
 	assert.equal(req.url, `/internal/runtime/${op}`);
+	if (rejection(op, body)) {
+		calls.push("rejected");
+		return res.end(JSON.stringify({ ok: false, reason: "invalid" }));
+	}
 	const slot = op === "close" && "target" in body ? String(body.target) : op;
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
 	const receipt = "attempt" in body && body.attempt === 2 ? `${slot}2` : slot;
@@ -226,13 +233,15 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 }
 function checkCoverage(body: object & { target: string; reason: string }) {
 	assert.ok("coverage" in body && Array.isArray(body.coverage));
-	if (body.target === "a" && body.reason === "MET") {
+	if (body.target === "a" && ["INVALID_ANSWER", "MET"].includes(body.reason)) {
 		const agent: unknown = body.coverage.at(-1);
 		assert.ok(
 			typeof agent === "object" && agent !== null && "read" in agent && "presented" in agent,
 		);
 		assert.deepEqual(agent.presented, [{ source: "s", revision: "r", from: 1, to: 1 }]);
 		assert.deepEqual(agent.read, agent.presented);
+		assert.ok("observations" in agent);
+		assert.deepEqual(agent.observations, judgment.evidence);
 		assert.match(JSON.stringify(agent), /"id":"receipt"/u);
 	}
 	if (body.target === "b") {
@@ -512,7 +521,7 @@ try {
 			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
 		]);
 	} else {
-		if (fault !== undefined && fault !== "known" && !nested) {
+		if (fault !== undefined && fault !== "known" && fault !== "reject" && !nested) {
 			assert.ok(interrupted);
 		}
 		const uncertain = fault === "provider" || fault === "after-dispatch";
@@ -523,7 +532,9 @@ try {
 			"dispatch",
 			...(fault === "after-dispatch" ? [] : ["model"]),
 			uncertain ? "uncertain" : "usable",
-			uncertain ? "a=UNCERTAIN" : "a=MET",
+			...(fault === "reject"
+				? ["rejected", "a=INVALID_ANSWER"]
+				: [uncertain ? "a=UNCERTAIN" : "a=MET"]),
 		]);
 	}
 } finally {

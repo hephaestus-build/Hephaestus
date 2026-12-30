@@ -64,6 +64,13 @@ export async function purchase(
 	try {
 		const dispatch = await authorize();
 		if (
+			z
+				.strictObject({ ok: z.literal(false), reason: z.enum(["unbound", "denied", "stale"]) })
+				.safeParse(dispatch).success
+		) {
+			return denied;
+		}
+		if (
 			!z
 				.strictObject({ ok: z.literal(true), value: z.strictObject({ state: z.literal("send") }) })
 				.safeParse(dispatch).success

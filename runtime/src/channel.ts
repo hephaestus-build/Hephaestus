@@ -10,8 +10,8 @@ const frame = z.union([
 ]);
 export class WorkflowError extends Error {
 	reason: Reason;
-	constructor(code: Reason) {
-		super(code);
+	constructor(code: Reason, options?: ErrorOptions) {
+		super(code, options);
 		this.name = "WorkflowError";
 		this.reason = code;
 	}

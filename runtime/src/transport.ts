@@ -142,7 +142,7 @@ export class Host {
 						["denied", "WITHHELD"],
 						["stale", "SUPERSEDED"],
 					] as const);
-					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER");
+					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
 				}
 				const parsed = schema.safeParse(r.value);
 				if (!parsed.success) {
