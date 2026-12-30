@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;

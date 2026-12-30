@@ -178,10 +178,12 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        InOrder order = inOrder(workspaceRepository, unusedRepositories, context, eventPublisher);
+        InOrder order = inOrder(
+                workspaceRepository, unusedRepositories, context, repositoryToMonitorRepository, eventPublisher);
         order.verify(workspaceRepository).findByIdForUpdate(WORKSPACE_ID);
         order.verify(unusedRepositories).lockForRemoval(List.of(101L));
         order.verify(context).exclude(List.of(WORKSPACE_ID));
+        order.verify(repositoryToMonitorRepository).flush();
         order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null, List.of(101L)));
         order.verify(unusedRepositories).deleteIfUnused(101L);
     }

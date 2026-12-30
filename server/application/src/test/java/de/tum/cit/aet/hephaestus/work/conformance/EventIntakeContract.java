@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;

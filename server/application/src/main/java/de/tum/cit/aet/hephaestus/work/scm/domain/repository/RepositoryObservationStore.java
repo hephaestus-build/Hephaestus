@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;

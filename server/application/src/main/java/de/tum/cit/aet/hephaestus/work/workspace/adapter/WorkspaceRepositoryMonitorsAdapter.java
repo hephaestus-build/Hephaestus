@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;

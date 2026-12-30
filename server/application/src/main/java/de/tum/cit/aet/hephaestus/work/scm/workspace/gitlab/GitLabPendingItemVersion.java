@@ -6,13 +6,13 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +36,18 @@ class GitLabPendingItemVersion {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventVersionRequested request) {
+        try {
+            resolve(request);
+        } catch (ConnectionEndedException ended) {
+            // A later pin request can use a renewed credential. This read cannot move to another import.
+            log.debug(
+                    "Stopped merge request diff base read: workspaceId={}, itemId={}",
+                    request.workspaceId(),
+                    request.itemId());
+        }
+    }
+
+    private void resolve(ItemEventVersionRequested request) {
         long workspaceId = request.workspaceId();
         var item = items.find(workspaceId, request.itemId()).orElse(null);
         if (item == null || item.removed() || !item.ref().kind().equals(ScmItemEvents.PULL_REQUEST)) return;
@@ -47,12 +59,7 @@ class GitLabPendingItemVersion {
                 || events.unresolved(workspaceId, request.itemId()).stream()
                         .noneMatch(event -> event.id().equals(request.eventId()))) return;
 
-        try {
-            WorkReadTarget.withConnection(workspaceId, connection, () -> complete(workspaceId, connection, sourceId));
-        } catch (ConnectionEndedException ended) {
-            // A later pin request can use a renewed credential. This read cannot move to another import.
-            log.debug("Stopped merge request diff base read: workspaceId={}, itemId={}", workspaceId, request.itemId());
-        }
+        WorkReadTarget.withConnection(workspaceId, connection, () -> complete(workspaceId, connection, sourceId));
     }
 
     private boolean complete(long workspaceId, long connectionId, long sourceId) {

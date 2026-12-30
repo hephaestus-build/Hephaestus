@@ -186,7 +186,7 @@ class AdmittedWorkService {
     }
 
     /** Recheck the page, its lookahead and both ends of each link after all provider I/O. */
-    Map<Long, Candidate> recheck(
+    public Map<Long, Candidate> recheck(
             long workspaceId, PersonAct act, List<Admitted> roots, List<AdmittedWorkItemDTO> peers) {
         var ids = new LinkedHashSet<Long>();
         var proofs = new LinkedHashSet<Batch>();
@@ -213,7 +213,7 @@ class AdmittedWorkService {
         return current;
     }
 
-    List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
+    public List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
         return read(workspaceId, accountId, rows, null);
     }
 

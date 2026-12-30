@@ -2110,7 +2110,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, "9301")
                     .orElseThrow();
             ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-            connections.saveAndFlush(connection);
+            connection = connections.saveAndFlush(connection);
             var peer = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9304L, null));
             ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
             connections.saveAndFlush(peer);

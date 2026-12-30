@@ -167,7 +167,7 @@ work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#reconcileWorks
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> OrganizationMembershipRepository#findByOrganizationIdAndUserId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.scm.workspace.gitlab.GitLabPendingItemVersion#on -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
+work.scm.workspace.gitlab.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
 work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team

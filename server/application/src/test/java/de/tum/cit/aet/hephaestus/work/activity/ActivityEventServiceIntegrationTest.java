@@ -892,20 +892,27 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldAddNoCloseToAnEntryRecordedBeforeSourceKeys() {
+            long issueId = issue("ISSUE", 301L, 12, testUser);
+            jdbc.update(
+                    "UPDATE issue SET state='CLOSED', closed_at=? WHERE id=?",
+                    java.sql.Timestamp.from(closedAt),
+                    issueId);
             // The entry an earlier release wrote for this close, with the key shape it wrote.
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(ignored -> activityEventRepository.insertIfAbsent(
                             UUID.randomUUID(),
-                            "issue.closed:301:" + closedAt.toEpochMilli(),
+                            "issue.closed:" + issueId + ":" + closedAt.toEpochMilli(),
                             "ISSUE_CLOSED",
                             closedAt,
                             testUser.getId(),
                             testWorkspace.getId(),
                             testRepository.getId(),
                             "issue",
-                            301L));
+                            issueId));
             var issue = new Issue();
-            issue.setId(301L);
+            issue.setId(issueId);
+            issue.setNativeId(301L);
+            issue.setProviderId(gitProvider.getId());
             issue.setNumber(12);
             issue.setTitle("Closed issue");
             issue.setState(Issue.State.CLOSED);
@@ -926,7 +933,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                         .executeWithoutResult(ignored -> publisher.publishEvent(event));
             }
 
-            assertThat(rows(ActivityEventType.ISSUE_CLOSED, 301L)).isEqualTo(1);
+            assertThat(rows(ActivityEventType.ISSUE_CLOSED, issueId)).isEqualTo(1);
         }
 
         private EventContext webhook() {

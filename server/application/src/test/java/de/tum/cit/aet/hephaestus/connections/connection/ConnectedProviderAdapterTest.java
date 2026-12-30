@@ -212,7 +212,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                         .tool(null, false)),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITHUB, "https://github.com")
-                                        .tool(null, false))),
+                                        .activityTool(null, secrets))),
                         4L,
                         new Listing(
                                 Set.of("gitlab.example.org"),
@@ -222,7 +222,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                         .tool(null, false)),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
-                                        .tool(null, false)))));
+                                        .activityTool(null, secrets)))));
     }
 
     @Test

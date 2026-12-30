@@ -148,8 +148,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
                             organization.getProviderId(), new Long[] {id}, repositoryIds.toArray(Long[]::new)));
         }
 
-        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
+        // Deleting the monitors waits for indexers that hold FOR KEY SHARE. Only then can the
+        // listeners see and retire the items and evidence those transactions committed.
         monitorCommands.clear(workspaceId, connectionId);
+        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
 
         // One connection releases at most one organization. Its unassigned teams can still serve another import.
         if (connectionId != null) {

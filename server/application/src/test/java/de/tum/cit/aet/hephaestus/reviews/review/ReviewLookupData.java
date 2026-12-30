@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
@@ -55,11 +55,7 @@ public class ReviewLookupData {
     @Transactional
     public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
         long connectionId = connect(workspace, type);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace,
-                connectionId,
-                mirrored.repository().getNameWithOwner(),
-                mirrored.repository().getNativeId()));
+        monitors.saveAndFlush(monitor(workspace, connectionId, mirrored.repository()));
         return register(workspace, mirrored, pullRequest, connectionId);
     }
 
@@ -97,6 +93,16 @@ public class ReviewLookupData {
                 null));
     }
 
+    private static RepositoryToMonitor monitor(Workspace workspace, long connectionId, Repository repository) {
+        var monitor = new RepositoryToMonitor();
+        monitor.setWorkspaceId(workspace.getId());
+        monitor.setConnectionId(connectionId);
+        monitor.setProviderId(repository.getProviderId());
+        monitor.setNameWithOwner(repository.getNameWithOwner());
+        monitor.setNativeId(repository.getNativeId());
+        return monitor;
+    }
+
     private static String server(IdentityProviderType type) {
         return type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
     }
@@ -132,8 +138,7 @@ public class ReviewLookupData {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
-        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, connectionId, repository.getNameWithOwner(), repository.getNativeId()));
+        var monitor = monitors.saveAndFlush(monitor(workspace, connectionId, repository));
         Issue work;
         if (pullRequest) {
             var pull = new PullRequest();

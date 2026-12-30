@@ -2746,11 +2746,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(target.getId()).toString());
-            SlackThread shared = slackThread(workspace, "100.1", target, other);
+            SlackThread shared = slackThread(workspace, team, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
             message(workspace, team, "100.1", "200.1", "UOTHER", other, "Other person's shared reply");
-            SlackThread unrelated = slackThread(workspace, "300.1", other);
+            SlackThread unrelated = slackThread(workspace, team, "300.1", other);
             message(workspace, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
             targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
             otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
@@ -3881,9 +3881,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         memberships.saveAndFlush(membership);
     }
 
-    private SlackThread slackThread(Workspace workspace, String root, User... participants) {
+    private SlackThread slackThread(Workspace workspace, String team, String root, User... participants) {
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspace.getId());
+        thread.setSlackTeamId(team);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(root);
         thread.setParticipantAccountIds(Arrays.stream(participants)
