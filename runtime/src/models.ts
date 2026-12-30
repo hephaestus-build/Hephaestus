@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { WorkflowError } from "./channel.ts";
-import type { Message } from "./investigate.ts";
+import { inputBound, type Message, type ResponseTool } from "./investigate.ts";
 import { id } from "./schema.ts";
 import { bounded, type Host, policy, sha } from "./transport.ts";
 
@@ -11,12 +11,20 @@ export const grant = z.union([
 ]);
 const config = z.record(
 	id,
-	z.strictObject({ model: id, url: z.url(), key: z.string().optional() }),
+	z.strictObject({
+		model: id,
+		url: z.url(),
+		key: z.string().optional(),
+		answerTool: z.boolean().optional(),
+	}),
 );
 const count = z.int().nonnegative();
 const completion = z.object({
 	choices: z.tuple([
-		z.object({ finish_reason: z.string(), message: z.object({ content: z.string().nullable() }) }),
+		z.object({
+			finish_reason: z.string(),
+			message: z.object({ content: z.string().nullish(), tool_calls: z.unknown().optional() }),
+		}),
 	]),
 	usage: z.object({
 		prompt_tokens: count,
@@ -24,6 +32,12 @@ const completion = z.object({
 		prompt_tokens_details: z.object({ cached_tokens: count.optional() }).nullish(),
 	}),
 });
+const oneResponse = z.tuple([
+	z.object({
+		type: z.literal("function"),
+		function: z.object({ name: z.literal("respond"), arguments: z.string().min(1) }),
+	}),
+]);
 const measured = z.strictObject({ input: count, output: count, cached: count, elapsedMs: count });
 const reply = z.union([
 	z.strictObject({ state: z.literal("usable"), answer: z.string(), usage: measured }),
@@ -61,6 +75,7 @@ export async function purchase(
 	authorize: () => Promise<unknown>,
 	send: (url: string, init: RequestInit) => Promise<Response>,
 	replaying = false,
+	tool?: ResponseTool,
 ): Promise<z.infer<typeof reply>> {
 	const denied = replaying
 		? ({ state: "uncertain", reason: "UNCERTAIN" } as const)
@@ -87,6 +102,7 @@ export async function purchase(
 			throw new Error("Invalid response");
 		}
 		const started = Date.now();
+		const request = m.answerTool === true ? tool : undefined;
 		const r = await send(m.url, {
 			method: "POST",
 			redirect: "manual",
@@ -98,6 +114,7 @@ export async function purchase(
 			body: JSON.stringify({
 				model: m.model,
 				messages,
+				...request,
 				max_tokens: maxOutput,
 				stream: false,
 			}),
@@ -106,7 +123,7 @@ export async function purchase(
 		if (!r.ok) {
 			throw new Error("Invalid response");
 		}
-		return await providerResult(r, started);
+		return await providerResult(r, started, request !== undefined);
 	} catch {
 		return { state: "uncertain", reason: "UNCERTAIN" };
 	}
@@ -127,8 +144,9 @@ export async function model(
 	countRetry: () => void,
 	version?: string,
 	onCall?: (call: string) => void,
+	tool?: ResponseTool,
 ) {
-	const inputDigest = await sha(JSON.stringify([version, role, messages]));
+	const inputDigest = await sha(JSON.stringify([version, role, messages, tool]));
 	const call = await invocation({ ...host.binding, mode: host.mode }, path);
 	onCall?.(call);
 	const original = await host.step.do(`input-${call}`, policy, async () => inputDigest);
@@ -136,7 +154,7 @@ export async function model(
 		throw new WorkflowError("WORKFLOW_FAILED");
 	}
 	let number = 1;
-	const maxInput = new TextEncoder().encode(JSON.stringify(messages)).length + 256;
+	const maxInput = inputBound(messages, tool);
 
 	if (maxInput > 512_000) {
 		throw new WorkflowError("RESOURCE_LIMIT");
@@ -168,6 +186,7 @@ export async function model(
 					async () => host.request("dispatch", key, info),
 					async (url, init) => host.env.PROVIDER.fetch(url, init),
 					ctx.attempt > 1,
+					tool,
 				),
 			);
 		});
@@ -202,7 +221,11 @@ export async function model(
 	}
 }
 
-async function providerResult(r: Response, started: number): Promise<z.infer<typeof reply>> {
+async function providerResult(
+	r: Response,
+	started: number,
+	structured: boolean,
+): Promise<z.infer<typeof reply>> {
 	const {
 		choices: [choice],
 		usage,
@@ -217,10 +240,23 @@ async function providerResult(r: Response, started: number): Promise<z.infer<typ
 		cached,
 		elapsedMs: Date.now() - started,
 	};
+	const { content, tool_calls } = choice.message;
 	if (
+		structured &&
+		(content == null || content === "") &&
+		["stop", "tool_calls"].includes(choice.finish_reason)
+	) {
+		const parsed = oneResponse.safeParse(tool_calls);
+		if (parsed.success) {
+			return { state: "usable", answer: parsed.data[0].function.arguments, usage: totals };
+		}
+	}
+	if (
+		structured ||
 		choice.finish_reason !== "stop" ||
-		choice.message.content === null ||
-		choice.message.content.length === 0
+		content == null ||
+		content === "" ||
+		tool_calls != null
 	) {
 		return {
 			state: ["error", "length"].includes(choice.finish_reason) ? "failed" : "refused",
@@ -228,5 +264,5 @@ async function providerResult(r: Response, started: number): Promise<z.infer<typ
 			usage: totals,
 		};
 	}
-	return { state: "usable", answer: choice.message.content, usage: totals };
+	return { state: "usable", answer: content, usage: totals };
 }

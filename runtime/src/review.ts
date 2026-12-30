@@ -290,7 +290,7 @@ export async function runReview(host: Host, a: Start) {
 				c,
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
-				async (messages, i, countRetry) =>
+				async (messages, i, countRetry, tool) =>
 					model(
 						host,
 						[...group, "model", String(i)],
@@ -301,6 +301,7 @@ export async function runReview(host: Host, a: Start) {
 						(call) => {
 							calls.push(call);
 						},
+						tool,
 					),
 				target,
 				session,

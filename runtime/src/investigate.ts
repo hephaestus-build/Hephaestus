@@ -15,6 +15,31 @@ export const tools = z.union([
 	}),
 ]);
 const action = z.strictObject({ op: z.literal("read"), query });
+function responseTool(allowRead: boolean) {
+	const schema = allowRead ? z.union([action, answer]) : answer;
+	return {
+		tools: [
+			{
+				type: "function",
+				function: {
+					name: "respond",
+					description: allowRead
+						? "Request one evidence read or submit the answer."
+						: "Submit the answer.",
+					parameters: { type: "object", ...z.toJSONSchema(schema, { reused: "ref" }) },
+				},
+			},
+		],
+		tool_choice: { type: "function", function: { name: "respond" } },
+	};
+}
+const answerOnly = responseTool(false);
+const answerOrRead = responseTool(true);
+export type ResponseTool = ReturnType<typeof responseTool>;
+// Admission chooses the provider after the input bound is fixed. Include the larger request.
+export function inputBound(messages: readonly Message[], tool?: ResponseTool) {
+	return new TextEncoder().encode(JSON.stringify({ messages, ...tool })).length + 256;
+}
 export interface Message {
 	role: "user" | "assistant";
 	content: string;
@@ -97,13 +122,19 @@ function allowance(options: Options) {
 		? { maxCalls: 2, maxInputTokens: 1_024_000 }
 		: (options.tools ?? { maxCalls: 8, maxInputTokens: 512_000 });
 }
-type Ask = (messages: readonly Message[], index: number, countRetry: () => void) => Promise<string>;
+type Ask = (
+	messages: readonly Message[],
+	index: number,
+	countRetry: () => void,
+	tool?: ResponseTool,
+) => Promise<string>;
 async function askOnce(
 	ask: Ask,
 	session: ReturnType<typeof conversation>,
 	limits: ReturnType<typeof allowance>,
 	next: object,
 	truncated: boolean,
+	options: Options,
 ) {
 	const { messages, calls: index } = session;
 	session.calls += 1;
@@ -116,19 +147,26 @@ async function askOnce(
 		role: "user",
 		content: JSON.stringify({ ...next, remainingCalls: left, final }),
 	});
-	const bound = new TextEncoder().encode(JSON.stringify(messages)).length + 256;
+	const format = left > 0 && options.tools !== false ? answerOrRead : answerOnly;
+	const tool = options.format === "answer" ? format : undefined;
+	const bound = inputBound(messages, tool);
 	session.spent += bound;
 	if (session.spent > limits.maxInputTokens || bound > (limits.maxContextTokens ?? 512_000)) {
 		throw new WorkflowError("RESOURCE_LIMIT");
 	}
 	try {
-		return await ask([...messages], index, () => {
-			if (session.calls >= limits.maxCalls || session.spent + bound > limits.maxInputTokens) {
-				throw new WorkflowError("RESOURCE_LIMIT");
-			}
-			session.calls += 1;
-			session.spent += bound;
-		});
+		return await ask(
+			[...messages],
+			index,
+			() => {
+				if (session.calls >= limits.maxCalls || session.spent + bound > limits.maxInputTokens) {
+					throw new WorkflowError("RESOURCE_LIMIT");
+				}
+				session.calls += 1;
+				session.spent += bound;
+			},
+			tool,
+		);
 	} catch (error) {
 		// A measured length stop has already settled. Give the answer a separate call
 		// with its own reservation. Never append incomplete provider output.
@@ -164,7 +202,7 @@ export async function investigate(
 	let truncated = false;
 	while (session.calls < limits.maxCalls) {
 		const index = session.calls;
-		const raw = await askOnce(ask, session, limits, next, truncated);
+		const raw = await askOnce(ask, session, limits, next, truncated, options);
 		if (raw === null) {
 			truncated = true;
 			messages.pop();

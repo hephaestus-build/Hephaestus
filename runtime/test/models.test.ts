@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { investigate } from "#src/investigate.ts";
 import { purchase, invocation } from "#src/models.ts";
 import { sha } from "#src/transport.ts";
 
@@ -11,6 +12,56 @@ const grant = {
 };
 const messages = [{ role: "user", content: "input" }] as const;
 const dispatch = async () => ({ ok: true, value: { state: "send" } });
+void test("a bound answer tool uses the review schema and corrects one invalid call in place", async () => {
+	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
+	const sent: string[] = [];
+	const valid = { kind: "unchecked", reason: "UNAVAILABLE" };
+	const result = await investigate(
+		{ prompt: "Check.", format: "answer", schema: {}, tools: false },
+		[],
+		async () => assert.fail("unexpected read"),
+		async (turns, index, _retry, tool) => {
+			const outcome = await purchase(
+				bindings,
+				"17",
+				grant,
+				turns,
+				dispatch,
+				async (_url, init) => {
+					assert.ok(typeof init.body === "string");
+					sent.push(init.body);
+					const args = JSON.stringify(index === 0 ? { kind: "result" } : valid);
+					return Response.json({
+						choices: [
+							{
+								finish_reason: index === 0 ? "stop" : "tool_calls",
+								message: {
+									content: null,
+									tool_calls: [
+										{ type: "function", function: { name: "respond", arguments: args } },
+									],
+								},
+							},
+						],
+						usage: { prompt_tokens: 32, completion_tokens: 12 },
+					});
+				},
+				false,
+				tool,
+			);
+			assert.equal(outcome.state, "usable");
+			return outcome.answer;
+		},
+	);
+	assert.deepEqual(result.value, valid);
+	assert.equal(sent.length, 2);
+	for (const request of sent) {
+		assert.match(request, /"tool_choice":\{"type":"function","function":\{"name":"respond"\}\}/u);
+		assert.match(request, /"maxLength":160/u);
+		assert.doesNotMatch(request, /"op":\{"type":"string","const":"read"/u);
+	}
+	assert.match(sent[1] ?? "", /judgment/u);
+});
 const packet = (finish_reason: string) =>
 	Response.json({
 		choices: [{ finish_reason, message: { content: "{}" } }],
