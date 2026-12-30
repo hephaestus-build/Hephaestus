@@ -32,7 +32,7 @@ export function WorkItemRow({ work, viewerId, reviewNow }: WorkItemRowProps) {
 	const teams = work.requestedTeams ?? [];
 	const ask = target?.href === undefined ? undefined : reviewNow;
 	return (
-		<Item render={<li />} variant="row" size="sm" className="items-start">
+		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-0 basis-56 gap-1">
 				<ItemTitle className="w-full min-w-0 font-medium">
 					<ItemReference to={reference} level="rich" />

@@ -219,7 +219,7 @@ export function WorkLogRow({
 			? work.author
 			: undefined;
 	return (
-		<Item render={<li />} variant="row" size="sm" className="items-start">
+		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-0 basis-56 gap-1">
 				<ItemTitle className="w-full min-w-0 font-medium">
 					{work ? (
