@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -82,7 +81,6 @@ public class GitLabEventPreparation {
             @Nullable GitLabDescendantGroupResponse group,
             GitLabProjectAdmission.@Nullable ProjectRead project) {}
 
-    private final GitLabRouteHold routeHold;
     private final EventConnections eventConnections;
     private final ActiveConnections sources;
 
@@ -90,24 +88,20 @@ public class GitLabEventPreparation {
     private final RepositoryRepository repositoryRepository;
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
-    private final GitLabCalls gitLabInstance;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
     private final GitLabRouteWrites routeWrites;
 
     public GitLabEventPreparation(
-            GitLabRouteHold routeHold,
             EventConnections eventConnections,
             ActiveConnections sources,
             IdentityProviderLookup identityProviders,
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
-            GitLabCalls gitLabInstance,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             GitLabRouteWrites routeWrites) {
-        this.routeHold = routeHold;
         this.eventConnections = eventConnections;
         this.sources = sources;
 
@@ -115,7 +109,6 @@ public class GitLabEventPreparation {
         this.repositoryRepository = repositoryRepository;
         this.teamSyncService = teamSyncService;
         this.userService = userService;
-        this.gitLabInstance = gitLabInstance;
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
         this.routeWrites = routeWrites;
@@ -161,16 +154,18 @@ public class GitLabEventPreparation {
             throw new IllegalStateException("GitLab event preparation cannot run in a transaction");
         }
         long workspaceId = Objects.requireNonNull(event.workspaceId());
-        if (!(event.connection() instanceof VerifiedJson proof)
+        Long connectionId = event.connectionId();
+        if (connectionId == null
+                || !(event.connection() instanceof VerifiedJson proof)
                 || !proof.content().equals(event.content())) return new Answer.Skipped();
-        AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, proof));
+        AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, connectionId, proof));
         if (known == null) return new Answer.Skipped();
         JsonNode payload = proof.payload();
         // The hook covers only projects of the group. One outside the stored path means that the group can have
         // another.
         AdmittedRoute route =
                 namesProjectOutside(known, payload) && teamSyncService.refreshGroupPath(known.workspaceId())
-                        ? transaction.execute(status -> resolve(workspaceId, proof))
+                        ? transaction.execute(status -> resolve(workspaceId, connectionId, proof))
                         : known;
         if (route == null) {
             return new Answer.Skipped();
@@ -236,20 +231,17 @@ public class GitLabEventPreparation {
         return ScopedValue.where(CURRENT, delivery).call(handling::get);
     }
 
-    private @Nullable AdmittedRoute resolve(long workspaceId, Event.Connection proof) {
+    private @Nullable AdmittedRoute resolve(long workspaceId, long connectionId, Event.Connection proof) {
         if (!eventConnections.holds(proof)) return null;
-        var source = sources.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
+        var source = sources.findActive(workspaceId, connectionId)
+                .filter(active -> IntegrationKind.GITLAB.equals(active.kind()))
+                .orElse(null);
+        if (source == null || source.accountPath() == null) return null;
         long groupId = GroupFacts.groupOf(source).orElseThrow();
         long provider = identityProviders
-                .findId(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl())
+                .findId(IdentityProviderType.GITLAB, source.serverUrl())
                 .orElseThrow(() -> new IllegalStateException("GitLab identity provider is not provisioned"));
-        return new AdmittedRoute(
-                source.connectionId(),
-                workspaceId,
-                provider,
-                groupId,
-                Objects.requireNonNull(routeHold.workspace(workspaceId).getAccountLogin()),
-                proof);
+        return new AdmittedRoute(source.connectionId(), workspaceId, provider, groupId, source.accountPath(), proof);
     }
 
     /**

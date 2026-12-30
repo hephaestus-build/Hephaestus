@@ -41,13 +41,14 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public ScmDiscussionRead read(long workspaceId, Target target) {
+    public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
         // The merge request sync needs the repository and its provider after the query closes.
         Issue work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
         if (work == null || !target.equals(Target.of(work))) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         var repository = work.requireRepository();
         var read = admission.capture(workspaceId, repository).orElse(null);
-        if (read == null) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        if (read == null || read.connection().connectionId() != connectionId)
+            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
         if (work instanceof PullRequest pull) {
             try {
                 return discussions
@@ -59,11 +60,12 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
         }
         ClientGraphQlResponse response;
         try {
-            response = ScmGraphQlRead.execute(clients.forScope(workspaceId, properties.graphqlTimeout())
-                    .documentName("GetIssueNotes")
-                    .variable("fullPath", target.repositoryPath())
-                    .variable("iid", String.valueOf(target.number()))
-                    .variable("first", 50));
+            response = ScmGraphQlRead.execute(
+                    clients.forConnection(workspaceId, read.connection().fencingToken(), properties.graphqlTimeout())
+                            .documentName("GetIssueNotes")
+                            .variable("fullPath", target.repositoryPath())
+                            .variable("iid", String.valueOf(target.number()))
+                            .variable("first", 50));
         } catch (ProviderReply.ThrottleException limited) {
             return ScmDiscussionRead.failed(limited);
         }

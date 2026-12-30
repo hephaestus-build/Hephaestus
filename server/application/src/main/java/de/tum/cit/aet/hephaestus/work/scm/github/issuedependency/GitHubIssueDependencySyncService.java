@@ -194,7 +194,7 @@ public class GitHubIssueDependencySyncService {
             return -1;
         }
 
-        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB);
         if (targets.isEmpty()) return 0;
 
         var provider = identityProviders
@@ -628,7 +628,8 @@ public class GitHubIssueDependencySyncService {
     private void addBlockingRelationship(Issue blockedIssue, Issue blockingIssue) {
         if (blockedIssue.getBlockedBy().contains(blockingIssue)) {
             log.debug(
-                    "Skipped adding blocking relationship: reason=alreadyBlocked, blockedIssueNumber={}, blockingIssueNumber={}",
+                    "Skipped adding blocking relationship: reason=alreadyBlocked, blockedIssueNumber={},"
+                            + " blockingIssueNumber={}",
                     blockedIssue.getNumber(),
                     blockingIssue.getNumber());
             return;
@@ -654,7 +655,8 @@ public class GitHubIssueDependencySyncService {
                     blockingIssue.getNumber());
         } else {
             log.debug(
-                    "Skipped removing blocking relationship: reason=notBlocked, blockedIssueNumber={}, blockingIssueNumber={}",
+                    "Skipped removing blocking relationship: reason=notBlocked, blockedIssueNumber={},"
+                            + " blockingIssueNumber={}",
                     blockedIssue.getNumber(),
                     blockingIssue.getNumber());
         }

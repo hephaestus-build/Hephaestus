@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -267,6 +268,9 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         gitLabConfig = new GitLabConfig("https://gitlab.com", 42L, null);
         connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, gitLabConfig);
 
+        ConnectionFixtures.confirmRoot(
+                connection,
+                new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
         first = monitoredRepository("initial-group/a", 901L);
@@ -876,7 +880,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     throw new IllegalStateException("Sync eligibility check failed");
                 })
                 .when(failingTargets)
-                .isScopeActiveForSync(workspace.getId());
+                .isScopeActiveForSync(workspace.getId(), IntegrationKind.GITLAB);
         initialization = initializationWith(failingTargets, mock(ActiveConnections.class, CALLS_REAL_METHODS));
 
         runInitial();
@@ -1141,10 +1145,10 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         long providerId = first.getProviderId();
         long nativeId = first.getNativeId();
         var older = syncTargetProvider
-                .beginRepositoryReads(workspace.getId(), providerId)
+                .beginRepositoryReads(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .forRepository(nativeId);
         var newer = syncTargetProvider
-                .beginRepositoryReads(workspace.getId(), providerId)
+                .beginRepositoryReads(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .forRepository(nativeId);
         String renamed = first.getNameWithOwner() + "-renamed";
         projectProcessor.processGraphQlResponse(
@@ -1185,7 +1189,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             }
             // The direct query already took its snapshot. A separate refresh commits the rename first.
             var newer = syncTargetProvider
-                    .beginRepositoryReads(workspace.getId(), providerId)
+                    .beginRepositoryReads(
+                            workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .forRepository(nativeId);
             projectProcessor.processGraphQlResponse(
                     new GitLabProjectResponse(
@@ -1275,10 +1280,11 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private ActiveConnections activeDiscoveryConfig() {
         ActiveConnections config = mock(ActiveConnections.class, CALLS_REAL_METHODS);
-        when(config.findActive(workspace.getId()))
-                .thenReturn(Optional.of(
-                        gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl())));
-        when(config.hasToken(workspace.getId(), IntegrationKind.GITLAB)).thenReturn(true);
+        when(config.findActive(workspace.getId(), IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(withAccountPath(
+                        gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl()),
+                        Objects.requireNonNull(workspace.getAccountLogin()))));
+        when(config.hasToken(workspace.getId(), connection.getId())).thenReturn(true);
         return config;
     }
 

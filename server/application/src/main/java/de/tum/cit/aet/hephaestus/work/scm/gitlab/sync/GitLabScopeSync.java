@@ -108,7 +108,8 @@ public class GitLabScopeSync {
 
     /** A page or a completed read in this job proves that discovery already ran. */
     public boolean reachedProjects(long workspaceId, SyncExecutionHandle handle) {
-        return reachedProjects(syncTargetProvider.getSyncTargetsForScope(workspaceId), handle.startedAt());
+        return reachedProjects(
+                syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITLAB), handle.startedAt());
     }
 
     private static boolean reachedProjects(List<SyncTarget> targets, @Nullable Instant start) {
@@ -193,7 +194,7 @@ public class GitLabScopeSync {
             var cancellation = new GitLabSyncReports.Cancellation(handle);
             List<Repository> availableRepos =
                     repositorySync.syncRepositories(session, cancellation, resourceErrors, reads, type, waiting);
-            if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+            if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB)) {
                 log.info("Stopped GitLab workspace sync: reason=scopeNotEligible, scopeId={}", scopeId);
                 GitLabSyncReports.warn(
                         handle,
@@ -290,6 +291,7 @@ public class GitLabScopeSync {
         log.info("Stored the new path of a GitLab group: scopeId={}", session.scopeId());
         return syncTargetProvider
                 .getSyncSession(session.scopeId(), IntegrationKind.GITLAB)
+                .filter(current -> current.connectionId() == session.connectionId())
                 .orElse(null);
     }
 
@@ -312,7 +314,7 @@ public class GitLabScopeSync {
             if (!result.synced().isEmpty()) {
                 workspaceLookup.find(session.scopeId()).ifPresent(workspace -> {
                     organizationLinkService.link(workspace);
-                    repositoryMonitors.monitorAllowed(workspace, result.synced());
+                    repositoryMonitors.monitorAllowed(workspace, session.connectionId(), result.synced());
                 });
             }
             GitLabSyncReports.warn(

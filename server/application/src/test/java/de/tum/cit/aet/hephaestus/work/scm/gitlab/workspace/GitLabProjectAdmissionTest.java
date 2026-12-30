@@ -66,9 +66,9 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
     }
 
     private void connected(ConnectionFencingToken token) {
-        when(stops.find(WORKSPACE_ID))
-                .thenReturn(
-                        Optional.of(new ActiveGitLabStops.StoppedProjects(token, "https://gitlab.example", List.of())));
+        when(stops.find(WORKSPACE_ID, 10L))
+                .thenReturn(Optional.of(
+                        new ActiveGitLabStops.StoppedProjects(token, "https://gitlab.example", "acme", List.of())));
     }
 
     private static ConnectionFencingToken token(long connectionId, long lifecycle, long credential) {

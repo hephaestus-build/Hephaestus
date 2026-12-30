@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
@@ -81,7 +82,7 @@ public class GitHubInstallationLifecycle {
                 .orElse(null);
         if (workspace == null) return false;
         ActiveConnection source = connections
-                .findActive(workspace.id())
+                .findActive(workspace.id(), IntegrationKind.GITHUB)
                 .filter(c -> c.isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL))
                 .filter(c -> InstallationFacts.installationOf(c)
                         .filter(id -> id == installationId)
@@ -92,8 +93,8 @@ public class GitHubInstallationLifecycle {
                         workspace.id(), source.fencingToken(), accountId, previousLogin, newLogin)) {
             return false;
         }
-        String oldLogin = !isBlank(previousLogin) ? previousLogin : workspace.accountLogin();
-        workspaces.renameAccount(workspace.id(), newLogin);
+        String oldLogin = !isBlank(previousLogin) ? previousLogin : source.accountPath();
+        workspaces.renameAccount(workspace.id(), source.connectionId(), newLogin);
         if (oldLogin != null) {
             var stale = renameTrackedRepositories(oldLogin, newLogin, observedAt);
             retargetRepositoryMonitors(workspace, source.connectionId(), oldLogin, newLogin, stale);
@@ -132,7 +133,8 @@ public class GitHubInstallationLifecycle {
                     .anyMatch(other -> !other.getId().equals(monitor.getId())
                             && target.equalsIgnoreCase(other.getNameWithOwner()))) {
                 log.warn(
-                        "Skipped repository monitor rename: reason=nameHeldByAnotherMonitor, workspaceId={}, monitorId={}",
+                        "Skipped repository monitor rename: reason=nameHeldByAnotherMonitor, workspaceId={},"
+                                + " monitorId={}",
                         workspace.id(),
                         monitor.getId());
                 return;

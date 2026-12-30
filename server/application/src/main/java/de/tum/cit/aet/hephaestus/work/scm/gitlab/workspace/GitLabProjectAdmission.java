@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,14 +60,14 @@ public class GitLabProjectAdmission {
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorSources monitorSources;
-    private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceSyncStates states;
     private final TransactionTemplate transactions;
     private final RepositoryReadersProvider repositoryReaders;
     private final IdentityProviderLookup providers;
 
     public RepositoryReads beginRepositoryReads(ConnectionRead connection) {
-        return repositoryReaders.beginRepositoryReads(connection.workspaceId(), connection.providerId());
+        return repositoryReaders.beginRepositoryReads(
+                connection.workspaceId(), connection.providerId(), connection.connectionId());
     }
 
     @Transactional(readOnly = true)
@@ -94,14 +93,13 @@ public class GitLabProjectAdmission {
                 original.computeIfAbsent(key, ignored -> new HashSet<>()).add(monitor.getId());
             }
         }
-        return stopped.flatMap(connection -> providerAccounts
-                .providerAccount(workspaceId)
-                .map(policy -> new ConnectionRead(
+        return stopped.flatMap(connection -> Optional.ofNullable(connection.accountPath())
+                .map(group -> new ConnectionRead(
                         connection.fencingToken(),
                         workspaceId,
                         provider.id(),
                         provider.serverUrl(),
-                        policy.accountLogin(),
+                        group,
                         original.entrySet().stream()
                                 .collect(Collectors.toUnmodifiableMap(
                                         Map.Entry::getKey, entry -> Set.copyOf(entry.getValue()))))));
@@ -137,6 +135,7 @@ public class GitLabProjectAdmission {
                         connection, repository.getNativeId(), repository.getNameWithOwner(), connection.serverUrl()))
             return Optional.empty();
         return monitors.monitorsOfRepository(connection.workspaceId(), repository.getId()).stream()
+                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
                 .min(Comparator.comparing(RepositoryToMonitor::getId))
                 .map(monitor ->
                         new ProjectRead(connection, repository.getId(), repository.getNativeId(), monitor.getId()));
@@ -196,7 +195,7 @@ public class GitLabProjectAdmission {
     /** {@code start} with the token of now. Empty after a disconnect or a reconnect. */
     private Optional<ConnectionRead> now(ConnectionRead start) {
         var began = start.fencingToken();
-        return stops.find(start.workspaceId())
+        return stops.find(start.workspaceId(), start.connectionId())
                 .map(ActiveGitLabStops.StoppedProjects::fencingToken)
                 .filter(token -> token.connectionId() == began.connectionId()
                         && token.lifecycleGeneration() == began.lifecycleGeneration())
@@ -270,7 +269,7 @@ public class GitLabProjectAdmission {
 
     /** Whether the connection is active and the workspace did not stop the project on it. */
     boolean followed(long workspaceId, long connectionId, long nativeId) {
-        return stops.find(workspaceId)
+        return stops.find(workspaceId, connectionId)
                 .filter(current -> current.connectionId() == connectionId)
                 .filter(current -> !current.excludes(nativeId))
                 .isPresent();
@@ -284,16 +283,13 @@ public class GitLabProjectAdmission {
     }
 
     private boolean allowed(ConnectionRead read, long nativeId, String path, String serverUrl) {
-        return stops.find(read.workspaceId())
+        return stops.find(read.workspaceId(), read.connectionId())
                         .filter(current -> current.connectionId() == read.connectionId())
                         .filter(current -> ScmOrigin.of(current.serverUrl()).equals(ScmOrigin.of(serverUrl)))
                         .filter(current -> !current.excludes(nativeId))
+                        .filter(current -> read.groupPath().equals(current.accountPath()))
                         .isPresent()
-                && providerAccounts
-                        .providerAccount(read.workspaceId())
-                        .filter(policy -> policy.accountLogin().equals(read.groupPath()))
-                        .filter(policy -> contains(policy.accountLogin(), path))
-                        .isPresent();
+                && contains(read.groupPath(), path);
     }
 
     /** Whether {@code path} lies below {@code group}. GitLab paths compare case-insensitively. */

@@ -202,7 +202,8 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
 
     protected ReadersRead beginRepositoryRead(GitHubTestFixtureService.CreatedRepository repository) {
         return repositoryReaders
-                .beginRepositoryReads(workspace.getId(), githubProviderId)
+                .beginRepositoryReads(
+                        workspace.getId(), githubProviderId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .forRepository(Objects.requireNonNull(repository.databaseId()));
     }
 

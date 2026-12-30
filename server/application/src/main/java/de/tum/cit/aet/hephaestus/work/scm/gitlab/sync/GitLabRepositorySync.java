@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -139,7 +140,7 @@ public class GitLabRepositorySync {
      * The group-project sync (which runs earlier in the cycle) upserts the domain {@link Repository}
      * by its stable native id, so a renamed project's row already carries the new path while the
      * {@code RepositoryToMonitor} still holds the old one, so the name-keyed monitor join misses it. For each sync target we resolve the domain repository by its
-     * native id (falling back to the name for a monitor without one, which captures it once)
+     * native id
      * and hand the current identity to the SPI, which re-keys the monitor and refreshes the consumer.
      * Best-effort: a per-target failure never aborts the sync.
      */
@@ -182,7 +183,8 @@ public class GitLabRepositorySync {
             return;
         }
 
-        List<Repository> repos = repositoryRepository.findAllByWorkspaceMonitors(session.scopeId());
+        List<Repository> repos =
+                repositoryRepository.findMonitoredOnConnection(session.scopeId(), session.connectionId());
         if (repos.isEmpty()) {
             log.debug("No repositories for group milestone sync: scopeId={}", session.scopeId());
             return;
@@ -234,22 +236,23 @@ public class GitLabRepositorySync {
         // already healed to the new path by the group-project sync (keyed on the stable native id).
         reconcileMonitorIdentities(session, waiting);
 
-        // Find all repositories monitored by this workspace (via RepositoryToMonitor join,
-        // which correctly includes subgroup repos — not just top-level group repos)
-        List<Repository> repos = repositoryRepository.findAllByWorkspaceMonitors(session.scopeId());
+        // Include subgroup projects on this connection.
+        List<Repository> repos =
+                repositoryRepository.findMonitoredOnConnection(session.scopeId(), session.connectionId());
 
         // Use current monitor identities after reconciliation so each phase can write
         // its per-repo watermark via the SPI without reaching into workspace internals.
-        Map<String, SyncTarget> targetsByName = syncTargetProvider.getSyncTargetsForScope(session.scopeId()).stream()
-                .filter(target -> waiting == null || waiting.contains(target.id()))
-                .collect(Collectors.toMap(SyncTarget::repositoryNameWithOwner, target -> target, (a, b) -> a));
+        Map<Long, SyncTarget> targetsById =
+                syncTargetProvider.getSyncTargetsForScope(session.scopeId(), IntegrationKind.GITLAB).stream()
+                        .filter(target -> waiting == null || waiting.contains(target.id()))
+                        .collect(Collectors.toMap(SyncTarget::nativeId, target -> target));
         if (waiting != null) {
             var withoutRepository = new HashSet<>(waiting);
             repos = repos.stream()
-                    .filter(repo -> targetsByName.containsKey(repo.getNameWithOwner()))
+                    .filter(repo -> targetsById.containsKey(repo.getNativeId()))
                     .toList();
             for (var repo : repos) {
-                withoutRepository.remove(Objects.requireNonNull(targetsByName.get(repo.getNameWithOwner()))
+                withoutRepository.remove(Objects.requireNonNull(targetsById.get(repo.getNativeId()))
                         .id());
             }
             if (!cancellation.stopsHere()) {
@@ -291,7 +294,7 @@ public class GitLabRepositorySync {
                 break;
             }
             // A credential refused during this run ends it: every remaining repository would repeat the refusal.
-            if (!syncTargetProvider.isScopeActiveForSync(session.scopeId())) {
+            if (!syncTargetProvider.isScopeActiveForSync(session.scopeId(), IntegrationKind.GITLAB)) {
                 log.info(
                         "GitLab sync stopped between repositories: reason=scopeNotEligible, scopeId={},"
                                 + " reposProcessed={}, reposRemaining={}",
@@ -304,14 +307,15 @@ public class GitLabRepositorySync {
             // Look up the sync-target id from the session so each phase can write its
             // per-repo watermark via the SPI. Not all repositories have an entry in the
             // refreshed targets (edge case); without a monitor, do not fetch the row.
-            SyncTarget target = targetsByName.get(repo.getNameWithOwner());
+            SyncTarget target = targetsById.get(repo.getNativeId());
             if (target == null) continue;
             Long rtmId = target.id();
             graphQl.waitIfRateLimitLow(session.scopeId());
             // After the wait, because the token can be renewed during it.
             var read = admission
                     .capture(session.scopeId(), repo, providers)
-                    .filter(captured -> captured.monitorId() == rtmId)
+                    .filter(captured -> captured.connection().connectionId() == session.connectionId()
+                            && captured.monitorId() == rtmId)
                     .orElse(null);
             if (read == null) {
                 if (waiting != null) needsDiscovery(resourceErrors, rtmId, handle);
@@ -802,7 +806,7 @@ public class GitLabRepositorySync {
         boolean linkPassDone = commitMrLinker == null;
         if (commitMrLinker != null
                 && !cancellation.stopsHere()
-                && syncTargetProvider.isScopeActiveForSync(session.scopeId())) {
+                && syncTargetProvider.isScopeActiveForSync(session.scopeId(), IntegrationKind.GITLAB)) {
             linkPassDone = true;
             for (Repository repo : availableRepos) {
                 var read = reads.get(repo.getId());
@@ -962,19 +966,14 @@ public class GitLabRepositorySync {
 
         int totalSubIssues = 0, totalDeps = 0;
 
-        Map<String, Long> syncTargetIdsByName = syncTargetProvider.getSyncTargetsForScope(session.scopeId()).stream()
-                .collect(Collectors.toMap(SyncTarget::repositoryNameWithOwner, SyncTarget::id, (a, b) -> a));
-
         for (Repository repo : repos) {
             var read = reads.get(repo.getId());
             if (read == null || !current(read)) continue;
-            Long syncTargetId = syncTargetIdsByName.get(repo.getNameWithOwner());
-            if (syncTargetId != null && syncTargetProvider.isRepositoryUnavailable(session.scopeId(), syncTargetId)) {
+            long syncTargetId = read.monitorId();
+            if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), syncTargetId)) {
                 continue;
             }
-            if (syncTargetId != null) {
-                resourceErrors.putIfAbsent(syncTargetId, null);
-            }
+            resourceErrors.putIfAbsent(syncTargetId, null);
             if (subIssueSync != null) {
                 try {
                     SyncResult r =
@@ -982,9 +981,7 @@ public class GitLabRepositorySync {
                     if (!current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
-                        if (syncTargetId != null) {
-                            resourceErrors.putIfAbsent(syncTargetId, "Sub-issue sync: " + r.status());
-                        }
+                        resourceErrors.putIfAbsent(syncTargetId, "Sub-issue sync: " + r.status());
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.ISSUES, "Sub-issue sync", repo.getNameWithOwner());
                     }
@@ -992,11 +989,9 @@ public class GitLabRepositorySync {
                     throw lost;
                 } catch (Exception e) {
                     if (!current(read)) continue;
-                    if (syncTargetId != null) {
-                        resourceErrors.putIfAbsent(
-                                syncTargetId,
-                                "Sub-issue sync failed (" + e.getClass().getSimpleName() + ")");
-                    }
+                    resourceErrors.putIfAbsent(
+                            syncTargetId,
+                            "Sub-issue sync failed (" + e.getClass().getSimpleName() + ")");
                     log.warn(
                             "Failed sub-issue sync: scopeId={}, repo={}",
                             session.scopeId(),
@@ -1016,9 +1011,7 @@ public class GitLabRepositorySync {
                     if (!current(read)) continue;
                     totalDeps += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
-                        if (syncTargetId != null) {
-                            resourceErrors.putIfAbsent(syncTargetId, "Dependency sync: " + r.status());
-                        }
+                        resourceErrors.putIfAbsent(syncTargetId, "Dependency sync: " + r.status());
                         GitLabSyncReports.warn(
                                 handle, r.status(), SyncPhase.ISSUES, "Issue dependency sync", repo.getNameWithOwner());
                     }
@@ -1026,11 +1019,9 @@ public class GitLabRepositorySync {
                     throw lost;
                 } catch (Exception e) {
                     if (!current(read)) continue;
-                    if (syncTargetId != null) {
-                        resourceErrors.putIfAbsent(
-                                syncTargetId,
-                                "Dependency sync failed (" + e.getClass().getSimpleName() + ")");
-                    }
+                    resourceErrors.putIfAbsent(
+                            syncTargetId,
+                            "Dependency sync failed (" + e.getClass().getSimpleName() + ")");
                     log.warn(
                             "Failed dependency sync: scopeId={}, repo={}",
                             session.scopeId(),
@@ -1057,6 +1048,6 @@ public class GitLabRepositorySync {
 
     /** The instance the scope's active connection is on; the same group path can exist on another one. */
     private @Nullable Long getGitLabProviderId(Long scopeId) {
-        return repositorySources.providerId(scopeId).orElse(null);
+        return repositorySources.providerId(scopeId, IntegrationKind.GITLAB).orElse(null);
     }
 }

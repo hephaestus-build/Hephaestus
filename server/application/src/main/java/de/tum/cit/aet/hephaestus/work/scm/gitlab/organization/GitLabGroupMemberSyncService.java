@@ -123,7 +123,7 @@ public class GitLabGroupMemberSyncService {
      */
     public Optional<Organization> connectedOrganization(long scopeId, String groupFullPath) {
         return repositorySources
-                .providerId(scopeId)
+                .providerId(scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId ->
                         organizationRepository.findByLoginIgnoreCaseAndProviderId(groupFullPath, providerId));
     }
@@ -260,7 +260,8 @@ public class GitLabGroupMemberSyncService {
                 cursor = pageInfo.endCursor();
                 if (cursor == null) {
                     log.warn(
-                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={}, page={}",
+                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={},"
+                                    + " page={}",
                             safeGroupPath,
                             pageCount);
                     break;
@@ -316,7 +317,8 @@ public class GitLabGroupMemberSyncService {
             }
             if (!complete) {
                 log.warn(
-                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={}, pagesComplete={}, membersIdentified={}",
+                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={},"
+                                + " pagesComplete={}, membersIdentified={}",
                         safeGroupPath,
                         pageCount + 1,
                         syncCompletedNormally,

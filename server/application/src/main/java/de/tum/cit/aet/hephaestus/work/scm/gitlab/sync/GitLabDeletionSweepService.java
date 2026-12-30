@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -286,7 +287,7 @@ public class GitLabDeletionSweepService {
         // Only the connected instance's rows: another instance can host a project at the same path, and this
         // scope's credentials list only its own.
         List<Repository> repositories = repositorySources
-                .providerId(scopeId)
+                .providerId(scopeId, IntegrationKind.GITLAB)
                 .map(providerId -> repositoryRepository.findAllByWorkspaceMonitorsOnProvider(scopeId, providerId))
                 .orElseGet(List::of);
         if (repositories.isEmpty()) {
@@ -301,7 +302,7 @@ public class GitLabDeletionSweepService {
         int done = 0;
         int total = repositories.size();
 
-        var unavailableTargets = syncTargetProvider.getSyncTargetsForScope(scopeId).stream()
+        var unavailableTargets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITLAB).stream()
                 .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
                 .toList();
         for (Repository repository : repositories) {
@@ -313,7 +314,8 @@ public class GitLabDeletionSweepService {
             }
             if (cancellation.stopsHere()) {
                 log.info(
-                        "GitLab deletion sweep cancelled between projects: scopeId={}, projectsSwept={}, projectsRemaining={}",
+                        "GitLab deletion sweep cancelled between projects: scopeId={}, projectsSwept={},"
+                                + " projectsRemaining={}",
                         scopeId,
                         done,
                         total - done);
@@ -593,7 +595,8 @@ public class GitLabDeletionSweepService {
         }
         if (shown > 0 || tombstoned > 0) {
             log.info(
-                    "GitLab deletion sweep changed the mirror: entity={}, projectPath={}, repoId={}, tombstoned={}, shown={}",
+                    "GitLab deletion sweep changed the mirror: entity={}, projectPath={}, repoId={}, tombstoned={},"
+                            + " shown={}",
                     entity.plural,
                     safeProjectPath,
                     repositoryId,
@@ -777,7 +780,8 @@ public class GitLabDeletionSweepService {
         // small project and would otherwise authorize deleting everything past the cut.
         if (numbers.size() != reportedCount) {
             log.warn(
-                    "GitLab deletion sweep listing did not reconcile with upstream count, deleting nothing: context={}, received={}, count={}",
+                    "GitLab deletion sweep listing did not reconcile with upstream count, deleting nothing:"
+                            + " context={}, received={}, count={}",
                     context,
                     numbers.size(),
                     reportedCount);

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,11 +56,14 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     private GitHubInstallationLifecycle listener;
 
+    @Mock
+    private WorkspaceRoots workspaceRoots;
+
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         listener = new GitHubInstallationLifecycle(
-                roots,
+                workspaceRoots,
                 recorded,
                 roots,
                 mock(),
@@ -113,6 +118,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("IdentityProvider for GitHub not found");
 
+        verify(workspaceRoots).renameAccount(11L, 1L, "renamed");
         verifyNoInteractions(repositoryRepository);
     }
 
@@ -125,7 +131,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
         when(recorded.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-        when(connections.findActive(workspace.getId()))
+        when(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
                 .thenReturn(
                         state == ConnectionState.ACTIVE
                                 ? Optional.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))

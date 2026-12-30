@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -28,12 +30,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +89,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
-    private final WorkspaceActorSelector actorSelector = mock(WorkspaceActorSelector.class);
+    private final RepositorySources repositorySources = mock(RepositorySources.class);
 
     @Mock
     private GitLabRepositoryMonitors repositoryMonitors;
@@ -99,9 +101,11 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(actorSelector.connectedProviderId(anyLong())).thenReturn(Optional.of(CONNECTED_PROVIDER_ID));
+        lenient()
+                .when(repositorySources.providerId(anyLong(), eq(IntegrationKind.GITLAB)))
+                .thenReturn(Optional.of(CONNECTED_PROVIDER_ID));
 
-        lenient().when(locks.holdActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(mock()));
+        lenient().when(locks.hold(eq(1L), any())).thenReturn(Optional.of(mock()));
         lenient().when(scopeSyncProvider.getObject()).thenReturn(scopeSync);
 
         groupSyncService = gitLabGroupSyncService;
@@ -110,8 +114,11 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         workspace.setAccountLogin("my-group/subgroup");
         ReflectionTestUtils.setField(workspace, "id", 1L);
 
-        lenient().when(sources.findActive(anyLong())).thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com")));
-        lenient().when(sources.hasToken(anyLong(), eq(IntegrationKind.GITLAB))).thenReturn(true);
+        lenient()
+                .when(sources.findActive(anyLong(), eq(IntegrationKind.GITLAB)))
+                .thenAnswer(invocation -> Optional.of(withAccountPath(
+                        gitLab(11L, 42L, "https://gitlab.com"), Objects.requireNonNull(workspace.getAccountLogin()))));
+        lenient().when(sources.hasToken(anyLong(), eq(11L))).thenReturn(true);
     }
 
     private GitLabInitializationService initService() {
@@ -126,7 +133,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         providerAccounts,
                         organizationRepository,
                         mock(),
-                        actorSelector,
+                        repositorySources,
                         monitors,
                         sources,
                         locks,
@@ -147,7 +154,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWhenTheWorkspaceHasNoGitLabConnection() {
-            when(sources.findActive(anyLong())).thenReturn(Optional.empty());
+            when(sources.findActive(anyLong(), eq(IntegrationKind.GITLAB))).thenReturn(Optional.empty());
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
@@ -156,7 +163,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWhenTheConnectionHasNoToken() {
-            when(sources.hasToken(anyLong(), eq(IntegrationKind.GITLAB))).thenReturn(false);
+            when(sources.hasToken(anyLong(), eq(11L))).thenReturn(false);
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
@@ -184,9 +191,10 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldNotDiscoverProjectsWhileTheCredentialIsRefused() {
-            when(sources.findActive(1L))
-                    .thenReturn(Optional.of(
-                            gitLab(11L, 42L, "https://gitlab.com", ConnectionProblemType.CREDENTIAL_REFUSED)));
+            when(sources.findActive(1L, IntegrationKind.GITLAB))
+                    .thenReturn(Optional.of(withAccountPath(
+                            gitLab(11L, 42L, "https://gitlab.com", ConnectionProblemType.CREDENTIAL_REFUSED),
+                            "my-group/subgroup")));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
@@ -207,13 +215,13 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
                     .thenReturn(Optional.of(organization));
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            when(workspaces.linkOrganization(1L, 10L)).thenReturn(true);
+            when(workspaces.linkOrganization(1L, 11L, 10L)).thenReturn(true);
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(2));
 
-            verify(workspaces).linkOrganization(workspace.getId(), organization.getId());
+            verify(workspaces).linkOrganization(workspace.getId(), 11L, organization.getId());
 
-            verify(repositoryMonitors).monitorAll(workspace, repos);
+            verify(repositoryMonitors).monitorAll(workspace, 11L, repos);
         }
 
         @ParameterizedTest
@@ -232,7 +240,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             };
             assertThat(initService().initialize(workspace)).isEqualTo(expected);
 
-            verify(repositoryMonitors).monitorAll(workspace, List.of(found));
+            verify(repositoryMonitors).monitorAll(workspace, 11L, List.of(found));
         }
 
         @Test
@@ -244,7 +252,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), any());
+            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
             verify(organizationRepository, never()).findByLoginIgnoreCaseAndProviderId(any(), any());
         }
 
@@ -254,7 +262,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), any());
+            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
         }
 
         @Test
@@ -264,14 +272,14 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
-            verify(repositoryMonitors, never()).monitorAll(any(), any());
+            verify(repositoryMonitors, never()).monitorAll(any(), anyLong(), any());
         }
 
         @Test
         void shouldPropagateMonitorFailureRatherThanDowngradeItToWarnings() {
             List<Repository> repos = List.of(createRepo("my-group/project-a"));
             stubDiscovery(GitLabSyncResult.completed(repos, 1, 0, 0));
-            when(repositoryMonitors.monitorAll(workspace, repos))
+            when(repositoryMonitors.monitorAll(workspace, 11L, repos))
                     .thenThrow(new IllegalStateException("Monitor persistence failed"));
 
             assertThatThrownBy(() -> initService().initialize(workspace))
@@ -284,7 +292,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             Organization existingOrg = new Organization();
             existingOrg.setId(5L);
             existingOrg.setLogin("my-group/subgroup");
-            when(providerAccounts.organizationId(workspace.getId())).thenReturn(Optional.of(existingOrg.getId()));
+            when(providerAccounts.organizationId(workspace.getId(), 11L)).thenReturn(Optional.of(existingOrg.getId()));
 
             List<Repository> repos = List.of(createRepo("my-group/project-a"));
             GitLabSyncResult syncResult = GitLabSyncResult.completed(repos, 1, 0, 0);
@@ -328,7 +336,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         void shouldSkipWhenAlreadyLinked() {
             Organization existingOrg = new Organization();
             existingOrg.setId(5L);
-            when(providerAccounts.organizationId(workspace.getId())).thenReturn(Optional.of(existingOrg.getId()));
+            when(providerAccounts.organizationId(workspace.getId(), 11L)).thenReturn(Optional.of(existingOrg.getId()));
 
             initService().linkWorkspaceToOrganization(workspace);
 
@@ -352,12 +360,12 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId("my-group/subgroup", CONNECTED_PROVIDER_ID))
                     .thenReturn(Optional.of(organization));
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
-            when(workspaces.linkOrganization(1L, 10L)).thenReturn(true);
+            when(workspaces.linkOrganization(1L, 11L, 10L)).thenReturn(true);
 
             initService().linkWorkspaceToOrganization(workspace);
 
             // In-memory reference must be updated too, for subsequent init phases in the same call.
-            verify(workspaces).linkOrganization(workspace.getId(), organization.getId());
+            verify(workspaces).linkOrganization(workspace.getId(), 11L, organization.getId());
         }
 
         @Test
@@ -367,7 +375,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             initService().linkWorkspaceToOrganization(workspace);
 
-            verify(workspaces, never()).linkOrganization(anyLong(), anyLong());
+            verify(workspaces, never()).linkOrganization(anyLong(), anyLong(), anyLong());
         }
 
         @Test
@@ -380,7 +388,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             initService().linkWorkspaceToOrganization(workspace);
 
-            verify(workspaces, never()).linkOrganization(anyLong(), anyLong());
+            verify(workspaces, never()).linkOrganization(anyLong(), anyLong(), anyLong());
         }
     }
 }

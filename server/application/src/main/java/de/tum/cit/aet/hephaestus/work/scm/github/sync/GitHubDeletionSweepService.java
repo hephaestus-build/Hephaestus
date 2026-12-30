@@ -263,12 +263,15 @@ public class GitHubDeletionSweepService {
      */
     public SweepOutcome sweepScope(Long scopeId, @Nullable SyncExecutionHandle handle) {
         // The operator's lists can keep a monitored repository out of the sync, and then the sweep leaves it alone too.
-        List<SyncTargetProvider.SyncTarget> targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        List<SyncTargetProvider.SyncTarget> targets =
+                syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB);
         Set<Long> synced =
                 targets.stream().map(SyncTargetProvider.SyncTarget::nativeId).collect(Collectors.toSet());
-        List<Repository> repositories = repositoryRepository.findAllByWorkspaceMonitors(scopeId).stream()
-                .filter(repository -> synced.contains(repository.getNativeId()))
-                .toList();
+        var connection = sourceWrites.begin(scopeId, IntegrationKind.GITHUB).connection();
+        List<Repository> repositories =
+                repositoryRepository.findMonitoredOnConnection(scopeId, connection.connectionId()).stream()
+                        .filter(repository -> synced.contains(repository.getNativeId()))
+                        .toList();
         if (repositories.isEmpty()) {
             return SweepOutcome.NOTHING;
         }
@@ -417,7 +420,7 @@ public class GitHubDeletionSweepService {
             List<StoredItem> storedBeforeListing = stored(repository.getId(), entity);
 
             UpstreamListing listing = listUpstreamNumbers(
-                    scopeId, parsed.get(), repository.getNativeId(), entity, safeNameWithOwner, handle);
+                    grant, parsed.get(), repository.getNativeId(), entity, safeNameWithOwner, handle);
             // First the issues of which GitHub itself says that they were deleted. The others can only get a mark.
             if (entity == SweptEntity.ISSUE && listing.complete()) {
                 var found = deletedIssues.erase(grant, repository, listing.numbers(), () -> stops(handle));
@@ -451,7 +454,8 @@ public class GitHubDeletionSweepService {
                         .addKeyValue("integration.kind", "github")
                         .addKeyValue("reason", listing.reason())
                         .log(
-                                "Skipped deletion sweep, deleted nothing: reason={}, entity={}, repositoryId={}, scopeId={}",
+                                "Skipped deletion sweep, deleted nothing: reason={}, entity={}, repositoryId={},"
+                                        + " scopeId={}",
                                 listing.reason(),
                                 entity.plural,
                                 repository.getId(),
@@ -536,13 +540,15 @@ public class GitHubDeletionSweepService {
      * new failure mode and forgets about it fails safe by default rather than authorizing a deletion.
      */
     private UpstreamListing listUpstreamNumbers(
-            Long scopeId,
+            SourceGrant grant,
             RepositoryOwnerAndName ownerAndName,
             Long nativeId,
             SweptEntity entity,
             String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
+        long scopeId = grant.workspaceId();
+        HttpGraphQlClient client =
+                graphQlClientProvider.forConnection(scopeId, grant.connection(), syncProperties.graphqlTimeout());
 
         Set<Integer> numbers = new LinkedHashSet<>();
         Set<Long> ids = new HashSet<>();
@@ -692,7 +698,8 @@ public class GitHubDeletionSweepService {
         // small repository and would otherwise authorize deleting everything past the cut.
         if (reportedTotalCount >= 0 && numbers.size() != reportedTotalCount) {
             log.warn(
-                    "Deletion sweep listing did not reconcile with upstream totalCount, deleting nothing: entity={}, repoName={}, received={}, totalCount={}",
+                    "Deletion sweep listing did not reconcile with upstream totalCount, deleting nothing: entity={},"
+                            + " repoName={}, received={}, totalCount={}",
                     entity.plural,
                     safeNameWithOwner,
                     numbers.size(),

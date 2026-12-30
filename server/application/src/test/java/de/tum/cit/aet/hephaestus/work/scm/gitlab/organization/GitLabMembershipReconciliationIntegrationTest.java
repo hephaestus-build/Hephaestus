@@ -581,7 +581,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             {"data":{"group":{%s,"parent":%s}}}
             """.formatted(
                         group(COURSE_ID, COURSE), "hidden".equals(parents) ? "null" : """
-                                {"id":"gid://gitlab/Group/%d","fullPath":"course"}""".formatted(parentId)));
+                            {"id":"gid://gitlab/Group/%d","fullPath":"course"}\
+                            """.formatted(parentId)));
         if ("outside".equals(parents)) {
             answer("GetGroupsByIds null", """
                 {"data":{"groups":{"nodes":[{%s,"parent":null}]}}}
@@ -1294,7 +1295,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         disable(STUDENT);
         // The person signs in with a second GitLab account, which the group also lists.
         assertThat(jdbc.update(
-                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND"
+                                + " provider_team_id=''",
                         personAccount,
                         gitLab.getId(),
                         Long.toString(TA)))
@@ -1325,7 +1327,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         // The person's other GitLab account is disconnected, and GitLab now reports it as a bot. It stays listed.
         disable(STUDENT);
         assertThat(jdbc.update(
-                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
+                        "UPDATE identity SET account_id=? WHERE provider_id=? AND provider_user_key=? AND"
+                                + " provider_team_id=''",
                         personAccount,
                         gitLab.getId(),
                         Long.toString(STUDENT)))
@@ -1441,7 +1444,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         doAnswer(call -> {
                     assertThat(groupRoleOf(STUDENT)).contains(OrganizationMemberRole.MEMBER);
                     assertThat(jdbc.update(
-                                    "UPDATE sync_job SET held_by = ? WHERE workspace_id = ? AND connection_id = ? AND status = 'RUNNING'",
+                                    "UPDATE sync_job SET held_by = ? WHERE workspace_id = ? AND connection_id = ? AND"
+                                            + " status = 'RUNNING'",
                                     UUID.randomUUID(),
                                     id,
                                     connection.getId()))
@@ -1558,7 +1562,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     /** The person's identity link is disabled; their account and its grants stay. */
     private void disable(long nativeUserId) {
         assertThat(jdbc.update(
-                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND provider_team_id=''",
+                        "UPDATE identity SET disabled_at=now() WHERE provider_id=? AND provider_user_key=? AND"
+                                + " provider_team_id=''",
                         gitLab.getId(),
                         Long.toString(nativeUserId)))
                 .isEqualTo(1);
@@ -2127,7 +2132,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 connections,
                 WorkspaceTestFixtures.gitLabPatWorkspace("other-course"),
                 "https://other.example.test");
-        var foreign = sources.findActive(other.getId()).orElseThrow().fencingToken();
+        var foreign = sources.findActive(other.getId(), IntegrationKind.GITLAB)
+                .orElseThrow()
+                .fencingToken();
         organizationMembershipListener.onOrganizationMembershipsSynced(
                 OrganizationSyncedEvent.complete(foreign, course.getId(), COURSE));
         assertThat(workspaceRoleOf(student)).isEmpty();
@@ -2354,7 +2361,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private ConnectionFencingToken currentGrant() {
-        return sources.findActive(workspace.getId()).orElseThrow().fencingToken();
+        return sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow()
+                .fencingToken();
     }
 
     private Optional<WorkspaceRole> workspaceRoleOf(long nativeId) {

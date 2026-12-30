@@ -996,7 +996,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
-        assertThat(syncTargets.getSyncTargetsForScope(workspace.getId())).hasSize(2);
+        assertThat(syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB))
+                .hasSize(2);
         new StoredSyncJob(requests, jobs, transactions)
                 .run(
                         new SyncJobRequest(

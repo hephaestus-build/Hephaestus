@@ -137,7 +137,8 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
             // repositories finish, and computing the denominator from it would make the bar retreat
             // every time one completed. Completed targets contribute their full high-water mark to both
             // sides of the fraction, so the total holds still and the bar only fills.
-            List<SyncTarget> allTargets = syncTargetProvider.getSyncTargetsForScope(workspaceId);
+            List<SyncTarget> allTargets =
+                    syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB);
             List<SyncTarget> pending = allTargets.stream()
                     .filter(target -> !target.isBackfillComplete())
                     .toList();
@@ -182,7 +183,7 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
                 // Batch boundary: the checkpoint columns have just been written, so re-read them. The
                 // live tally tracked one repo's page-level minimum; this folds in whatever the batch
                 // actually persisted (including a repo that finished, or one that did no work at all).
-                tally.refresh(syncTargetProvider.getSyncTargetsForScope(workspaceId));
+                tally.refresh(syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB));
                 handle.progress(
                         tally.itemsProcessed(),
                         tally.itemsTotal(),

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -105,17 +104,19 @@ public class GitLabInitializationService {
     }
 
     public SyncResult initialize(Workspace workspace, @Nullable SyncExecutionHandle handle) {
-        if (sources.findActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
+        var source =
+                sources.findActive(workspace.getId(), IntegrationKind.GITLAB).orElse(null);
+        if (source == null) {
             return SyncResult.completed(0);
         }
 
-        if (!sources.hasToken(workspace.getId(), IntegrationKind.GITLAB)) {
+        if (!sources.hasToken(workspace.getId(), source.connectionId())) {
             log.warn("Skipped GitLab initialization: reason=missingToken, workspaceId={}", workspace.getId());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connection token check", null);
             return SyncResult.abortedError(0);
         }
 
-        String accountLogin = workspace.getAccountLogin();
+        String accountLogin = source.accountPath();
         if (accountLogin == null || accountLogin.isBlank()) {
             log.warn("Skipped GitLab initialization: reason=missingAccountLogin, workspaceId={}", workspace.getId());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connected group check", null);
@@ -135,9 +136,7 @@ public class GitLabInitializationService {
             // Phase 1: Discover group projects via GraphQL. A credential that GitLab already refused is a known
             // state that the admin sees as an attention problem, so discovery does not ask GitLab again.
             // Connection looks at a refused credential every 5 minutes, and finds it accepted again.
-            boolean credentialRefused = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
-                    .filter(source -> source.has(ConnectionProblemType.CREDENTIAL_REFUSED))
-                    .isPresent();
+            boolean credentialRefused = source.has(ConnectionProblemType.CREDENTIAL_REFUSED);
             if (credentialRefused) {
                 log.atWarn()
                         .addKeyValue("event.name", "integration.credential.refused")
@@ -145,7 +144,8 @@ public class GitLabInitializationService {
                         .addKeyValue("workspace.id", workspace.getId())
                         .log("Skipped GitLab project discovery, GitLab refuses the credential");
             }
-            GitLabSyncResult discovery = credentialRefused ? null : discoverGroupProjects(workspace);
+            GitLabSyncResult discovery =
+                    credentialRefused ? null : discoverGroupProjects(workspace, accountLogin, source.serverUrl());
             List<Repository> syncedRepos = discovery == null ? List.of() : discovery.synced();
             SyncResult discoveryResult = discovery == null
                     ? SyncResult.abortedError(0)
@@ -160,7 +160,7 @@ public class GitLabInitializationService {
             // Phase 2: Link organization + create monitors
             if (!syncedRepos.isEmpty()) {
                 linkWorkspaceToOrganization(workspace);
-                repositoryMonitors.monitorAll(workspace, syncedRepos);
+                repositoryMonitors.monitorAll(workspace, source.connectionId(), syncedRepos);
             }
 
             log.info(
@@ -180,7 +180,8 @@ public class GitLabInitializationService {
      *
      * @return the discovery result, or {@code null} when discovery could not run or failed
      */
-    private @Nullable GitLabSyncResult discoverGroupProjects(Workspace workspace) {
+    private @Nullable GitLabSyncResult discoverGroupProjects(
+            Workspace workspace, String accountLogin, String serverUrl) {
         if (groupSyncService == null) {
             log.warn(
                     "Skipped GitLab project discovery: reason=syncServiceUnavailable, workspaceId={}",
@@ -192,11 +193,7 @@ public class GitLabInitializationService {
             // Pass the connection's server URL so per-instance repos get stamped with the matching
             // git_provider row instead of falling back to the global default (which silently fuses
             // cross-instance identities under gitlab.com).
-            String serverUrl = sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
-                    .map(ActiveConnection::serverUrl)
-                    .orElse(null);
-            GitLabSyncResult result =
-                    groupSyncService.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), serverUrl);
+            GitLabSyncResult result = groupSyncService.syncGroupProjects(workspace.getId(), accountLogin, serverUrl);
             log.info(
                     "GitLab project discovery: workspaceId={}, status={}, synced={}, failed={}, pages={}",
                     workspace.getId(),

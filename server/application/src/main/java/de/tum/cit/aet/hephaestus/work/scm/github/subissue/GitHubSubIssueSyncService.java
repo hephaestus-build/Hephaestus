@@ -248,7 +248,7 @@ public class GitHubSubIssueSyncService {
             return -1;
         }
 
-        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        var targets = syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB);
         if (targets.isEmpty()) return 0;
 
         var provider = identityProviders

@@ -305,6 +305,9 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         savedWorkspace = workspace;
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
+        ConnectionFixtures.confirmRoot(
+                connection,
+                new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());

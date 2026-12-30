@@ -134,7 +134,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                 100L,
                 null,
                 List.of(),
-                new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L));
+                new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L),
+                CONNECTION_ID);
     }
 
     @Test
@@ -255,7 +256,8 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                             100L,
                             null,
                             targets,
-                            new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L))));
+                            new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L),
+                            CONNECTION_ID)));
         }
 
         private static SyncTarget target(long id, String repositoryNameWithOwner) {
@@ -264,6 +266,31 @@ class GitHubScopeSyncTest extends BaseUnitTest {
                     .scopeId(WORKSPACE_ID)
                     .repositoryNameWithOwner(repositoryNameWithOwner)
                     .build();
+        }
+
+        @Test
+        void shouldCancelWhenAnotherConnectionReplacesTheInstallationDuringDiscovery() {
+            SyncTarget added = target(2L, "acme/added");
+            var replacement = new SyncSession(
+                    WORKSPACE_ID,
+                    "acme-workspace",
+                    "Acme",
+                    "",
+                    101L,
+                    null,
+                    List.of(added),
+                    new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 101L),
+                    CONNECTION_ID + 1);
+            when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(Optional.of(session()))
+                    .thenReturn(Optional.of(replacement));
+            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
+                    .thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportCancelled();
+            verify(dataSyncService, never()).syncSyncTarget(added);
         }
 
         @Test

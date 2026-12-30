@@ -84,7 +84,7 @@ public class GitLabIssueTypeSyncService {
 
         // ADR 0012: a group path is unique only on its own GitLab instance.
         Organization organization = repositorySources
-                .providerId(scopeId)
+                .providerId(scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(groupPath, providerId))
                 .orElse(null);
         if (organization == null) {
