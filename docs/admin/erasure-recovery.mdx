@@ -541,7 +541,7 @@ A busy instance can use more than 1,000 IDs after the last fact with only a few 
 A new row can then take the ID of a row from that time, which no fact names.
 
 A restart of the recovery moves each sequence again and skips more IDs.
-The runtime role needs `UPDATE` on each of these sequences, which `database-roles.sql` grants.
+The runtime role needs `UPDATE` on each of these sequences. The [database roles](./helm-chart#database-roles) give it that right by default.
 
 The Secret holds private identities, so give namespace access only to the recovery operators.
 A Secret holds less than 1 MiB.
@@ -748,7 +748,7 @@ It does not quote the manifest or the identities.
      Check the kind against the table in [Write the manifest](#write-the-manifest).
      If someone added a fact of an unsupported kind in error, remove it from the recovery manifest.
      Keep that fact in the incident record.
-   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
+   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names: as `hephaestus_owner`, run `GRANT USAGE, SELECT, UPDATE ON SEQUENCE <sequence> TO hephaestus_app`. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.

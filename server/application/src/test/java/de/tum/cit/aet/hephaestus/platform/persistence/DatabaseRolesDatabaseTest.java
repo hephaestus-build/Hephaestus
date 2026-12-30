@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -356,6 +357,126 @@ class DatabaseRolesDatabaseTest {
         // The owner migrates it from now on: Liquibase writes its history and lock tables as the owner.
         PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "dev,prod");
         assertApplicationWorks(database);
+    }
+
+    /**
+     * The migrations own the rights on what exists. Each way to a current database ends with the rights of a fresh
+     * install, and a later role setup changes none of them.
+     */
+    @Test
+    void shouldGiveTheSameRightsWhenADatabaseIsInstalledSetUpAgainUpgradedMovedOrRestored() throws SQLException {
+        String fresh = "hephaestus_roles_rights";
+        TestDatabase installed = TestDatabaseCleanup.createDatabase(fresh);
+        PostgreSQLTestContainer.applyDatabaseRoles(fresh);
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(installed), "dev,prod");
+        List<String> rights = rights(installed);
+        assertThat(rights)
+                .contains(
+                        "hephaestus_app review_person: DELETE INSERT SELECT",
+                        "hephaestus_app calibration_capture: DELETE INSERT SELECT",
+                        "hephaestus_app calibration_capture.note: UPDATE",
+                        "hephaestus_app calibration_file: DELETE INSERT SELECT",
+                        "hephaestus_app privacy_journal_backup_horizon: SELECT",
+                        "hephaestus_app maintain_auth_event_partitions(): EXECUTE")
+                .noneMatch(right -> right.contains("forget_feedback_calls(")
+                        || right.contains("clear_feedback_call_content(")
+                        || right.contains("feedback_call_export_changed("));
+
+        TestDatabase upgraded = TestDatabaseCleanup.copyDatabase("hephaestus_roles_rights_upgraded", installed);
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(upgraded))) {
+            var owner = jdbc(connection);
+            // The rights that the role setup of an earlier release gave before each migration.
+            owner.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO hephaestus_app");
+            for (String routine : owner.queryForList("""
+                    SELECT p.oid::regprocedure::text FROM pg_proc p
+                    WHERE p.pronamespace = 'public'::regnamespace AND p.proowner = 'hephaestus_owner'::regrole
+                    """, String.class)) {
+                owner.execute("GRANT EXECUTE ON ROUTINE " + routine + " TO hephaestus_app");
+            }
+            // The migration that made this table ran before the reporter role existed.
+            owner.execute("REVOKE ALL ON privacy_journal_backup_horizon FROM hephaestus_backup_reporter");
+            assertThat(owner.update("DELETE FROM databasechangelog WHERE id = '1798610400000-1'"))
+                    .isOne();
+        }
+        assertThat(rights(upgraded)).isNotEqualTo(rights);
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_upgraded");
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(upgraded), "dev,prod");
+        assertThat(rights(upgraded)).as("after an upgrade").isEqualTo(rights);
+
+        TestDatabase moved = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_moved");
+        PostgreSQLTestContainer.migrateDatabase(moved, "dev,prod");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_moved");
+        assertThat(rights(moved))
+                .as("after the first setup of a migrated database")
+                .isEqualTo(rights);
+
+        TestDatabase restored = TestDatabaseCleanup.createDatabase("hephaestus_roles_rights_restored");
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_restored");
+        String administrator = PostgreSQLTestContainer.administrator().username();
+        var restore = PostgreSQLTestContainer.execShell(
+                "pg_dump -U " + administrator + " -Fc -f /tmp/rights.dump " + fresh + " && pg_restore -U "
+                        + administrator + " --exit-on-error --single-transaction"
+                        + " -d hephaestus_roles_rights_restored /tmp/rights.dump",
+                Map.of());
+        assertThat(restore.getExitCode()).as(restore.getStderr()).isZero();
+        PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_roles_rights_restored");
+        assertThat(rights(restored)).as("after a restore").isEqualTo(rights);
+
+        // A later migration adds one routine for the server, and one that no role calls by name.
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(installed))) {
+            jdbc(connection).execute("""
+                    CREATE FUNCTION public.role_probe_open() RETURNS int LANGUAGE sql AS 'SELECT 1';
+                    REVOKE ALL ON FUNCTION public.role_probe_open() FROM PUBLIC;
+                    CREATE FUNCTION public.role_probe_closed() RETURNS int LANGUAGE sql AS 'SELECT 1';
+                    REVOKE ALL ON FUNCTION public.role_probe_closed() FROM PUBLIC, hephaestus_app
+                    """);
+        }
+        List<String> later = new ArrayList<>(rights);
+        later.add("hephaestus_app role_probe_open(): EXECUTE");
+        PostgreSQLTestContainer.applyDatabaseRoles(fresh);
+        assertThat(rights(installed)).as("after a second setup").containsExactlyInAnyOrderElementsOf(later);
+        PostgreSQLTestContainer.applyDatabaseRoles(fresh);
+        assertThat(rights(installed)).as("after a third setup").containsExactlyInAnyOrderElementsOf(later);
+    }
+
+    /** What the application role, the backup reporter and every role can do with each object of the schema. */
+    private static List<String> rights(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(database)) {
+            return List.copyOf(jdbc(connection).query("""
+                    WITH grantee(name) AS (VALUES ('hephaestus_app'), ('hephaestus_backup_reporter'), ('public')),
+                    relation AS (
+                        SELECT c.oid, c.relkind, c.relname FROM pg_class c
+                        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+                          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_class'::regclass
+                                          AND d.objid = c.oid AND d.deptype = 'e')
+                    ),
+                    held(grantee, object, privilege) AS (
+                        SELECT g.name, r.relname::text, p.name
+                        FROM grantee g, relation r, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                            'REFERENCES', 'TRIGGER', 'MAINTAIN']) p(name)
+                        WHERE r.relkind <> 'S' AND has_table_privilege(g.name, r.oid, p.name)
+                        UNION ALL
+                        SELECT g.name, r.relname || '.' || a.attname, p.name
+                        FROM grantee g, relation r JOIN pg_attribute a ON a.attrelid = r.oid,
+                            unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p(name)
+                        WHERE r.relkind <> 'S' AND a.attnum > 0 AND NOT a.attisdropped
+                          AND has_column_privilege(g.name, r.oid, a.attnum, p.name)
+                          AND NOT has_table_privilege(g.name, r.oid, p.name)
+                        UNION ALL
+                        SELECT g.name, r.relname::text, p.name
+                        FROM grantee g, relation r, unnest(ARRAY['USAGE', 'SELECT', 'UPDATE']) p(name)
+                        WHERE CASE WHEN r.relkind = 'S' THEN has_sequence_privilege(g.name, r.oid, p.name) END
+                        UNION ALL
+                        SELECT g.name, f.oid::regprocedure::text, 'EXECUTE'
+                        FROM grantee g, pg_proc f
+                        WHERE f.pronamespace = 'public'::regnamespace AND has_function_privilege(g.name, f.oid, 'EXECUTE')
+                          AND NOT EXISTS (SELECT FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass
+                                          AND d.objid = f.oid AND d.deptype = 'e')
+                    )
+                    SELECT grantee || ' ' || object || ': ' || string_agg(privilege, ' ' ORDER BY privilege)
+                    FROM held GROUP BY grantee, object ORDER BY 1
+                    """, (row, _) -> Objects.requireNonNull(row.getString(1))));
+        }
     }
 
     /** The bundled image preloads pg_stat_statements, which records each utility statement for pg_monitor. */
