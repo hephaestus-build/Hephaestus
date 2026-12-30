@@ -4,6 +4,7 @@
 
 You can connect several GitHub installations and GitLab groups in one workspace.
 Choose the account to manage its repositories. Adding a connection keeps your current workspace membership.
+When you reconnect with a token, Hephaestus uses the account or group that the site confirms, even if the previous release did not record its name.
 
 A repository keeps its connection when access ends. A repository with the same name or number on another server cannot use that connection’s proof.
 
