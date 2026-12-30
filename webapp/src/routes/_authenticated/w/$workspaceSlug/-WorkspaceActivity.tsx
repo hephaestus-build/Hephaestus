@@ -157,8 +157,8 @@ export function WorkspaceActivity() {
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
 		people: ready,
-		summary: overviewReads.summary.data,
-		year: overviewReads.year.data,
+		summary: overviewReads?.summary.data,
+		year: overviewReads?.year.data,
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);
@@ -342,7 +342,7 @@ export function WorkspaceActivity() {
 				toolFilter={toolFilter}
 				groups={groups}
 				overview={workOverview}
-				overviewError={combineReadFailures([overviewReads.summary, overviewReads.year])}
+				overviewError={combineReadFailures([overviewReads?.summary, overviewReads?.year])}
 				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
@@ -442,7 +442,7 @@ function useWorkspaceActivityReads(
 	workspaceName?: string,
 ) {
 	const { workspaceSlug, period } = scope;
-	const onOverview = pageView(search.list) === "overview";
+	const readsOverview = selection.readOther && pageView(search.list) === "overview";
 	const people = useActivityPeople({
 		...scope,
 		enabled: peopleEnabled && !selection.hideCodeFilters,
@@ -469,7 +469,7 @@ function useWorkspaceActivityReads(
 			path: { workspaceSlug },
 			query: { ...groupParams, own: false, source: selection.sourceKey },
 		}),
-		enabled: selection.readOther && onOverview,
+		enabled: readsOverview,
 		gcTime: 0,
 	});
 	// The calendar of each tool counts the last year, whatever period the page counts.
@@ -478,7 +478,7 @@ function useWorkspaceActivityReads(
 			path: { workspaceSlug },
 			query: { range: "1y", team: search.team, own: false, source: selection.sourceKey },
 		}),
-		enabled: selection.readOther && onOverview,
+		enabled: readsOverview,
 		gcTime: 0,
 	});
 	const timelineRequest = {
@@ -506,6 +506,7 @@ function useWorkspaceActivityReads(
 		groups: grouped
 			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
 			: undefined,
-		overviewReads: { summary: summaryRead, year: yearRead },
+		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
+		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,
 	};
 }

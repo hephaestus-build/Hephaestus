@@ -11,6 +11,7 @@ import {
 	getActivityPeopleQueryKey,
 	getActivityPersonWorkInfiniteQueryKey,
 	getActivityWorkInfiniteQueryKey,
+	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	ActivityPeople,
@@ -1822,6 +1823,14 @@ function listSources(keys: string[]) {
 	);
 }
 
+/** The counts of the page's period, while the read of the last year fails. */
+const serveCountsWithoutYear = (summary: object) =>
+	http.get("*/workspaces/acme/work/activity/summary", ({ request }) =>
+		new URL(request.url).searchParams.get("range") === "1y"
+			? HttpResponse.json({ status: 503 }, { status: 503 })
+			: HttpResponse.json(summary),
+	);
+
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
 	let automation: URL[] = [];
@@ -2533,6 +2542,48 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 		expect(readsOf("/activity/me/open-work")).toStrictEqual([]);
 		expect(readsOf("/work/activity/summary")).toStrictEqual([]);
+	});
+
+	it("drops the counts of a tool that left the workspace while its address stays", async () => {
+		const [thread] = atlasWeek.sourceItems;
+		assert(thread);
+		const { origin } = thread.reference;
+		assert(origin.sourceKey);
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [] })),
+			// The read of the year fails, so the page also shows a failure of these reads.
+			serveCountsWithoutYear({
+				current: {
+					counts: [{ origin, kind: "REPLIED", day: people.from, count: 17 }],
+					from: people.from,
+					to: people.to,
+				},
+			}),
+		);
+		const user = userEvent.setup();
+		const { queryClient } = renderRouteAtWithRouter(
+			`/w/acme/work?view=workspace&source=${encodeURIComponent(origin.sourceKey)}`,
+		);
+		// The charts stand behind the cards of the tools.
+		await user.click(
+			await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+		);
+		const activity = await screen.findByRole("table", { name: "Activity" });
+		expect(within(activity).getByText("17")).not.toBeNull();
+		await screen.findByText("We could not load all charts");
+
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { activitySources: codeSources })]),
+			),
+		);
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+		});
+		// A read that is switched off keeps its last answer: the page must not show it.
+		await waitFor(() => expect(screen.queryByRole("table", { name: "Activity" })).toBeNull());
+		expect(screen.queryByText("We could not load all charts")).toBeNull();
 	});
 
 	it("opens by item without counting people and reads its filter options once", async () => {
