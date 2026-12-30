@@ -130,12 +130,12 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /** The repository path also names the owner before sync links the organization row. */
     @Query(value = """
-            SELECT r.native_id FROM repository r
-            LEFT JOIN organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
-            WHERE r.provider_id = :providerId
-              AND LOWER(:login) IN (LOWER(org.login), LOWER(split_part(r.name_with_owner, '/', 1)))
-            ORDER BY r.native_id
-            """, nativeQuery = true)
+        SELECT r.native_id FROM repository r
+        LEFT JOIN organization org ON org.id = r.organization_id AND org.provider_id = r.provider_id
+        WHERE r.provider_id = :providerId
+          AND LOWER(:login) IN (LOWER(org.login), LOWER(split_part(r.name_with_owner, '/', 1)))
+        ORDER BY r.native_id
+        """, nativeQuery = true)
     List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("providerId") Long providerId);
 
     /**
@@ -180,6 +180,8 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     interface MonitoredRepositoryRow {
         long getMonitorId();
 
+        long getConnectionId();
+
         long getId();
 
         long getNativeId();
@@ -203,7 +205,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /** The monitored repositories and the facts needed to check who may read and check out each one. */
     @Query("""
-        SELECT m.id AS monitorId, r.id AS id, r.nativeId AS nativeId, r.providerId AS providerId,
+        SELECT m.id AS monitorId, m.connectionId AS connectionId, r.id AS id, r.nativeId AS nativeId, r.providerId AS providerId,
             r.nameWithOwner AS nameWithOwner, r.defaultBranch AS defaultBranch,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility.PUBLIC
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
@@ -228,10 +230,11 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
 
     @Query(value = """
-        SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
-            JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
-            WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
-              AND rtm.unavailable_since IS NULL AND proof.is_current AND\s""" + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
+              SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
+                  JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
+                  WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
+                    AND rtm.unavailable_since IS NULL AND proof.is_current AND\s\
+              """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
     boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
 
     /** Requires the workspace monitor's exact path, native identity and configured SCM provider. */

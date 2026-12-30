@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,16 +9,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources.Source;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
@@ -26,19 +29,21 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class ScmReferencesTest extends BaseUnitTest {
     private static final String SERVER = "https://code.example:8443";
-    private final WorkspaceSources connections = mock(WorkspaceSources.class);
+    private final RepositorySources connections = mock(RepositorySources.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
+    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmReferences references = new ScmReferences(
             connections,
+            repositories,
             ScmLabelFixtures.manifests(),
             providers,
             new WorkReferences(ScmLabelFixtures.manifests(), ScmLabelFixtures.descriptors()));
 
     private void connect(IntegrationKind kind) {
-        when(connections.activeSources(4L)).thenReturn(List.of(new Source(8L, kind.scmProviderType(), SERVER, "")));
+        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L));
         var type = kind.scmProviderType();
-        when(providers.atOrigins(type, Set.of(SERVER)))
-                .thenReturn(List.of(new IdentityProviderLookup.Provider(7L, type, SERVER)));
+        when(providers.requireByIds(Set.of(7L)))
+                .thenReturn(Map.of(7L, new IdentityProviderLookup.Provider(7L, type, SERVER)));
     }
 
     @ParameterizedTest
@@ -120,15 +125,48 @@ class ScmReferencesTest extends BaseUnitTest {
     @Test
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);
-        var first = new Source(8L, IntegrationKind.GITHUB.scmProviderType(), SERVER, "");
-        when(connections.activeSources(4L)).thenReturn(List.of(first, new Source(9L, first.type(), SERVER, "")));
+        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
+        var monitor = mock(RepositoryRepository.MonitoredRepositoryRow.class);
+        when(monitor.getId()).thenReturn(12L);
+        when(monitor.getConnectionId()).thenReturn(9L);
+        when(repositories.findMonitoredRepositories(4L)).thenReturn(List.of(monitor));
         var page = references.page(4L);
+        var place = (Visible) page.repository(7L, 12L, "group/project");
+        assertThat(place.origin().sourceKey()).isEqualTo("9");
+        var first = page.onConnection(8L);
+        assertThat(((Visible) first.repository(7L, 10L, "other/project"))
+                        .origin()
+                        .sourceKey())
+                .isEqualTo("8");
+        assertThat(page.onConnection(10L).repository(7L, 12L, "group/project"))
+                .isEqualTo(ProviderReference.UNAVAILABLE);
+        assertThat(first.work(7L, 1L, ScmItemEvents.ISSUE, 1, "private", null, false, place))
+                .isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(page.repository(7L, 9L, "hidden/name")).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(page.person(7L, 1L, "private", null, null, null)).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(page.team(7L, 1L, "private", null)).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(page.work(7L, 1L, ScmItemEvents.ISSUE, 1, "private", null, false, ProviderReference.UNAVAILABLE))
                 .isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(references.page(5L).repository(7L, 9L, "foreign")).isEqualTo(ProviderReference.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldRefuseAmbiguousUrlsWhenTwoAccountsImportTheSameWork() {
+        var active = mock(ActiveConnections.class);
+        var queries = mock(ScmItemQueryRepository.class);
+        var resolver = new ScmItemUrlResolver(active, ScmLabelFixtures.manifests(), queries);
+        when(active.activeSources(4L)).thenReturn(List.of(gitLab(8L, 22L, SERVER), gitLab(9L, 33L, SERVER)));
+        var row = mock(ScmItemQueryRepository.AddressRow.class);
+        when(row.getId()).thenReturn(45L);
+        when(row.getSourceId()).thenReturn(50L);
+        when(row.getParentId()).thenReturn(35L);
+        when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of());
+        when(queries.atAddress(eq(4L), eq(9L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
+        var url = SERVER + "/group/project/-/merge_requests/3";
+        assertThat(resolver.resolve(4L, url))
+                .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, null, 9L, "GITLAB"));
+        when(queries.atAddress(eq(4L), eq(8L), eq("GITLAB"), eq(SERVER), any())).thenReturn(List.of(row));
+        assertThat(resolver.resolve(4L, url)).isEmpty();
     }
 
     @Test
@@ -149,11 +187,11 @@ class ScmReferencesTest extends BaseUnitTest {
                 })
                 .toList();
         when(queries.references(4L, ids, ScmItemAccess.KINDS)).thenReturn(rows);
-        when(access.confirmedForAll(eq(4L), eq(ids), any())).thenReturn(Set.of());
+        when(access.confirmedByConnection(4L, 51L)).thenReturn(Map.of());
         assertThat(source.references(4L, 51L, items)).isEmpty();
         verify(queries).references(4L, ids, ScmItemAccess.KINDS);
-        verify(access).confirmedForAll(eq(4L), eq(ids), any());
-        verify(connections).activeSources(4L);
-        verify(providers).atOrigins(IntegrationKind.GITHUB.scmProviderType(), Set.of(SERVER));
+        verify(access).confirmedByConnection(4L, 51L);
+        verify(connections).providerIds(4L);
+        verify(providers).requireByIds(Set.of(7L));
     }
 }

@@ -124,8 +124,8 @@ public class RepositoryObservationStore implements Observations {
 
     @Override
     @Transactional(readOnly = true)
-    public RepositoryReads capture(long workspace, long provider, @Nullable Long monitor) {
-        var capture = sources.capture(workspace, provider);
+    public RepositoryReads capture(long workspace, long provider, long connectionId, @Nullable Long monitor) {
+        var capture = sources.capture(workspace, provider, connectionId);
         if (!(capture instanceof RepositorySources.Access source)) {
             var requestedAt =
                     capture == RepositorySources.Missing.UNREGISTERED_PROVIDER ? Instant.EPOCH : databaseTime();

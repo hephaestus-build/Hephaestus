@@ -24,28 +24,32 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
     @Transactional(readOnly = true)
     public Optional<ItemRef> resolve(long workspaceId, String url) {
         var page = ReviewedWorkUrls.page(url);
-        var connection = connections.findActive(workspaceId);
-        if (page.isEmpty() || connection.isEmpty()) return Optional.empty();
-        var kind = connection.get().kind();
-        // The stored provider has no slash at the end; a connection can have one.
-        String server = StringUtils.trimTrailingCharacter(connection.get().serverUrl(), '/');
-        if (!ReviewedWorkUrls.configuredOrigin(server)
-                .map(page.get().origin()::equals)
-                .orElse(false)) return Optional.empty();
-        var address = ScmManifest.find(manifests, kind).flatMap(adapter -> adapter.workAddress(page.get()));
-        if (address.isEmpty()) return Optional.empty();
-        var work = address.get();
-        var matches = items.atAddress(workspaceId, connection.get().connectionId(), kind.name(), server, work);
-        if (matches.size() != 1) return Optional.empty();
-        var match = matches.getFirst();
-        return Optional.of(new ItemRef(
-                workspaceId,
-                match.getId(),
-                work.kind(),
-                match.getSourceId(),
-                match.getParentId(),
-                null,
-                connection.get().connectionId(),
-                kind.name()));
+        if (page.isEmpty()) return Optional.empty();
+        ItemRef found = null;
+        for (var connection : connections.activeSources(workspaceId)) {
+            var kind = connection.kind();
+            // The stored provider has no slash at the end; a connection can have one.
+            String server = StringUtils.trimTrailingCharacter(connection.serverUrl(), '/');
+            if (!ReviewedWorkUrls.configuredOrigin(server)
+                    .map(page.get().origin()::equals)
+                    .orElse(false)) continue;
+            var address = ScmManifest.find(manifests, kind).flatMap(adapter -> adapter.workAddress(page.get()));
+            if (address.isEmpty()) continue;
+            var work = address.get();
+            var matches = items.atAddress(workspaceId, connection.connectionId(), kind.name(), server, work);
+            if (matches.isEmpty()) continue;
+            if (found != null || matches.size() != 1) return Optional.empty();
+            var match = matches.getFirst();
+            found = new ItemRef(
+                    workspaceId,
+                    match.getId(),
+                    work.kind(),
+                    match.getSourceId(),
+                    match.getParentId(),
+                    null,
+                    connection.connectionId(),
+                    kind.name());
+        }
+        return Optional.ofNullable(found);
     }
 }

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
@@ -12,10 +12,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ScmToolPause implements ItemToolPause {
-    private final ActiveConnections connections;
+    private final SyncConnections connections;
 
     @Override
     public boolean paused(ItemRef item) {
-        return ScmItemEvents.ALL.contains(item.kind()) && connections.providerSuspended(item.workspaceId());
+        Long connection = item.connectionId();
+        return connection != null
+                && ScmItemEvents.ALL.contains(item.kind())
+                && connections.providerSuspended(item.workspaceId(), connection);
     }
 }

@@ -80,7 +80,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN identity_provider_view provider ON provider.id=r.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
           AND parent.kind='scm.repository' AND parent.source_id=r.id AND parent.removed_at IS NULL
-          AND parent.connection_id=i.connection_id
+          AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
         WHERE i.workspace_id=:workspaceId AND i.kind=:#{#address.kind().value()} AND i.removed_at IS NULL
           AND i.connection_id=:connectionId AND i.source_tool=:providerType
           AND provider.type=:providerType AND provider.server_url=:serverUrl
@@ -118,7 +118,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             WHEN idx.kind=:#{#kinds.review()} THEN review.html_url
             ELSE work.html_url END AS url
         FROM selected idx
-        LEFT JOIN item holder ON holder.workspace_id=idx.workspace_id AND holder.id=idx.parent_id
+        LEFT JOIN item holder ON holder.workspace_id=idx.workspace_id AND holder.id=idx.parent_id AND holder.connection_id=idx.connection_id AND holder.source_tool=idx.source_tool
         LEFT JOIN pull_request_review review ON idx.kind=:#{#kinds.review()} AND review.id=idx.source_id
         LEFT JOIN issue work ON work.id=CASE WHEN idx.kind=:#{#kinds.review()} THEN review.pull_request_id
           WHEN idx.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN idx.source_id END
@@ -127,7 +127,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
         JOIN workspace_source_provider source ON source.workspace_id=idx.workspace_id
             AND source.connection_id=idx.connection_id AND source.provider_id=repository.provider_id
-        WHERE provider.type IN (:providers) AND (
+        WHERE provider.type IN (:providers) AND provider.type=idx.source_tool
+          AND (work.id IS NULL OR work.provider_id=repository.provider_id)
+          AND (review.id IS NULL OR review.provider_id=repository.provider_id)
+          AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
@@ -180,7 +183,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             CASE i.kind WHEN :#{#kinds.review()} THEN review.commit_id
                 WHEN :#{#kinds.pullRequest()} THEN w.head_ref_oid END AS revision
         FROM item i
-        LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL
+        LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL AND parent.source_tool=i.source_tool
         LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
             AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
             AND parent.connection_id=i.connection_id
@@ -190,7 +193,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             AND root.parent_id IS NULL AND root.removed_at IS NULL
             AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
                 WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
-            AND root.connection_id=i.connection_id
+            AND root.connection_id=i.connection_id AND root.source_tool=i.source_tool
         JOIN repository r ON r.id=root.source_id
         JOIN
         """ + ACTIVE_MONITORS + """
@@ -282,7 +285,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                   AND m.provider_id=r.provider_id AND m.native_id=r.native_id
                 WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
                   AND i.kind=:repositoryKind AND i.parent_id IS NULL
-                  AND i.removed_at IS NULL AND p.type=:providerType ORDER BY i.id
+                  AND i.removed_at IS NULL AND i.source_tool=p.type AND p.type=:providerType ORDER BY i.id
         """, nativeQuery = true)
     List<MonitorRow> monitored(
             @Param("workspaceId") long workspaceId,
@@ -299,7 +302,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                   AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id
                 WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
                   AND i.kind=:repositoryKind AND i.parent_id IS NULL
-                  AND i.removed_at IS NULL AND p.type=:providerType
+                  AND i.removed_at IS NULL AND i.source_tool=p.type AND p.type=:providerType
                   AND NOT EXISTS (SELECT 1 FROM
         """ + ACTIVE_MONITORS + """
                     m WHERE m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
@@ -375,10 +378,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     @Query(value = """
         SELECT parent.id FROM item parent JOIN pull_request_review review ON review.pull_request_id=parent.source_id
-        WHERE parent.workspace_id=:workspaceId AND parent.kind=:pullKind AND review.id=:reviewId
+        WHERE parent.workspace_id=:workspaceId AND parent.parent_id=:repositoryItemId AND parent.kind=:pullKind AND review.id=:reviewId
         """, nativeQuery = true)
     List<Long> reviewParents(
             @Param("workspaceId") long workspaceId,
+            @Param("repositoryItemId") long repositoryItemId,
             @Param("pullKind") String pullKind,
             @Param("reviewId") long reviewId);
 
