@@ -11,7 +11,7 @@ import java.time.Clock;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -24,8 +24,8 @@ class SessionSubjectsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"work:5,OPERATIONAL", "mentor:11/7,PERSONAL"})
-    void shouldTellTheSessionWhoWasErasedAndWhoTookOverAnAccount(String session, String audience) {
+    @ValueSource(strings = {"work:5", "mentor:11/7"})
+    void shouldTellTheSessionWhoWasErasedAndWhoTookOverAnAccount(String session) {
         var requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
         var subjects = new SessionSubjects(requests.runtime(), Clock.systemUTC());
         var claimed = SessionSubject.claimed(11, session, "tool:80", "8");
@@ -40,8 +40,6 @@ class SessionSubjectsTest {
                             eq(11L),
                             eq("session:" + session),
                             eq("system"),
-                            eq(1L),
-                            eq(audience),
                             eq(event.id().toString()),
                             body.capture());
         var json = new JsonMapper();
