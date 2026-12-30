@@ -23,9 +23,15 @@ public class PasskeySignInCookies {
     private final AuthSessionService sessions;
     private final CsrfTokenRepository csrf;
 
+    /** A value that this server never sets counts as no binding. */
     Optional<UUID> binding(HttpServletRequest request) {
-        return Optional.ofNullable(WebUtils.getCookie(request, name()))
-                .map(cookie -> UUID.fromString(cookie.getValue()));
+        Cookie cookie = WebUtils.getCookie(request, name());
+        if (cookie == null) return Optional.empty();
+        try {
+            return Optional.of(UUID.fromString(cookie.getValue()));
+        } catch (IllegalArgumentException malformed) {
+            return Optional.empty();
+        }
     }
 
     /** Tabs share the binding. Completing one challenge must leave the others usable. */

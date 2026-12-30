@@ -250,8 +250,8 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(409)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("You cannot disconnect your only sign-in method. Connect another provider"
-                        + " first, or delete your account.");
+                .isEqualTo("You cannot disconnect this account because you have no other account to sign in with."
+                        + " Connect another one first, or delete your account.");
 
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
                 .hasSize(1);
@@ -261,7 +261,8 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void shouldKeepTheLastAvailableSignInWhenAnotherProviderIsDisabled() {
         var account = accountRepository.save(new Account("Two links"));
         var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-only");
-        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-disabled");
+        var turnedOff = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-disabled");
+        String token = tokenFor(account);
         var other = loginProviders
                 .findByTypeAndBaseUrl(LoginProvider.ProviderType.GITLAB, "https://gitlab.com")
                 .orElseThrow();
@@ -269,15 +270,36 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         loginProviders.saveAndFlush(other);
 
         webTestClient
+                .get()
+                .uri("/user/identities")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(AccountWebController.IdentityViewDTO.class)
+                .value(views -> assertThat(views)
+                        .filteredOn(AccountWebController.IdentityViewDTO::canDisconnect)
+                        .extracting(AccountWebController.IdentityViewDTO::id)
+                        .containsExactly(persistedId(turnedOff.getId())));
+        webTestClient
                 .delete()
                 .uri("/user/identities/{id}", github.getId())
-                .headers(h -> h.setBearerAuth(tokenFor(account)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody(Void.class);
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", turnedOff.getId())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
-                .hasSize(2);
+                .extracting(Identity::getId)
+                .containsExactly(persistedId(github.getId()));
     }
 
     @Test

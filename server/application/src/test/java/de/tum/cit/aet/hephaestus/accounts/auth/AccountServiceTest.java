@@ -65,6 +65,7 @@ class AccountServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(providers.providerTypeName(anyLong())).thenReturn("GITHUB");
         lenient().when(signInProviders.identityProviderIds()).thenReturn(Set.of(100L));
         service = new AccountService(
                 accountRepository,
@@ -155,13 +156,26 @@ class AccountServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
-                        e -> assertThat(e.getReason()).contains("only sign-in method"));
+                        e -> assertThat(e.getReason()).contains("no other account to sign in with"));
+    }
+
+    @Test
+    void shouldRefuseToDisconnectTheOnlySignInIdentityWhenItsProviderIsTurnedOff() {
+        var turnedOff = link(11L, 101L);
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(turnedOff));
+
+        assertThatThrownBy(() -> service.unlinkIdentity(1L, 11L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(turnedOff.getDisabledAt()).isNull();
     }
 
     @Test
     void shouldDisconnectSlackWhileASignInIdentityRemains() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);
+        when(providers.providerTypeName(101L)).thenReturn("SLACK");
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
 
         service.unlinkIdentity(1L, 11L);

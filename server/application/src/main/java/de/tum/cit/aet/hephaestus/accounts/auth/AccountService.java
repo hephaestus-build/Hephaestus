@@ -25,8 +25,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -175,9 +178,8 @@ public class AccountService implements AccountDeletion {
      * <ul>
      *   <li><b>Ownership</b> — only a link the account actually owns can be removed (404
      *       otherwise), so one user can never detach another's identity.
-     *   <li><b>Last-identity lockout</b> — the account's only remaining sign-in method cannot be
-     *       removed (409); to drop the last identity a user deletes the account instead. An identity that
-     *       cannot sign in (Slack, Outline) is removable at any time.
+     *   <li><b>Last-identity lockout</b> — see {@link #disconnectableIdentities} (409); to drop the
+     *       last identity a user deletes the account instead.
      * </ul>
      *
      * Reversible: the person connects the provider again in Settings. A GitHub or GitLab sign-in
@@ -199,15 +201,11 @@ public class AccountService implements AccountDeletion {
                         "We could not find that connected account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
-        var available = signInProviders.identityProviderIds();
-        if (available.contains(target.getProviderId())
-                && active.stream()
-                        .filter(identity -> !identity.getId().equals(identityId))
-                        .noneMatch(identity -> available.contains(identity.getProviderId()))) {
+        if (!disconnectableIdentities(active).contains(identityId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "You cannot disconnect your only sign-in method. Connect another provider"
-                            + " first, or delete your account.");
+                    "You cannot disconnect this account because you have no other account to sign in with."
+                            + " Connect another one first, or delete your account.");
         }
         accountRepository.retainPublicActivityObjections(accountId);
         Long gitProviderId = target.getProviderId();
@@ -223,6 +221,28 @@ public class AccountService implements AccountDeletion {
                 .record();
         eventPublisher.publishEvent(new AccountSecurityChangedEvent(
                 accountId, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
+    }
+
+    /**
+     * The ids of the active links that the account may remove. A link of a type that signs people in stays until
+     * another link has a provider that still accepts sign-in, also when its own provider is turned off: an admin can
+     * turn that provider on again. A link that cannot sign in (Slack, Outline) is removable at any time.
+     */
+    public Set<Long> disconnectableIdentities(List<Identity> active) {
+        var available = signInProviders.identityProviderIds();
+        return active.stream()
+                .filter(target -> !isSignInIdentity(target)
+                        || active.stream()
+                                .anyMatch(other -> !other.getId().equals(target.getId())
+                                        && available.contains(other.getProviderId())))
+                .map(Identity::getId)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private boolean isSignInIdentity(Identity identity) {
+        String type = providers.providerTypeName(identity.getProviderId());
+        return Arrays.stream(LoginProvider.ProviderType.values())
+                .anyMatch(provider -> provider.signsIn() && provider.name().equals(type));
     }
 
     public Page<Account> adminList(int page, int size) {

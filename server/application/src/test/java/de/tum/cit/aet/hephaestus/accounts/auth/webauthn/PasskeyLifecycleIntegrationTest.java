@@ -720,6 +720,22 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldReplaceAMalformedBindingAndRefuseItForSignIn() throws GeneralSecurityException {
+        String csrf = csrf();
+        var owner = registered(account(), csrf);
+        var challenge = begin(csrf, "malformed");
+        assertThat(UUID.fromString(challenge.binding())).isNotNull();
+        var assertion = challenge.assertion(owner.key(), owner.handle(), true);
+        refused(csrf, "malformed", assertion);
+        finish(csrf, challenge.binding(), "/")
+                .bodyValue(assertion)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldRejectInvalidInputBeforeSignIn() {
         String csrf = csrf();
         client.post()
