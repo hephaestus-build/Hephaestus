@@ -262,7 +262,7 @@ public record GitHubPullRequestDTO(
                 pr.getRepository() == null ? null : pr.getRepository().getNameWithOwner();
         List<Integer> numbers = new ArrayList<>();
         for (GHIssue issue : pr.getClosingIssuesReferences().getNodes()) {
-            if (issue == null) continue;
+            if (issue == null) return null;
             String repository =
                     issue.getRepository() == null ? null : issue.getRepository().getNameWithOwner();
             if (ownRepository == null || ownRepository.equals(repository)) {

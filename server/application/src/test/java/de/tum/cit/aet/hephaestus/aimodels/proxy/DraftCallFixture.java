@@ -12,18 +12,19 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
-/** Opens the model call of a report draft as the proxy does, on a test server that runs no proxy. */
+/** Opens and measures the model call of a report draft as the proxy does, on a test server that runs no proxy. */
 public final class DraftCallFixture {
-    private DraftCallFixture() {}
+    private final ProxyCallLedger ledger;
+    private final ProxyRouting route;
 
-    /** The ledger row of the call. The claim must hold the run of this draft. */
-    public static UUID open(ApplicationContext beans, Subject draft, AgentRunFence claim, long modelId) {
-        var ledger = new ProxyCallLedger(
+    public DraftCallFixture(ApplicationContext beans, Subject draft, AgentRunFence claim, long modelId) {
+        ledger = new ProxyCallLedger(
                 beans.getBean(LlmAdmissionService.class),
                 beans.getBean(ProductFeedbackDraftCalls.class),
                 beans.getBean(LlmUsageRecorder.class),
@@ -34,7 +35,7 @@ public final class DraftCallFixture {
                 new SimpleMeterRegistry(),
                 mock(PersonalCallChecks.class),
                 beans.getBean(PlatformTransactionManager.class));
-        var route = new ProxyRouting(
+        route = new ProxyRouting(
                 "draft",
                 "openai-completions",
                 "https://model.example",
@@ -51,6 +52,22 @@ public final class DraftCallFixture {
                         claim.epoch()),
                 Instant.now().plusSeconds(30),
                 100L);
+    }
+
+    public UUID open() {
         return ledger.open(route, new ProxyCallLedger.Bound(80, 100L), "draft-upstream", null);
+    }
+
+    /** Empty when erasure took the run before the proxy could open the call. */
+    public Optional<UUID> openIfCurrent() {
+        try {
+            return Optional.of(open());
+        } catch (ProxyCallLedger.ClaimLost lost) {
+            return Optional.empty();
+        }
+    }
+
+    public void complete(UUID call) {
+        ledger.complete(route, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0), null);
     }
 }

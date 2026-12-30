@@ -511,6 +511,13 @@ export function slackFake(): { server: Server; token: string } {
 						received.length,
 					);
 					// A call is listed once it is final, and wakes the requests that wait for one.
+					if (
+						call.method === "chat.postMessage" &&
+						call.error !== null &&
+						request.socket.remoteAddress !== undefined
+					) {
+						call.peer = request.socket.remoteAddress.replace(/^::ffff:/u, "");
+					}
 					received.push(call);
 					arrivals.dispatchEvent(new Event("call"));
 					answer(response, body);

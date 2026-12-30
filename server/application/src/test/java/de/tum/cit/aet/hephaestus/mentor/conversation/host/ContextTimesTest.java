@@ -73,6 +73,18 @@ class ContextTimesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepTheExactPeriodBoundsAcrossTheChangeToSummerTime() {
+        JsonNode user = ContextTimes.local(mapper.readTree("""
+                {"recentPeriod":{"periodStartAt":"2026-03-24T13:20:01.123456Z",
+                                 "periodEndAt":"2026-03-31T13:20:01.123456Z","mergedAuthoredPullRequests":1}}
+                """), BERLIN);
+
+        assertThat(user.at("/recentPeriod/periodStartAt").asString())
+                .isEqualTo("Tue 2026-03-24 14:20:01.123456 +01:00");
+        assertThat(user.at("/recentPeriod/periodEndAt").asString()).isEqualTo("Tue 2026-03-31 15:20:01.123456 +02:00");
+    }
+
+    @Test
     void shouldGiveTheWeeklyDigestWindowItsWeekdaysInTheDevelopersZone() {
         JsonNode digest = ContextTimes.local(mapper.readTree("""
                 {"windowStart":"2026-10-11T22:00:00Z","windowEnd":"2026-10-18T22:00:00Z","waiting":2}

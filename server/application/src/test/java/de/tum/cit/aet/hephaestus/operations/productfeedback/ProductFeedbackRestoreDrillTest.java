@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotific
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -119,7 +120,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private FollowService follow;
 
     @Autowired
-    private FeedbackAccountErasureAdapter erasure;
+    private ReportDeletion erasure;
 
     private final Instant since = Instant.now().minusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
     /** The reports whose actions the test removes again. */
@@ -152,7 +153,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                 """);
         jdbc.update("DELETE FROM restore_barrier");
         rows.delete(created);
-        reports.deleteAllById(created);
+        transactions.executeWithoutResult(status -> erasure.selected(List.copyOf(created)));
         previousDestination.ifPresentOrElse(
                 destinations::save, () -> destinations.deleteById(ProductFeedbackDestination.SINGLETON));
     }

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,13 +15,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class InstanceDataOwner implements DataOwner {
     private final OwnedStores local;
-    private final FeedbackAccountErasureAdapter feedback;
+    private final ReportDeletion feedback;
     private final ResearchDisclosureAccountErasureAdapter research;
 
     InstanceDataOwner(
             ProductfeedbackPersonDataCatalog productfeedback,
             ResearchDisclosurePersonDataCatalog researchDisclosure,
-            FeedbackAccountErasureAdapter feedback,
+            ReportDeletion feedback,
             ResearchDisclosureAccountErasureAdapter research) {
         local = OwnedStores.of(productfeedback, researchDisclosure);
         this.feedback = feedback;
