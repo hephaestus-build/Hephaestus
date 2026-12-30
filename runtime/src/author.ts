@@ -142,6 +142,7 @@ export class Author extends WorkerEntrypoint {
 							const result = schema.parse(value);
 							correction = check?.(result);
 							if (correction === undefined || correction === "") {
+								await call("release");
 								return result;
 							}
 						} catch {

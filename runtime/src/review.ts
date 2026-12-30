@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Progress, RunEvent } from "#src/contract/graph.ts";
-import type { Coverage, Read, Reason, Version, Query, Claim, Span } from "#src/contract/kit.ts";
+import type { Coverage, Read, Reason, Version, Query } from "#src/contract/kit.ts";
 import { execute, WorkflowError, code } from "./channel.ts";
-import { investigate, tools, selectPages } from "./investigate.ts";
+import { investigate, tools, selectPages, conversation } from "./investigate.ts";
 import { model } from "./models.ts";
 import {
 	admission,
@@ -62,6 +62,7 @@ const command = z.discriminatedUnion("op", [
 		finished: z.int().nonnegative(),
 		failed: z.int().nonnegative(),
 	}),
+	z.strictObject({ op: z.literal("release"), path }),
 	z.strictObject({ op: z.literal("publish"), path, branch: z.unknown() }),
 	z.strictObject({ op: z.literal("begin"), path, role }),
 	z.strictObject({ op: z.literal("finish"), path }),
@@ -177,6 +178,7 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
+	const sessions = new Map<string, ReturnType<typeof conversation>>();
 	async function agent(
 		c: Extract<z.infer<typeof command>, { op: "agent" }>,
 		where: string[],
@@ -190,38 +192,44 @@ export async function runReview(host: Host, a: Start) {
 		const owner = target?.id;
 		const evidence = c.evidence.map((selection) => selectPages(reads(owner), selection));
 		const group = [...where, String(c.round)];
-		const collected = [...evidence];
-		const trace = {
-			notes: [] as Extract<Claim, { kind: "observed" }>[],
-			presented: new Map<string, Span>(),
-		};
+		const key = JSON.stringify(where);
+		const session = sessions.get(key) ?? conversation();
+		if (c.round === 2 && !sessions.has(key)) {
+			throw new WorkflowError("WORKFLOW_FAILED");
+		}
+		sessions.delete(key);
+		const collected: Read[] = [];
 		try {
 			const decision = await investigate(
 				c,
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
-				async (prompt, i) => model(host, [...group, "model", String(i)], c.role, prompt, child),
+				async (messages, i) => model(host, [...group, "model", String(i)], c.role, messages, child),
 				target,
-				trace,
+				session,
 			);
 			if (decision.issue) {
 				throw new WorkflowError(decision.issue);
 			}
+			if (c.round === 1) {
+				sessions.set(key, session);
+			}
 			return decision.value;
 		} finally {
+			const material = session.reads;
 			entries.push({
 				scope: owner,
-				reads: collected.slice(evidence.length).map((r) => ({
+				reads: collected.map((r) => ({
 					...r,
-					pages: r.pages.filter((p) => trace.presented.has(JSON.stringify(span(p)))),
+					pages: r.pages.filter((p) => session.presented.has(JSON.stringify(span(p)))),
 				})),
 				coverage: {
 					step: `agent:${JSON.stringify(group)}`,
-					receipts: collected.map((r) => r.receipt),
-					read: collected.flatMap((r) => r.pages.map(span)),
-					presented: [...trace.presented.values()],
-					observations: trace.notes,
-					omitted: collected.flatMap((r) => r.receipt.omitted),
+					receipts: material.map((r) => r.receipt),
+					read: material.flatMap((r) => r.pages.map(span)),
+					presented: [...session.presented.values()],
+					observations: [...session.observations],
+					omitted: material.flatMap((r) => r.receipt.omitted),
 				},
 			});
 		}
@@ -281,6 +289,10 @@ export async function runReview(host: Host, a: Start) {
 					return;
 				}
 				const node = authorize(c, pkg);
+				if (c.op === "release") {
+					sessions.delete(JSON.stringify(where));
+					return;
+				}
 				const base = {
 					path: where,
 					node,

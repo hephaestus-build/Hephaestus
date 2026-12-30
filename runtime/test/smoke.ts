@@ -94,7 +94,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			JSON.stringify({
 				choices: [
 					{
-						finish_reason: "stop",
+						finish_reason:
+							fault === "known" && calls.filter((c) => c === "model").length === 1
+								? "error"
+								: "stop",
 						message: { content: JSON.stringify({ kind: "unchecked", reason: "INELIGIBLE" }) },
 					},
 				],
@@ -110,13 +113,14 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.url, `/internal/runtime/${op}`);
 	const slot = op === "close" && "target" in body ? String(body.target) : op;
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
-	const prior = writes.get(slot);
+	const receipt = "attempt" in body && body.attempt === 2 ? `${slot}2` : slot;
+	const prior = writes.get(receipt);
 	if (paid) {
 		if (await interrupt(`before-${op}`)) {
 			return;
 		}
 		if (prior === undefined) {
-			writes.set(slot, raw);
+			writes.set(receipt, raw);
 		} else {
 			assert.equal(raw, prior);
 		}
@@ -392,12 +396,13 @@ try {
 			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
 		]);
 	} else {
-		if (fault !== undefined) {
+		if (fault !== undefined && fault !== "known") {
 			assert.ok(interrupted);
 		}
 		const uncertain = fault === "provider" || fault === "after-dispatch";
 		assert.deepEqual(calls, [
 			"b=WORKFLOW_FAILED",
+			...(fault === "known" ? ["reserve", "dispatch", "model", "failed"] : []),
 			"reserve",
 			"dispatch",
 			...(fault === "after-dispatch" ? [] : ["model"]),

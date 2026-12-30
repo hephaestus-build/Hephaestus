@@ -44,27 +44,55 @@ const good = {
 	reason: "Checked.",
 	evidence: [{ kind: "observed", statement: "One.", quotes: [citation] }],
 };
-void test("notes survive page eviction with original spans, even when a draft is rejected", async () => {
+void test("citation repair stays in the same conversation with the read, bad answer and verified observations", async () => {
 	const prompts: string[] = [];
-	const responses = [
-		{ op: "read", query },
-		{ op: "note", statement: "Saw one.", quotes: [citation] },
-		{ op: "drop", receipts: ["r"] },
-		good,
-	];
+	const bad = {
+		...good,
+		evidence: [
+			...good.evidence,
+			{ kind: "observed", statement: "wrong", quotes: [{ ...citation, source: "wrong" }] },
+		],
+	};
+	const responses = [{ op: "read", query }, bad, good];
 	const result = await investigate(
 		options,
 		[],
 		async () => original,
-		async (p) => {
-			prompts.push(p);
+		async (messages) => {
+			prompts.push(JSON.stringify(messages));
 			return JSON.stringify(responses.shift());
 		},
 	);
-	assert.equal(result.observations[0]?.statement, "Saw one.");
-	assert.match(prompts.at(-1) ?? "", /Saw one/u);
-	assert.match(prompts.at(-1) ?? "", / {4}two/u);
+	const last = prompts.at(-1) ?? "";
+	assert.match(last, /a.ts/u);
+	assert.match(last, /assistant/u);
+	assert.match(last, /wrong/u);
+	assert.match(last, /BAD_QUOTE/u);
+	assert.doesNotMatch(last, /Save observations|drop|note/u);
+	assert.equal(result.observations[0]?.statement, "One.");
 	assert.deepEqual(result.value, good);
+});
+void test("a workflow check reopens the same agent and cannot reset its call allowance", async () => {
+	const { conversation } = await import("#src/investigate.ts");
+	const state = conversation();
+	const prompts: string[] = [];
+	const run = async (correction?: string) =>
+		investigate(
+			{ ...options, tools: false, correction },
+			[original],
+			async () => original,
+			async (messages) => {
+				prompts.push(JSON.stringify(messages));
+				return JSON.stringify(good);
+			},
+			undefined,
+			state,
+		);
+	await run();
+	await run("Please check the author.");
+	assert.match(prompts.at(-1) ?? "", /Checked\./u);
+	assert.match(prompts.at(-1) ?? "", /check the author/u);
+	await assert.rejects(run("again"), /RESOURCE_LIMIT/u);
 });
 void test("a read outside the allowlist and an exhausted allowance cannot reach Work", async () => {
 	let reads = 0;
@@ -106,45 +134,6 @@ void test("a quote from a different revision triggers one correction", async () 
 	);
 	assert.equal(calls, 2);
 	assert.deepEqual(result.value, good);
-});
-void test("a bad note keeps the read available for correction and only a bound note permits eviction", async () => {
-	const prompts: string[] = [];
-	const sequence = [
-		{ op: "note", statement: "wrong", quotes: [{ ...citation, source: "wrong" }] },
-		{ op: "note", statement: "fixed", quotes: [citation] },
-		{ op: "drop", receipts: ["r"] },
-		good,
-	];
-	const result = await investigate(
-		options,
-		[original],
-		async () => original,
-		async (p) => {
-			prompts.push(p);
-			return JSON.stringify(sequence.shift());
-		},
-	);
-	assert.match(prompts[1] ?? "", /BAD_QUOTE/u);
-	assert.match(prompts[1] ?? "", /a.ts/u);
-	assert.doesNotMatch(prompts[3] ?? "", /a.ts/u);
-	assert.equal(result.observations[0]?.statement, "fixed");
-});
-void test("an unbound drop cannot remove evidence and a wrong receipt does not evict another read", async () => {
-	const prompts: string[] = [];
-	const sequence = [{ op: "drop", receipts: ["wrong"] }, { op: "drop", receipts: ["r"] }, good];
-	await investigate(
-		options,
-		[original],
-		async () => original,
-		async (p) => {
-			prompts.push(p);
-			return JSON.stringify(sequence.shift());
-		},
-	);
-	for (const p of prompts.slice(1)) {
-		assert.match(p, /a.ts/u);
-		assert.match(p, /correction/u);
-	}
 });
 void test("only the chosen host pages are visible to a model", async () => {
 	const { selectPages } = await import("#src/investigate.ts");

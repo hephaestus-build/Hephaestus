@@ -9,6 +9,7 @@ const grant = {
 	expires: "2099-01-01T00:00:00Z",
 	binding: { id: "workspace:11", digest: await sha("judge") },
 };
+const messages = [{ role: "user", content: "input" }] as const;
 const dispatch = async () => ({ ok: true, value: { state: "send" } });
 const packet = (finish_reason: string) =>
 	Response.json({
@@ -27,7 +28,7 @@ void test("a missing or mismatched workspace binding never dispatches", async ()
 		["17", "malformed"],
 		["17", config.replace("judge", "wrong")],
 	] as const) {
-		const outcome = await purchase(binding, workspace, grant, "input", denied, denied);
+		const outcome = await purchase(binding, workspace, grant, messages, denied, denied);
 		assert.equal(outcome.state, "refused");
 	}
 	assert.equal(dispatches, 0);
@@ -45,19 +46,19 @@ void test("uncertain dispatch, reconcile and a cut response never produce a seco
 		async () => ({ ok: true, value: { state: "reconcile" } }),
 		dispatch,
 	]) {
-		const result = await purchase(config, "17", grant, "input", permission, cut);
+		const result = await purchase(config, "17", grant, messages, permission, cut);
 		assert.equal(result.state, "uncertain");
 	}
 	assert.equal(sends, 1);
 });
 void test("truncated output is charged but cannot reach the workflow", async () => {
-	const failed = await purchase(config, "17", grant, "input", dispatch, async () =>
+	const failed = await purchase(config, "17", grant, messages, dispatch, async () =>
 		packet("length"),
 	);
 	assert.equal(failed.state, "failed");
 	assert.ok(!("answer" in failed));
 	assert.equal(failed.usage?.output, 2);
-	const ok = await purchase(config, "17", grant, "input", dispatch, async () => packet("stop"));
+	const ok = await purchase(config, "17", grant, messages, dispatch, async () => packet("stop"));
 	assert.equal(ok.state, "usable");
 	assert.equal(ok.usage.cached, 3);
 });

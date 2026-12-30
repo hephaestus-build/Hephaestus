@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WorkflowError } from "./channel.ts";
+import type { Message } from "./investigate.ts";
 import { id } from "./schema.ts";
 import { bounded, type Host, policy, sha } from "./transport.ts";
 
@@ -37,11 +38,14 @@ export async function purchase(
 	bindings: string,
 	workspace: string,
 	res: { binding: z.infer<typeof binding>; expires: string },
-	prompt: string,
+	messages: readonly Message[],
 	authorize: () => Promise<unknown>,
 	send: (url: string, init: RequestInit) => Promise<Response>,
+	replaying = false,
 ): Promise<z.infer<typeof reply>> {
-	const denied = { state: "refused", reason: "MODEL_UNBOUND" } as const;
+	const denied = replaying
+		? ({ state: "uncertain", reason: "UNCERTAIN" } as const)
+		: ({ state: "refused", reason: "MODEL_UNBOUND" } as const);
 	let raw: unknown;
 	try {
 		raw = JSON.parse(bindings);
@@ -77,7 +81,7 @@ export async function purchase(
 			},
 			body: JSON.stringify({
 				model: m.model,
-				messages: [{ role: "user", content: prompt }],
+				messages,
 				max_tokens: maxOutput,
 				stream: false,
 			}),
@@ -105,26 +109,28 @@ export async function model(
 	host: Host,
 	path: string[],
 	role: string,
-	prompt: string,
+	messages: readonly Message[],
 	version?: string,
 ) {
-	const inputDigest = await sha(JSON.stringify([version, role, prompt]));
+	const inputDigest = await sha(JSON.stringify([version, role, messages]));
 	const call = await invocation({ ...host.binding, mode: host.mode }, path);
 	const original = await host.step.do(`input-${call}`, policy, async () => inputDigest);
 	if (original !== inputDigest) {
 		throw new WorkflowError("WORKFLOW_FAILED");
 	}
-	const attempt = { owner: host.owner, call, attempt: 1, inputDigest };
-	const maxInput = new TextEncoder().encode(prompt).length + 256;
+	let number = 1;
+	const maxInput = new TextEncoder().encode(JSON.stringify(messages)).length + 256;
 
 	if (maxInput > 512_000) {
 		throw new WorkflowError("RESOURCE_LIMIT");
 	}
 	for (let i = 0; ; i += 1) {
 		await host.active();
+		const attempt = { owner: host.owner, call, attempt: number, inputDigest };
+		const key = `${call}-${number}`;
 		const res = await host.java(
 			"reserve",
-			`${call}-${i}`,
+			`${key}-${i}`,
 			{ ...attempt, ...(version === undefined ? {} : { version }), role, maxInput, maxOutput },
 			grant,
 		);
@@ -134,16 +140,17 @@ export async function model(
 		}
 		const { lease } = res;
 		const info = { ...attempt, lease };
-		const raw = await host.step.do(`provider-${call}`, policy, async () => {
+		const raw = await host.step.do(`provider-${key}`, policy, async (ctx) => {
 			await host.active();
 			return JSON.stringify(
 				await purchase(
 					host.env.MODELS,
 					host.binding.workspace,
 					res,
-					prompt,
-					async () => host.request("dispatch", call, info),
+					messages,
+					async () => host.request("dispatch", key, info),
 					async (url, init) => host.env.PROVIDER.fetch(url, init),
+					ctx.attempt > 1,
 				),
 			);
 		});
@@ -152,15 +159,19 @@ export async function model(
 		if (result.state !== "usable") {
 			await host.java(
 				"settle",
-				call,
+				key,
 				{ ...info, end: result.state, reason: result.reason, usage: result.usage },
 				recorded,
 			);
+			if (number === 1 && result.state === "failed" && result.reason === "PROVIDER_FAILED") {
+				number += 1;
+				continue;
+			}
 			throw new WorkflowError(result.reason);
 		}
 		await host.java(
 			"settle",
-			call,
+			key,
 			{
 				...info,
 				end: "usable",
@@ -194,7 +205,7 @@ async function providerResult(r: Response, started: number): Promise<z.infer<typ
 		choice.message.content.length === 0
 	) {
 		return {
-			state: "failed",
+			state: ["error", "length"].includes(choice.finish_reason) ? "failed" : "refused",
 			reason: choice.finish_reason === "length" ? "ANSWER_TOO_LONG" : "PROVIDER_FAILED",
 			usage: totals,
 		};
