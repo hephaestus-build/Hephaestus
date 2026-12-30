@@ -595,10 +595,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                         workspace,
                         owner.orElseThrow(),
                         ended.id(),
-                        key[2],
-                        receipt == null ? key[3] : receipt.channelId(),
-                        key[4],
-                        receipt == null ? null : receipt.ts());
+                        new FeedbackCopyLocations.SlackAnswer(
+                                key[2],
+                                receipt == null ? key[3] : receipt.channelId(),
+                                key[4],
+                                receipt == null ? null : receipt.ts()));
             }
         }
         if (mentor != null) mentor.ended(ended, key[7], receipt != null);

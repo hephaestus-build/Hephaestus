@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class ReviewFeedbackRecords implements ReviewEnded, BoardFeedbackPort {
+public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackPort {
     private final ReviewFeedbackRepository records;
     private final Removals removals;
     private final ReviewProducerPin producers;

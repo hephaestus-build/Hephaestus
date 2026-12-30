@@ -36,21 +36,29 @@ public class FeedbackCopyLocations {
     private final FeedbackCopyCleanupCustody custody;
     private final Clock clock;
 
-    /** The subject of the locked action owns its answer, also after a verified account claim. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void keepSlackAnswer(
-            long workspaceId,
-            long accountId,
-            UUID question,
+    /**
+     * Where an answer is in Slack.
+     *
+     * @param after the timestamp of the message that it answers
+     * @param ts its own timestamp, or null when Slack did not confirm the post
+     */
+    public record SlackAnswer(
             String team,
             String channel,
             String after,
             @Nullable String ts) {
+        String locator(UUID question) {
+            return ts == null
+                    ? SlackReplyDeletion.possible(team, channel, after)
+                    : SlackReplyDeletion.locator(team, channel, ts, question.toString());
+        }
+    }
+
+    /** The subject of the locked action owns its answer, also after a verified account claim. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepSlackAnswer(long workspaceId, long accountId, UUID question, SlackAnswer answer) {
         owners.ofWorkspaceJob(workspaceId);
-        String locator = ts == null
-                ? SlackReplyDeletion.possible(team, channel, after)
-                : SlackReplyDeletion.locator(team, channel, ts, question.toString());
-        rows.keepSlackAnswer(workspaceId, accountId, question, locator);
+        rows.keepSlackAnswer(workspaceId, accountId, question, answer.locator(question));
     }
 
     /** A settled answer can have both a receipt and an earlier post that Slack did not confirm. */
