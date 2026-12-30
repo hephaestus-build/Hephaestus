@@ -146,7 +146,6 @@ public class ItemEventService {
                 .or(() -> repository.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         input.workspaceId(), input.itemId(), input.name().value(), version))
                 .orElseThrow();
-        observeSource(input.workspaceId(), input.itemId(), input.name());
         return existing.getId();
     }
 
@@ -327,10 +326,6 @@ public class ItemEventService {
     public void forgetEvidence(long workspaceId, long itemId) {
         publisher.publishEvent(new SourceErased(workspaceId, SourceDependencies.item(workspaceId, itemId)));
         repository.forgetItemEvidence(workspaceId, itemId, ItemEventInput.REMOVED);
-    }
-
-    private void observeSource(long workspaceId, long itemId, ItemEventName name) {
-        if (name.value().startsWith("scm.")) publisher.publishEvent(new ItemSourceObserved(workspaceId, itemId));
     }
 
     /** The source holds the item lock while checking the fence and recording the outcome. */

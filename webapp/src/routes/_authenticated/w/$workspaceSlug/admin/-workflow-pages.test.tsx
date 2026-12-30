@@ -121,7 +121,7 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	// The step that holds other steps is closed after its end. Its details list them.
 	await userEvent.click(await screen.findByRole("rowheader", { name: /Check practices/u }));
 	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
-	await screen.findByText("Read README.md, lines 3–9.");
+	await screen.findByText("Read README.md, lines 3–9.", undefined, ROUTE_RENDER_WAIT);
 	const stream = [...FakeEventSource.instances]
 		.reverse()
 		.find((source) => source.url.endsWith(`/runs/${run}/live`));

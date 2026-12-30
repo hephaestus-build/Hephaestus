@@ -2405,6 +2405,21 @@ async function withTurnDrill(
 				token,
 				slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 			});
+		} catch (failure) {
+			// The end of the drill replaces the runtime Pod, and its log goes with it.
+			process.stderr.write(
+				await kubectl([
+					"-n",
+					NAMESPACE,
+					"logs",
+					"-l",
+					`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=runtime`,
+					"--all-containers",
+					"--tail=200",
+					"--prefix",
+				]).catch((error: unknown) => `No runtime log: ${String(error)}\n`),
+			);
+			throw failure;
 		} finally {
 			await replayRuntime(undefined);
 		}
@@ -2778,17 +2793,16 @@ async function endedTurn(turn: Asked) {
 	);
 }
 async function answered(turn: Asked) {
-	const result = await endedTurn(turn);
-	if (
-		result.status !== "DONE" ||
-		result.answers !== 1 ||
-		!(await confirmedDelivery(
-			new URL(".", turn.conversation).href.slice(0, -1),
-			turn.token,
-			turn.requestId,
-		))
-	) {
-		throw new Error(`Missing confirmed answer for ${turn.id}`);
+	const { status, answers } = await endedTurn(turn);
+	const confirmed = await confirmedDelivery(
+		new URL(".", turn.conversation).href.slice(0, -1),
+		turn.token,
+		turn.requestId,
+	);
+	if (status !== "DONE" || answers !== 1 || !confirmed) {
+		throw new Error(
+			`Missing confirmed answer for ${turn.id}: status ${status}, answers ${answers}, delivery ${confirmed ? "confirmed" : "not confirmed"}`,
+		);
 	}
 }
 async function waitForSearch(marker: string, prior = 0) {
