@@ -5,7 +5,6 @@ import { linkAvailable, onboardingNames } from "@/areas/workspaces/lib/onboardin
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { connectLater } from "@/integrations/setup";
 import { isVisibleReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
@@ -214,7 +213,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						<EmptyState
 							icon={<Link2Icon />}
 							title="No integrations to require"
-							description={`Connect ${connectLater} under Integrations. If an active integration is missing here, ask your instance admin to let members connect their accounts.`}
+							description="Connect a tool under Integrations. If a connected tool is missing here, ask your instance admin to let members connect their accounts."
 							action={
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"

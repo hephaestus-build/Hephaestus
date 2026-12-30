@@ -46,8 +46,6 @@ const PUBLIC: Surface[] = [
 
 const SIGNED_IN: Surface[] = [
 	{ name: "New workspace", path: "/workspaces/new" },
-	{ name: "New GitHub workspace", path: "/workspaces/new/github" },
-	{ name: "New GitLab workspace", path: "/workspaces/new/gitlab" },
 	{ name: "Integration callback", path: "/integrations" },
 	{ name: "Settings", path: "/settings" },
 	{ name: "Practices: Yours", path: "/w/e2e/practices?view=yours" },
@@ -80,9 +78,8 @@ const SIGNED_IN: Surface[] = [
 	{ name: "AI models", path: "/w/e2e/admin/models" },
 	{ name: "AI usage", path: "/w/e2e/admin/usage" },
 	{ name: "Integrations", path: "/w/e2e/admin/integrations" },
-	{ name: "Source control", path: "/w/e2e/admin/integrations/scm" },
-	{ name: "Outline", path: "/w/e2e/admin/integrations/outline" },
-	{ name: "Slack", path: "/w/e2e/admin/integrations/slack" },
+	{ name: "Workspace setup: tools", path: "/w/e2e/admin/setup" },
+	{ name: "Workspace setup: people", path: "/w/e2e/admin/setup?step=people" },
 	{ name: "Workspace settings", path: "/w/e2e/admin/settings" },
 	{ name: "Audit log", path: "/w/e2e/admin/audit" },
 	{ name: "Instance overview", path: "/admin" },

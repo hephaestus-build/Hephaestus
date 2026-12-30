@@ -1,18 +1,16 @@
 import { createContext, useContext } from "react";
 
 import type {
-	CreateWorkspaceRequest,
 	GitLabGroup,
 	GitLabTokenValidationRequest,
 	GitLabTokenValidationResponse,
+	RepositorySelection,
 } from "@/api/types.gen";
-
-import { generateSlug } from "./slug-utils";
 
 export type WizardStep = 1 | 2 | 3;
 
 /** Which of the group's projects the workspace monitors: every one, or only those chosen. */
-export type ProjectScope = NonNullable<CreateWorkspaceRequest["repositorySelection"]>;
+export type ProjectScope = RepositorySelection;
 
 export interface WizardState {
 	step: WizardStep;
@@ -24,9 +22,6 @@ export interface WizardState {
 	/** Kept whole, so the choice stays when the list shows another page or search. */
 	selectedGroup: GitLabGroup | null;
 	// Step 3
-	displayName: string;
-	workspaceSlug: string;
-	slugManuallyEdited: boolean;
 	projectScope: ProjectScope;
 	/**
 	 * The GitLab project IDs chosen for the selected group, kept across pages and searches. Kept when
@@ -59,17 +54,8 @@ export type WizardAction =
 	| { type: "SELECT_GROUP"; group: GitLabGroup }
 	| {
 			type: "ADVANCE_TO_CONFIGURE";
-			draft?: Pick<
-				WizardState,
-				| "displayName"
-				| "workspaceSlug"
-				| "slugManuallyEdited"
-				| "projectScope"
-				| "selectedProjectIds"
-			>;
+			draft?: Pick<WizardState, "projectScope" | "selectedProjectIds">;
 	  }
-	| { type: "SET_DISPLAY_NAME"; value: string }
-	| { type: "SET_SLUG"; value: string; manual: boolean }
 	| { type: "SET_PROJECT_SCOPE"; scope: ProjectScope }
 	| { type: "SET_PROJECT_SELECTED"; projectId: number; selected: boolean }
 	| { type: "PROJECTS_LISTED"; projectIds: number[] }
@@ -82,9 +68,6 @@ export function createInitialWizardState(serverUrl: string): WizardState {
 		accessToken: "",
 		tokenValidationResult: null,
 		selectedGroup: null,
-		displayName: "",
-		workspaceSlug: "",
-		slugManuallyEdited: false,
 		...NO_PROJECT_CHOICE,
 	};
 }
@@ -112,10 +95,11 @@ export function hasProjectChoice(state: WizardState): boolean {
 	return state.projectScope === "ALL" || state.selectedProjectIds.length > 0;
 }
 
-/** The project choice as the creation request states it: IDs only with selected projects. */
-export function projectSelectionOf(
-	state: WizardState,
-): Pick<CreateWorkspaceRequest, "repositorySelection" | "selectedProjectIds"> {
+/** The project choice as the request states it: IDs only with selected projects. */
+export function projectSelectionOf(state: WizardState): {
+	repositorySelection: RepositorySelection;
+	selectedProjectIds?: number[];
+} {
 	return state.projectScope === "ALL"
 		? { repositorySelection: "ALL" }
 		: { repositorySelection: "SELECTED", selectedProjectIds: state.selectedProjectIds };
@@ -163,24 +147,7 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 					step: 3,
 				};
 			}
-			// Auto-populate display name and slug from group name on first entry
-			const { name } = state.selectedGroup;
-			return {
-				...state,
-				step: 3,
-				displayName: state.displayName || name,
-				workspaceSlug: state.workspaceSlug || generateSlug(name),
-			};
-		}
-		case "SET_DISPLAY_NAME": {
-			return { ...state, displayName: action.value };
-		}
-		case "SET_SLUG": {
-			return {
-				...state,
-				workspaceSlug: action.value,
-				slugManuallyEdited: action.manual,
-			};
+			return { ...state, step: 3 };
 		}
 		case "SET_PROJECT_SCOPE": {
 			if (state.step !== 3) {
@@ -220,18 +187,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 					...state,
 					step: 1,
 					selectedGroup: null,
-					displayName: "",
-					workspaceSlug: "",
-					slugManuallyEdited: false,
 					...NO_PROJECT_CHOICE,
 				};
 			}
 			return {
 				...state,
 				step: 2,
-				displayName: "",
-				workspaceSlug: "",
-				slugManuallyEdited: false,
 				...NO_PROJECT_CHOICE,
 			};
 		}

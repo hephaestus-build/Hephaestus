@@ -21,7 +21,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 /** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
 export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
 
-interface WorkspaceScmTokenSettingsProps {
+interface WorkspaceRepositoryTokenSettingsProps {
 	entry:
 		| Pick<IntegrationCatalogEntry, "kind" | "scope" | "reference" | "nextAction" | "displayName">
 		| undefined;
@@ -34,7 +34,7 @@ interface WorkspaceScmTokenSettingsProps {
 	onSave: (token: string) => Promise<boolean>;
 }
 
-export function WorkspaceScmTokenSettings({
+export function WorkspaceRepositoryTokenSettings({
 	entry,
 	pending,
 	error,
@@ -43,7 +43,7 @@ export function WorkspaceScmTokenSettings({
 	tokenExpiryCheckedAt,
 	isLoadingTokenMetadata = false,
 	tokenMetadataError,
-}: WorkspaceScmTokenSettingsProps) {
+}: WorkspaceRepositoryTokenSettingsProps) {
 	const [token, setToken] = useState("");
 	const settings = scmSettings(entry?.kind);
 	if (!entry || !settings) {

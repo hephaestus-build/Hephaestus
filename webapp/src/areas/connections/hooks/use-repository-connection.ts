@@ -30,8 +30,8 @@ import type {
 import type { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import type { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import type { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
-import type { WorkspaceScmDisconnect } from "@/areas/connections/admin/integrations/WorkspaceScmDisconnect";
-import type { WorkspaceScmTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
+import type { WorkspaceRepositoryDisconnect } from "@/areas/connections/admin/integrations/WorkspaceRepositoryDisconnect";
+import type { WorkspaceRepositoryTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoryTokenSettings";
 import type { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { SCM_CLASS_KEYS } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import {
@@ -97,17 +97,14 @@ function useScmCredentialMetadata(
 	};
 }
 
-/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
-export function useScmIntegration(
+export function useRepositoryConnection(
 	workspaceSlug: string,
 	{
 		onJobReceived,
-		confirmsConnect = false,
 		connectionId: selectedId,
 	}: {
 		connectionId?: number;
 		onJobReceived?: ConnectionSyncOptions["onJobReceived"];
-		confirmsConnect?: boolean;
 	} = {},
 ) {
 	const queryClient = useQueryClient();
@@ -119,11 +116,7 @@ export function useScmIntegration(
 		!workspaceQuery.isError || refreshRetryable(workspaceQuery) ? workspaceQuery.data : undefined;
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery({
-		...catalogQueryOptions,
-		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
-		refetchOnMount: confirmsConnect ? "always" : true,
-	});
+	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A refused lookup withdraws the connection it last read at once, before its entry is evicted, so
 	// nothing the connection owns stays actionable. An outage keeps it, with the failure in the header.
@@ -403,7 +396,7 @@ export function useScmIntegration(
 			pending: tokenWrite.isPending,
 			error: tokenWrite.error,
 			onSave: handleReplaceToken,
-		} satisfies ComponentProps<typeof WorkspaceScmTokenSettings>,
+		} satisfies ComponentProps<typeof WorkspaceRepositoryTokenSettings>,
 		repositoriesSettingsProps: {
 			repositories: (repositories.data ?? []).map((repo) => ({
 				nameWithOwner: repo,
@@ -466,7 +459,7 @@ function useScmDisconnect(
 	workspaceSlug: string,
 	entry: IntegrationCatalogEntry | undefined,
 	readAgain: () => Promise<void>,
-): ComponentProps<typeof WorkspaceScmDisconnect> | undefined {
+): ComponentProps<typeof WorkspaceRepositoryDisconnect> | undefined {
 	const tool = entry && scmDisconnectTool(entry);
 	const label = entry?.displayName ?? "connection";
 	const disconnect = useMutation({
