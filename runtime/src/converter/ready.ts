@@ -5,6 +5,10 @@ import type { Client } from "pg";
 const open = {
 	turns: ["conversation_turn", "status IN ('QUEUED','RUNNING')"],
 	runs: ["agent_run", "state <> 'ENDED'"],
+	settlements: [
+		"review_job",
+		"status NOT IN ('QUEUED','RUNNING') AND processing_status IN ('NONE','PENDING')",
+	],
 	// rc.31 also has PROPOSED. An action without an end has no receipt.
 	actions: ["agent_action", "ended_at IS NULL"],
 	boardRequests: ["mentor_request", "state IN ('OPEN','RUNNING')"],

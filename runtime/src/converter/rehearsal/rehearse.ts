@@ -241,6 +241,14 @@ const opened = `SET session_replication_role = replica;
 		VALUES ('00000000-0000-4000-8000-0000000097c5', 9801, 'PRACTICE_REVIEW', 'REVIEW_JOB', '00000000-0000-4000-8000-0000000097c2',
 			'00000000-0000-4000-8000-0000000097e6', now(), now(), 'CHAT', 'PRICED', 'PRICED', 0.25, 'INSTANCE', 'OPEN',
 			'00000000-0000-4000-8000-0000000097c1', 1);
+	INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, stop_reason, started_at, ended_at)
+		VALUES ('00000000-0000-4000-8000-0000000097c6', 9801, 'REVIEW', 'BATCH', 'review:9871', 'ENDED', 1, 1, 'COMPLETED', now(), now());
+	INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, completed_at, trace_id, input, config_snapshot, run_id)
+		VALUES ('00000000-0000-4000-8000-0000000097c7', '00000000-0000-4000-8000-0000000097e1', 9801, now(), 'COMPLETED', 'PENDING',
+			now(), 'invented', '{}', '{}', '00000000-0000-4000-8000-0000000097c6');
+	INSERT INTO review_step (id, workspace_id, job_id, kind, evidence_copy_id, job_attempt, run_id, lease_epoch, status, content_bytes, call_key, asked_at)
+		VALUES ('00000000-0000-4000-8000-0000000097c8', 9801, '00000000-0000-4000-8000-0000000097c7', 'WORKFLOW',
+			'00000000-0000-4000-8000-0000000097c9', 1, '00000000-0000-4000-8000-0000000097c6', 1, 'RUNNING', 0, repeat('b', 64), now());
 	RESET session_replication_role`;
 // Every table that the last change set drops. PostgreSQL checks no function body at a drop, so the rehearsal does.
 const dropped = [
@@ -607,6 +615,15 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					},
 				];
 				assert.deepEqual(await states(), ended);
+				// The move of the review history refuses a job that nobody settled and a step that is still open.
+				assert.deepEqual(
+					await run.query(`SELECT j.status AS job, j.processing_status AS settled, s.status AS step
+						FROM review_job j JOIN review_step s ON s.job_id = j.id ORDER BY j.id`),
+					[
+						{ job: "CANCELLED", settled: "DONE", step: "STOPPED" },
+						{ job: "COMPLETED", settled: "FAILED", step: "STOPPED" },
+					],
+				);
 				await run.migrate();
 				assert.deepEqual(await states(), ended);
 			} finally {
