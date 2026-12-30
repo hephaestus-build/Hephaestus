@@ -108,3 +108,19 @@ await test("detect a changed file even when the pinned entry is intact", () => {
 	assert.equal(excess.state, "readOnly");
 	assert.equal(excess.reason, "TOO_LARGE");
 });
+
+await test("implicit and saved defaults agree only for the same reviewed replacement", () => {
+	const standard = convert(original("default"));
+	const implicit = { workspace: "7", state: "ACTIVE", workflow: null } as const;
+	const explicit = { ...implicit, workflow: standard.original.id };
+	for (const pins of [
+		[implicit, explicit],
+		[explicit, implicit],
+	]) {
+		assert.deepEqual(select("7", [standard], pins), [
+			{ key: "default", active: explicit.workflow },
+		]);
+		const other = convert({ ...original("engaging-with-inline-review-comments"), key: "default" });
+		assert.deepEqual(select("7", [other], pins), [{ key: "default", active: "CONFLICT" }]);
+	}
+});

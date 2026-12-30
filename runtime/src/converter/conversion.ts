@@ -171,12 +171,16 @@ export function select(
 	) {
 		throw new Error("Invalid workflow inventory.");
 	}
+	const standard = versions.find(
+		(row) =>
+			row.state === "converted" && row.original.key === "default" && row.workflow === "default",
+	);
 	const heads = new Map<string, Head>();
 	for (const pin of pins) {
 		if (pin.workspace !== workspace) {
 			throw new Error("The pin belongs to another workspace.");
 		}
-		const row = pin.workflow === null ? undefined : byId.get(pin.workflow);
+		const row = pin.workflow === null ? standard : byId.get(pin.workflow);
 		if (!row && pin.workflow !== null) {
 			throw new Error("The workflow pin does not belong to this inventory.");
 		}
