@@ -204,6 +204,9 @@ export function EvidenceExcerpt({
 	}
 	if (onItem && lines && piece.kind === "DIFF" && rendersContent(children)) {
 		const line = citedLine(lines.changes, piece);
+		if (lines.focus && (lines.focus.line !== line || lines.focus.side !== piece.side)) {
+			return null;
+		}
 		if (line) {
 			return (
 				<LineFinding piece={piece} line={line}>

@@ -24,7 +24,7 @@ import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/reposi
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { commentLine, ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
+import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
 import { displayHost } from "@/integrations/registry";
 import { address } from "@/lib/external-address";
@@ -66,22 +66,12 @@ export function commentAuthor(person: ProviderReference | undefined): GitHubActo
 	};
 }
 
-function useThreads(detail: GitHubDetail, onNavigate?: () => void, threadId?: string) {
+function useThreads(detail: GitHubDetail, onNavigate?: () => void) {
 	const now = new Date(useNow());
 	const changes = detail.work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const { findings, context } = useReviewLines(changes, undefined, () => null, onNavigate);
 	const threads = reviewThreads(
-		threadId === undefined
-			? detail
-			: {
-					...detail,
-					discussions: {
-						...detail.discussions,
-						threads: detail.discussions.threads.filter(
-							(thread) => thread.id === threadId || commentLine(changes, thread) !== undefined,
-						),
-					},
-				},
+		detail,
 		findings,
 		({ anchor, comments, outdated, resolved }, line) => {
 			const replies = comments.map(({ author, body, createdAt, url }) => ({
@@ -516,13 +506,13 @@ export function WorkPage({
 export function WorkPart({
 	detail,
 	anchor,
-	threadId,
+	review,
 }: {
 	detail: GitHubDetail;
 	anchor: string;
-	threadId?: string;
+	review?: ItemParts["review"];
 }) {
-	const { notes, unplaced } = useThreads(detail, undefined, threadId);
+	const { notes, context } = useThreads(detail);
 	const part = filePart(anchor, detail.changes);
 	if (!part) {
 		return null;
@@ -546,7 +536,11 @@ export function WorkPart({
 						side && number !== undefined ? { side, startLine: number, endLine: number } : undefined,
 				}}
 			/>
-			{line && hasText(threadId) && unplaced}
+			{context && review && (
+				<div hidden>
+					<ReviewLines value={{ ...context, focus: line && { line, side } }}>{review}</ReviewLines>
+				</div>
+			)}
 		</div>
 	);
 }

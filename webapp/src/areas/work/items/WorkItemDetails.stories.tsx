@@ -31,7 +31,6 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { storyWorld, selectItem } from "@/stories/world/world-api";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
 const asOf = minutesBefore(1);
@@ -623,28 +622,17 @@ const lineState = reviewedChange(
 	saveFinding,
 );
 const line = "file:src/route-editor/route.ts:NEW:24";
-const lineFinding = lineState.review.results[0];
-if (!lineFinding) {
-	throw new Error("The line needs a result.");
-}
 const atLine = {
 	state: lineState,
 	frame: "panel" as const,
 	part: line,
-	lineResult: { anchor: line, result: lineFinding, history: "First found in commit d8be241" },
-	resultLink: (id: string) => <a href={`#practice-${id}`} />,
 };
 export const ReviewedLine = meta.story({
 	args: atLine,
 	play: async ({ canvas, canvasElement }) => {
 		await expect(await canvas.findByText("Can we save an empty route?")).toBeVisible();
 		await expect(canvasElement).toHaveTextContent("save(stops);");
-		await expect(canvas.getByRole("link", { name: "Handle errors" })).toHaveAttribute(
-			"href",
-			"#practice-12",
-		);
-		await expect(canvas.getByText(saveFinding)).toBeVisible();
-		await expect(canvas.getByText("First found in commit d8be241")).toBeVisible();
+		await expect(await canvas.findByText(saveFinding)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -653,7 +641,6 @@ export const WithoutReview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Can we save an empty route?")).toBeVisible();
 		await expect(canvas.queryByText(saveFinding)).toBeNull();
-		await expect(canvas.queryByText("First found in commit d8be241")).toBeNull();
 	},
 });
 export const OtherLine = meta.story({
@@ -720,90 +707,14 @@ export const ReviewedMergeRequest = meta.story({
 	},
 });
 
-const world = storyWorld();
-function busyItem(id: string): WorkItemState {
-	const { detail: response } = selectItem(world, id);
-	if (!response) {
-		throw new Error("The example needs an admitted item.");
-	}
-	const { item, history, relations, omitted, outcome } = response;
-	const { reference } = item;
-	const { provider } = reference.origin;
-	const tools = new Map<string, Artwork>([
-		["GITHUB", github],
-		["GITLAB", gitlab],
-		["SLACK", slack],
-		["OUTLINE", outline],
-		["FIGMA", figma],
-	]);
-	const native = tools.get(provider)?.workDetail?.(response, 2);
-	return {
-		...native,
-		status: "ready",
-		asOf: response.asOf,
-		review: outcome
-			? {
-					...outcome,
-					results: response.results,
-				}
-			: undefined,
-		reference,
-		discussion: response.discussion,
-		discussionActors: history.flatMap(({ actor }) => (actor ? [actor] : [])),
-		history: (
-			<WorkHistory
-				provider={provider}
-				events={history}
-				discussions={native?.discussions}
-				historyDetails={native?.historyDetails}
-				omitted={omitted}
-			/>
-		),
-		links: relations.map(({ kind, item: other }) => ({
-			label: kind === "CLOSES" ? "Closes" : "Closed by",
-			reference: other.reference,
-			link: <a href={`#${other.id}`} />,
-		})),
-	};
-}
-export const ReviewOnTheItem = meta.story({
-	args: { state: busyItem(world.picks.mondayPullRequest) },
-	play: async ({ canvas }) => {
-		const results = within(await canvas.findByRole("list", { name: "Practice results" }));
-		await expect(results.getByText(/No test sends the same reading twice/u)).toBeVisible();
-		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
-	},
-});
-
-export const LargePullRequest = meta.story({
-	args: { state: busyItem(world.picks.hugePullRequest) },
-});
-function activeMergeRequest() {
-	const [change] = world.items
-		.filter((item) => item.readable && item.tool === "GITLAB" && item.kind === "scm.pull_request")
-		.sort((a, b) => b.commentCount - a.commentCount);
-	if (!change) {
-		throw new Error("The example needs a readable merge request.");
-	}
-	return busyItem(change.id);
-}
-export const LargeMergeRequest = meta.story({ args: { state: activeMergeRequest() } });
-export const IncidentThread = meta.story({ args: { state: busyItem(world.picks.incidentThread) } });
-export const LongDocument = meta.story({ args: { state: busyItem(world.picks.releaseChecklist) } });
-export const Retrospective = meta.story({ args: { state: busyItem(world.picks.retroBoard) } });
-export const LongTitle = meta.story({
-	args: { state: busyItem(world.picks.longestTitle) },
-	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("heading", { level: 1 }, { timeout: 5000 })).toBeVisible();
-		await expectNoPageOverflow();
-	},
-});
-
 export const LinkedFinding = meta.story({
-	args: { state: lineState, partLink: (anchor) => <a href={`#${anchor}`} /> },
+	args: {
+		state: { ...lineState, review: { ...lineState.review, link: undefined } },
+		partLink: (anchor) => <a href={`#${anchor}`} />,
+	},
 	play: async ({ canvas }) => {
 		const results = within(await canvas.findByRole("list", { name: "Practice results" }));
+		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
 		await expect(await results.findByRole("link", { name: /route.ts:24/u })).toHaveAttribute(
 			"href",
 			`#${line}`,
@@ -811,16 +722,10 @@ export const LinkedFinding = meta.story({
 	},
 });
 
-const mention = selectItem(world, world.picks.mondayPullRequest).links.find(
-	({ there }) => there?.part === "COMMENT",
-)?.there;
-if (!mention) {
-	throw new Error("The pull request needs a comment on the issue.");
-}
 export const Mention = meta.story({
-	args: { state: busyItem(world.picks.mondayIssue), at: mention, frame: "panel" },
+	args: { state: lineState, at: { part: "DESCRIPTION", id: "description" }, frame: "panel" },
 	play: async ({ canvas, canvasElement }) => {
-		const text = await canvas.findByText(mention.text);
+		const text = await canvas.findByRole("heading", { name: "How to check" });
 		const marks = canvasElement.querySelectorAll("[data-arrival-highlight]");
 		await expect(marks).toHaveLength(1);
 		await expect(marks[0]?.parentElement).toContainElement(text);

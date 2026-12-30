@@ -12,6 +12,7 @@ import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-cur
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -33,14 +34,22 @@ export function WorkItem({
 	workspaceSlug,
 	itemId,
 	panel = false,
+	part,
+	at,
+	partLink,
 }: {
 	workspaceSlug: string;
 	itemId: string;
 	panel?: boolean;
+	part?: string;
+	at?: Arrival;
+	partLink?: (anchor: string) => React.ReactElement;
 }) {
 	const hash = useLocation({
 		select: (location) => (location.maskedLocation ?? location).hash,
 	});
+	const target = workTarget(hash);
+	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
@@ -216,16 +225,36 @@ export function WorkItem({
 	return (
 		<WorkItemDetails
 			state={state}
+			at={at ?? target.at}
+			part={selected}
+			itemLink={pageLink}
+			partLink={
+				partLink ??
+				((anchor) => (
+					<WorkLink
+						workspaceSlug={workspaceSlug}
+						itemId={itemId}
+						hash={encodeURI(anchor).replaceAll("#", "%23")}
+					/>
+				))
+			}
 			frame={
 				panel
 					? "panel"
 					: {
 							back: (
 								<PageBack
-									parent={{
-										path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
-										name: entryLabel("activity"),
-									}}
+									parent={
+										selected === undefined
+											? {
+													path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
+													name: entryLabel("activity"),
+												}
+											: {
+													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+													name: state.status === "ready" ? state.reference.noun.one : "item",
+												}
+									}
 								/>
 							),
 						}
@@ -308,4 +337,31 @@ function ObservationEvidence({
 			</CitationEvidence>
 		</div>
 	);
+}
+
+/** The router decodes words in a fragment, but preserves escaped separators and percent signs. */
+function workTarget(hash: string): { part?: string; at?: Arrival } {
+	if (!/^(?:file|section|sticky|message|passage|at):/u.test(hash)) {
+		return {};
+	}
+	let anchor;
+	try {
+		anchor = decodeURIComponent(hash);
+	} catch {
+		return { part: "" };
+	}
+	if (!anchor.startsWith("at:")) {
+		return { part: anchor };
+	}
+	const separator = anchor.indexOf(":", 3);
+	const part = anchor.slice(3, separator);
+	const id = anchor.slice(separator + 1);
+	if (
+		separator > 3 &&
+		id.trim() &&
+		(part === "COMMENT" || part === "DESCRIPTION" || part === "PASSAGE" || part === "MESSAGE")
+	) {
+		return { at: { part, id } };
+	}
+	return {};
 }

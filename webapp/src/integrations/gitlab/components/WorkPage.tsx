@@ -482,7 +482,9 @@ export function WorkPart({ detail, anchor, ...parts }: WorkPageProps & { anchor:
 			/>
 			{/* A finding registers its note on a line only while its review is mounted. */}
 			<div hidden>
-				<ReviewLines value={context}>{review}</ReviewLines>
+				<ReviewLines value={context && { ...context, focus: line && { line, side } }}>
+					{review}
+				</ReviewLines>
 			</div>
 		</div>
 	);

@@ -112,7 +112,6 @@ export interface ItemLinks {
 /** The integration places the review and navigation in the native reading order. */
 export interface ItemParts extends ItemLinks {
 	density: "level" | "page";
-	threadId?: string;
 	reference: VisibleReference;
 	level: 2 | 3;
 	asOf: Date;

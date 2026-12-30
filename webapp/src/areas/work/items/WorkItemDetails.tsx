@@ -1,4 +1,4 @@
-import { Suspense, type ReactElement, type ReactNode } from "react";
+import { Fragment, Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -55,7 +55,6 @@ export type WorkItemState = PanelState<{
 
 interface WorkItemDetailsProps extends ItemLinks {
 	at?: Arrival;
-	lineResult?: { anchor: string; result: WorkResult; history?: ReactNode; threadId?: string };
 	openInFrame?: boolean;
 	part?: string;
 	state: WorkItemState;
@@ -100,7 +99,6 @@ export function WorkItemDetails({
 	frame,
 	openInFrame,
 	at,
-	lineResult,
 	part,
 	...navigation
 }: WorkItemDetailsProps) {
@@ -174,7 +172,6 @@ export function WorkItemDetails({
 							state={state}
 							frame={frame}
 							part={part}
-							lineResult={lineResult?.anchor === part ? lineResult : undefined}
 							parts={{
 								...navigation,
 								density: drawer ? "level" : "page",
@@ -182,7 +179,16 @@ export function WorkItemDetails({
 								reference,
 								asOf: state.asOf,
 								revision,
-								review: feedback,
+								review:
+									part === undefined ? (
+										feedback
+									) : (
+										<ReviewedItem value={reference}>
+											{review?.results?.map(({ resultId, evidence }) => (
+												<Fragment key={resultId}>{evidence}</Fragment>
+											))}
+										</ReviewedItem>
+									),
 								open: openInFrame === true ? undefined : open,
 								discussion: messages,
 								links:
@@ -242,21 +248,13 @@ function NativeItem({
 	frame,
 	parts,
 	part,
-	lineResult,
 }: {
 	state: Extract<WorkItemState, { status: "ready" }>;
 	frame: WorkItemDetailsProps["frame"];
 	part?: string;
 	parts: ItemParts;
-	lineResult?: WorkItemDetailsProps["lineResult"];
 }) {
-	const result =
-		lineResult &&
-		state.review?.results?.find(({ resultId }) => resultId === lineResult.result.resultId);
-	const content =
-		part === undefined
-			? state.renderItem?.(parts)
-			: state.renderPart?.(part, { ...parts, threadId: result ? lineResult.threadId : undefined });
+	const content = part === undefined ? state.renderItem?.(parts) : state.renderPart?.(part, parts);
 	const native = (
 		<Suspense
 			fallback={
@@ -267,33 +265,7 @@ function NativeItem({
 		>
 			<FindingLink value={parts.partLink}>
 				<FindingTargets revision={parts.revision}>
-					{content && result ? (
-						<div className="@container">
-							<div className="grid min-w-0 grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-								<div className="min-w-0">{content}</div>
-								<Section
-									title={<ReviewTitle />}
-									level={parts.level}
-									className={reviewSurface}
-									size="sm"
-								>
-									<div className="grid gap-2 text-sm">
-										<ResultTitle result={result} resultLink={parts.resultLink} />
-										{hasText(result.explanation) && (
-											<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
-										)}
-										{lineResult.history != null && (
-											<div className="text-xs wrap-anywhere text-muted-foreground">
-												{lineResult.history}
-											</div>
-										)}
-									</div>
-								</Section>
-							</div>
-						</div>
-					) : (
-						(content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>)
-					)}
+					{content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>}
 				</FindingTargets>
 			</FindingLink>
 		</Suspense>

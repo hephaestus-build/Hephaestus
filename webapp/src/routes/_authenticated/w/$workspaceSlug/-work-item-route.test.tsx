@@ -9,6 +9,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
@@ -153,6 +154,68 @@ it("reads only the missing merger before the reader opens the other item and fol
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(router.state.location.maskedLocation).toBeUndefined();
 	expect(router.state.location.pathname).toBe("/w/acme/work");
+});
+
+it("opens the exact heading of a document and returns to the full text", async () => {
+	const title = "Bus #3: 50% & rail";
+	const reference = exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.document",
+		id: "guide",
+		title: "Travel guide",
+	});
+	const current = {
+		item: { id: request.id, kind: reference.kind, reference },
+		history: [],
+		relations: [],
+		asOf: detail.asOf,
+		outline: {
+			comments: [],
+			revisions: [],
+			text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
+		},
+	} satisfies GetWorkItemResponse;
+	server.use(http.get(path, () => HttpResponse.json(current)));
+	const user = userEvent.setup();
+	const { router } = renderRouteAtWithRouter(page);
+	const link = await screen.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: title },
+		ROUTE_RENDER_WAIT,
+	);
+	const address = new URL(link.href);
+	expect(address.pathname).toBe(page);
+	expect(decodeURIComponent(address.hash)).toBe(`#passage:${title}`);
+	await user.click(link);
+	await waitFor(() => expect(screen.queryByText("Buy a ticket.")).toBeNull());
+	await screen.findByText("Take the express.", {}, ROUTE_RENDER_WAIT);
+	await act(async () => router.history.back());
+	await screen.findByText("Buy a ticket.", {}, ROUTE_RENDER_WAIT);
+});
+
+it.each([
+	"private-name.ts:NEW:4",
+	"private-name.ts:OLD:0",
+	`private-name.ts:NEW:${"9".repeat(4000)}`,
+])("leaves an unknown or invalid file unavailable without echoing the fragment", async (anchor) => {
+	server.use(http.get(path, () => HttpResponse.json(detail)));
+	renderRouteAt(`${page}#file:${anchor}`);
+	await screen.findByText("Content unavailable", {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText(/private-name|Keep the last stop/u)).toBeNull();
+});
+
+it("marks only the description on arrival", async () => {
+	server.use(http.get(path, () => HttpResponse.json(detail)));
+	const targets: Element[] = [];
+	using scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+		this: Element,
+	) {
+		targets.push(this);
+	});
+	renderRouteAt(`${page}#at:DESCRIPTION:description`);
+	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
+	expect(scroll).toHaveBeenCalledWith({ block: "center" });
 });
 
 it("removes the previous title and all peers when access is refused", async () => {
