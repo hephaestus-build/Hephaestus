@@ -29,10 +29,12 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -181,6 +183,50 @@ public class SyncStatusService implements ConnectionProgress {
                             new Included(counts.total(), counts.errored(), counts.pending(), counts.stale()),
                             job == null ? null : activeJob(job)));
         }
+        return answers;
+    }
+
+    /**
+     * How current the data of a tool is, over the connections that one reader can read.
+     *
+     * @param updatedAt when the last update that reached its end did so. The oldest one of the connections counts, so
+     *     that the answer never says that the data is newer than it is. Null while one of them has none
+     * @param importing whether an update of one of them runs or waits to run
+     * @param late whether one of them missed an update by the schedule of the tool. Before its first update, the time
+     *     counts from when that update was asked for. Never for a tool without a regular schedule
+     */
+    public record Freshness(@Nullable Instant updatedAt, boolean importing, boolean late) {}
+
+    /** One answer for each tool that has a connection here. It reads the jobs only, and no connection or token. */
+    public Map<IntegrationKind, Freshness> freshness(long workspaceId, Map<IntegrationKind, Set<Long>> connections) {
+        if (connections.values().stream().allMatch(Set::isEmpty)) return Map.of();
+        var importing = syncJobRepository.findByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE).stream()
+                .map(SyncJob::getConnectionId)
+                .collect(Collectors.toSet());
+        var updated = syncJobRepository.findLastFinished(workspaceId, SyncJobStatus.SUCCESSFUL).stream()
+                .collect(Collectors.toMap(
+                        SyncJobRepository.LastFinished::getConnectionId,
+                        SyncJobRepository.LastFinished::getFinishedAt));
+        var asked = syncJobRepository.findFirstAsked(workspaceId).stream()
+                .collect(Collectors.toMap(
+                        SyncJobRepository.FirstAsked::getConnectionId, SyncJobRepository.FirstAsked::getCreatedAt));
+        Instant now = Instant.now();
+        var answers = new HashMap<IntegrationKind, Freshness>();
+        connections.forEach((kind, ids) -> {
+            if (ids.isEmpty()) return;
+            var provider = providerFor(kind);
+            Duration interval = provider == null ? null : provider.syncInterval();
+            Instant oldest = ids.stream().allMatch(updated::containsKey)
+                    ? ids.stream()
+                            .map(updated::get)
+                            .min(Comparator.naturalOrder())
+                            .orElseThrow()
+                    : null;
+            boolean late = ids.stream()
+                    .anyMatch(id -> SyncFreshness.of(updated.getOrDefault(id, asked.get(id)), interval, now)
+                            .missedARun());
+            answers.put(kind, new Freshness(oldest, ids.stream().anyMatch(importing::contains), late));
+        });
         return answers;
     }
 
