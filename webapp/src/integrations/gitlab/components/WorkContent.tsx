@@ -1,20 +1,31 @@
+import { cn } from "cn";
+import type { GitLabDetail } from "@/api/types.gen";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO } from "@/integrations/gitlab/foundations/glyphs";
-import { ScmContent, type ScmDetail } from "@/integrations/items/ScmContent";
+import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { ScmContent } from "@/integrations/items/ScmContent";
+import { asDate, durationBetween } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { GitLabIdentity } from "./Identity";
 import { Label as GitLabLabel } from "./Label";
 import { GitLabReference } from "./Reference";
 import { state } from "./states";
+import { Timestamp } from "./Timestamp";
+import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface WorkContentProps {
-	detail: ScmDetail & { pipelineStatus?: string };
+	detail: GitLabDetail;
 	level: 2 | 3;
 }
 
 export function WorkContent({ detail, level }: WorkContentProps) {
-	const { checks, reviewDecision } = detail.work;
+	const { checks, reviewDecision, pipelineUrl, commitUrl } = detail.work;
+	const { checkRuns, changedFiles, additions, deletions } = detail;
+	const hasChanges =
+		changedFiles !== undefined || additions !== undefined || deletions !== undefined;
 	let pipeline = checks && adapter.state("scm.check_rollup", checks);
 	if (hasText(detail.pipelineStatus)) {
 		const status = adapter.state("scm.pipeline", detail.pipelineStatus);
@@ -34,8 +45,87 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 				<GitLabReference value={{ kind: "branch", name }} register="compact" />
 			)}
 			renderLabel={(label) => <GitLabLabel label={label} register="compact" />}
-			checks={pipeline && <Badge value={pipeline} register="native" />}
+			checks={
+				pipeline && (
+					<ProviderLink href={pipelineUrl}>
+						<Badge value={pipeline} register="native" />
+					</ProviderLink>
+				)
+			}
 			review={decision && <Badge value={decision} register="native" />}
-		/>
+		>
+			{detail.work.type === "PULL_REQUEST" && (hasChanges || checkRuns) ? (
+				<div className={cn(css.base, css.stack)}>
+					{hasChanges && (
+						<div className={css.row}>
+							<b>Changes</b>
+							{changedFiles !== undefined && (
+								<span>
+									{formatNumber(changedFiles)} {changedFiles === 1 ? "file" : "files"}
+								</span>
+							)}
+							<GitLabDiffStat additions={additions} deletions={deletions} />
+						</div>
+					)}
+					{checkRuns && <PipelineJobs checkRuns={checkRuns} commitUrl={commitUrl} />}
+				</div>
+			) : null}
+		</ScmContent>
+	);
+}
+
+function PipelineJobs({
+	checkRuns,
+	commitUrl,
+}: {
+	checkRuns: NonNullable<GitLabDetail["checkRuns"]>;
+	commitUrl?: string;
+}) {
+	return (
+		<div className={cn(css.panel, css.dense)}>
+			<div className={css.bar}>
+				<b>Jobs</b>
+				<ProviderLink href={commitUrl}>
+					<GitLabReference
+						value={{ kind: "commit", sha: checkRuns.sha.slice(0, 8) }}
+						register="compact"
+					/>
+				</ProviderLink>
+				<span className={css.subtle}>
+					Checked <Timestamp at={checkRuns.observedAt} />
+				</span>
+			</div>
+			{!checkRuns.complete && <p className={css.inset}>The job list is incomplete.</p>}
+			{checkRuns.complete && checkRuns.runs.length === 0 && (
+				<p className={css.inset}>No jobs for this commit.</p>
+			)}
+			{checkRuns.runs.length > 0 && (
+				<ul aria-label="Pipeline jobs" className={css.inset}>
+					{checkRuns.runs.map((job, index) => {
+						const status =
+							adapter.state("scm.job", job.state) ?? state("Job status unknown", QuestionO);
+						const start = asDate(job.startedAt);
+						const end = asDate(job.finishedAt);
+						return (
+							<li
+								key={JSON.stringify([job.group, job.name, index])}
+								className={cn(css.job, "w-full")}
+							>
+								<Badge value={status} register="compact" />
+								<span className={cn(css.grow, css.row)}>
+									{hasText(job.group) && <bdi className={css.subtle}>{job.group}</bdi>}
+									<ProviderLink href={job.href}>
+										<bdi>{job.name}</bdi>
+									</ProviderLink>
+								</span>
+								{job.finished && start && end && end >= start && (
+									<span className={css.subtle}>{durationBetween(start, end)}</span>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			)}
+		</div>
 	);
 }

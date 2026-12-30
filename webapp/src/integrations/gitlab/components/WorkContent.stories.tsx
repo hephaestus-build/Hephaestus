@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { merge, sam } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore, hoursBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore, minutesBefore } from "@/stories/story-clock";
 import { WorkContent, type WorkContentProps } from "./WorkContent";
 
 const work = {
@@ -45,6 +45,43 @@ const detail = {
 	],
 	body: "Reloading a saved route used to open a blank map. The editor now reads the route ID from the address before it loads the stops.\n\n## Test plan\n\n- Reload a saved route with three stops.\n- Open the same address in a new tab and check the stop order.",
 } satisfies WorkContentProps["detail"];
+const checkRuns = {
+	sha: "a1b2c3d4e5f6789012345678901234567890abcd",
+	observedAt: minutesBefore(1),
+	complete: true,
+	runs: [
+		{
+			name: "compile",
+			group: "build",
+			state: "success",
+			finished: true,
+			startedAt: minutesBefore(9),
+			finishedAt: minutesBefore(6),
+			href: "https://code.example.org/atlas/web/-/jobs/817",
+		},
+		{ name: "map routes", group: "test", state: "failed", finished: true },
+		{
+			name: "map routes",
+			group: "test",
+			state: "running",
+			finished: false,
+			startedAt: minutesBefore(2),
+		},
+	],
+};
+const latest = {
+	...detail,
+	work: {
+		...detail.work,
+		commitUrl:
+			"https://code.example.org/atlas/web/-/commit/a1b2c3d4e5f6789012345678901234567890abcd",
+		pipelineUrl: "https://code.example.org/atlas/web/-/pipelines/492",
+	},
+	additions: 64,
+	deletions: 0,
+	changedFiles: 3,
+	checkRuns,
+};
 const meta = preview.meta({
 	component: WorkContent,
 	args: { detail, level: 2 },
@@ -56,6 +93,57 @@ export const MergeRequest = meta.story({
 		await expect(canvas.queryByText("Pipeline pending")).toBeNull();
 		await expect(canvas.getByText("Awaiting review")).toBeVisible();
 		await expect(await canvas.findByRole("heading", { name: "Test plan", level: 3 })).toBeVisible();
+	},
+});
+export const PipelineJobs = meta.story({
+	args: { detail: latest },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("3 files")).toBeVisible();
+		await expect(canvas.getByText("+64")).toBeVisible();
+		await expect(canvas.getByText("−0")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /^Pipeline running/u })).toHaveAttribute(
+			"href",
+			latest.work.pipelineUrl,
+		);
+		await expect(canvas.getByRole("link", { name: /^a1b2c3d4/u })).toHaveAttribute(
+			"href",
+			latest.work.commitUrl,
+		);
+		await expect(canvas.getByRole("link", { name: /^compile/u })).toHaveAttribute(
+			"href",
+			"https://code.example.org/atlas/web/-/jobs/817",
+		);
+		await expect(canvas.getByText("3 min")).toBeVisible();
+		await expect(canvas.getByText("Failed")).toBeVisible();
+		await expect(canvas.getByText("Running")).toBeVisible();
+		await expect(canvas.getAllByText("map routes")).toHaveLength(2);
+		await expect(canvas.queryByRole("link", { name: /^map routes/u })).toBeNull();
+	},
+});
+export const IncompleteJobs = meta.story({
+	args: {
+		detail: {
+			...detail,
+			changedFiles: 1,
+			checkRuns: {
+				...checkRuns,
+				complete: false,
+				runs: [{ name: "deploy", state: "new", finished: false }],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("1 file")).toBeVisible();
+		await expect(canvas.getByText("The job list is incomplete.")).toBeVisible();
+		await expect(canvas.getByText("Job status unknown")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /^a1b2c3d4/u })).toBeNull();
+	},
+});
+export const NoJobs = meta.story({
+	args: { detail: { work, labels: [], checkRuns: { ...checkRuns, runs: [] } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No jobs for this commit.")).toBeVisible();
+		await expect(canvas.queryByText("Changes")).toBeNull();
 	},
 });
 export const Issue = meta.story({
@@ -100,8 +188,8 @@ export const Reflow = meta.story({
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	args: {
 		detail: {
-			...detail,
-			work: { ...work, reviewDecision: "CHANGES_REQUESTED" },
+			...latest,
+			work: { ...latest.work, reviewDecision: "CHANGES_REQUESTED" },
 			pipelineStatus: "failed",
 			sourceBranch: "routes/restore-every-stop-in-the-original-order-after-the-map-reloads",
 		},
@@ -113,7 +201,9 @@ export const Reflow = meta.story({
 	},
 });
 export const Unavailable = meta.story({
-	args: { detail: { ...detail, work: { ...work, reference: { availability: "UNAVAILABLE" } } } },
+	args: {
+		detail: { ...latest, work: { ...latest.work, reference: { availability: "UNAVAILABLE" } } },
+	},
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.textContent).toBe("");
 	},
