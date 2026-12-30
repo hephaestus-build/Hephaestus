@@ -50,7 +50,7 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
-import { sidebarParts } from "@/integrations/github/components/work-sidebar";
+import { filePart } from "@/integrations/items/item-part";
 import { adapter as integration } from "./integration";
 
 const kinds = new Map<string, Glyph>([
@@ -141,17 +141,17 @@ const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
 	["scm.discussion", discussion],
 	["scm.milestone", milestones],
 ]);
-const WorkContent = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+const WorkPage = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPage };
 });
-const WorkSidebar = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.WorkSidebar };
+const WorkPart = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPart };
 });
 
 export const adapter = {
-	workDetail({ github }, level) {
+	workDetail({ github }) {
 		if (!github) {
 			return;
 		}
@@ -159,9 +159,10 @@ export const adapter = {
 			shownCommit: github.headSha,
 			discussions: github.discussions,
 			work: github.work,
-			content: (afterSummary) =>
-				createElement(WorkContent, { detail: github, level, afterSummary }),
-			sidebar: sidebarParts(github) && createElement(WorkSidebar, { detail: github, level }),
+			renderItem: (parts) => createElement(WorkPage, { detail: github, ...parts }),
+			renderPart: (anchor) =>
+				filePart(anchor, github.work.type === "PULL_REQUEST" ? github.changes : undefined) &&
+				createElement(WorkPart, { detail: github, anchor }),
 		};
 	},
 	...integration,

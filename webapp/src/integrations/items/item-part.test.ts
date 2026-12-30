@@ -53,7 +53,32 @@ it("names only the part that the reader received, including an id with colons", 
 		},
 	} satisfies GetWorkItemResponse;
 	expect(partLabel("sticky:1:9", response)).toBe("Last train");
+	expect(
+		partLabel("sticky:1:9", {
+			...response,
+			figma: {
+				sections: [{ notes: [], elements: [{ kind: "text", id: "1:9", text: "A label" }] }],
+			},
+		}),
+	).toBeNull();
 	expect(partLabel("section:1:8", response)).toBe("Rail service");
 	expect(partLabel("sticky:1:9", { ...response, figma: undefined })).toBeNull();
 	expect(partLabel("passage:Unseen heading", response)).toBeNull();
+});
+
+it("only names Outline headings the passage view can open", () => {
+	const reference = exampleReference({ provider: "OUTLINE", kind: "docs.document", id: "guide" });
+	const response = {
+		item: { id: "6", kind: reference.kind, reference },
+		asOf: new Date(0),
+		history: [],
+		relations: [],
+		outline: {
+			comments: [],
+			revisions: [],
+			text: "## Getting started ##\n\n~~~sh\n# private sample\n~~~",
+		},
+	};
+	expect(partLabel("passage:private sample", response)).toBeNull();
+	expect(partLabel("passage:Getting started", response)).toBe("Getting started");
 });
