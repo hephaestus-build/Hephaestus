@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -77,8 +78,8 @@ class SessionOperations {
                 .add(Long.toString(binding.account()))
                 .add(Long.toString(binding.generation()))
                 .add(binding.audience())
-                .addNullable(java.util.Objects.toString(binding.review(), null))
-                .addNullable(java.util.Objects.toString(binding.result(), null))
+                .addNullable(Objects.toString(binding.review(), null))
+                .addNullable(Objects.toString(binding.result(), null))
                 .add(call)
                 .hex();
         var id = new UUID(Long.parseUnsignedLong(key, 0, 16, 16), Long.parseUnsignedLong(key, 16, 32, 16));

@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -253,7 +254,7 @@ public class CalibrationOperations {
             if (CalibrationProof.repaired(original, before, r, expected)) finding = "repaired";
             before = original;
         }
-        var keys = new java.util.TreeSet<>(r.outcomes().keySet());
+        var keys = new TreeSet<>(r.outcomes().keySet());
         if (before != null) keys.addAll(before.outcomes().keySet());
         for (String key : keys) {
             var prior = before == null ? null : before.outcomes().get(key);
