@@ -1,8 +1,7 @@
-{{- if .Values.runtime.enabled }}
 {{- $app := dict "root" . "component" "runtime" }}
 {{- $java := dict "root" . "component" "server" }}
 {{- $name := include "hephaestus.name" $app }}
-{{- $image := required "Supply images.runtime to enable the runtime" .Values.images.runtime }}
+{{- $image := include "hephaestus.image" (dict "root" . "name" "runtime") }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -35,6 +34,7 @@ spec:
       labels:
         {{- include "hephaestus.podLabels" $app | nindent 8 }}
     spec:
+      priorityClassName: {{ include "hephaestus.priorityClass" (dict "root" . "tier" "roles") }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -117,5 +117,4 @@ spec:
     {{- include "hephaestus.policy.externalEgress" $ | nindent 4 }}
     {{- end }}
 ---
-{{- end }}
 {{- end }}

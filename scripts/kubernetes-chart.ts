@@ -17,7 +17,7 @@ import type { ReleaseImageLock } from "./release-image-lock.ts";
  * second. deploy/chart/hephaestus/values.schema.json requires exactly these keys.
  */
 export const chartImages = [
-	"agent",
+	"runtime",
 	"alertmanager",
 	"postgres",
 	"postgres-exporter",

@@ -58,19 +58,6 @@ spec:
       ports:
         - port: http
           protocol: TCP
-    {{- if .Values.sandbox.enabled }}
-    # The gateway port admits only the sandboxes of the release's sandbox namespace.
-    # No route of the Gateway reaches it.
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ include "hephaestus.sandboxNamespace" (dict "root" .) }}
-          podSelector:
-            {{- include "hephaestus.policy.gatewaySources" . | nindent 12 }}
-      ports:
-        - port: {{ include "hephaestus.gatewayPort" . }}
-          protocol: TCP
-    {{- end }}
     {{- include "hephaestus.policy.metricsIngress" (dict "root" . "port" "management") | nindent 4 }}
   egress:
     {{- include "hephaestus.policy.databaseEgress" . | nindent 4 }}
@@ -104,8 +91,7 @@ spec:
         {{- end }}
     {{- end }}
     {{- if eq (include "hephaestus.kubernetesApiAccess" .) "true" }}
-    # The Kubernetes API, at the address and port that the operator qualified for the network plugin: for the
-    # sandboxes, the backup schedules and the revision of the server's rollout.
+    # The server reads backup schedules and its rollout revision.
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.kubernetesApi.cidr }}
@@ -222,4 +208,3 @@ spec:
     {{- include "hephaestus.policy.backupEgress" . | nindent 4 }}
     {{- end }}
 {{- end }}
-{{- /* The policies of the sandbox namespace sit in sandbox.yaml. */}}

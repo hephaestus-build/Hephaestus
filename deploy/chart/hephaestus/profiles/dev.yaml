@@ -1,4 +1,4 @@
-# A disposable cluster on one workstation. Bundled PostgreSQL, small volumes, no sandboxes.
+# A disposable cluster with bundled PostgreSQL and small volumes.
 deploymentEnvironment: dev
 config:
   releaseCheckEnabled: false
