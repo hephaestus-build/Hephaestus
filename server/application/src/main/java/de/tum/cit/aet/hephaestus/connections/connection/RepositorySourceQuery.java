@@ -28,8 +28,11 @@ class RepositorySourceQuery implements RepositorySources {
     }
 
     @Override
-    public Optional<Long> providerId(long workspaceId, IntegrationKind kind) {
-        return sources.findActive(workspaceId, kind)
+    public Optional<Long> providerId(long workspaceId, String tool) {
+        return catalog.sourceKinds().stream()
+                .filter(kind -> kind.path().equals(tool))
+                .findFirst()
+                .flatMap(kind -> sources.findActive(workspaceId, kind))
                 .flatMap(source -> identityProviders.findId(source.kind().scmProviderType(), source.serverUrl()));
     }
 

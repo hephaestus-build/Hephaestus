@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryRe
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -91,8 +91,8 @@ public class GitLabProjectAdmission {
             boolean discovery,
             @Nullable Long connectionId) {
         if (provider.type() != IdentityProviderType.GITLAB) return Optional.empty();
-        var target = connectionId != null ? connectionId : ScmReadTarget.connectionId(workspaceId);
-        if (target != null) ScmReadTarget.requireTarget(workspaceId, target);
+        var target = connectionId != null ? connectionId : WorkReadTarget.connectionId(workspaceId);
+        if (target != null) WorkReadTarget.requireTarget(workspaceId, target);
         var stopped = (target == null
                         ? stops.findForServer(workspaceId, provider.serverUrl())
                         : stops.find(workspaceId, target))
@@ -224,7 +224,7 @@ public class GitLabProjectAdmission {
 
     public <T> Optional<T> write(ProjectRead read, Supplier<@Nullable T> write) {
         var connection = read.connection();
-        return ScmReadTarget.withConnection(
+        return WorkReadTarget.withConnection(
                 connection.workspaceId(),
                 connection.connectionId(),
                 () -> Optional.ofNullable(transactions.execute(status -> holdCurrent(read) ? write.get() : null)));

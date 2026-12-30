@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.api;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
-import de.tum.cit.aet.hephaestus.work.submission.capture.CapturingMembers;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class WorkDirectoryIndex {
     static final int BATCH = 100;
-    private final CapturingMembers members;
+    private final WorkReaders members;
     private final WorkDirectoryRepository rows;
 
     public List<Candidate> page(long workspaceId, PersonAct act, long before) {

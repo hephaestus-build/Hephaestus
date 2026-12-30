@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
@@ -94,11 +93,7 @@ class EvidenceAdapter implements Evidence {
     }
 
     private Optional<Monitored> monitored(long workspaceId, long itemId) {
-        try {
-            return items.find(workspaceId, itemId).flatMap(this::monitored);
-        } catch (ItemCaptureException unavailable) {
-            return Optional.empty();
-        }
+        return items.find(workspaceId, itemId).flatMap(this::monitored);
     }
 
     private Optional<Monitored> monitored(ItemRef item) {
@@ -126,7 +121,8 @@ class EvidenceAdapter implements Evidence {
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
             return pullRequests.findByIdWithAuthorAndRepository(sourceId);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            var parent = items.parent(item, ScmItemEvents.PULL_REQUEST);
+            var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
+            if (parent == null) return Optional.empty();
             return reviews.findById(sourceId)
                     .map(PullRequestReview::getPullRequest)
                     .filter(work -> Objects.equals(parent.sourceId(), work.getId()));

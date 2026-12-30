@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReviewRetry;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +43,7 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
 
     @Override
     public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
-        return ScmReadTarget.withConnection(
+        return WorkReadTarget.withConnection(
                 workspaceId, connectionId, () -> readDiscussion(workspaceId, connectionId, target));
     }
 

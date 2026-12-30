@@ -25,8 +25,10 @@ public record ItemKind(String value) {
         return value.startsWith("scm.");
     }
 
+    public static final String DOCUMENT = "docs.document";
+
     public boolean isDocument() {
-        return value.equals("docs.document");
+        return value.equals(DOCUMENT);
     }
 
     /** A board that a member sent for a review. */

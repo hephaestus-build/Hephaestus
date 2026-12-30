@@ -114,7 +114,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         repository.setNameWithOwner(REPO);
         originalPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
         lenient()
-                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB))
+                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(20L));
         lenient()
                 .when(repositoryRepository.findByNativeIdAndProviderId(1L, 20L))
@@ -149,7 +149,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWarnInsteadOfReadingAnotherInstanceWhenThereIsNoConnectedProvider() {
-        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.empty());
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
         verify(ledger, never()).reconcileRepository(anyLong(), anyLong());

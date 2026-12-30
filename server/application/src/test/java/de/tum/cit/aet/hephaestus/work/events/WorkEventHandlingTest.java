@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,6 +26,7 @@ class WorkEventHandlingTest extends BaseUnitTest {
         var mapper = mock(ObjectMapper.class);
         var content = "{\"id\":7}";
         var tree = new ObjectMapper().readTree(content);
+        when(proof.content()).thenReturn(content);
         when(proof.payload()).thenReturn(tree);
         when(mapper.treeToValue(tree, Payload.class)).thenReturn(new Payload(7));
         var handler = new WorkEventHandling<Payload>() {
@@ -46,12 +48,16 @@ class WorkEventHandlingTest extends BaseUnitTest {
             @Override
             protected void handlePayload(Event delivery, Payload payload, EventSteps steps) {
                 assertThat(payload.id()).isEqualTo(7);
+                assertThat(WorkReadTarget.connectionId(1L)).isEqualTo(3L);
             }
         };
         handler.configureEventHandling(mapper, mock(TransactionTemplate.class));
-        var event = new Event("example", "opened", 1L, Instant.EPOCH, content, proof, null);
+        var event = new Event("example", "opened", 1L, Instant.EPOCH, content, proof, 3L);
         assertThat(handler.handle(event, EventSteps.untracked())).isEqualTo(new Answer.Done());
+        assertThat(WorkReadTarget.connectionId(1L)).isNull();
         verify(mapper).treeToValue(tree, Payload.class);
+        var other = new Event("example", "opened", 1L, Instant.EPOCH, "{}", proof, null);
+        assertThat(handler.handle(other, EventSteps.untracked())).isEqualTo(new Answer.Skipped());
         verifyNoMoreInteractions(mapper);
     }
 }

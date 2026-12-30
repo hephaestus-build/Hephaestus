@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
@@ -34,6 +34,7 @@ public class ItemIndexService {
     private final SyncConnections connections;
     private final ItemEventService events;
     private final Clock clock;
+    private final SourceItems.DocumentImports documents;
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> findSource(long workspaceId, String kind, long sourceId) {
@@ -63,7 +64,7 @@ public class ItemIndexService {
                 source.workspaceId(),
                 source.connectionId(),
                 source.kind().name(),
-                DocumentEvents.DOCUMENT.value(),
+                ItemKind.DOCUMENT,
                 ids.toArray(Long[]::new));
     }
 
@@ -90,13 +91,12 @@ public class ItemIndexService {
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
         for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId(), row.getConnectionId());
-            if (DocumentEvents.DOCUMENT.value().equals(row.getKind()) && row.getConnectionId() == null) continue;
+            if (ItemKind.DOCUMENT.equals(row.getKind()) && row.getConnectionId() == null) continue;
             if (wanted.contains(source)) {
                 ids.put(row.getId(), source);
             } else {
                 var shared = new Source(row.getKind(), row.getSourceId());
-                if (!DocumentEvents.DOCUMENT.value().equals(row.getKind()) && wanted.contains(shared))
-                    ids.put(row.getId(), shared);
+                if (!ItemKind.DOCUMENT.equals(row.getKind()) && wanted.contains(shared)) ids.put(row.getId(), shared);
             }
         }
         return Map.copyOf(ids);
@@ -171,9 +171,10 @@ public class ItemIndexService {
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Transactional(readOnly = true)
     public List<Long> workspacesWithSources(Collection<String> kinds, Collection<Long> sourceIds) {
-        return kinds.isEmpty() || sourceIds.isEmpty()
-                ? List.of()
-                : repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new));
+        if (kinds.isEmpty() || sourceIds.isEmpty()) return List.of();
+        var documentItems =
+                kinds.contains(ItemKind.DOCUMENT) ? documents.itemIds(sourceIds).toArray(Long[]::new) : new Long[0];
+        return repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new), documentItems);
     }
 
     /** Children inherit the connection from their parent, even if another connection now reads the same mirror. */

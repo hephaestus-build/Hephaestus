@@ -106,7 +106,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(repositorySources.providerId(anyLong(), eq(IntegrationKind.GITLAB)))
+                .when(repositorySources.providerId(anyLong(), eq(IntegrationKind.GITLAB.path())))
                 .thenReturn(Optional.of(CONNECTED_PROVIDER_ID));
 
         lenient().when(locks.hold(eq(1L), any())).thenReturn(Optional.of(mock()));

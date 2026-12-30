@@ -98,6 +98,10 @@ public class ConnectionAdminService {
      */
     @Transactional(readOnly = true)
     public Connection findInWorkspaceOrThrow(long workspaceId, long id) {
+        return requireConnection(workspaceId, id);
+    }
+
+    private Connection requireConnection(long workspaceId, long id) {
         return connectionRepository
                 .findByIdAndWorkspaceId(id, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
@@ -142,7 +146,7 @@ public class ConnectionAdminService {
             long id = confirmed.attach(workspaceId);
             repositories.followFirst(workspaceId, id, choice.mode(), choice.repositories());
             connectionRepository.flush();
-            return new InlineConnection(findInWorkspaceOrThrow(workspaceId, id), true);
+            return new InlineConnection(requireConnection(workspaceId, id), true);
         } catch (DataIntegrityViolationException violation) {
             if (TokenInUseException.caused(violation)) throw new TokenInUseException(violation);
             if (!DataIntegrityViolationConstraints.isDuplicateIn(violation, "connection")) throw violation;

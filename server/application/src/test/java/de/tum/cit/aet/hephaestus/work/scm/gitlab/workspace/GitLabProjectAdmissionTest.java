@@ -13,13 +13,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ConnectionRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,17 +80,17 @@ class GitLabProjectAdmissionTest extends BaseUnitTest {
         doAnswer(invocation -> {
                     var value = invocation.callRealMethod();
                     // A transaction listener can still ask for the source after the write returns.
-                    assertThat(ScmReadTarget.connectionId(WORKSPACE_ID)).isEqualTo(connection.connectionId());
+                    assertThat(WorkReadTarget.connectionId(WORKSPACE_ID)).isEqualTo(connection.connectionId());
                     return value;
                 })
                 .when(transactions)
                 .execute(any());
-        assertThat(admission.write(START, () -> ScmReadTarget.connectionId(WORKSPACE_ID)))
+        assertThat(admission.write(START, () -> WorkReadTarget.connectionId(WORKSPACE_ID)))
                 .contains(connection.connectionId());
         verify(fence).check();
-        assertThat(ScmReadTarget.connectionId(WORKSPACE_ID)).isNull();
-        assertThatThrownBy(
-                        () -> ScmReadTarget.withConnection(WORKSPACE_ID, 11L, () -> admission.write(START, () -> true)))
+        assertThat(WorkReadTarget.connectionId(WORKSPACE_ID)).isNull();
+        assertThatThrownBy(() ->
+                        WorkReadTarget.withConnection(WORKSPACE_ID, 11L, () -> admission.write(START, () -> true)))
                 .isInstanceOf(ConnectionEndedException.class);
     }
 

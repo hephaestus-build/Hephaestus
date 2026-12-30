@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -71,7 +72,7 @@ public class SourceWrites implements SyncRunWriteCheck {
     }
 
     public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind, long connectionId) {
-        ScmReadTarget.requireTarget(workspaceId, connectionId);
+        WorkReadTarget.requireTarget(workspaceId, connectionId);
         return grant(
                 workspaceId,
                 sources.findActive(workspaceId, connectionId).filter(source -> kind.equals(source.kind())));

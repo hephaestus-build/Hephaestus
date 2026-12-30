@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Coverage;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Quer
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -55,8 +55,10 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
                 mock(GitHubContent.class),
                 new GitHubGraphQlConfig(GitHubGraphQlTestMapper.create()),
                 mock(GitHubGraphQlSyncCoordinator.class));
-        assertThat(ScmReadTarget.withConnection(42L, 7L, () -> reads.find(42L))).contains(grant);
-        assertThat(ScmReadTarget.withConnection(42L, 8L, () -> reads.find(42L))).isEmpty();
+        assertThat(WorkReadTarget.withConnection(42L, 7L, () -> reads.find(42L)))
+                .contains(grant);
+        assertThat(WorkReadTarget.withConnection(42L, 8L, () -> reads.find(42L)))
+                .isEmpty();
     }
 
     private Optional<GitHubReads.Listing<GHLabel>> read() {

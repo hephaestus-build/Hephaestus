@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +40,7 @@ public class GitLabClosingIssueClient {
      */
     public @Nullable List<IssueRef> closesIssues(Long scopeId, long projectId, int mrIid) {
         try {
-            var issues = ScmReadTarget.access(gitlab, scopeId)
+            var issues = GitLabReadTarget.access(gitlab, scopeId)
                     .<List<@Nullable IssueRef>>read(
                             REQUEST_TIMEOUT,
                             new ParameterizedTypeReference<>() {},

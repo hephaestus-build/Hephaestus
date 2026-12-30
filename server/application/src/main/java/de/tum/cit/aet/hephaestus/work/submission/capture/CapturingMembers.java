@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.WorkReaders;
 import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
@@ -19,7 +20,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class CapturingMembers {
+public class CapturingMembers implements WorkReaders {
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceMemberships members;
@@ -29,6 +30,7 @@ public class CapturingMembers {
     private final OwnerScope owners;
 
     /** Checks the member and binds the owner, for a read of what the member sent. */
+    @Override
     public long require(PersonAct act, long workspaceId) {
         requireMember(act, workspaceId);
         return owners.fromPrincipal(act);

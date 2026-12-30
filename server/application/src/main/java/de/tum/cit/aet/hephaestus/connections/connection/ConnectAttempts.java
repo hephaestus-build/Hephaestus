@@ -24,8 +24,9 @@ public class ConnectAttempts {
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectAttempt start(long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
         var sameKind = ofKind(workspaceId, kind);
-        // GitHub names the installation only after the person chooses it at the provider.
-        if (kind.equals(IntegrationKind.GITHUB)) {
+        // A source control redirect identifies the installation only after the person chooses it.
+        if (kind.providerType() != null
+                && kind.providerType().installationOrigin().isPresent()) {
             return new ConnectAttempt(workspaceId, kind, issuedAt, actorAccountId, null, generations(sameKind));
         }
         var active = sameKind.stream()

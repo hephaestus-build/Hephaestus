@@ -14,8 +14,6 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class OutlineActivityRepository {
-    private final JdbcTemplate jdbc;
+    private final OutlineActivityQueries queries;
     private final ObjectMapper mapper;
 
     public void replace(
@@ -39,25 +37,8 @@ public class OutlineActivityRepository {
         long workspaceId = grant.workspaceId();
         long connection = grant.connectionId();
         // confirmListed advanced the version once. Even a redaction between listing and lock invalidates this read.
-        var bodies = jdbc.queryForList(
-                """
-                SELECT body_markdown FROM outline_document
-                WHERE workspace_id=? AND connection_id=? AND document_id=? AND id=? AND collection_id=?
-                  AND reader_registration=? AND reader_generation=? AND outline_revision=?
-                  AND deleted_at IS NULL AND published_at IS NOT NULL AND body_markdown IS NOT NULL
-                  AND version=? FOR UPDATE
-                """,
-                String.class,
-                workspaceId,
-                connection,
-                doc.documentId(),
-                doc.id(),
-                selection.collectionId(),
-                selection.registrationId(),
-                selection.generation(),
-                doc.outlineRevision(),
-                doc.version() + 1);
-        if (bodies.isEmpty()) return;
+        var body = queries.lockBody(workspaceId, connection, selection, doc, doc.version() + 1);
+        if (body.isEmpty()) return;
         var discussion = comments.map(page -> {
             var entries = new LinkedHashMap<String, Comment>();
             for (var c : page) {
@@ -70,7 +51,7 @@ public class OutlineActivityRepository {
                                 c.createdAt(),
                                 c.updatedAt(),
                                 c.body(),
-                                uniqueAnchor(bodies.getFirst(), c.anchor()),
+                                uniqueAnchor(body.get(), c.anchor()),
                                 c.resolvedAt(),
                                 c.resolver()));
             }
@@ -81,19 +62,8 @@ public class OutlineActivityRepository {
             page.forEach(revision -> entries.put(revision.id(), revision));
             return encode(selection, doc, entries);
         });
-        jdbc.update(
-                """
-                UPDATE outline_document
-                SET outline_comments=COALESCE(CAST(? AS jsonb),outline_comments),
-                    outline_revisions=COALESCE(CAST(? AS jsonb),outline_revisions),version=version+1
-                WHERE workspace_id=? AND connection_id=? AND id=? AND version=?
-                """,
-                discussion.orElse(null),
-                history.orElse(null),
-                workspaceId,
-                connection,
-                doc.id(),
-                doc.version() + 1);
+        queries.replace(
+                workspaceId, connection, doc.id(), doc.version() + 1, discussion.orElse(null), history.orElse(null));
     }
 
     private String encode(Selection selection, OutlineDocumentSnapshot doc, Map<String, ?> entries) {
@@ -135,44 +105,12 @@ public class OutlineActivityRepository {
 
     public List<Activity> activity(long workspaceId, long connection, Collection<Long> ids) {
         if (ids.isEmpty()) return List.of();
-        return jdbc.query(
-                """
-                SELECT d.id,d.outline_revision,p.kind,e.value->>p.date_field,e.value->>'author',
-                       p.page->'entries'->(e.value->>'parent')->>'author',e.value->>'resolver',
-                       d.reader_registration,d.reader_generation
-                FROM outline_document d
-                CROSS JOIN LATERAL (VALUES ('COMMENTED',d.outline_comments,'updatedAt'),
-                                           ('REVISED',d.outline_revisions,'createdAt')) p(kind,page,date_field)
-                CROSS JOIN LATERAL jsonb_each(p.page->'entries') e
-                WHERE d.workspace_id=? AND d.connection_id=? AND d.id=ANY(?) AND d.deleted_at IS NULL
-                  AND p.page->>'registration'=d.reader_registration::text
-                  AND p.page->>'generation'=d.reader_generation::text
-                  AND p.page->>'revision'=d.outline_revision::text
-                  AND e.value->>'author' IS NOT NULL
-                  AND (e.value->>'parent' IS NULL OR p.page->'entries'->(e.value->>'parent')->>'author' IS NOT NULL)
-                  AND (e.value->>'resolvedAt' IS NULL OR e.value->>'resolver' IS NOT NULL)
-                """,
-                (rs, row) -> new Activity(
-                        rs.getLong(1),
-                        rs.getLong(2),
-                        rs.getString(3),
-                        Instant.parse(rs.getString(4)),
-                        rs.getString(5),
-                        rs.getString(6),
-                        rs.getString(7),
-                        rs.getLong(8),
-                        rs.getLong(9)),
-                workspaceId,
-                connection,
-                new SqlArrayValue("bigint", ids.toArray()));
+        return queries.activity(workspaceId, connection, ids.toArray(Long[]::new));
     }
 
     /** The tombstone write has already advanced the version under this same lock. */
     public void withdraw(long workspaceId, long connection, Collection<Long> ids) {
         if (ids.isEmpty()) return;
-        jdbc.update("""
-            UPDATE outline_document SET outline_comments=NULL,outline_revisions=NULL
-            WHERE workspace_id=? AND connection_id=? AND id=ANY(?) AND deleted_at IS NOT NULL
-            """, workspaceId, connection, new SqlArrayValue("bigint", ids.toArray()));
+        queries.withdraw(workspaceId, connection, ids.toArray(Long[]::new));
     }
 }

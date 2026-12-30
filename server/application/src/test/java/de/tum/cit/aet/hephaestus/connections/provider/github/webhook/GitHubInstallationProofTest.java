@@ -27,6 +27,7 @@ class GitHubInstallationProofTest extends BaseUnitTest {
         var event = delivery("https://github.com", CONTENT);
         var verified = Objects.requireNonNull(proof.prove(null, event));
         assertThat(verified.action()).isEqualTo(GitHubInstallationAction.InstallationTarget.RENAMED);
+        assertThat(verified.renamed()).isTrue();
         assertThat(verified.content()).isEqualTo(CONTENT);
         assertThat(verified.payload().path("account").path("id").asLong()).isEqualTo(9);
         assertThat(verified.toString()).doesNotContain("example", "ReNaMeD");

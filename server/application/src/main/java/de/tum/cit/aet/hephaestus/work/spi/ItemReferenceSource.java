@@ -9,6 +9,23 @@ import org.jspecify.annotations.Nullable;
 
 /** A batch of workspace items for one reader. Omit an item unless the stored facts prove access. */
 public interface ItemReferenceSource {
+    /** This reader can repeat the entire preview from local data after other readers finish their provider calls. */
+    interface Local extends ItemReferenceSource {}
+
+    /** A provider check can authorize a batch once. Its proof rechecks local grants before disclosure. */
+    interface Live extends ItemReferenceSource {
+        Batch authorize(long workspaceId, long accountId, Collection<ItemRef> items);
+
+        @Override
+        default Map<Long, Preview> preview(long workspaceId, long accountId, Collection<ItemRef> items) {
+            return authorize(workspaceId, accountId, items).recheck();
+        }
+    }
+
+    interface Batch {
+        Map<Long, Preview> recheck();
+    }
+
     static Map<Long, Long> bySource(long workspaceId, Collection<ItemRef> items, ItemKind kind) {
         var ids = new HashMap<Long, Long>();
         for (var item : items) {

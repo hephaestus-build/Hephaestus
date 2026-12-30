@@ -198,7 +198,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveTheGroupOnTheConnectedInstanceWhenTheScopeHasAConnection() {
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB))
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                     .thenReturn(Optional.of(TEST_PROVIDER_ID));
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP_PATH, TEST_PROVIDER_ID))
                     .thenReturn(Optional.of(testOrg));
@@ -208,7 +208,8 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveNothingWhenTheScopeHasNoConnectedInstance() {
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                    .thenReturn(Optional.empty());
 
             assertThat(service.connectedOrganization(SCOPE_ID, GROUP_PATH)).isEmpty();
             verifyNoInteractions(organizationRepository);
@@ -216,7 +217,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldResolveNothingWhenTheGroupWasNotSyncedFromTheConnectedInstance() {
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB))
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
                     .thenReturn(Optional.of(TEST_PROVIDER_ID));
             when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP_PATH, TEST_PROVIDER_ID))
                     .thenReturn(Optional.empty());

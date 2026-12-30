@@ -136,10 +136,12 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query(
             value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds)"
                     + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))"
-                    + " AND (kind<>'docs.document' OR " + SourceItemsAdapter.OUTLINE_IMPORT + ")",
+                    + " AND (kind<>'docs.document' OR id = ANY(CAST(:documentItems AS bigint[])))",
             nativeQuery = true)
     List<Long> findWorkspaceIdsWithSources(
-            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);
+            @Param("kinds") Collection<String> kinds,
+            @Param("sourceIds") Long[] sourceIds,
+            @Param("documentItems") Long[] documentItems);
 
     @Modifying
     @Query(value = """

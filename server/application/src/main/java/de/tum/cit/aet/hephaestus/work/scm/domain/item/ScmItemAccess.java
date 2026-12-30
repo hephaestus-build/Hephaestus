@@ -78,12 +78,7 @@ public class ScmItemAccess {
     }
 
     private static Optional<ItemRef> find(long itemId, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        return stored.apply(itemId).map(item -> {
-            // The index removes the row of a withdrawn repository's work too: only the source confirms a deletion.
-            if (item.removed())
-                throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Item has left the workspace index");
-            return item.ref();
-        });
+        return stored.apply(itemId).filter(item -> !item.removed()).map(ItemIndexService.IndexedItem::ref);
     }
 
     private LongFunction<Optional<ItemIndexService.IndexedItem>> stored(long workspaceId) {
@@ -102,22 +97,28 @@ public class ScmItemAccess {
 
     /** {@link #parent} against {@code stored}, as {@link #require} reads it. */
     public ItemRef parent(ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
-        Long parentId = item.parentId();
-        if (parentId == null) throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Item has no parent");
-        ItemRef parent;
         try {
-            parent = find(parentId, stored)
+            return findParent(item, kind, stored)
                     .orElseThrow(() ->
                             new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item is unavailable"));
         } catch (ItemCaptureException removed) {
             if (removed.code() != ItemCaptureCode.ITEM_REMOVED) throw removed;
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item has been removed", removed);
         }
-        if (!Objects.equals(parent.connectionId(), item.connectionId())
-                || !Objects.equals(parent.sourceTool(), item.sourceTool())) throw invisible();
-        if (!parent.kind().equals(kind))
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent has the wrong kind");
-        return parent;
+    }
+
+    Optional<ItemRef> findParent(ItemRef item, ItemKind kind) {
+        return findParent(item, kind, stored(item.workspaceId()));
+    }
+
+    private static Optional<ItemRef> findParent(
+            ItemRef item, ItemKind kind, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
+        Long parentId = item.parentId();
+        if (parentId == null) return Optional.empty();
+        return find(parentId, stored)
+                .filter(parent -> parent.kind().equals(kind)
+                        && Objects.equals(parent.connectionId(), item.connectionId())
+                        && Objects.equals(parent.sourceTool(), item.sourceTool()));
     }
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {

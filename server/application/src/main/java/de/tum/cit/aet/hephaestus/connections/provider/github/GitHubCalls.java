@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.github;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryCalls;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -21,7 +21,22 @@ import org.springframework.http.ResponseEntity;
  * ways, but leaves at most once. A GraphQL client gives each of these failures as the cause of its
  * {@code GraphQlTransportException}.
  */
-public interface GitHubCalls extends RepositoryCalls<GitHubCalls.Access> {
+public interface GitHubCalls extends RepositoryLimits {
+    /**
+     * The sole active connection of this tool. Reads follow a renewed token and stop after a disconnect or reconnect.
+     *
+     * @throws IllegalStateException if the workspace has no usable connection of this tool
+     */
+    Access ofWorkspace(long workspaceId);
+
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
+
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
 

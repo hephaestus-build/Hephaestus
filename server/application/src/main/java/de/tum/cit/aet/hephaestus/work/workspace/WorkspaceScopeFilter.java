@@ -51,7 +51,7 @@ public class WorkspaceScopeFilter {
 
     /** GitHub installation discovery always reads github.com. */
     public boolean refusesNew(String nameWithOwner, @Nullable Long nativeId) {
-        return refusesNew(gitHubExclusions(), nameWithOwner, nativeId);
+        return refusesNew(installationExclusions(), nameWithOwner, nativeId);
     }
 
     /** Either the name or the ID can prevent discovery on the excluded server. */
@@ -74,11 +74,17 @@ public class WorkspaceScopeFilter {
     }
 
     public boolean excludesGitHubId(long nativeId) {
-        return gitHubExclusions().anyMatch(excluded -> excluded.hasId(nativeId));
+        return installationExclusions().anyMatch(excluded -> excluded.hasId(nativeId));
     }
 
-    private Stream<ExcludedRepository> gitHubExclusions() {
-        return exclusionsFor(IntegrationKind.GITHUB, "https://github.com");
+    private Stream<ExcludedRepository> installationExclusions() {
+        return excluded().filter(exclusion -> {
+            var provider = exclusion.kind().providerType();
+            return provider != null
+                    && provider.installationOrigin()
+                            .filter(origin -> ScmOrigin.same(origin, exclusion.serverUrl()))
+                            .isPresent();
+        });
     }
 
     private Stream<ExcludedRepository> exclusionsFor(IntegrationKind kind, String serverUrl) {
@@ -130,7 +136,7 @@ public class WorkspaceScopeFilter {
     public boolean isGitHubRepositoryAllowed(@Nullable String nameWithOwner, @Nullable Long nativeId) {
         return nameWithOwner != null
                 && isRepositoryAllowed(nameWithOwner)
-                && !isExcluded(gitHubExclusions(), nameWithOwner, nativeId);
+                && !isExcluded(installationExclusions(), nameWithOwner, nativeId);
     }
 
     public boolean isRepositoryAllowed(@Nullable String nameWithOwner) {

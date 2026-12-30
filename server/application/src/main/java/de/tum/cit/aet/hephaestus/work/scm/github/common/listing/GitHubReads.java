@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Refus
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,11 +52,11 @@ public class GitHubReads {
     private final GitHubGraphQlSyncCoordinator coordinator;
 
     public Optional<Grant> find(long workspaceId) {
-        Long target = ScmReadTarget.connectionId(workspaceId);
+        Long target = WorkReadTarget.connectionId(workspaceId);
         var selected = target == null ? sources.requestGrant(workspaceId) : sources.requestGrant(workspaceId, target);
         return selected.filter(grant -> {
             if (!IntegrationKind.GITHUB.path().equals(grant.connection().tool())) return false;
-            ScmReadTarget.requireTarget(workspaceId, grant.connection().connectionId());
+            WorkReadTarget.requireTarget(workspaceId, grant.connection().connectionId());
             SyncRunFence.requireSource(workspaceId, ConnectionFencingToken.from(grant));
             return true;
         });

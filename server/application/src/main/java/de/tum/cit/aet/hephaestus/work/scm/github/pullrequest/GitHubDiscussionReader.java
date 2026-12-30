@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.EmbeddedReviews
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,7 +57,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
 
     @Override
     public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
-        return ScmReadTarget.withConnection(
+        return WorkReadTarget.withConnection(
                 workspaceId, connectionId, () -> readDiscussion(workspaceId, connectionId, target));
     }
 

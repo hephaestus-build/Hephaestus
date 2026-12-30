@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,7 +48,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private static final ItemKind KIND = new ItemKind("docs.document");
     private final WorkDirectoryIndex index = mock(WorkDirectoryIndex.class);
     private final PersonAct person = mock(PersonAct.class);
-    private final ItemReferenceSource reader = mock(ItemReferenceSource.class);
+    private final ItemReferenceSource.Local reader = mock(ItemReferenceSource.Local.class);
+    private final WorkRelations links = mock(WorkRelations.class);
     private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
     private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
@@ -69,7 +71,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 new IntegrationManifestRegistry(List.of(manifest)),
                 words,
                 List.of(reader),
-                List.of(),
+                List.of(links),
                 outcomes,
                 new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false)),
                 Clock.systemUTC());
@@ -107,6 +109,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(index.page(4, person, withheld.getLast().id())).thenReturn(rows);
         when(reader.preview(4, 9, rows.stream().map(Candidate::ref).toList()))
                 .thenReturn(Map.of(90L, preview(7), 88L, preview(8), 87L, preview(7)));
+        when(reader.preview(4, 9, List.of(row(90, null).ref(), row(87, null).ref())))
+                .thenReturn(Map.of(90L, preview(7), 87L, preview(7)));
+        when(reader.preview(4, 9, List.of(row(87, null).ref()))).thenReturn(Map.of(87L, preview(7)));
+        when(reader.preview(4, 9, List.of(row(90, null).ref()))).thenReturn(Map.of(90L, preview(7)));
         var page = work.list(4, person, null, 1);
         assertThat(page.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("90");
         var cursor = Objects.requireNonNull(page.nextCursor());
@@ -145,6 +151,14 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         for (var child : children) if (child.id() > 3) admitted.put(child.id(), preview(7));
         when(reader.preview(4, 9, children.stream().map(Candidate::ref).toList()))
                 .thenReturn(admitted);
+        var selected = new LinkedHashMap<Long, Candidate>();
+        selected.put(root.id(), root);
+        children.stream().skip(1).limit(10).forEach(child -> selected.put(child.id(), child));
+        when(index.current(4, person, List.copyOf(selected.keySet()))).thenReturn(selected);
+        var checked = new HashMap<>(admitted);
+        checked.put(2L, preview(7));
+        when(reader.preview(4, 9, selected.values().stream().map(Candidate::ref).toList()))
+                .thenReturn(checked);
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
                 UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1));
         when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
@@ -156,6 +170,43 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(opened.relations().getFirst().item().id()).isEqualTo("4");
         assertThatThrownBy(() -> work.detail(4, person, "2")).isInstanceOf(EntityNotFoundException.class);
         verify(outcomes).forReader(4, 9, List.of(2L));
+    }
+
+    @Test
+    void shouldWithholdLinkedAndChildWorkWhenTheirSourceAccessEndsBeforeTheResponse() {
+        var root = row(9, null);
+        var linked = row(8, null);
+        var child = row(7, 9L);
+        var reference = (ProviderReference.Visible) preview(7).reference();
+        var peer = new AdmittedWorkItemDTO("8", KIND.value(), reference, Instant.EPOCH, "UPDATED");
+        when(index.item(4, person, 9)).thenReturn(Optional.of(root));
+        when(reader.preview(4, 9, List.of(root.ref()))).thenReturn(Map.of(9L, preview(7)));
+        when(links.related(root.ref(), 9, reference, "r42", 10))
+                .thenReturn(List.of(new WorkRelationDTO(WorkRelationKind.CLOSES, peer)));
+        when(index.children(4, person, 9, 7, Long.MAX_VALUE)).thenReturn(List.of(child));
+        when(reader.preview(4, 9, List.of(child.ref()))).thenReturn(Map.of(7L, preview(7)));
+        when(index.current(4, person, List.of(9L, 7L, 8L))).thenReturn(Map.of(9L, root, 8L, linked, 7L, child));
+        when(reader.preview(4, 9, List.of(root.ref(), child.ref(), linked.ref())))
+                .thenReturn(Map.of(9L, preview(7), 8L, preview(7), 7L, preview(7)))
+                .thenReturn(Map.of(9L, preview(7)))
+                .thenReturn(Map.of(8L, preview(7), 7L, preview(7)));
+        assertThat(work.detail(4, person, "9").relations())
+                .extracting(WorkRelationDTO::kind)
+                .containsExactly(WorkRelationKind.CLOSES, WorkRelationKind.CHILD);
+        assertThat(work.detail(4, person, "9").relations()).isEmpty();
+        assertThatThrownBy(() -> work.detail(4, person, "9")).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldNeverUseARevokedPreviewToProveAnotherPage() {
+        var rows = List.of(row(9, null), row(8, null));
+        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(rows);
+        when(reader.preview(4, 9, rows.stream().map(Candidate::ref).toList()))
+                .thenReturn(Map.of(9L, preview(7), 8L, preview(7)))
+                .thenReturn(Map.of(9L, preview(7)));
+        var page = work.list(4, person, null, 1);
+        assertThat(page.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("9");
+        assertThat(page.nextCursor()).isNull();
     }
 
     @Test

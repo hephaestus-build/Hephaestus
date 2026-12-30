@@ -12,13 +12,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class SourceItemsAdapter implements SourceItems {
-    // PersonScope records Outline mirror ids. Another document adapter can use the same local numbers.
-    static final String OUTLINE_IMPORT = """
-            item.source_tool='OUTLINE' AND EXISTS (SELECT FROM outline_document d WHERE
-                (d.workspace_id,d.connection_id,d.id)=(item.workspace_id,item.connection_id,item.source_id))
-            """;
-
     private final NamedParameterJdbcTemplate jdbc;
+    private final DocumentImports imports;
 
     @Override
     @WorkspaceAgnostic("A person's source ids bound the search for copies in every workspace that holds their work")
@@ -30,8 +25,7 @@ public class SourceItemsAdapter implements SourceItems {
                     SELECT workspace_id, id, connection_id, source_tool FROM item
                     WHERE (kind IN ('scm.issue','scm.pull_request') AND source_id=ANY(:issues))
                        OR (kind='chat.thread' AND source_id=ANY(:threads))
-                       OR (kind='docs.document' AND source_id=ANY(:documents) AND\s""" + OUTLINE_IMPORT + """
-                       )
+                       OR (kind='docs.document' AND id=ANY(:documentItems))
                 )
                 SELECT workspace_id, id, bool_or(direct) FROM (
                     SELECT workspace_id, id, true AS direct FROM sources
@@ -45,7 +39,9 @@ public class SourceItemsAdapter implements SourceItems {
                 Map.of(
                         "issues", new SqlArrayValue("bigint", issuesAndPullRequests.toArray()),
                         "threads", new SqlArrayValue("bigint", threads.toArray()),
-                        "documents", new SqlArrayValue("bigint", documents.toArray())),
+                        "documentItems",
+                                new SqlArrayValue(
+                                        "bigint", imports.itemIds(documents).toArray())),
                 (row, index) -> new Match(row.getLong(1), row.getLong(2), row.getBoolean(3)));
     }
 }

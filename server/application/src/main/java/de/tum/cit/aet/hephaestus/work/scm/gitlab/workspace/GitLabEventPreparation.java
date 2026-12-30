@@ -9,8 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendant
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -156,18 +156,25 @@ public class GitLabEventPreparation {
         }
         long workspaceId = Objects.requireNonNull(event.workspaceId());
         Long connectionId = event.connectionId();
+        var proof = event.connection();
         if (connectionId == null
-                || !(event.connection() instanceof VerifiedJson proof)
-                || !proof.content().equals(event.content())) return new Answer.Skipped();
-        return ScmReadTarget.withConnection(
-                workspaceId, connectionId, () -> prepare(workspaceId, connectionId, proof, attempt, handling));
+                || !(proof instanceof ParsedPayload parsed)
+                || !parsed.content().equals(event.content())) return new Answer.Skipped();
+        return WorkReadTarget.withConnection(
+                workspaceId,
+                connectionId,
+                () -> prepare(workspaceId, connectionId, proof, parsed.payload(), attempt, handling));
     }
 
     private Answer prepare(
-            long workspaceId, long connectionId, VerifiedJson proof, EventSteps attempt, Supplier<Answer> handling) {
+            long workspaceId,
+            long connectionId,
+            Event.Connection proof,
+            JsonNode payload,
+            EventSteps attempt,
+            Supplier<Answer> handling) {
         AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, connectionId, proof));
         if (known == null) return new Answer.Skipped();
-        JsonNode payload = proof.payload();
         // The hook covers only projects of the group. One outside the stored path means that the group can have
         // another.
         AdmittedRoute route =

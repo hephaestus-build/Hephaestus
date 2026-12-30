@@ -76,7 +76,7 @@ public class GitLabOrganizationLinkService {
      */
     @Transactional(readOnly = true)
     public Optional<Long> connectedGroupId(long scopeId) {
-        return ScmReadTarget.active(sources, scopeId, IntegrationKind.GITLAB).flatMap(GroupFacts::groupOf);
+        return activeSource(scopeId).flatMap(GroupFacts::groupOf);
     }
 
     /** The stored row of a connected group; empty until the group sync stored it. */
@@ -88,6 +88,10 @@ public class GitLabOrganizationLinkService {
     /** The scope's active connection, which names the group; empty without one. */
     @Transactional(readOnly = true)
     public Optional<ActiveConnection> connectedGroup(long scopeId) {
+        return activeSource(scopeId);
+    }
+
+    private Optional<ActiveConnection> activeSource(long scopeId) {
         return ScmReadTarget.active(sources, scopeId, IntegrationKind.GITLAB);
     }
 
@@ -131,7 +135,7 @@ public class GitLabOrganizationLinkService {
         if (path == null || providerId == null || repository.getId() == null) {
             return false;
         }
-        return connectedGroup(scopeId)
+        return activeSource(scopeId)
                 .filter(source -> monitors.monitorsOfRepository(scopeId, repository.getId()).stream()
                         .anyMatch(monitor -> monitor.getConnectionId() == source.connectionId()))
                 .map(source -> {
@@ -163,7 +167,7 @@ public class GitLabOrganizationLinkService {
                 .filter(providerId -> organizationRepository
                         .findByLoginIgnoreCaseAndProviderId(groupPath, providerId)
                         .map(organization -> ownsGroup(scopeId, organization))
-                        .orElseGet(() -> connectedGroup(scopeId)
+                        .orElseGet(() -> activeSource(scopeId)
                                 .filter(source -> providerAccounts
                                         .organizationId(scopeId, source.connectionId())
                                         .isEmpty())
@@ -188,7 +192,7 @@ public class GitLabOrganizationLinkService {
                         .equals(ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB))) {
             return false;
         }
-        return connectedGroup(scopeId)
+        return activeSource(scopeId)
                 .map(source -> {
                     Organization linked = providerAccounts
                             .organizationId(scopeId, source.connectionId())
@@ -205,7 +209,7 @@ public class GitLabOrganizationLinkService {
 
     @Transactional
     public void link(Workspace workspace) {
-        var source = connectedGroup(workspace.getId()).orElse(null);
+        var source = activeSource(workspace.getId()).orElse(null);
         if (source == null) return;
         String login = source.accountPath();
         if (providerAccounts

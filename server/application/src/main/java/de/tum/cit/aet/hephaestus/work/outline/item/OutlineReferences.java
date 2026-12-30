@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Local {
+public class OutlineReferences implements ItemReferenceSource.Local, EvidenceReader.Local {
     private final Outline sources;
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;

@@ -69,7 +69,7 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
         Repository repository = repository();
         pullRequest(repository);
         var repositorySources = mock(RepositorySources.class);
-        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITHUB))
+        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITHUB.path()))
                 .thenReturn(Optional.ofNullable(repository.getProviderId()));
         var repair = new GitHubBackfillRepair(
                 repositories,

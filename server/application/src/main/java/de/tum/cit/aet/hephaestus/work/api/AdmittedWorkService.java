@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
@@ -23,8 +24,12 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -53,11 +58,8 @@ class AdmittedWorkService {
         long accountId = act.requireSelf();
         long before = cursor == null ? Long.MAX_VALUE : position(workspaceId, accountId, cursor);
         var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
-        var current = index.current(
-                workspaceId,
-                act,
-                visible.stream().map(row -> row.ref().itemId()).toList());
-        visible.removeIf(row -> !row.stillVisible(current.get(row.ref().itemId())));
+        var current = recheck(workspaceId, act, visible, List.of());
+        visible.removeIf(row -> !current.containsKey(row.ref().itemId()));
         var page = visible.stream().limit(size).map(Admitted::item).toList();
         return new CursorPageDTO<>(
                 page,
@@ -75,6 +77,8 @@ class AdmittedWorkService {
             throw unavailable();
         }
         var root = one(workspaceId, act, id).orElseThrow(AdmittedWorkService::unavailable);
+        var roots = new ArrayList<Admitted>();
+        roots.add(root);
         var relations = new ArrayList<WorkRelationDTO>();
         var connection = root.ref().connectionId();
         if (connection != null) {
@@ -82,7 +86,10 @@ class AdmittedWorkService {
             if (parent != null)
                 one(workspaceId, act, parent)
                         .filter(other -> sameOrigin(root, other))
-                        .ifPresent(other -> relations.add(new WorkRelationDTO(WorkRelationKind.PARENT, other.item())));
+                        .ifPresent(other -> {
+                            roots.add(other);
+                            relations.add(new WorkRelationDTO(WorkRelationKind.PARENT, other.item()));
+                        });
             for (var source : links) {
                 if (relations.size() == MAX_RELATIONS) break;
                 relations.addAll(source.related(
@@ -100,19 +107,22 @@ class AdmittedWorkService {
                         MAX_RELATIONS - relations.size(),
                         key -> index.children(workspaceId, act, id, connection, key));
                 for (var child : children) {
-                    if (sameOrigin(root, child))
+                    if (sameOrigin(root, child)) {
+                        roots.add(child);
                         relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
+                    }
                 }
             }
         }
         var outcome =
                 outcomes.forReader(workspaceId, act.requireSelf(), List.of(id)).get(id);
         var discussion = discussion(root.ref(), act.requireSelf());
-        var ids = new ArrayList<Long>();
-        ids.add(id);
-        for (var relation : relations) ids.add(Long.valueOf(relation.item().id()));
-        var current = index.current(workspaceId, act, ids);
-        if (!root.stillVisible(current.get(id))) throw unavailable();
+        var current = recheck(
+                workspaceId,
+                act,
+                roots,
+                relations.stream().map(WorkRelationDTO::item).toList());
+        if (!current.containsKey(id)) throw unavailable();
         relations.removeIf(
                 relation -> !current.containsKey(Long.valueOf(relation.item().id())));
         return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome, discussion);
@@ -162,17 +172,53 @@ class AdmittedWorkService {
         return result;
     }
 
-    private record Admitted(
-            ItemRef ref, AdmittedWorkItemDTO item, @Nullable String revision) {
-        boolean stillVisible(@Nullable Candidate current) {
-            if (current == null || !current.ref().equals(ref)) return false;
-            var version = current.version();
-            return ref.connectionId() != null
-                    || (version != null && version.toString().equals(revision));
+    record Admitted(
+            ItemRef ref,
+            AdmittedWorkItemDTO item,
+            @Nullable String revision,
+            @Nullable Batch proof) {
+        boolean matches(@Nullable Admitted current) {
+            return current != null
+                    && ref.equals(current.ref())
+                    && item.equals(current.item())
+                    && Objects.equals(revision, current.revision());
         }
     }
 
-    private List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
+    /** Recheck the page, its lookahead and both ends of each link after all provider I/O. */
+    Map<Long, Candidate> recheck(
+            long workspaceId, PersonAct act, List<Admitted> roots, List<AdmittedWorkItemDTO> peers) {
+        var ids = new LinkedHashSet<Long>();
+        var proofs = new LinkedHashSet<Batch>();
+        for (var root : roots) {
+            ids.add(root.ref().itemId());
+            if (root.proof() != null) proofs.add(root.proof());
+        }
+        for (var peer : peers) ids.add(Long.valueOf(peer.id()));
+        var current = new HashMap<>(index.current(workspaceId, act, List.copyOf(ids)));
+        var checked = new HashMap<Long, Admitted>();
+        var rows = ids.stream().map(current::get).filter(Objects::nonNull).toList();
+        for (var row : read(workspaceId, act.requireSelf(), rows, proofs)) {
+            checked.put(row.ref().itemId(), row);
+        }
+        for (var root : roots) {
+            long id = root.ref().itemId();
+            if (!root.matches(checked.get(id))) current.remove(id);
+        }
+        for (var peer : peers) {
+            long id = Long.parseLong(peer.id());
+            var row = checked.get(id);
+            if (row == null || !peer.equals(row.item())) current.remove(id);
+        }
+        return current;
+    }
+
+    List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
+        return read(workspaceId, accountId, rows, null);
+    }
+
+    private List<Admitted> read(long workspaceId, long accountId, List<Candidate> rows, @Nullable Set<Batch> proofs) {
+        var live = new HashMap<Long, Batch>();
         var imports = new ArrayList<ItemRef>();
         var previews = new HashMap<Long, Preview>();
         for (var row : rows) {
@@ -192,20 +238,17 @@ class AdmittedWorkService {
         if (!imports.isEmpty()) {
             var batch = List.copyOf(imports);
             for (var reader : readers) {
-                var found = reader.preview(workspaceId, accountId, batch);
-                for (var ref : batch) {
-                    var value = found.get(ref.itemId());
-                    if (value != null
-                            && value.reference() instanceof ProviderReference.Visible visible
-                            && visible.kind().equals(ref.kind().value())
-                            && visible.origin().provider().equals(ref.sourceTool())
-                            && visible.origin().sourceKey().equals(String.valueOf(ref.connectionId()))) {
-                        previews.merge(
-                                ref.itemId(),
-                                value,
-                                (left, right) -> new Preview(ProviderReference.UNAVAILABLE, null, null));
-                    }
+                if (reader instanceof ItemReferenceSource.Local) {
+                    merge(batch, previews, reader.preview(workspaceId, accountId, batch));
+                } else if (proofs == null && reader instanceof ItemReferenceSource.Live source) {
+                    var proof = source.authorize(workspaceId, accountId, batch);
+                    var found = proof.recheck();
+                    merge(batch, previews, found);
+                    found.keySet().forEach(id -> live.put(id, proof));
                 }
+            }
+            if (proofs != null) {
+                for (var proof : proofs) merge(batch, previews, proof.recheck());
             }
         }
         var result = new ArrayList<Admitted>();
@@ -223,9 +266,23 @@ class AdmittedWorkService {
                     visible,
                     preview.lastActivityAt(),
                     preview.lastActivityAt() == null ? null : preview.lastActivityKind());
-            result.add(new Admitted(row.ref(), item, preview.revision()));
+            result.add(new Admitted(row.ref(), item, preview.revision(), live.get(row.id())));
         }
         return result;
+    }
+
+    private static void merge(List<ItemRef> batch, Map<Long, Preview> previews, Map<Long, Preview> found) {
+        for (var ref : batch) {
+            var value = found.get(ref.itemId());
+            if (value != null
+                    && value.reference() instanceof ProviderReference.Visible visible
+                    && visible.kind().equals(ref.kind().value())
+                    && visible.origin().provider().equals(ref.sourceTool())
+                    && visible.origin().sourceKey().equals(String.valueOf(ref.connectionId()))) {
+                previews.merge(
+                        ref.itemId(), value, (left, right) -> new Preview(ProviderReference.UNAVAILABLE, null, null));
+            }
+        }
     }
 
     private Optional<Preview> submitted(Candidate row) {

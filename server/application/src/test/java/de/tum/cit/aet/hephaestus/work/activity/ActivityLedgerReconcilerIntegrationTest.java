@@ -18,12 +18,12 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -239,13 +239,13 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         event(workspaceId, ActivityEventType.ISSUE_CREATED, "issue", pr);
 
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
-        assertThat(ScmReadTarget.withConnection(
+        assertThat(WorkReadTarget.withConnection(
                         workspaceId, second, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
                 .isOne();
         assertThat(connectionsFor(ActivityEventType.PULL_REQUEST_OPENED)).containsExactly(second);
         assertThat(connectionsFor(ActivityEventType.ISSUE_CREATED)).containsExactly(first);
 
-        assertThat(ScmReadTarget.withConnection(
+        assertThat(WorkReadTarget.withConnection(
                         workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
                 .isOne();
         assertThat(connectionsFor(ActivityEventType.PULL_REQUEST_OPENED)).containsExactlyInAnyOrder(first, second);
@@ -262,7 +262,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE repository_to_monitor SET native_id=2 WHERE workspace_id=? AND id=?", workspaceId, monitorId);
 
-        assertThat(ScmReadTarget.withConnection(
+        assertThat(WorkReadTarget.withConnection(
                         workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)))
                 .isZero();
         assertThat(keys(workspaceId)).isEmpty();
@@ -292,7 +292,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         tx.executeWithoutResult(status -> publisher.publishEvent(delivery));
         assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENT_CREATED)).isEmpty();
         for (long connection : List.of(second, first)) {
-            tx.executeWithoutResult(status -> ScmReadTarget.withConnection(workspaceId, connection, () -> {
+            tx.executeWithoutResult(status -> WorkReadTarget.withConnection(workspaceId, connection, () -> {
                 publisher.publishEvent(delivery);
                 return true;
             }));
@@ -317,7 +317,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         var tx = new TransactionTemplate(transactions);
         var change = HeldTransaction.holdIn(
                 tx, jdbc, () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(), () -> {
-                    ScmReadTarget.withConnection(workspaceId, first, () -> {
+                    WorkReadTarget.withConnection(workspaceId, first, () -> {
                         publisher.publishEvent(new ScmDomainEvent.CommentCreated(
                                 new ScmEventPayload.CommentData(10L, "Note", null, authorId, at, at, pr, repositoryId),
                                 pr,
@@ -330,7 +330,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         SELECT workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths FROM stopped
                         """, workspaceId, monitorId);
                 });
-        var repair = CompletableFuture.supplyAsync(() -> ScmReadTarget.withConnection(
+        var repair = CompletableFuture.supplyAsync(() -> WorkReadTarget.withConnection(
                 workspaceId, first, () -> reconciler.reconcileRepository(workspaceId, repositoryId)));
         change.commitAfter(repair);
         assertThat(repair.get(20, TimeUnit.SECONDS)).isZero();

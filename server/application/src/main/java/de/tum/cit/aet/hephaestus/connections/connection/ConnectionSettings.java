@@ -41,11 +41,13 @@ public class ConnectionSettings {
 
     @Transactional
     public Optional<Connection> update(WorkspaceConnectionRef ref, UnaryOperator<ConnectionConfig> mutator) {
-        return updateLocked(
-                connectionRepository
-                        .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                        .filter(row -> row.getKind().equals(ref.kind()) && row.getState() == ConnectionState.ACTIVE),
-                mutator);
+        return updateLocked(active(ref), mutator);
+    }
+
+    private Optional<Connection> active(WorkspaceConnectionRef ref) {
+        return connectionRepository
+                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                .filter(row -> row.getKind().equals(ref.kind()) && row.getState() == ConnectionState.ACTIVE);
     }
 
     private Optional<Connection> updateLocked(Optional<Connection> selected, UnaryOperator<ConnectionConfig> mutator) {
@@ -86,7 +88,7 @@ public class ConnectionSettings {
     @Transactional
     public void recordTokenOrganization(
             WorkspaceConnectionRef ref, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
-        update(ref, bind)
+        updateLocked(active(ref), bind)
                 .filter(c -> Long.toString(nativeId).equals(c.getConfig().tokenAccountId()))
                 .ifPresent(c -> c.confirmRoot(new Connection.Root(nativeId, AccountType.ORG, path, null)));
     }

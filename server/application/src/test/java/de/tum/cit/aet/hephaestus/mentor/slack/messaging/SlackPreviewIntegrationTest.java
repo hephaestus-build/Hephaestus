@@ -156,6 +156,11 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(one.value()).hasSize(1);
         assertThat(many.value()).hasSize(100);
         assertThat(many.statements()).isPositive().isEqualTo(one.statements());
-        verify(slack, times(3)).memberPageOnce(grant, "C1", null, 200);
+        var proof = references.authorize(ws, account, page);
+        assertThat(proof.recheck()).hasSize(100);
+        channels.revokeConsent(ws, "C1");
+        assertThat(proof.recheck()).isEmpty();
+        verify(slack, times(4)).channelAccess(grant, "C1", "U1");
+        verify(slack, times(4)).memberPageOnce(grant, "C1", null, 200);
     }
 }

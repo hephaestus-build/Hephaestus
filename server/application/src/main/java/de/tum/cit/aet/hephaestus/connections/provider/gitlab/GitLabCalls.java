@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryCalls;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Consumer;
@@ -22,7 +22,7 @@ import org.springframework.http.ResponseEntity;
  * the job waits. Every other refusal ends it with a {@code WebClientResponseException}. A write ends in the same two
  * ways, but leaves at most once.
  */
-public interface GitLabCalls extends RepositoryCalls<GitLabCalls.Access> {
+public interface GitLabCalls extends RepositoryLimits {
 
     /** The numeric part of a GitLab global ID. */
     static long extractNumericId(String globalId) {
@@ -31,6 +31,21 @@ public interface GitLabCalls extends RepositoryCalls<GitLabCalls.Access> {
 
     /** The configured address for links and identity checks. It can be blank or end in a slash. */
     String defaultServerUrl();
+
+    /**
+     * The sole active connection of this tool. Reads follow a renewed token and stop after a disconnect or reconnect.
+     *
+     * @throws IllegalStateException if the workspace has no usable connection of this tool
+     */
+    Access ofWorkspace(long workspaceId);
+
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
 
     /** Only this connection and credential may serve the request, including retries. */
     Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);

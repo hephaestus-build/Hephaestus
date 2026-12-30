@@ -36,7 +36,7 @@ public class GitHubGraphQlClientProvider {
 
     /** @throws IllegalStateException if the scope has no active GitHub connection with a usable credential */
     public HttpGraphQlClient forScope(Long scopeId, Duration longest) {
-        return ScmReadTarget.access(gitHub, scopeId).graphQl(longest);
+        return GitHubReadTarget.access(gitHub, scopeId).graphQl(longest);
     }
 
     /** As {@link #forScope(Long, Duration)}, for the connection that the caller has read already. */

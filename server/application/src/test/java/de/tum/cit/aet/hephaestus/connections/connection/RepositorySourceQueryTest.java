@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources.Missing;
@@ -28,6 +29,16 @@ class RepositorySourceQueryTest extends BaseUnitTest {
     private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final RepositorySourceQuery query =
             new RepositorySourceQuery(sources, providers, connections, TestTool.catalog());
+
+    @Test
+    void shouldResolveOnlyTheExactToolPath() {
+        when(sources.findActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(10L, 41L, SERVER)));
+        when(providers.findId(IdentityProviderType.GITLAB, SERVER)).thenReturn(Optional.of(7L));
+
+        assertThat(query.providerId(1L, "gitlab")).contains(7L);
+        assertThat(query.providerId(1L, "GITLAB")).isEmpty();
+        assertThat(query.providerId(1L, "unknown")).isEmpty();
+    }
 
     @Test
     void shouldCaptureOnlyTheNamedConnectionWhenTwoGroupsShareAServer() {

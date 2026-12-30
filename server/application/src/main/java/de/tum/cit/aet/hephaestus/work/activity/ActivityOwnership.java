@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -41,6 +41,6 @@ interface ActivityOwnership {
             @Param("connectionId") @Nullable Long connectionId);
 
     default Optional<Owner> owner(long workspaceId, long repositoryId) {
-        return owner(workspaceId, repositoryId, ScmReadTarget.connectionId(workspaceId));
+        return owner(workspaceId, repositoryId, WorkReadTarget.connectionId(workspaceId));
     }
 }

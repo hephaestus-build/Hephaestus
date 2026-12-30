@@ -44,7 +44,7 @@ public class GitLabGraphQlClientProvider {
      * @throws IllegalStateException if the workspace has no active connection or no stored token
      */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
-        return ScmReadTarget.access(gitlab, workspaceId).graphQl(longest);
+        return GitLabReadTarget.access(gitlab, workspaceId).graphQl(longest);
     }
 
     public HttpGraphQlClient forConnection(long workspaceId, ConnectionFencingToken grant, Duration longest) {
@@ -53,7 +53,7 @@ public class GitLabGraphQlClientProvider {
 
     /** As {@link #forScope(Long, Duration)}, with the time of each answer: {@link GitLabCalls.Access#datedGraphQl}. */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest, Consumer<Instant> answeredAt) {
-        return ScmReadTarget.access(gitlab, workspaceId).datedGraphQl(longest, answeredAt);
+        return GitLabReadTarget.access(gitlab, workspaceId).datedGraphQl(longest, answeredAt);
     }
 
     /** Before the next page of a job: waits for the new window when the count of the token is nearly spent. */

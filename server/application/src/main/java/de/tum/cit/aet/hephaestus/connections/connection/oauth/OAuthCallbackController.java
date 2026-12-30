@@ -397,7 +397,9 @@ public class OAuthCallbackController {
         }
         var landing =
                 UriComponentsBuilder.fromUriString(properties.successRedirect()).queryParam("kind", kind.name());
-        if (kind.equals(IntegrationKind.GITHUB)) landing.queryParam("connectionId", stored.getId());
+        if (kind.providerType() != null
+                && kind.providerType().installationOrigin().isPresent())
+            landing.queryParam("connectionId", stored.getId());
         return redirect(landing.build(true).toUriString());
     }
 

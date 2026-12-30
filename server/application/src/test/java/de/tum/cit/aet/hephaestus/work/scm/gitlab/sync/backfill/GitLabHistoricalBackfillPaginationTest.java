@@ -376,7 +376,8 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             var repositories = mock(RepositoryRepository.class);
             when(repositories.findByNativeIdAndProviderId(1L, 20L)).thenReturn(Optional.of(repository));
             var repositorySources = mock(RepositorySources.class);
-            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.of(20L));
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                    .thenReturn(Optional.of(20L));
 
             when(targets.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                     .thenAnswer(invocation -> Optional.of(new SyncSession(

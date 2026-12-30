@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -22,6 +24,7 @@ public class AdmittedWorkController {
     private final AdmittedWorkService work;
 
     @GetMapping
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "listWorkItems", summary = "List work you can read, newest additions first")
     public CursorPageDTO<AdmittedWorkItemDTO> listWorkItems(
@@ -32,6 +35,7 @@ public class AdmittedWorkController {
     }
 
     @GetMapping("/{itemId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "getWorkItem", summary = "Read one item and its related work")
     public AdmittedWorkDetailDTO getWorkItem(WorkspaceContext workspace, @PathVariable String itemId) {

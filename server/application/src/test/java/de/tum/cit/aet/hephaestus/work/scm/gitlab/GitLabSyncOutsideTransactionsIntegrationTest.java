@@ -104,7 +104,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl(SERVER + "/outside-group-" + unique);
         organization.setProviderId(Objects.requireNonNull(provider.getId()));
         group = organizations.saveAndFlush(organization);
-        when(repositorySources.providerId(scopeId, IntegrationKind.GITLAB))
+        when(repositorySources.providerId(scopeId, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
 
         // A filter answers from the script, so no request leaves the test.

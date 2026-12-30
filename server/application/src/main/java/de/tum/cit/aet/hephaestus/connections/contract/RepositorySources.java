@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -10,8 +9,8 @@ public interface RepositorySources {
     /** The registered identity provider of the sole active source. */
     Optional<Long> providerId(long workspaceId);
 
-    /** The registered identity provider of the sole active source of this kind. */
-    Optional<Long> providerId(long workspaceId, IntegrationKind kind);
+    /** The registered identity provider of the sole active source of this tool. */
+    Optional<Long> providerId(long workspaceId, String tool);
 
     /** Registered provider IDs by active connection ID. Server aliases stay separate. */
     Map<Long, Long> providerIds(long workspaceId);

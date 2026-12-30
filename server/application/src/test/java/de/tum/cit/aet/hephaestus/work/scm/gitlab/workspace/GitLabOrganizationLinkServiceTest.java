@@ -127,10 +127,10 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 .when(providerAccounts.providerAccount(OWNER, 7L))
                 .thenReturn(Optional.of(new WorkspaceProviderAccounts.ProviderAccount(GROUP)));
         lenient()
-                .when(repositorySources.providerId(OWNER, IntegrationKind.GITLAB))
+                .when(repositorySources.providerId(OWNER, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
-                .when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB))
+                .when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(PROVIDER_ID));
         lenient()
                 .when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID))
@@ -169,7 +169,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         onOtherInstance.setId(6L);
         onOtherInstance.setLogin(GROUP);
         onOtherInstance.setProviderId(PROVIDER_ID + 1);
-        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB)).thenReturn(Optional.of(PROVIDER_ID + 1));
+        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(PROVIDER_ID + 1));
         when(organizationRepository.findByLoginIgnoreCaseAndProviderId(GROUP, PROVIDER_ID + 1))
                 .thenReturn(Optional.of(onOtherInstance));
         when(locks.hold(SECOND, FENCING_TOKEN)).thenReturn(Optional.of(new LockedConnection(FENCING_TOKEN, 0)));
@@ -185,7 +186,8 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldLinkNothingWithoutAnActiveConnection() {
-        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        when(repositorySources.providerId(SECOND, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.empty());
         Workspace second = workspace(SECOND);
 
         service.link(second);

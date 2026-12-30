@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
@@ -119,7 +118,8 @@ class AdmittedSourceOperations implements SourceOperations {
         if (work.length() > 19) return Optional.empty();
         long id = Long.parseLong(work);
         if (id <= 0 || !Long.toString(id).equals(work)) return Optional.empty();
-        var audience = ReviewAudience.valueOf(access.audience());
+        var audience = access.audience();
+        if (!Set.of("BOARD", "PERSONAL", "OPERATIONAL").contains(audience)) return Optional.empty();
         if (!mayServe(access, audience, requestedAt)) return Optional.empty();
         var indexed = items.find(access.workspaceId(), id);
         if (indexed.isEmpty() || indexed.get().removed()) return Optional.empty();
@@ -127,7 +127,7 @@ class AdmittedSourceOperations implements SourceOperations {
         if (item.workspaceId() != access.workspaceId()
                 || item.itemId() != id
                 || !Objects.equals(indexed.get().connectionId(), item.connectionId())
-                || item.kind().isCapturedWork() != (audience == ReviewAudience.BOARD)) return Optional.empty();
+                || item.kind().isCapturedWork() != audience.equals("BOARD")) return Optional.empty();
 
         var tool = item.sourceTool();
         var origin = tool == null
@@ -142,20 +142,20 @@ class AdmittedSourceOperations implements SourceOperations {
         var purpose = access.ownerKind().equals("mentor")
                 ? SourceUsePurpose.CONVERSATIONAL_MENTORING
                 : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-        var operation = descriptors
-                .descriptorFor(item.kind())
-                .flatMap(descriptor ->
-                        SourceOperation.declare(manifest.get(), descriptor, tool == null, purpose, catalog.current()));
+        var descriptor = descriptors.descriptorFor(item.kind());
+        if (descriptor.isEmpty()) return Optional.empty();
+        var operation =
+                SourceOperation.declare(manifest.get(), descriptor.get(), tool == null, purpose, catalog.current());
         if (operation.isEmpty()) return Optional.empty();
         var source = sources.findSource(item);
         if (source.isEmpty()) return Optional.empty();
         var check = ItemSourceAccess.owner(permissions, item);
         if (check.isEmpty() || !check.get().permits(item, purpose)) return Optional.empty();
-        return dependencies(item).map(keys -> new Read(item, source.get(), operation.get(), keys));
+        return dependencies(item, descriptor.get()).map(keys -> new Read(item, source.get(), operation.get(), keys));
     }
 
     /** Erasing an ancestor also retires any snapshot of its children. */
-    private Optional<List<String>> dependencies(ItemRef item) {
+    private Optional<List<String>> dependencies(ItemRef item, ItemDescriptor descriptor) {
         long workspace = item.workspaceId();
         var keys = new ArrayList<String>();
         keys.add(SourceDependencies.item(workspace, item.itemId()));
@@ -163,17 +163,13 @@ class AdmittedSourceOperations implements SourceOperations {
         if (connection != null)
             keys.add(SourceDependencies.connection(workspace, connection, Objects.requireNonNull(item.sourceTool())));
         var ancestor = item;
-        if (ancestor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            var change = parent(ancestor, ScmItemEvents.PULL_REQUEST);
-            if (change.isEmpty()) return Optional.empty();
-            ancestor = change.get();
-            keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
-        }
-        if (ancestor.kind().isRepositoryWork() && !ancestor.kind().equals(ScmItemEvents.REPOSITORY)) {
-            var repository = parent(ancestor, ScmItemEvents.REPOSITORY);
-            if (repository.isEmpty()) return Optional.empty();
-            ancestor = repository.get();
-            keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
+        if (descriptor instanceof ItemDescriptor.Child child) {
+            for (var kind : child.ancestors()) {
+                var next = parent(ancestor, kind);
+                if (next.isEmpty()) return Optional.empty();
+                ancestor = next.get();
+                keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
+            }
         }
         return ancestor.parentId() == null ? Optional.of(keys) : Optional.empty();
     }
@@ -191,17 +187,17 @@ class AdmittedSourceOperations implements SourceOperations {
                         && Objects.equals(item.sourceTool(), parent.sourceTool()));
     }
 
-    private boolean mayServe(Access access, ReviewAudience audience, Instant requestedAt) {
+    private boolean mayServe(Access access, String audience, Instant requestedAt) {
         boolean mentor = access.ownerKind().equals("mentor");
-        if (mentor && audience != ReviewAudience.PERSONAL) return false;
-        if (audience == ReviewAudience.BOARD
+        if (mentor && !audience.equals("PERSONAL")) return false;
+        if (audience.equals("BOARD")
                 && !access.ownerKind().equals("review")
                 && !access.ownerKind().equals("run")) return false;
         Members.Audience request;
         if (access.accountId() == 0) {
-            if (audience == ReviewAudience.BOARD || mentor || access.ownerKind().equals("calibration")) return false;
+            if (audience.equals("BOARD") || mentor || access.ownerKind().equals("calibration")) return false;
             request = new Members.Nobody();
-        } else if (audience == ReviewAudience.BOARD) {
+        } else if (audience.equals("BOARD")) {
             request = new Members.Board(access.accountId());
         } else {
             request = new Members.People(Set.of(access.accountId()));
@@ -225,7 +221,7 @@ class AdmittedSourceOperations implements SourceOperations {
             return Optional.empty();
         var accounts = new TreeSet<>(grant.accounts());
         if (access.accountId() > 0) accounts.add(access.accountId());
-        if (accounts.isEmpty() && access.audience().equals(ReviewAudience.PERSONAL.name())) return Optional.empty();
+        if (accounts.isEmpty() && access.audience().equals("PERSONAL")) return Optional.empty();
 
         // Preserve the adapter keys for erasure. Bind the entire set to this item and reader independently
         // of the invocation owner: a review pins it and its authenticated run reads it.

@@ -13,6 +13,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubReadTarget;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -24,22 +27,22 @@ class ScmReadTargetTest extends BaseUnitTest {
         var github = mock(GitHubCalls.class);
         when(sources.providerIds(1L)).thenReturn(Map.of(2L, 10L, 3L, 11L));
 
-        ScmReadTarget.withConnection(1L, 3L, () -> {
+        WorkReadTarget.withConnection(1L, 3L, () -> {
             assertThat(ScmReadTarget.providerId(sources, 1L, IntegrationKind.GITLAB))
                     .contains(11L);
-            ScmReadTarget.access(gitlab, 1L);
+            GitLabReadTarget.access(gitlab, 1L);
             ScmReadTarget.limit(gitlab, 1L);
-            assertThatThrownBy(() -> ScmReadTarget.access(gitlab, 4L)).isInstanceOf(ConnectionEndedException.class);
-            assertThatThrownBy(() -> ScmReadTarget.withConnection(1L, 2L, () -> true))
+            assertThatThrownBy(() -> GitLabReadTarget.access(gitlab, 4L)).isInstanceOf(ConnectionEndedException.class);
+            assertThatThrownBy(() -> WorkReadTarget.withConnection(1L, 2L, () -> true))
                     .isInstanceOf(ConnectionEndedException.class);
             return true;
         });
-        ScmReadTarget.withConnection(1L, 2L, () -> {
-            ScmReadTarget.access(github, 1L);
+        WorkReadTarget.withConnection(1L, 2L, () -> {
+            GitHubReadTarget.access(github, 1L);
             return ScmReadTarget.limit(github, 1L);
         });
 
-        assertThat(ScmReadTarget.connectionId(1L)).isNull();
+        assertThat(WorkReadTarget.connectionId(1L)).isNull();
         verify(gitlab).ofWorkspace(1L, 3L);
         verify(gitlab).limitOf(1L, 3L);
         verify(github).ofWorkspace(1L, 2L);

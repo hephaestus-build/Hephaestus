@@ -973,7 +973,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issues,
                 admission);
         int total = mergeRequest ? 1 : 0;
-        when(repositorySources.providerId(workspaceId, IntegrationKind.GITLAB))
+        when(repositorySources.providerId(workspaceId, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(project.connection().providerId()));
         when(mergeRequests.countMergeRequests(workspaceId, path)).thenReturn(total);
         when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB))

@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionOperations;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class ThreadReferences implements ItemReferenceSource {
+public class ThreadReferences implements ItemReferenceSource.Live {
     private final SlackThreadRepository threads;
     private final MessageTeams connections;
     private final ItemOrigins.References words;
@@ -38,8 +38,8 @@ public class ThreadReferences implements ItemReferenceSource {
     private final Clock clock;
 
     @Override
-    public Map<Long, Preview> preview(long workspaceId, long accountId, Collection<ItemRef> items) {
-        if (accountId <= 0) return Map.of();
+    public Batch authorize(long workspaceId, long accountId, Collection<ItemRef> items) {
+        if (accountId <= 0) return Map::of;
         var candidates = references(workspaceId, accountId, items);
         var ids = candidates.values().stream()
                 .filter(ProviderReference.Visible.class::isInstance)
@@ -47,7 +47,16 @@ public class ThreadReferences implements ItemReferenceSource {
                 .map(reference -> Long.valueOf(reference.id()))
                 .toList();
         var live = readers.checkBatch(workspaceId, accountId, ids).orElse(null);
-        if (live == null) return Map.of();
+        if (live == null) return Map::of;
+        return () -> recheck(workspaceId, accountId, items, candidates, live);
+    }
+
+    private Map<Long, Preview> recheck(
+            long workspaceId,
+            long accountId,
+            Collection<ItemRef> items,
+            Map<Long, ProviderReference> candidates,
+            ChannelReaders.Batch live) {
         var result = transactions.execute(status -> {
             var previews = new HashMap<Long, Preview>();
             var checked = live.recheck();

@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import java.io.Serial;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -73,7 +76,16 @@ public class ReviewCommandListener {
         } catch (AccessForbiddenException forbidden) {
             refused(command, forbidden);
             return NotStarted.NOT_ALLOWED;
-        } catch (EntityNotFoundException | ItemCaptureException unreadable) {
+        } catch (ItemCaptureException failure) {
+            switch (failure.code()) {
+                case CAPTURE_FAILED, SOURCE_NOT_READY, CHECKOUT_UNVERIFIED -> throw new RetryCapture(failure);
+                default -> {
+                    if (TransientFailures.isTransient(failure)) throw new RetryCapture(failure);
+                    refused(command, failure);
+                    return NotStarted.WORK_UNREADABLE;
+                }
+            }
+        } catch (EntityNotFoundException unreadable) {
             refused(command, unreadable);
             return NotStarted.WORK_UNREADABLE;
         } catch (InvalidInputException invalid) {
@@ -86,6 +98,15 @@ public class ReviewCommandListener {
                     command.itemId(),
                     rejected.reason());
             return notStarted(rejected);
+        }
+    }
+
+    private static final class RetryCapture extends RuntimeException implements TransientFailure {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        RetryCapture(ItemCaptureException cause) {
+            super("The work could not be read for the review command.", cause);
         }
     }
 
