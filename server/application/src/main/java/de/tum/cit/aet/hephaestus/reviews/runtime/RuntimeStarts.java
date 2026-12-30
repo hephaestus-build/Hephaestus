@@ -1,0 +1,215 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
+
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import java.time.Clock;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+class RuntimeStarts {
+    private static final Logger log = LoggerFactory.getLogger(RuntimeStarts.class);
+    private final ReviewRunRepository runs;
+    private final ReviewRepository reviews;
+    private final RunAuthority authority;
+    private final ReviewRequestTransactions transactions;
+    private final RuntimePackages packages;
+    private final ReviewStart starts;
+    private final PinnedEvidence evidence;
+    private final RuntimeClient client;
+    private final RunOutcomes outcomes;
+    private final Clock clock;
+    private final JsonMapper json;
+
+    @Scheduled(fixedDelay = 2000)
+    @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M")
+    public void dispatch() {
+        for (long workspace : reviews.unfinishedReviewWorkspaces()) {
+            for (var run : transactions.writeOfWorkspace(workspace, () -> runs.pending(workspace))) {
+                try {
+                    start(workspace, run);
+                } catch (RuntimeException unavailable) {
+                    log.warn(
+                            "Runtime start pending for run {} ({})",
+                            run,
+                            unavailable.getClass().getSimpleName());
+                }
+            }
+        }
+    }
+
+    private record Request(
+            RuntimeBinding binding,
+            UUID review,
+            long item,
+            String revision,
+            @Nullable JsonNode pin) {}
+
+    void start(long workspace, UUID run) {
+        // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
+        if (transactions.writeOfWorkspace(workspace, () -> runs.rotate(workspace, run, clock.instant())) == 0) return;
+        Request request;
+        try {
+            request = authority.held(workspace, run, held -> {
+                held.active();
+                var review = held.review();
+                if (held.run().getVersion().has("blocked"))
+                    throw new IllegalArgumentException(text(held.run().getVersion(), "blocked"));
+                require(!review.isSavedTrial(), "UNSUPPORTED");
+                require(starts.endIfUnwanted(workspace, review.getId()) == null, "stale");
+                return new Request(
+                        held.binding(),
+                        review.getId(),
+                        review.getItemId(),
+                        Objects.requireNonNull(review.getItemVersion()),
+                        review.getRuntimePin());
+            });
+        } catch (IllegalArgumentException refused) {
+            var why = Objects.requireNonNullElse(refused.getMessage(), "WITHHELD");
+            fail(
+                    workspace,
+                    run,
+                    Set.of("READ_ONLY", "CONFLICT", "LEGACY_SCRIPT", "UNSUPPORTED")
+                                    .contains(why)
+                            ? why
+                            : "WITHHELD");
+            return;
+        }
+        var binding = request.binding();
+        JsonNode pin;
+        try {
+            pin = request.pin() != null
+                    ? request.pin()
+                    : evidence.pin(
+                            binding.access("review", request.review()),
+                            request.review(),
+                            request.item(),
+                            request.revision());
+            require(
+                    text(pin, "revision").equals(request.revision())
+                            && text(pin, "work").equals(Long.toString(request.item())),
+                    "stale");
+            text(pin.path("manifest"), "digest");
+            text(pin.path("manifest"), "id");
+        } catch (IllegalArgumentException refused) {
+            fail(workspace, run, "denied".equals(refused.getMessage()) ? "WITHHELD" : "UNAVAILABLE");
+            return;
+        }
+        JsonNode body;
+        try {
+            body = authority.held(workspace, run, held -> {
+                held.active();
+                var review = held.review();
+                require(
+                        binding.equals(held.binding())
+                                && review.getId().equals(request.review())
+                                && review.getItemId() == request.item()
+                                && request.revision().equals(review.getItemVersion())
+                                && held.run().getStartAckAt() == null,
+                        "stale");
+                if (review.getRuntimePin() == null) review.setRuntimePin(pin);
+                require(
+                        evidence.permits(
+                                binding.access("run", run),
+                                review.getId(),
+                                run,
+                                Objects.requireNonNull(review.getRuntimePin())),
+                        "denied");
+                require(review.start(clock.instant()), "stale");
+                return body(held, Objects.requireNonNull(review.getRuntimePin()));
+            });
+        } catch (IllegalArgumentException refused) {
+            fail(workspace, run, "WITHHELD");
+            return;
+        }
+        var reply = client.start(
+                workspace, binding.owner(), binding.principal(), binding.generation(), binding.audience(), body);
+        if (reply.path("ok").isBoolean() && !reply.path("ok").booleanValue()) {
+            fail(workspace, run, "WORKFLOW_FAILED");
+            return;
+        }
+        require(
+                reply.path("ok").isBoolean()
+                        && Set.of("queued", "running", "waiting", "finished", "failed", "canceled")
+                                .contains(text(reply.path("value"), "state")),
+                "invalid");
+        authority.held(workspace, run, held -> {
+            held.run().acknowledge(clock.instant());
+            return true;
+        });
+    }
+
+    private void fail(long workspace, UUID run, String reason) {
+        transactions.writeOfWorkspace(workspace, () -> {
+            outcomes.fail(workspace, run, reason);
+            return true;
+        });
+    }
+
+    JsonNode body(RunAuthority.Locked held, JsonNode pin) {
+        var review = held.review();
+        var run = held.run();
+        var version = run.getVersion();
+        var published = packages.published(review.getWorkspaceId(), Long.parseLong(text(version, "id")))
+                .orElseThrow();
+        require(published.version().equals(version), "stale");
+        var body = object().put("review", review.getId().toString())
+                .put("run", run.getRunId().toString())
+                .put("budget", review.getId().toString());
+        body.set("version", version);
+        body.set("dependencies", run.getDependencies());
+        body.set("pin", pin);
+        body.putObject("roles")
+                .put("id", run.getRunId().toString())
+                .put("digest", RuntimeProtocol.digest(published.content().required("roles")));
+        if (review.getKind() == ReviewKind.TRIAL) {
+            body.put("mode", "trial");
+            var trial = body.putObject("trial").put("mode", "full");
+            trial.set("version", version);
+            trial.set("pin", pin);
+        } else body.put("mode", "official");
+        var list = body.putArray("targets");
+        for (var target : held.targets()) {
+            var assignment = held.assignment(target);
+            var practice = assignment.practice();
+            var wire = list.addObject().put("id", target.getId().toString());
+            var about = wire.putObject("about");
+            if (target.getPerson() == null) about.put("kind", "work");
+            else
+                about.put("kind", "person")
+                        .put("id", String.valueOf(target.getPerson()))
+                        .put("role", Objects.requireNonNull(practice.about()).name());
+            wire.putObject("practice")
+                    .put("key", assignment.practiceSlug())
+                    .put("version", Long.toString(target.getPracticeVersionId()))
+                    .put("name", practice.name())
+                    .put("text", practice.criteria() + "\n" + String.join("\n", practice.limits()))
+                    .set("required", json.valueToTree(RunJudgment.required(practice)));
+        }
+        return body;
+    }
+}

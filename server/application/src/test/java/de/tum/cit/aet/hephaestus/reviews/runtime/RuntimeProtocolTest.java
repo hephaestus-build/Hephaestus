@@ -1,0 +1,50 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class RuntimeProtocolTest {
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void shouldPreserveTheFirstEventAndRejectGaps() {
+        assertThat(RuntimeProtocol.append(3, 4, null, "a")).isTrue();
+        assertThat(RuntimeProtocol.append(3, 2, "a", "a")).isFalse();
+        assertThatThrownBy(() -> RuntimeProtocol.append(3, 2, "b", "a")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> RuntimeProtocol.append(3, 5, null, "a")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldDistinguishForgottenTargetsFromFailuresAndCancellations() {
+        assertThat(RuntimeProtocol.gap("finished", "")).isEqualTo("NO_RESULT");
+        assertThat(RuntimeProtocol.gap("failed", "")).isEqualTo("WORKFLOW_FAILED");
+        assertThat(RuntimeProtocol.gap("canceled", "")).isEqualTo("STOPPED");
+        assertThat(RuntimeProtocol.gap("failed", "WITHHELD")).isEqualTo("WITHHELD");
+    }
+
+    @Test
+    void shouldRejectContradictoryOrEmptyJudgments() {
+        var judgment = json.readTree("""
+            {"summary":"Claim","outcome":"MET","problems":[],"evidence":[]}
+            """);
+        assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> RuntimeProtocol.judgment(json.readTree("""
+            {"summary":"Claim","outcome":"NOT_MET","problems":[]}
+            """)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRefuseAnUnboundedOrFractionalCounter() {
+        for (String value : new String[] {"0", "-1", "3.5", "2147483648", "\"1\"", "null"}) {
+            var body = json.readTree("{\"attempt\":" + value + "}");
+            assertThatThrownBy(() -> RuntimeProtocol.positive(body, "attempt"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+}

@@ -168,6 +168,44 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             "SELECT e.appliedInstanceModelId FROM LlmUsageEvent e WHERE e.id=:id AND e.fundingSource=de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource.INSTANCE")
     Optional<Long> findAppliedInstanceModelId(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<LlmUsageEvent> findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
+            long workspaceId, UUID sourceId, String runtimeCall, int sourceAttempt);
+
+    interface Capacity {
+        int getBusy();
+
+        int getCalls();
+
+        long getInputs();
+
+        long getOutputs();
+    }
+
+    @WorkspaceAgnostic("A provider pool limits the sum of open grants across all workspaces")
+    @Query(value = """
+        SELECT count(*) FILTER (WHERE call_state='OPEN') AS busy, count(*) AS calls,
+          coalesce(sum(CAST(runtime_attempt->>'maxInput' AS bigint)),0) AS inputs,
+          coalesce(sum(CAST(runtime_attempt->>'maxOutput' AS bigint)),0) AS outputs
+        FROM llm_usage_event WHERE runtime_pool_id=:pool AND
+          (call_state='OPEN' OR coalesce(dispatched_at,occurred_at)>clock_timestamp()-interval '1 minute')
+        """, nativeQuery = true)
+    Capacity runtimeCapacity(long pool);
+
+    @WorkspaceAgnostic("Only routing ids of expired and never dispatched grants")
+    @Query("""
+        select e.workspaceId as workspaceId, e.id as id from LlmUsageEvent e
+        where e.runtimeCall is not null and e.callState='OPEN' and e.dispatchedAt is null
+          and e.runtimeExpiresAt <= :now order by e.runtimeExpiresAt limit 100
+        """)
+    List<ExpiredGrant> expiredGrants(Instant now);
+
+    interface ExpiredGrant {
+        long getWorkspaceId();
+
+        UUID getId();
+    }
+
     /** The clock that owns durable call recovery deadlines. */
     @WorkspaceAgnostic("The database clock reads no workspace data")
     @Query(value = "SELECT clock_timestamp()", nativeQuery = true)

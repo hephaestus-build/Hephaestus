@@ -190,6 +190,13 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         long getCouldNotDetermine();
     }
 
+    @WorkspaceAgnostic("Route unfinished reviews to their workspace before reading protected assignments")
+    @Query(value = """
+        SELECT DISTINCT workspace_id FROM review WHERE kind IN ('ITEM','TRIAL')
+        AND status IN ('QUEUED','RUNNING') ORDER BY workspace_id
+        """, nativeQuery = true)
+    List<Long> unfinishedReviewWorkspaces();
+
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
     @Query(
             value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"

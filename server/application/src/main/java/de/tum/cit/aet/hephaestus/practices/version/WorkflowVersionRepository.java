@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +18,32 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
     Optional<WorkflowVersion> findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(
             long workspaceId, String workflowKey);
+
+    @Query("""
+        select new de.tum.cit.aet.hephaestus.practices.version.RuntimePackages$Published(w.id,w.workflowKey,w.runtimePackage)
+        from WorkflowVersion w
+        where w.workspaceId = :workspaceId and w.id = :id and w.runtimePackage is not null
+        """)
+    Optional<RuntimePackages.Published> published(long workspaceId, long id);
+
+    interface Selection {
+        @Nullable
+        Long getVersionId();
+
+        @Nullable
+        String getBlocked();
+    }
+
+    @Query(value = """
+        SELECT h.active_version_id AS "versionId",
+          CASE WHEN p.definition->>'script' IS NOT NULL THEN 'LEGACY_SCRIPT'
+            ELSE h.active_blocked_reason END AS blocked FROM practice_version p
+        LEFT JOIN workflow_version authored ON authored.workspace_id=p.workspace_id AND authored.id=p.workflow_version_id
+        LEFT JOIN workflow_head h ON h.workspace_id=p.workspace_id
+          AND h.workflow_key=CASE WHEN p.workflow_version_id IS NULL THEN 'default' ELSE authored.workflow_key END
+        WHERE p.workspace_id=:workspaceId AND p.id=:practiceVersionId
+        """, nativeQuery = true)
+    Optional<Selection> active(long workspaceId, long practiceVersionId);
 
     interface Stored {
         long getId();

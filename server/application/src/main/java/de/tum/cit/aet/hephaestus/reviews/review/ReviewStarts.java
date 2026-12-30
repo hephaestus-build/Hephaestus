@@ -12,7 +12,8 @@ public class ReviewStarts {
 
     @Autowired
     public ReviewStarts(Environment environment) {
-        this(environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false));
+        this(environment.getProperty(RuntimeRole.AGENT_ENABLED_PROPERTY, Boolean.class, false)
+                || environment.containsProperty("hephaestus.runtime.url"));
     }
 
     public ReviewStarts(boolean enabled) {

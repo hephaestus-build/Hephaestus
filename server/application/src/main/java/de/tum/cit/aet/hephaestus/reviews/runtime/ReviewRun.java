@@ -1,0 +1,76 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+@Entity
+@Table(
+        name = "review_assignment",
+        uniqueConstraints = {
+            @UniqueConstraint(columnNames = {"workspace_id", "review_id", "run_id"}),
+            @UniqueConstraint(columnNames = {"workspace_id", "run_id"})
+        },
+        indexes = @Index(columnList = "workspace_id,start_ack_at,queued_at"))
+@Getter
+@NoArgsConstructor
+class ReviewRun {
+    @Id
+    @Column(name = "run_id")
+    private UUID runId;
+
+    @Column(name = "workspace_id")
+    private long workspaceId;
+
+    @Column(name = "review_id")
+    private UUID reviewId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "workflow_version", columnDefinition = "jsonb")
+    private JsonNode version;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private JsonNode dependencies;
+
+    private Instant queuedAt;
+    private @Nullable Instant startAckAt;
+    private @Nullable Instant lastStartAttemptAt;
+    private @Nullable Instant endedAt;
+    private long lastPosition;
+
+    ReviewRun(long workspace, UUID review, JsonNode version, JsonNode dependencies, Instant now) {
+        this.runId = UUID.randomUUID();
+        this.workspaceId = workspace;
+        this.reviewId = review;
+        this.version = version;
+        this.dependencies = dependencies;
+        this.queuedAt = now;
+    }
+
+    void acknowledge(Instant now) {
+        if (startAckAt == null) startAckAt = now;
+    }
+
+    void record(long position, boolean end, Instant now) {
+        RuntimeProtocol.require(endedAt == null, "stale");
+        acknowledge(now);
+        lastPosition = position;
+        if (end) endedAt = now;
+    }
+
+    boolean permits(JsonNode candidate) {
+        return version.equals(candidate) || dependencies.valueStream().anyMatch(candidate::equals);
+    }
+}

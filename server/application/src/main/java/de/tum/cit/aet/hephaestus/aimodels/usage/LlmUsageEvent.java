@@ -25,6 +25,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * One model call of a run, report draft or synthetic probe, for spending totals and budget caps ({@link LlmUsageRecorder}). The proxy writes the
@@ -48,9 +49,13 @@ import org.jspecify.annotations.Nullable;
             @Index(name = "idx_llm_usage_occurred_at", columnList = "occurred_at"),
             // The end of a claim settles the open calls of that claim, and a deleted run clears its rows' reference.
             @Index(name = "idx_llm_usage_run", columnList = "run_id, workspace_id, lease_epoch"),
-            @Index(name = "idx_llm_usage_action", columnList = "action_id")
+            @Index(name = "idx_llm_usage_action", columnList = "action_id"),
+            @Index(name = "idx_llm_usage_runtime_pool", columnList = "runtime_pool_id,call_state,occurred_at")
         },
         uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_llm_usage_runtime_attempt",
+                    columnNames = {"workspace_id", "source_id", "runtime_call", "source_attempt"}),
             @UniqueConstraint(
                     name = "uk_llm_usage_event_workspace",
                     columnNames = {"id", "workspace_id"})
@@ -66,6 +71,22 @@ public class LlmUsageEvent {
     @EqualsAndHashCode.Include
     @Column(nullable = false, updatable = false)
     private UUID id;
+
+    @Column(name = "runtime_call", length = 512)
+    private @Nullable String runtimeCall;
+
+    @Column(name = "runtime_pool_id")
+    private @Nullable Long runtimePoolId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_attempt", columnDefinition = "jsonb")
+    private @Nullable JsonNode runtimeAttempt;
+
+    @Column(name = "dispatched_at")
+    private @Nullable Instant dispatchedAt;
+
+    @Column(name = "runtime_expires_at")
+    private @Nullable Instant runtimeExpiresAt;
 
     @Nullable
     @Column(name = "workspace_id")

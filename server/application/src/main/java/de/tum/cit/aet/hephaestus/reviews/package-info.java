@@ -32,6 +32,7 @@
             "agentruns::sandbox",
             "agentruns::spi",
             "agentruns::stage-telemetry",
+            "aimodels::runtime",
             "connections::connection",
             "connections::provider",
             "connections::spi",

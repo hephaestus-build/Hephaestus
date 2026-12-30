@@ -18,6 +18,7 @@ import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /** One version of a workflow package: the files that check one or more practices. A row never changes. */
 @Entity
@@ -64,6 +65,10 @@ class WorkflowVersion {
 
     @Column(name = "source_commit", length = 64, updatable = false)
     private @Nullable String sourceCommit;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_package", columnDefinition = "jsonb", updatable = false)
+    private @Nullable JsonNode runtimePackage;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

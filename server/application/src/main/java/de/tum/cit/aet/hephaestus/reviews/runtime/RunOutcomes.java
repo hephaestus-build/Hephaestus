@@ -1,0 +1,216 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.digest;
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.time.Clock;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
+class RunOutcomes {
+    private final OwnerScope owners;
+    private final ReviewRunRepository runs;
+    private final ReviewTargetRepository targets;
+    private final ReviewRepository reviews;
+    private final ReviewPracticeRepository practices;
+    private final ReviewItemRepository items;
+    private final FeedbackModeQuery modes;
+    private final ResultClaimWriter claims;
+    private final ReviewClosure closure;
+    private final JsonMapper json;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
+    JsonNode record(RunAuthority.Locked locked, JsonNode body) {
+        RuntimeProtocol.event(body);
+        var run = locked.run();
+        long ws = run.getWorkspaceId();
+        int position = RuntimeProtocol.positive(body, "position");
+        var hash = digest(body);
+        String previous = position <= run.getLastPosition()
+                ? runs.digest(ws, run.getRunId(), position).orElse(null)
+                : null;
+        if (RuntimeProtocol.append(run.getLastPosition(), position, previous, hash)) {
+            locked.active();
+            Objects.requireNonNull(entityManager).persist(new RunEvent(ws, run.getRunId(), position, hash, body));
+            boolean end = text(body, "kind").equals("end");
+            run.record(position, end, clock.instant());
+            if (end) {
+                gaps(
+                        locked.targets(),
+                        RuntimeProtocol.gap(
+                                text(body, "state"), body.path("reason").asString("")));
+                seal(locked.review());
+            }
+        }
+        return object().put("position", position);
+    }
+
+    JsonNode close(RunAuthority.Locked locked, JsonNode body, RunJudgment evidence) {
+        var target = locked.target(text(body, "target"));
+        var hash = digest(body);
+        var review = locked.review();
+        if (!target.replay(hash)) {
+            locked.active();
+            var kind = text(body, "kind");
+            UUID result = null;
+            String reason = null;
+            var stored = (ObjectNode) body.deepCopy();
+            if (kind.equals("result") || kind.equals("checked")) {
+                var assignment = locked.assignment(target);
+                require(RunJudgment.covered(assignment, body), "invalid");
+                if (kind.equals("result")) {
+                    result = admit(locked, target, evidence, body.path("judgment"));
+                    if (result != null) stored.remove("judgment");
+                }
+            } else reason = kind.equals("partial") ? "INCOMPLETE" : text(body, "reason");
+            target.close(hash, stored, result, reason, clock.instant());
+        }
+        if (review.getKind() == ReviewKind.TRIAL) {
+            var response = object().put("kind", "trial");
+            response.putObject("report").put("id", target.getId().toString()).put("digest", hash);
+            return response;
+        }
+        var returned = (ObjectNode) body.deepCopy();
+        var result = target.getResultId();
+        if (result != null) returned.put("id", result.toString());
+        return object().put("kind", "official").set("closure", returned);
+    }
+
+    private @Nullable UUID admit(
+            RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
+        var review = locked.review();
+        long ws = review.getWorkspaceId();
+        var candidate = evidence.candidate(target, locked.assignment(target), judgment);
+        var practice = practices.lockAssignments(ws, review.getId()).stream()
+                .filter(p -> p.getPracticeId() == target.getPracticeId())
+                .findFirst()
+                .orElseThrow();
+        var item = items.lockAssignment(ws, review.getId(), target.getPracticeId(), target.getItemId())
+                .orElseThrow();
+        var now = clock.instant();
+        if (review.getAdmittedAt() == null) review.setAdmittedAt(now);
+        item.setAttemptedAt(now);
+        if (review.getKind() == ReviewKind.TRIAL) {
+            require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.TRIED, "stale");
+            var report = review.getReport() == null
+                    ? TrialReport.empty()
+                    : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
+            review.setReport(json.valueToTree(report.with(candidate)));
+            if (item.getState() == ReviewItemState.LISTED) item.tried();
+            return null;
+        }
+        require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.JUDGED, "stale");
+        if (practice.getSealedFeedbackMode() == null)
+            practice.setSealedFeedbackMode(modes.effectiveModes(ws, List.of(target.getPracticeId()))
+                    .getOrDefault(target.getPracticeId(), FeedbackMode.OFF));
+        var result = claims.write(ws, review, candidate, now, CapturedTextProbe.NONE, null);
+        if (item.getState() == ReviewItemState.LISTED) item.judge();
+        var person = ResultNotificationAccess.recipient(review, target.getPerson());
+        if (person != null && result.getEndedAt() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF)
+            events.publishEvent(new ResultAccepted(ws, review.getId(), result.getId(), person));
+        return result.getId();
+    }
+
+    @EventListener
+    public void canceled(ReviewCancellationRequested event) {
+        owners.ofWorkspaceJob(event.workspaceId());
+        for (var run : runs.findByWorkspaceIdAndReviewId(event.workspaceId(), event.reviewId()))
+            if (run.getEndedAt() == null) run.record(run.getLastPosition(), true, clock.instant());
+        gaps(targets.findByWorkspaceIdAndReviewIdOrderById(event.workspaceId(), event.reviewId()), "STOPPED");
+    }
+
+    void fail(long workspace, UUID runId, String reason) {
+        var reviewId = runs.review(workspace, runId).orElseThrow();
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
+        var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
+        if (run.getEndedAt() != null || run.getStartAckAt() != null) return;
+        run.record(run.getLastPosition(), true, clock.instant());
+        gaps(
+                targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
+                        .filter(t -> t.getRunId().equals(runId))
+                        .toList(),
+                reason);
+        seal(review);
+    }
+
+    private void gaps(List<ReviewTarget> selected, String reason) {
+        for (var target : selected) {
+            if (target.getClosedAt() != null) continue;
+            var body = object().put("kind", "unchecked")
+                    .put("target", target.getId().toString())
+                    .put("reason", reason);
+            var coverage = body.putArray("coverage").addObject().put("step", "end");
+            for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
+            target.close(digest(body), body, null, reason, clock.instant());
+        }
+    }
+
+    private void seal(Review review) {
+        long ws = review.getWorkspaceId();
+        UUID id = review.getId();
+        if (review.getStatus().isTerminal()
+                || runs.findByWorkspaceIdAndReviewId(ws, id).stream().anyMatch(r -> r.getEndedAt() == null)) return;
+        var all = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
+        require(all.stream().allMatch(t -> t.getClosedAt() != null), "outOfOrder");
+        boolean partial = all.stream().anyMatch(t -> t.getReason() != null);
+        for (var item : items.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(ws, id)) {
+            if (item.getState() == ReviewItemState.WITHHELD) partial = true;
+            if (item.getState() == ReviewItemState.LISTED) {
+                String reason = all.stream()
+                        .filter(t -> t.getPracticeId() == item.getPracticeId())
+                        .map(ReviewTarget::getReason)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElse("CHECKED");
+                item.withhold(reason);
+                item.setAttemptedAt(clock.instant());
+            }
+        }
+        closure.finish(
+                review,
+                partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE,
+                partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null,
+                clock.instant());
+    }
+}

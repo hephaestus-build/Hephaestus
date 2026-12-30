@@ -173,6 +173,11 @@ public class Review {
     @Column(name = "inventory_receipt", columnDefinition = "jsonb")
     private @Nullable JsonNode inventoryReceipt;
 
+    @RawObservationAccess
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_pin", columnDefinition = "jsonb")
+    private @Nullable JsonNode runtimePin;
+
     @Column(name = "request_key")
     private @Nullable UUID requestKey;
 

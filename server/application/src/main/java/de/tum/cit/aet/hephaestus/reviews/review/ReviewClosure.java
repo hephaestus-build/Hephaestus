@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewClosure {
+public class ReviewClosure {
     private final ReviewItemRepository memberships;
     private final ReviewPracticeRepository assignments;
     private final ScanReportService reports;
@@ -56,7 +56,7 @@ class ReviewClosure {
                 assignment.withhold(reason);
     }
 
-    void close(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
+    public void close(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
         close(review, status, reason, at, false);
     }
 
@@ -66,6 +66,11 @@ class ReviewClosure {
             @Nullable ReviewStopReason reason,
             Instant at,
             boolean completedAndSealed) {
+        finish(review, status, reason, at);
+        tellEnded(review, completedAndSealed);
+    }
+
+    public void finish(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
         review.end(status, reason, at);
         closeMembers(review, at);
         long workspace = review.getWorkspaceId();
@@ -78,8 +83,6 @@ class ReviewClosure {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(workspace, id, List.of(ReviewItemState.JUDGED)))
             events.publishEvent(new ReviewCompleted(id, workspace));
         followUp.askIfOwed(review);
-        // Last: it can take a person's write fence, which a send of feedback takes after the item that this end locked.
-        tellEnded(review, completedAndSealed);
     }
 
     void stopOpenFeedback(Review review) {

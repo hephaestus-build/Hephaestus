@@ -1,0 +1,82 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.AcceptedResultAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+
+@Service
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+class ResultNotificationAccess implements AcceptedResultAccess {
+    private final ReviewRequestTransactions transactions;
+    private final ReviewTargetRepository targets;
+    private final RunAuthority authority;
+    private final ResultRepository results;
+    private final ResultMarkRepository marks;
+    private final PinnedEvidence evidence;
+    private final FeedbackModeQuery modes;
+
+    static @Nullable Long recipient(Review review, @Nullable Long subject) {
+        if (review.getKind() != ReviewKind.ITEM || review.getOrigin() == ReviewOrigin.BACKFILL) return null;
+        return switch (review.getAudience()) {
+            case PERSONAL -> subject;
+            case BOARD -> review.getRequestedById();
+            case OPERATIONAL -> null;
+        };
+    }
+
+    @Override
+    public Optional<Receipt> current(ResultAccepted event) {
+        long ws = event.workspaceId();
+        var run = transactions.writeOfWorkspace(ws, () -> targets.run(ws, event.reviewId(), event.resultId()));
+        if (run.isEmpty()) return Optional.empty();
+        try {
+            return authority.held(ws, run.orElseThrow(), locked -> {
+                var review = locked.review();
+                var result =
+                        results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
+                if (result == null
+                        || result.getEndedAt() != null
+                        || !result.getReviewId().equals(review.getId())
+                        || !Objects.equals(recipient(review, result.getDeveloperId()), event.accountId())
+                        || marks.existsByWorkspaceIdAndResultIdAndKindAndRemovedAtIsNull(
+                                ws, event.resultId(), ResultMarkKind.INCORRECT)
+                        || modes.effectiveModes(ws, List.of(result.getPracticeId()))
+                                        .getOrDefault(result.getPracticeId(), FeedbackMode.OFF)
+                                == FeedbackMode.OFF) return Optional.empty();
+                var pin = review.getRuntimePin();
+                if (pin == null
+                        || !evidence.permits(
+                                locked.binding().access("run", locked.run().getRunId()),
+                                review.getId(),
+                                locked.run().getRunId(),
+                                pin)) return Optional.empty();
+                return Optional.of(
+                        new Receipt(result.getRecordedAt(), review.getAudience().name()));
+            });
+        } catch (IllegalArgumentException refused) {
+            if ("denied".equals(refused.getMessage())
+                    || "gone".equals(refused.getMessage())
+                    || "stale".equals(refused.getMessage())) return Optional.empty();
+            throw refused;
+        }
+    }
+}

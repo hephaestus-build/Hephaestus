@@ -9,6 +9,7 @@
         displayName = "Mentor",
         allowedDependencies = {
             "accounts::access",
+            "aimodels::runtime",
             "accounts::audited",
             "accounts::auth-dto",
             "accounts::auth-spi",
