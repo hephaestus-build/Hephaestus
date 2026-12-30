@@ -30,7 +30,7 @@ final class ContextFolderIndex {
 
     private static Map<String, String> documents() {
         Map<String, String> documents = new LinkedHashMap<>();
-        documents.put("user.json", "counts of their work this week and last week");
+        documents.put("user.json", "counts for two seven-day periods and for open work");
         documents.put("workspace.json", "issues assigned to them and reviews they owe others");
         documents.put("recent_authored_work.json", "their pull requests and issues, dated, most recently active first");
         documents.put(

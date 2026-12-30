@@ -16,6 +16,7 @@ const meta = preview.meta({
 			askedFromPage: true,
 			refs: [],
 			read: [
+				{ kind: "CONTEXT_DOCUMENT", document: "USER", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
 				{ kind: "FILES", count: 2 },
