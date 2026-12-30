@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
@@ -65,8 +66,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     void shouldUseTheVerifiedTeamAndIdentifyTheRootOfAReply() {
         var old = messageUse(connection).allowed().orElseThrow();
         assertThat(SlackLinks.message(old, "C1", ROOT, REPLY)).isNull();
-        var team = new de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam(
-                7, "T1", null, old.connection(), null, "https://sample.slack.com/");
+        var team = new MessageTeam(7, "T1", null, old.connection(), null, "https://sample.slack.com/");
         assertThat(SlackLinks.message(team, "C1", ROOT, ROOT))
                 .isEqualTo("https://sample.slack.com/archives/C1/p1790000000000001");
         assertThat(SlackLinks.message(team, "C1", ROOT, REPLY))

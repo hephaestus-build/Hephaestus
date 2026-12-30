@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -45,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -207,9 +209,11 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(connection, theirs, "peer");
         var place = collection(connection);
         var now = collections.databaseNow();
+        var from = UUID.randomUUID();
+        var to = UUID.randomUUID();
         var revisions = List.of(
-                new Revision("first", now.minusSeconds(1000), "writer"),
-                new Revision("second", now.minusSeconds(500), "peer"),
+                new Revision(from.toString(), now.minusSeconds(1000), "writer"),
+                new Revision(to.toString(), now.minusSeconds(500), "peer"),
                 new Revision("future", now.plusSeconds(86400), "peer"));
         var item = publish(connection, place, "export", null, now, revisions);
         var source = connection.getId().toString();
@@ -264,6 +268,12 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(detail.history()).isEqualTo(one.value().getFirst().occurrences());
         var document = Objects.requireNonNull(detail.outline());
         assertThat(document.text()).isEqualTo(BODY);
+        assertThat(document.revisions()).extracting(row -> row.id()).containsExactly(to.toString(), from.toString());
+        assertThat(document.comments()).extracting(row -> row.body()).containsExactly("Opening", "Reply");
+        assertThat(reader.comparison(space, mine, item.itemId(), from, to)).isPresent();
+        assertThat(reader.comparison(space, mine, item.itemId(), from, UUID.randomUUID()))
+                .isEmpty();
+        assertThat(reader.comparison(space, theirs, item.itemId(), from, to)).isEmpty();
         assertThat(document.publishedAt()).isEqualTo(range.from());
         assertThat(document.author()).isEqualTo(own.author());
         assertThat(reader.detail(item, mine, visible, "2")).isEmpty();
@@ -291,10 +301,13 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(entry.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));
             assertThat(entry.occurrences().getFirst().occurredAt()).isEqualTo(now.minusSeconds(1000));
         });
+        assertThat(reader.comparison(space, mine, item.itemId(), from, to)).isEmpty();
+        var restricted = reader.detail(item, mine, visible, "3").orElseThrow();
+        assertThat(Objects.requireNonNull(restricted.outline()).comments()).isEmpty();
         jdbc.update("""
-            UPDATE outline_document SET outline_revisions=outline_revisions #- '{entries,first,createdAt}',version=version+1
+            UPDATE outline_document SET outline_revisions=outline_revisions #- ARRAY['entries',?,'createdAt'],version=version+1
             WHERE workspace_id=? AND id=?
-            """, space, item.sourceId());
+            """, from.toString(), space, item.sourceId());
         assertThat(reader.detail(item, mine, visible, "3").orElseThrow().history())
                 .extracting(SourceOccurrenceDTO::kind)
                 .containsExactly("PUBLISHED");
@@ -374,7 +387,31 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         if (!revisions.isEmpty()) {
             var grant = sources.access(workspace).orElseThrow();
             transactions.executeWithoutResult(status -> activity.replace(
-                    grant, listing, OutlineDocumentSnapshot.of(doc), Optional.empty(), Optional.of(revisions)));
+                    grant,
+                    listing,
+                    OutlineDocumentSnapshot.of(doc),
+                    Optional.of(List.of(
+                            new Comment(
+                                    "root",
+                                    null,
+                                    "peer",
+                                    now.minusSeconds(700),
+                                    now.minusSeconds(700),
+                                    "Opening",
+                                    null,
+                                    null,
+                                    null),
+                            new Comment(
+                                    "reply",
+                                    "root",
+                                    "writer",
+                                    now.minusSeconds(600),
+                                    now.minusSeconds(600),
+                                    "Reply",
+                                    null,
+                                    null,
+                                    null))),
+                    Optional.of(revisions)));
         }
         return index.importRoot(
                 new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null, null), connection.getId());

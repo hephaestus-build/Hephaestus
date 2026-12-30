@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
@@ -12,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineRevision;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineRevisionDetail;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +62,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
 
     private static final int PAGE_LIMIT = 100;
 
-    private static final int MAX_PAGES = 1000;
+    static final int MAX_PAGES = 1000;
 
     // Envelope shapes, one per call. Explicit ParameterizedTypeReferences because the {data,pagination}
     // wrapper is generic — the generated models describe only the inner data payload.
@@ -243,7 +247,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 return all;
             }
         }
-        throw pageCapExhausted("documents.list", collectionId, all.size());
+        throw OutlineResponse.pageCapExhausted("documents.list", collectionId, all.size());
     }
 
     List<OutlineComment> comments(String server, String token, String document, PageReader pages) {
@@ -255,6 +259,37 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 "comments.list",
                 OutlineComment::getId,
                 new ParameterizedTypeReference<>() {});
+    }
+
+    Optional<Comparison> compare(Access access, String token, String reader, String document, UUID from, UUID to) {
+        String url = resolveAndValidateServerUrl(access.serverUrl());
+        var auth = post(url, token, "/api/auth.info", Map.of(), AUTH_INFO);
+        if (auth == null
+                || auth.data() == null
+                || auth.data().getTeam() == null
+                || !access.teamId().equals(auth.data().getTeam().getId())) return Optional.empty();
+        var user = auth.data().getUser();
+        if (user == null
+                || !reader.equals(user.getId())
+                || user.getDeletedAt() != null
+                || !Boolean.FALSE.equals(user.getIsSuspended())) return Optional.empty();
+        return switch (user.getRole()) {
+            case ADMIN, MEMBER, VIEWER ->
+                revisionText(url, token, document, from)
+                        .flatMap(before ->
+                                revisionText(url, token, document, to).map(after -> new Comparison(before, after)));
+            case null, default -> Optional.empty();
+        };
+    }
+
+    private Optional<String> revisionText(String url, String token, String document, UUID id) {
+        OutlineResponse<OutlineRevisionDetail> response = post(
+                url, token, "/api/revisions.info", Map.of("id", id.toString()), new ParameterizedTypeReference<>() {});
+        if (response == null || response.data() == null) return Optional.empty();
+        var row = response.data();
+        if (!id.toString().equals(row.getId()) || !document.equals(row.getDocumentId()) || row.getDeletedAt() != null)
+            return Optional.empty();
+        return Optional.ofNullable(row.getText()).filter(text -> text.length() <= 1_048_576 && text.indexOf(0) < 0);
     }
 
     List<OutlineRevision> revisions(String server, String token, String document, PageReader pages) {
@@ -389,7 +424,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
             List<OutlineDocumentModel> pageData =
                     OutlineResponse.requirePage(body, "documents.list[archived] for collection " + collectionId);
-            if (lastRead != null && (pageData.isEmpty() || !isNewer(pageData.getFirst(), lastRead))) {
+            if (lastRead != null && (pageData.isEmpty() || !OutlineResponse.isNewer(pageData.getFirst(), lastRead))) {
                 throw new OutlineApiException("The archived documents of collection "
                         + collectionId
                         + " changed while Hephaestus read them. The next sync reads them again.");
@@ -401,7 +436,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 return List.copyOf(all.values());
             }
             lastRead = pageData.getLast().getCreatedAt();
-            int newer = lastNewer(pageData, lastRead);
+            int newer = OutlineResponse.lastNewer(pageData, lastRead);
             // The next request would be the same one.
             if (newer < 1) {
                 throw new OutlineApiException("Collection "
@@ -410,25 +445,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
             start += newer;
         }
-        throw pageCapExhausted("documents.list[archived]", collectionId, all.size());
-    }
-
-    /** The place of the last document that is newer than {@code time}, or -1. */
-    private static int lastNewer(List<OutlineDocumentModel> pageData, @Nullable Instant time) {
-        for (int row = pageData.size() - 1; row >= 0; row--) {
-            if (time != null && isNewer(pageData.get(row), time)) return row;
-        }
-        return -1;
-    }
-
-    private static boolean isNewer(OutlineDocumentModel document, Instant time) {
-        return document.getCreatedAt() != null && document.getCreatedAt().isAfter(time);
-    }
-
-    private static OutlineApiException pageCapExhausted(String call, String collectionId, int collected) {
-        return new OutlineApiException(
-                "Outline %s exceeded the %d-page cap for collection %s after %d documents. Hephaestus does not sync a truncated list."
-                        .formatted(call, MAX_PAGES, collectionId, collected));
+        throw OutlineResponse.pageCapExhausted("documents.list[archived]", collectionId, all.size());
     }
 
     /**

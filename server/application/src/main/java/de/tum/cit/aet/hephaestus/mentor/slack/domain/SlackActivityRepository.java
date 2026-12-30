@@ -15,9 +15,13 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         """)
     List<Long> connections(long workspaceId);
 
-    record Window(long account, String start, String end, boolean own, boolean daily, Long[] accounts) {
+    record Window(long account, String start, String end, boolean own, boolean daily, List<Long> accounts) {
         public boolean grouped() {
-            return accounts.length > 0;
+            return !accounts.isEmpty();
+        }
+
+        public Long[] selected() {
+            return accounts.toArray(Long[]::new);
         }
     }
 
@@ -79,7 +83,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
     String SELECTED = """
         m.slack_ts >= :#{#window.start()}
         AND (NOT :#{#window.own()} OR m.author_account_id=:#{#window.account()})
-        AND (NOT :#{#window.grouped()} OR m.author_account_id=ANY(CAST(:#{#window.accounts()} AS bigint[])))
+        AND (NOT :#{#window.grouped()} OR m.author_account_id=ANY(CAST(:#{#window.selected()} AS bigint[])))
         AND ((NOT :#{#window.own()} AND NOT :#{#window.grouped()}) OR EXISTS (
           SELECT 1 FROM person_view person JOIN identity_provider_view provider ON provider.id=person.provider_id
           WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands

@@ -63,17 +63,17 @@ class ScmReferencesTest extends BaseUnitTest {
                 (Visible) page.work(7L, 11L, ScmItemEvents.PULL_REQUEST, 7, "Cursor", url + suffix, true, repository);
         assertThat(item.nativeLabel()).isEqualTo(label);
         assertThat(item.url()).isEqualTo(url + suffix);
-        var base = url + (kind == IntegrationKind.GITHUB ? "/" : "/-/");
+        var base = url + (kind.equals(IntegrationKind.GITHUB) ? "/" : "/-/");
         var sha = "c".repeat(40);
         assertThat(ScmLinks.file(item, sha, "folder/a b#1.txt"))
                 .isEqualTo(base + "blob/" + sha + "/folder/a%20b%231.txt");
         assertThat(ScmLinks.file(item, sha, "../private")).isNull();
         assertThat(ScmLinks.commit(item, "main")).isNull();
-        var anchor = kind == IntegrationKind.GITHUB ? "#discussion_r123" : "#note_123";
+        var anchor = kind.equals(IntegrationKind.GITHUB) ? "#discussion_r123" : "#note_123";
         assertThat(ScmLinks.comment(item, url + suffix + anchor)).isEqualTo(url + suffix + anchor);
         assertThat(ScmLinks.comment(item, url + suffix + "0" + anchor)).isNull();
         assertThat(ScmLinks.check(item, base + "jobs/1?secret")).isNull();
-        if (kind == IntegrationKind.GITLAB) {
+        if (kind.equals(IntegrationKind.GITLAB)) {
             assertThat(ScmLinks.pipeline(item, "/" + path + "/-/jobs/123")).isEqualTo(base + "jobs/123");
             assertThat(ScmLinks.pipeline(item, "/other/repo/-/jobs/123")).isNull();
         }

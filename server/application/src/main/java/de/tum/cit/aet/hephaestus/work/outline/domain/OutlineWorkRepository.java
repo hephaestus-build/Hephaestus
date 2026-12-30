@@ -57,7 +57,8 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             Instant occurred,
             String kind,
             @Nullable String actor,
-            @Nullable String actorName) {}
+            @Nullable String actorName,
+            String eventId) {}
 
     record Window(
             @Nullable Instant startAt,
@@ -66,9 +67,13 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Nullable Instant beforeAt,
             long beforeId,
             int pageSize,
-            String[] teamSubjects) {
+            List<String> teamSubjects) {
         public boolean grouped() {
-            return teamSubjects.length > 0;
+            return !teamSubjects.isEmpty();
+        }
+
+        public String[] selected() {
+            return teamSubjects.toArray(String[]::new);
         }
     }
 
@@ -94,7 +99,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND f.occurred<=:#{#reader.now()}
           AND f.occurred>=COALESCE(CAST(:#{#window.startAt()} AS timestamptz),'-infinity')
           AND f.occurred<COALESCE(CAST(:#{#window.endAt()} AS timestamptz),'infinity')
-          AND (NOT :#{#window.grouped()} OR COALESCE(f.actor,d.created_by_subject)=ANY(CAST(:#{#window.teamSubjects()} AS text[])))
+          AND (NOT :#{#window.grouped()} OR COALESCE(f.actor,d.created_by_subject)=ANY(CAST(:#{#window.selected()} AS text[])))
           AND (NOT :#{#window.own()} OR COALESCE(f.actor,d.created_by_subject) IN (:#{#reader.subjects()}))
         ), page AS (
           SELECT item_id,max(occurred) AS latest FROM events GROUP BY item_id
@@ -102,7 +107,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           ORDER BY latest DESC,item_id DESC LIMIT :#{#window.pageSize()}
         )
         SELECT e.item_id,e.document_id,e.version,e.reader_registration,e.outline_revision,e.published_at,
-               e.created_by_subject,e.created_by_name,e.occurred,e.kind,e.actor,e.actor_name
+               e.created_by_subject,e.created_by_name,e.occurred,e.kind,e.actor,e.actor_name,e.event_id
         FROM page p JOIN events e ON p.item_id=e.item_id
         ORDER BY p.latest DESC,e.item_id DESC,e.occurred DESC,e.event_id
         """)
@@ -118,15 +123,54 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             long id,
             @Nullable String body,
             @Nullable String icon,
-            @Nullable String color) {}
+            @Nullable String color,
+            String nativeId,
+            String subject) {}
 
-    @NativeQuery("SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color "
-            + IMPORTED + """
+    @NativeQuery(
+            "SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color, d.document_id, place.reader_subject "
+                    + IMPORTED + """
  JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
  """ + SELECTED
-            + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
-            + " AND d.outline_revision=:#{#snapshot.revision()}")
+                    + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
+                    + " AND d.outline_revision=:#{#snapshot.revision()}")
     Optional<Content> content(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item,
+            @Param("snapshot") Occurrence snapshot);
+
+    record Comment(
+            String id,
+            @Nullable String parent,
+            String author,
+            Instant created,
+            Instant updated,
+            String body,
+            @Nullable String anchor,
+            @Nullable Instant resolved,
+            @Nullable String resolver) {}
+
+    @NativeQuery("""
+        SELECT e.key,e.value->>'parent',e.value->>'author',CAST(e.value->>'createdAt' AS timestamptz),
+               CAST(e.value->>'updatedAt' AS timestamptz),e.value->>'body',e.value->>'anchor',
+               CAST(e.value->>'resolvedAt' AS timestamptz),e.value->>'resolver'
+        """ + IMPORTED + """
+        CROSS JOIN LATERAL jsonb_each(d.outline_comments->'entries') e
+        """ + SELECTED + """
+          AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}
+          AND d.outline_comments->>'registration'=d.reader_registration::text
+          AND d.outline_comments->>'generation'=d.reader_generation::text
+          AND d.outline_comments->>'revision'=d.outline_revision::text
+          AND btrim(e.value->>'author')<>'' AND e.value->>'body' IS NOT NULL
+          AND CAST(e.value->>'createdAt' AS timestamptz)<=CAST(e.value->>'updatedAt' AS timestamptz)
+          AND CAST(e.value->>'updatedAt' AS timestamptz)<=:#{#reader.now()}
+          AND (e.value->>'resolvedAt' IS NULL OR (btrim(e.value->>'resolver')<>''
+               AND CAST(e.value->>'resolvedAt' AS timestamptz)<=:#{#reader.now()}))
+        ORDER BY CAST(e.value->>'createdAt' AS timestamptz),e.key
+        """)
+    List<Comment> comments(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
             @Param("reader") Reader reader,

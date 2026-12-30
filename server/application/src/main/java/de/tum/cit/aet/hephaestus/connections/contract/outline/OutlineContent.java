@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Reads with the grant of one server. Only a job waits for a short limit inside a call. */
@@ -22,6 +23,15 @@ public interface OutlineContent {
     Optional<List<Comment>> comments(Access access, String documentId, Mode mode);
 
     Optional<List<Revision>> revisions(Access access, String documentId, Mode mode);
+
+    record Comparison(String before, String after) {
+        @Override
+        public String toString() {
+            return "Comparison[redacted]";
+        }
+    }
+
+    Optional<Comparison> compare(Access access, String reader, String document, UUID from, UUID to);
 
     record Revision(String id, Instant createdAt, String author) {}
 

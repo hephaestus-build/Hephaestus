@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -171,10 +173,10 @@ class ChangeEvidenceTest {
                 true,
                 Instant.EPOCH,
                 null);
-        var pull = new de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest();
+        var pull = new PullRequest();
         pull.setHeadRefOid(HEAD);
         pull.observeHeadCheckRuns(runs);
-        var checks = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord.current(pull, HEAD);
+        var checks = PullRequestChecksRecord.current(pull, HEAD);
         var kind = PullRequestContentSource.CHECKS;
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
@@ -253,12 +255,12 @@ class ChangeEvidenceTest {
                 "Title",
                 null,
                 "https://source.example.org/test/repo/"
-                        + (kind == IntegrationKind.GITHUB ? "pull/2" : "-/merge_requests/2"),
+                        + (kind.equals(IntegrationKind.GITHUB) ? "pull/2" : "-/merge_requests/2"),
                 null,
                 null,
                 null,
                 place.asPlace());
-        var anchor = kind == IntegrationKind.GITHUB ? "#discussion_r" : "#note_";
+        var anchor = kind.equals(IntegrationKind.GITHUB) ? "#discussion_r" : "#note_";
         when(page.repository(6, 5, "repo", null)).thenReturn(place);
         when(page.work(6, 3, item.kind(), 2, null, null, false, place)).thenReturn(source);
         var rows = json.createArrayNode();

@@ -257,7 +257,7 @@ public class ReviewedDiff {
         int oldEnd = old + (header.group(2) == null ? 1 : Integer.parseInt(header.group(2)));
         int nextEnd = next + (header.group(4) == null ? 1 : Integer.parseInt(header.group(4)));
         var result = new ArrayList<EvidencePiece.Line>();
-        for (String line : hunk.substring(header.end()).split("\n")) {
+        for (String line : hunk.substring(header.end()).split("\n", -1)) {
             if (line.isEmpty() || line.startsWith("\\")) continue;
             var text = line.substring(1);
             var anchor = url == null ? null : url + "#L" + (side == CitationSide.NEW ? next : old);

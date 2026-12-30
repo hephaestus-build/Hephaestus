@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -99,7 +101,7 @@ class ReviewedDiffTest {
         assertThat(diffs.current(item, 8, work, 5, base, head)).isNull();
         when(authors.partlyErased(List.of(item))).thenReturn(Set.of(item));
         assertThat(diffs.current(item, 8, work, 5, base, head)).isNull();
-        org.mockito.Mockito.verify(git, org.mockito.Mockito.times(3)).isEnabled();
+        verify(git, times(3)).isEnabled();
         verifyNoMoreInteractions(git);
     }
 

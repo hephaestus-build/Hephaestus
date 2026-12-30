@@ -48,9 +48,10 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     @Override
     public List<Entry> activity(Query query) {
         if (query.accountId() <= 0 || query.limit() <= 0) return List.of();
-        var accounts =
-                query.team() == null ? new Long[0] : query.team().accountIds().toArray(Long[]::new);
-        if (query.team() != null && accounts.length == 0) return List.of();
+        var accounts = query.team() == null
+                ? List.<Long>of()
+                : List.copyOf(query.team().accountIds());
+        if (query.team() != null && accounts.isEmpty()) return List.of();
         var end = query.range().to();
         var now = clock.instant();
         if (query.range().from().isAfter(now) || !query.range().from().isBefore(end)) return List.of();
@@ -137,7 +138,12 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         var team = teams.findUse(item.workspaceId(), connection).allowed().orElse(null);
         if (team == null || team.teamId().isBlank()) return Optional.empty();
         var window = new Window(
-                accountId, ceiling(Instant.EPOCH), ceiling(clock.instant().plusNanos(1)), false, false, new Long[0]);
+                accountId,
+                ceiling(Instant.EPOCH),
+                ceiling(clock.instant().plusNanos(1)),
+                false,
+                false,
+                List.<Long>of());
         var entry = admitted(team, window, Map.of(thread, item.itemId()), 100).get(thread);
         if (entry == null || !entry.item().equals(item)) return Optional.empty();
         int total = entry.counts().values().stream().mapToInt(Integer::intValue).sum();

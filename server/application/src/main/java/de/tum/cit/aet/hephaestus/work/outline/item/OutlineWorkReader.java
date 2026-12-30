@@ -11,22 +11,30 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders.Reader;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Window;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO;
+import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineCommentDTO;
+import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineRevisionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -93,9 +101,9 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
         var allowed = viewers.permittedSubjects(server, subjects);
         var team = query == null ? null : query.team();
         var selected = team == null
-                ? new String[0]
-                : viewers.teamSubjects(server, allowed, team.accountIds()).toArray(String[]::new);
-        if (team != null && selected.length == 0) return List.of();
+                ? List.<String>of()
+                : List.copyOf(viewers.teamSubjects(server, allowed, team.accountIds()));
+        if (team != null && selected.isEmpty()) return List.of();
         var before = query == null ? null : query.before();
         var window = query == null
                 ? new Window(null, null, false, null, 0, 1, selected)
@@ -180,8 +188,83 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                                 revision,
                                 content.icon(),
                                 content.color(),
-                                List.of(),
-                                List.of()),
+                                comments(access, first),
+                                revisions(access, rows)),
                         null));
+    }
+
+    private List<OutlineCommentDTO> comments(Access access, Occurrence first) {
+        var server = access.server();
+        var rows = documents.comments(server.workspaceId(), server, access.reader(), first.itemId(), first);
+        if (rows.isEmpty()) return List.of();
+        var subjects = rows.stream()
+                .flatMap(c -> Stream.of(c.author(), c.resolver()))
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        var permitted = viewers.permittedSubjects(server, subjects);
+        var visible = rows.stream()
+                .filter(c ->
+                        permitted.contains(c.author()) && (c.resolver() == null || permitted.contains(c.resolver())))
+                .toList();
+        var roots = visible.stream()
+                .filter(c -> c.parent() == null)
+                .map(Comment::id)
+                .collect(Collectors.toSet());
+        var origin = access.origin();
+        return visible.stream()
+                .filter(c -> c.parent() == null || roots.contains(c.parent()))
+                .map(c -> new OutlineCommentDTO(
+                        c.id(),
+                        c.parent(),
+                        origin.person(c.author(), null, null, null),
+                        c.created(),
+                        c.updated(),
+                        EvidenceReader.plain(c.body()),
+                        c.anchor() == null ? null : EvidenceReader.plain(c.anchor()),
+                        c.resolved(),
+                        c.resolver() == null ? null : origin.person(c.resolver(), null, null, null)))
+                .toList();
+    }
+
+    private static List<OutlineRevisionDTO> revisions(Access access, List<Occurrence> rows) {
+        return rows.stream()
+                .filter(row -> "REVISED".equals(row.kind()) && !row.eventId().isBlank())
+                .map(row -> new OutlineRevisionDTO(
+                        row.eventId(),
+                        access.origin().person(Objects.requireNonNull(row.actor()), null, row.actorName(), null),
+                        row.occurred()))
+                .toList();
+    }
+
+    record Target(Outline.Access grant, String subject, String document, long registration, long version) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Target> comparison(long workspace, long account, long item, UUID from, UUID to) {
+        if (item <= 0 || from.equals(to)) return Optional.empty();
+        return access(workspace, account, null).flatMap(access -> {
+            var rows = rows(access, item, null);
+            var ids = rows.stream()
+                    .filter(row -> "REVISED".equals(row.kind()))
+                    .map(Occurrence::eventId)
+                    .collect(Collectors.toSet());
+            if (!ids.contains(from.toString()) || !ids.contains(to.toString())) return Optional.empty();
+            var first = rows.getFirst();
+            return documents
+                    .content(workspace, access.server(), access.reader(), item, first)
+                    .flatMap(content -> sources.access(workspace)
+                            .filter(grant ->
+                                    grant.connectionId() == access.server().connectionId()
+                                            && grant.grant().credentialGeneration()
+                                                    == access.reader().credential()
+                                            && grant.grant().lifecycleGeneration()
+                                                    == access.reader().lifecycle())
+                            .map(grant -> new Target(
+                                    grant,
+                                    content.subject(),
+                                    content.nativeId(),
+                                    first.registration(),
+                                    first.version())));
+        });
     }
 }

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +76,15 @@ class GrantedOutlineContent implements OutlineContent {
             return Optional.ofNullable(owner.userId()).filter(id -> !id.isBlank() && id.length() <= 64);
         } catch (OutlineApiException failure) {
             log.warn("Outline did not confirm the reader for connectionId={}", access.connectionId());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<Comparison> compare(Access access, String reader, String document, UUID from, UUID to) {
+        try {
+            return read(access, key -> client.compare(access, key, reader, document, from, to));
+        } catch (OutlineApiException | EntityNotFoundException failure) {
             return Optional.empty();
         }
     }
