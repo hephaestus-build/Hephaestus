@@ -61,7 +61,6 @@ public class PeopleController {
     }
 
     @GetMapping("/people/me")
-    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getMyPerson",
             summary = "Read yourself, with the accounts that you linked and those that you can still link")
