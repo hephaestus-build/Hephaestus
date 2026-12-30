@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.util.UUID;
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 class SharedWorkAiCheckService implements SharedWorkAiCheck {
     private final ReviewRepository reviews;
     private final SharedWorkAiPermission permission;
-    private final Members members;
 
     // The authority check asks before every model call, so this reads the review's own row and nothing else.
     @Override

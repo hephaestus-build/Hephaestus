@@ -13,7 +13,6 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -54,8 +53,6 @@ import tools.jackson.databind.JsonNode;
 @ToString
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class ReviewJob {
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-
     @RawObservationAccess.Metadata
     @Id
     @EqualsAndHashCode.Include
@@ -107,7 +104,7 @@ public class ReviewJob {
      * The attempt of the last claim that took this job, from 0; -1 before the first ({@code
      * ReviewAttemptNumber#ofEpoch} of the claim's epoch).
      * A job that waits keeps the number of the attempt that no longer holds it, so the number alone never says who may
-     * write: {@link #isHeldBy} does.
+     * write.
      */
     @RawObservationAccess.Metadata
     @Setter(AccessLevel.NONE)

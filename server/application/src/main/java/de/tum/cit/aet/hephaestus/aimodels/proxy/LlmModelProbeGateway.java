@@ -19,11 +19,15 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.netty.channel.ChannelOption;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import javax.net.ssl.SSLHandshakeException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
@@ -172,7 +176,7 @@ public class LlmModelProbeGateway {
         } catch (RuntimeException failed) {
             // Work that may have reached the provider keeps its charge.
             if (failure == null) {
-                usage = ProxyStreamingUtils.neverConnected(failed) ? CallUsage.NONE : usage;
+                usage = neverConnected(failed) ? CallUsage.NONE : usage;
                 failure = new ModelCallFailure(failed.getClass().getSimpleName(), null);
             }
             throw failed;
@@ -256,5 +260,18 @@ public class LlmModelProbeGateway {
         } catch (JacksonException | IllegalArgumentException unreadable) {
             return null;
         }
+    }
+
+    /** Whether no connection to the upstream was made, so no byte of the request left. */
+    private static boolean neverConnected(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConnectException
+                    || cause instanceof NoRouteToHostException
+                    || cause instanceof UnknownHostException
+                    || cause instanceof SSLHandshakeException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

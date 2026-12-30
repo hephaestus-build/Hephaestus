@@ -18,7 +18,7 @@ public record ReviewCaptureDecision(
     /**
      * The fact that holds the limitation codes of each source that the capture read only in part, by source kind. A
      * source with an empty list was read in part, and its collector named no cause. The job's manifest, which has the
-     * same codes, is deleted long before the results are. {@link #leftOutCodes} gives the codes to record.
+     * same codes, is deleted long before the results are.
      */
     public static final String LEFT_OUT = "leftOut";
 

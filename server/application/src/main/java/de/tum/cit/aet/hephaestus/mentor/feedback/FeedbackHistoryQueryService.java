@@ -57,8 +57,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private final FeedbackConversationHistory conversationHistory;
     private final FeedbackPublicHistory publicHistoryReader;
     private final AccountMembershipQuery memberships;
-    private final FeedbackPublicationContext publication;
-    private final FeedbackSupersession replacements;
 
     @Override
     public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developerAccountId) {
@@ -101,20 +99,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
     private static Specification<Feedback> own(long workspaceId, long developerAccountId) {
         return (row, query, cb) -> cb.and(
                 cb.equal(row.get("workspaceId"), workspaceId), cb.equal(row.get("developerId"), developerAccountId));
-    }
-
-    private List<FeedbackHistoryEntry> read(
-            long workspaceId,
-            Specification<Feedback> selected,
-            long viewerAccountId,
-            int limit,
-            SourceUsePurpose purpose) {
-        if (limit < 1) throw new InvalidInputException("A history read needs a positive limit.");
-        var rows = feedback.findAll(selected, PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt", "id")))
-                .getContent();
-        // Only feedback on the work, so the page reads no conversation, which has one owner.
-        var page = new Page(workspaceId, rows, viewerAccountId, purpose, false);
-        return rows.stream().map(row -> page.facts(row, true).entry()).toList();
     }
 
     private List<FeedbackHistoryEntry> readOwn(
@@ -319,10 +303,6 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
 
         /** One history row as the page's purpose may see it, with the support it was judged on. */
         Facts facts(Feedback row) {
-            return facts(row, false);
-        }
-
-        Facts facts(Feedback row, boolean forPublicReview) {
             var edges = this.edges.getOrDefault(row.getId(), List.of());
             var ids = resultIds(row.getId());
             var support = support(row.getId());
@@ -357,17 +337,12 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                             && (copy.getState() == FeedbackCopyState.POSTED
                                     || copy.getState() == FeedbackCopyState.RETRACTED))
                     .toList();
-            var said = forPublicReview
-                    ? confirmed.stream()
-                            .filter(FeedbackCopy::countsAsSaidOnWork)
-                            .toList()
-                    : confirmed;
             boolean withdrawn = this.withdrawn.contains(row.getId());
             boolean textAllowed = complete && !withdrawn && !incorrect.contains(row.getId());
             @Nullable String body = null;
             if (textAllowed) {
                 if (row.getDestination() == FeedbackDestination.ON_WORK) {
-                    body = said.stream()
+                    body = confirmed.stream()
                             .filter(copy -> !incorrectCopies.contains(copy.getId()))
                             .map(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY ? row.getBody() : copy.getBody())
                             .filter(Objects::nonNull)
@@ -387,14 +362,13 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             JsonNode publicHistory = row.getDestination() == FeedbackDestination.ON_WORK
                             && complete
                             && row.getDeliveredAt() != null
-                            && !said.isEmpty()
+                            && !confirmed.isEmpty()
                     ? publicHistoryReader.render(
                             row,
                             new FeedbackPublicHistory.PublicSupport(support, authorized, identities, threadStates),
-                            said,
+                            confirmed,
                             withdrawn,
-                            textAllowed,
-                            forPublicReview)
+                            textAllowed)
                     : null;
             var visible = new FeedbackHistoryEntry(
                     row.getId(),

@@ -18,7 +18,6 @@ import tools.jackson.databind.JsonNode;
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final ConversationBasis basis;
-    private final ConversationRepository conversations;
     private final RecordedScmWork work;
 
     /** Checks whether the person granted this turn's audience access to personal context. */

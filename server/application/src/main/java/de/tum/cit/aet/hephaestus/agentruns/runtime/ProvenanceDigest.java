@@ -34,15 +34,6 @@ public final class ProvenanceDigest {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    private static boolean startsWith(byte[] haystack, int offset, byte[] needle) {
-        for (int i = 0; i < needle.length; i++) {
-            if (haystack[offset + i] != needle[i]) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private static MessageDigest newSha256() {
         try {
             return MessageDigest.getInstance("SHA-256");

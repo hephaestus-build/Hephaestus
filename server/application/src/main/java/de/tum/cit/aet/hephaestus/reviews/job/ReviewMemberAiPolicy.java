@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
@@ -43,7 +42,6 @@ import org.springframework.transaction.annotation.Transactional;
 @NamedInterface(name = "jobs", propagate = false)
 public class ReviewMemberAiPolicy {
     private final RunModelRoutes routing;
-    private final RunModelAdmission models;
     private final MemberAiPreferences preferences;
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
@@ -65,7 +63,7 @@ public class ReviewMemberAiPolicy {
         return permitsAi(people) ? ReviewModelScope.of(null, people).route(routing, workspaceId) : Optional.empty();
     }
 
-    /** As {@link #refusesBoardReview}, the other way round and in the caller's transaction. */
+    /** Whether the board review switch lets a model read this review's work, read in the caller's transaction. */
     public boolean permitsSharedWork(long workspaceId, UUID reviewId) {
         try {
             return sharedWorkAi.permits(workspaceId, reviewId);
@@ -177,11 +175,6 @@ public class ReviewMemberAiPolicy {
         return people.stream()
                 .allMatch(person ->
                         person == null || preferences.forDeveloper(person).permitsAi());
-    }
-
-    private ReviewModelScope scope(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return ReviewModelScope.of(
-                accountOf(requesters.requesterOf(job.getWorkspaceId(), job.getReviewId())), people(assigned));
     }
 
     private static @Nullable Long accountOf(Optional<BoardReviewRequesters.Requester> requester) {

@@ -111,7 +111,6 @@
   "problem.unknown-outline-collection": "Outline konnte diese Sammlung nicht finden.",
   "problem.unknown-workspace": "Dieser Workspace ist für dich nicht verfügbar.",
   "problem.unsupported-kind": "Hephaestus kann diese Art von Arbeit aus diesem Editor nicht lesen.",
-  "problem.workspace-budget-exceeded": "Die Sandbox hat ihr Speicherlimit erreicht.",
   "problem.workspace-owner-required": "Gib einer anderen Person die Eigentümerrolle, bevor du fortfährst.",
   "review-context.request-not-allowed": "Nur die Autorin oder der Autor, eine zugewiesene Person oder ein Workspace-Admin kann dieses Review anfordern, und nur solange Hephaestus die Arbeit lesen kann.",
   "review-request.reason.already-current": "Jede Praktik, die bei diesem Ereignis prüft, hat bereits eine aktuelle Beobachtung dieser Arbeit.",

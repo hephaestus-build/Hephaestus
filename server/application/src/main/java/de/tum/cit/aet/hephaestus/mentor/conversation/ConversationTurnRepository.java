@@ -32,17 +32,6 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
                        AND held.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.LEASED))
             """;
 
-    interface TurnStatus {
-        UUID getId();
-
-        ConversationTurn.Status getStatus();
-    }
-
-    @Query(
-            "SELECT t.id AS id, t.status AS status FROM ConversationTurn t WHERE t.workspaceId = :workspaceId AND t.id IN :ids")
-    List<TurnStatus> findStatusesByWorkspaceIdAndIdIn(
-            @Param("workspaceId") Long workspaceId, @Param("ids") Collection<UUID> ids);
-
     /** The queued and running turns of a main conversation and its threads, oldest first. */
     @Query("""
             SELECT t FROM ConversationTurn t JOIN Conversation c ON c.id = t.conversationId

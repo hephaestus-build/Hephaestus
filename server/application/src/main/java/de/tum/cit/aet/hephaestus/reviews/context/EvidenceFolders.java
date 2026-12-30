@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import java.io.IOException;
@@ -18,9 +17,6 @@ import org.apache.commons.io.FileUtils;
  * inside a folder, what may be staged into it and how, the digest check of a captured file, and the removal of a folder.
  */
 final class EvidenceFolders {
-    /** The most bytes that one evidence folder may hold. */
-    private static final long WORKSPACE_BYTE_BUDGET = 512L * 1024 * 1024;
-
     private EvidenceFolders() {}
 
     static Path directory(Path jobsRoot, ReviewJob job) {
@@ -54,13 +50,6 @@ final class EvidenceFolders {
             FileUtils.deleteDirectory(root.toFile());
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
-        }
-    }
-
-    private static void checkBudget(long bytes) {
-        long budget = WORKSPACE_BYTE_BUDGET;
-        if (bytes > budget) {
-            throw new WorkspaceBudgetExceededException(bytes, budget);
         }
     }
 

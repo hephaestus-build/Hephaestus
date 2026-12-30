@@ -44,10 +44,4 @@ public interface SealedReviewReads {
             return result.candidate().evidence().citations();
         }
     }
-
-    record PreviousBoardReview(UUID reviewId, Instant sealedAt, List<SealedBoardResult> results) {
-        public PreviousBoardReview {
-            results = List.copyOf(results);
-        }
-    }
 }

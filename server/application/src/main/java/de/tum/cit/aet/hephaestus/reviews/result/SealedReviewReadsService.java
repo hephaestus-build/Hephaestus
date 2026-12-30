@@ -61,7 +61,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .orElse(null);
     }
 
-    /** The read of {@link #forBoard}, which {@link #previousForBoard} calls inside its own transaction. */
+    /** The read of {@link #forBoard}. */
     private List<SealedBoardResult> readForBoard(long workspaceId, long boardId, long itemId, UUID reviewId) {
         var rows = results.findOfBoardReview(workspaceId, itemId, reviewId).stream()
                 .filter(Result::isAdmissibleProof)

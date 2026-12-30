@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Resolves a {@link ModelBindingSource} binding to the effective {@link ResolvedLlmModel} the runtime
- * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The credential
- * is resolved separately and live (never frozen) via {@link #resolveProxyCredential}.
+ * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The runtime
+ * holds the credential; {@link #resolveProbeCredential} reads it here only to check a model.
  */
 @Service
 @RequiredArgsConstructor
