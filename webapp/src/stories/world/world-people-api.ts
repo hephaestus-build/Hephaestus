@@ -451,15 +451,13 @@ export function selectPeople(world: World): { places: Places; people: Person[] }
 		const accounts = TOOLS.filter((tool) => person.handles[tool] !== undefined).map((tool) => ({
 			key: `${tool}:${person.handles[tool] ?? ""}`,
 			automated: person.kind !== "PERSON",
-			// The tools do not say in public who is in a place.
-			places: world.viewer.kind === "VISITOR" ? [] : placesOf(world, person, tool),
+			places: placesOf(world, person, tool),
 			reference: personReference(person, tool),
 		}));
 		return {
 			key: `p${person.id}`,
 			accounts,
-			// A visitor does not learn who has an account in Hephaestus.
-			member: world.viewer.kind === "VISITOR" ? undefined : memberOf(person, accounts),
+			member: memberOf(person, accounts),
 		};
 	});
 	return {

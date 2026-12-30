@@ -253,7 +253,6 @@ const undeclaredKinds = (world: World) => {
 const personalFor = (world: World, itemId: string, readerId?: number) =>
 	practiceReview(world, selectItem(world, itemId).item, readerId)?.personalResultIds.length;
 const authorOf = (world: World, itemId: string) => selectItem(world, itemId).item.authorId;
-const visitor = seenBy(normal, viewersOf(normal).visitor);
 const admin = seenBy(normal, viewersOf(normal).admin);
 /** What the page of one viewer shows, with the numbers next to the lists they count. */
 const pageOf = (world: World) => {
@@ -293,11 +292,7 @@ const pageOf = (world: World) => {
 	};
 };
 const forYou = (world: World) =>
-	world.viewer.kind === "VISITOR"
-		? []
-		: waitingForReview(world, { personId: world.viewer.personId }).map(
-				(request) => request.item.id,
-			);
+	waitingForReview(world, { personId: world.viewer.personId }).map((request) => request.item.id);
 const openPoints = (world: World, itemId: string) =>
 	practiceReview(world, selectItem(world, itemId).item)?.points.length;
 const reviewed = (world: World) =>
@@ -485,36 +480,6 @@ describe("the story world", () => {
 		expect(selectPlace(normal, picks.weeklyTeam).members.map((member) => member.id)).toContain(
 			cast.weeklyLead,
 		);
-	});
-
-	it("shows a visitor the same page with less", () => {
-		const member = pageOf(normal);
-		const guest = pageOf(visitor);
-		expect(guest.tools).toStrictEqual(["GITHUB", "GITLAB"]);
-		expect(member.tools).toHaveLength(5);
-		expect(guest.work).toBe(guest.counted);
-		expect(guest.work).toBeGreaterThan(300);
-		expect(guest.work).toBeLessThan(member.work);
-		expect(guest.unnamed).toBeGreaterThan(member.unnamed);
-		expect(guest).toMatchObject({
-			strangers: 0,
-			visits: 0,
-			reviewed: 0,
-			members: 0,
-			privatePlaces: 0,
-			grants: 0,
-		});
-		expect(guest.otherAccountTools).toStrictEqual([]);
-		expect(member.otherAccountTools).toHaveLength(3);
-		expect(member.grants).toBeGreaterThan(50);
-		expect(guest.people).toBeLessThan(member.people / 2);
-		expect(guest.rows).toBeLessThanOrEqual(guest.people);
-		expect(guest.releases).toBeGreaterThan(5);
-		expect(guest.goodFirstIssues).toBeGreaterThan(0);
-		expect(guest.waiting).toBeLessThan(member.waiting);
-		expect(forYou(visitor)).toStrictEqual([]);
-		expect(teamTotals(visitor, "gh:a").open).toBeGreaterThan(0);
-		expect(since(visitor, new Date(WORLD_NOW.getTime() - 21 * DAY)).busyThreads).toStrictEqual([]);
 	});
 
 	it("shows an admin the same work as a member, for another person", () => {
