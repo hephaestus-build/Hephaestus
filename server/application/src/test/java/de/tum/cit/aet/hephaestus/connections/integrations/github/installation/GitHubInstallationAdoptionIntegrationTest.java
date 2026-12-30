@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -763,6 +764,100 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldConnectTheNamedWorkspaceWhenItsAdminOwnsTheAccount() {
+        Account admin = linkedToGitHub("Admin", 4242L);
+        Workspace workspace = administeredBy(admin, "named-" + accountId);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProvesOwnership(4242L, true);
+
+        var claimed = claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.OK);
+        var repeated = claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.OK);
+
+        assertThat(claimed)
+                .isEqualTo(new GitHubInstallationClaimDTO(
+                        GitHubInstallationClaimDTO.Outcome.READY, workspace.getWorkspaceSlug()));
+        assertThat(repeated).isEqualTo(claimed);
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .contains(workspace.getId());
+        assertThat(connections.findByWorkspaceIdAndKind(workspace.getId(), IntegrationKind.GITHUB))
+                .singleElement()
+                .extracting(Connection::getState)
+                .isEqualTo(ConnectionState.ACTIVE);
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseANamedWorkspaceThatTheCallerDoesNotAdminister() {
+        Account installer = linkedToGitHub("Installer", 4242L);
+        Workspace foreign = administeredBy(persistAccount("Other admin"), "foreign-" + accountId);
+        Workspace joined = administeredBy(persistAccount("Joined admin"), "joined-" + accountId);
+        workspaceMembershipService.createMembership(joined, id(installer), Membership.WorkspaceRole.MEMBER);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProvesOwnership(4242L, true);
+
+        for (String slug : List.of(foreign.getWorkspaceSlug(), joined.getWorkspaceSlug(), "no-such-workspace")) {
+            claimFor(slug, installer, HttpStatus.FORBIDDEN);
+        }
+
+        // Refused before the one-time code is used.
+        verify(userAuthorization, never()).exchangeCode(anyString());
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
+    }
+
+    /** Access to an installation can be less than its account gives, so it does not connect a workspace. */
+    @Test
+    void shouldRefuseANamedWorkspaceWhenTheCallerDoesNotOwnTheAccount() {
+        Account admin = linkedToGitHub("Admin", 4242L);
+        Workspace workspace = administeredBy(admin, "named-" + accountId);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProvesOwnership(4242L, false);
+
+        claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.FORBIDDEN);
+
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseANamedWorkspaceWhenTheAdminLosesTheRoleWhileGitHubAnswers() {
+        Account admin = linkedToGitHub("Admin", 4242L);
+        Workspace workspace = administeredBy(admin, "named-" + accountId);
+        givenTheCodeProvesOwnership(4242L, true);
+        doAnswer(call -> {
+                    jdbc.update(
+                            "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = ? AND account_id = ?",
+                            workspace.getId(),
+                            admin.getId());
+                    return confirmed("Organization");
+                })
+                .when(appTokens)
+                .installation(installationId);
+
+        claimFor(workspace.getWorkspaceSlug(), admin, HttpStatus.FORBIDDEN);
+
+        assertThat(connections.findByWorkspaceIdAndKind(workspace.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseANamedWorkspaceWhenAnotherOneHasTheInstallation() {
+        Account admin = linkedToGitHub("Admin", 4242L);
+        Workspace holder = administeredBy(admin, "holder-" + accountId);
+        Workspace named = administeredBy(admin, "named-" + accountId);
+        givenGitHubConfirms("Organization");
+        givenTheCodeProvesOwnership(4242L, true);
+        claimFor(holder.getWorkspaceSlug(), admin, HttpStatus.OK);
+
+        claimFor(named.getWorkspaceSlug(), admin, HttpStatus.CONFLICT);
+
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .contains(holder.getId());
+        assertThat(connections.findByWorkspaceIdAndKind(named.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+    }
+
+    @Test
     void shouldEraseAPersonsUnadoptedInstallationAndKeepTheDecidersDecision() {
         installationCreated(GitHubAccountType.USER);
         Account admin = persistInstanceAdmin("Deciding admin");
@@ -912,6 +1007,37 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .toList();
         assertThat(own).hasSize(1);
         return own.getFirst();
+    }
+
+    private Workspace administeredBy(Account admin, String name) {
+        Workspace workspace = createWorkspace(name, name, name, AccountType.ORG, persistUser("owner-" + name));
+        workspaceMembershipService.createMembership(workspace, id(admin), Membership.WorkspaceRole.ADMIN);
+        return workspace;
+    }
+
+    private void givenTheCodeProvesOwnership(long githubUserId, boolean owner) {
+        givenTheCodeProves(githubUserId, true);
+        when(userAuthorization.findAccessibleInstallation("ghu_user", installationId))
+                .thenReturn(Optional.of(new UserInstallation(
+                        installationId, "Organization", new UserInstallation.Account(accountId, login))));
+        when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(owner);
+    }
+
+    private GitHubInstallationClaimDTO claimFor(String slug, Account caller, HttpStatus status) {
+        var answer = client.post()
+                .uri("/github-installations/{id}/claim", installationId)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + caller.getId()))
+                .bodyValue(Map.of("code", "code-1", "workspaceSlug", slug))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status);
+        if (status != HttpStatus.OK) {
+            answer.expectBody(Void.class);
+            return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.AWAITING_APPROVAL, null);
+        }
+        return Objects.requireNonNull(answer.expectBody(GitHubInstallationClaimDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private GitHubInstallationClaimDTO claim(Account caller, HttpStatus status) {

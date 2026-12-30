@@ -1497,4 +1497,63 @@ WHERE ip.id = p.provider_id AND ip.type = 'GITHUB'
             <stop>Restore the verified database backup from before the repository connection migration.</stop>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-36" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists schemaName="public" tableName="workspace" columnName="membership_connection_id"/>
+            <columnExists schemaName="public" tableName="membership" columnName="left_at"/>
+            <columnExists schemaName="public" tableName="workspace_join_link" columnName="workspace_id"/>
+        </preConditions>
+        <comment>Each connection says whether its people can join the workspace, and each membership says what holds it. The connection that supplied the members of an organization workspace keeps doing so. Every other current member holds the membership directly. An invitation link that such a connection had blocked would start to work, so it is deleted. An administrator can make a new one.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL row_security = off;
+ALTER TABLE public.workspace
+    ADD COLUMN member_connection_ids bigint[] NOT NULL DEFAULT '{}'::bigint[];
+ALTER TABLE public.membership
+    ADD COLUMN listed_by_connection_ids bigint[] NOT NULL DEFAULT '{}'::bigint[],
+    ADD COLUMN joined_directly boolean NOT NULL DEFAULT false;
+UPDATE public.workspace SET member_connection_ids = ARRAY[membership_connection_id]
+    WHERE membership_connection_id IS NOT NULL AND account_type = 'ORG' AND status <> 'PURGED';
+UPDATE public.membership m
+    SET listed_by_connection_ids = w.member_connection_ids, joined_directly = w.member_connection_ids = '{}'::bigint[]
+    FROM public.workspace w
+    WHERE w.id = m.workspace_id AND m.left_at IS NULL;
+DO $$
+DECLARE deleted bigint;
+BEGIN
+    DELETE FROM public.workspace_join_link l
+        USING public.workspace w, public.connection c
+        WHERE l.workspace_id = w.id AND c.workspace_id = w.id
+          AND c.id = ANY(w.member_connection_ids) AND c.state = 'ACTIVE';
+    GET DIAGNOSTICS deleted = ROW_COUNT;
+    RAISE NOTICE 'Deleted % invitation links that the member list of a connection had blocked', deleted;
+END
+$$;
+ALTER TABLE public.workspace ADD CONSTRAINT ck_workspace_member_connection_ids
+    CHECK (array_position(member_connection_ids, NULL) IS NULL);
+ALTER TABLE public.membership ADD CONSTRAINT ck_membership_listed_by_connection_ids
+    CHECK (array_position(listed_by_connection_ids, NULL) IS NULL);
+ALTER TABLE public.config_audit_event
+    DROP CONSTRAINT ck_config_audit_event_entity_type,
+    ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END', 'PROJECT_SELECTION', 'STOPPED_PROJECT_WORK', 'MENTORING_PLAN', 'MEMBER_CONNECTION', 'REPOSITORY_CONNECTION'));
+        ]]></sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798560698824-37" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists schemaName="public" tableName="repository_to_monitor" columnName="connection_id"/>
+            <columnExists schemaName="public" tableName="repository_to_monitor" columnName="provider_id"/>
+        </preConditions>
+        <comment>Two connections of a workspace can reach the same repository. An administrator can choose which of them reviews and writes there. No row is chosen by this change, so the connection that was made first does it.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.repository_to_monitor ADD COLUMN chosen_to_act boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX uk_repository_to_monitor_chosen
+    ON public.repository_to_monitor (workspace_id, provider_id, native_id) WHERE chosen_to_act;
+        ]]></sql>
+        <rollback>
+            <sql>DROP INDEX public.uk_repository_to_monitor_chosen;
+ALTER TABLE public.repository_to_monitor DROP COLUMN chosen_to_act;</sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

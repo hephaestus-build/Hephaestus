@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.reset;
@@ -11,7 +12,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProgressDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
@@ -27,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -37,7 +41,9 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -639,6 +645,93 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(second.id()).isEqualTo(failed.getId());
         assertThat(second.status()).isEqualTo(SyncJobStatus.FAILED);
         assertThat(second.errorSummary()).isEqualTo("GitHub did not answer");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldReadTheProgressOfEachConnectionWithTheList() {
+        ensureAdminMembership(workspace);
+        Connection second = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(101L, null));
+        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
+        second = connectionRepository.save(second);
+        long secondId = second.getId();
+        var older = Instant.parse("2026-05-01T10:00:00Z");
+        var newer = Instant.parse("2026-05-02T10:00:00Z");
+        finished(connection, SyncJobStatus.SUCCEEDED, older);
+        finished(connection, SyncJobStatus.SUCCEEDED_WITH_WARNINGS, newer);
+        finished(connection, SyncJobStatus.FAILED, newer.plusSeconds(60));
+        SyncJob running = new SyncJob(
+                workspace.getId(),
+                secondId,
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.LIFECYCLE,
+                null);
+        running.setStatus(SyncJobStatus.RUNNING);
+        running.setItemsProcessed(3);
+        running = syncJobRepository.save(running);
+        when(githubSyncStateProvider.resources(any(), eq(connection.getId())))
+                .thenReturn(List.of(place(1, newer, null), place(2, null, "GitHub did not answer")));
+
+        var listed = required(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(ConnectionDetailDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        var first = progressOf(listed, connection.getId());
+        assertThat(first.lastSuccessfulSyncAt()).isEqualTo(newer);
+        assertThat(first.included()).isEqualTo(new ConnectionProgressDTO.IncludedProgressDTO(2L, 1L, 1L, 0L));
+        assertThat(first.activeJob()).isNull();
+        var other = progressOf(listed, secondId);
+        assertThat(other.lastSuccessfulSyncAt()).isNull();
+        assertThat(other.included().total()).isZero();
+        var job = required(other.activeJob());
+        assertThat(job.id()).isEqualTo(running.getId());
+        assertThat(job.status()).isEqualTo(ConnectionProgressDTO.ActiveSyncDTO.Status.RUNNING);
+        assertThat(job.itemsProcessed()).isEqualTo(3);
+    }
+
+    private static ConnectionProgressDTO progressOf(List<ConnectionDetailDTO> listed, long connectionId) {
+        return required(listed.stream()
+                .filter(entry -> Objects.equals(entry.id(), connectionId))
+                .findFirst()
+                .orElseThrow()
+                .progress());
+    }
+
+    private static SyncResourceState place(long id, @Nullable Instant syncedAt, @Nullable String error) {
+        return new SyncResourceState(
+                id,
+                "acme/" + id,
+                "acme/" + id,
+                SyncResourceState.Type.REPOSITORY,
+                SyncResourceState.STATE_SYNCED,
+                syncedAt,
+                null,
+                List.of(),
+                null,
+                error,
+                null,
+                null);
+    }
+
+    private void finished(Connection of, SyncJobStatus status, Instant at) {
+        SyncJob job = new SyncJob(
+                workspace.getId(),
+                of.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SCHEDULED,
+                null);
+        job.setStatus(status);
+        job.setFinishedAt(at);
+        syncJobRepository.save(job);
     }
 
     /** One page with one sync job. */

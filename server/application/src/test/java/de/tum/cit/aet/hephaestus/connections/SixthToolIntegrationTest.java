@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure.Rows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
@@ -147,7 +148,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() {
-        var connected = connection(connect(workspace("sixth-a"), "team-a"));
+        var connected = connection(connect(workspace("sixth-a"), "team-a").id());
         connect(workspace("sixth-b"), "team-b");
 
         deliver("signed", HttpStatus.ACCEPTED);
@@ -238,7 +239,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldEraseTheDataOfTheNewToolAndStoreNoFurtherEventAfterADisconnect() {
-        var connected = connection(connect(workspace("sixth-a"), "team-a"));
+        var connected = connection(connect(workspace("sixth-a"), "team-a").id());
 
         lifecycle.disconnect(
                 connected,
@@ -333,7 +334,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The one connection of the workspace, as an admin reads it. */
-    private ConnectionSummaryDTO read(Workspace workspace) {
+    private ConnectionDetailDTO read(Workspace workspace) {
         var answer = webTestClient
                 .get()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
@@ -341,15 +342,15 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBodyList(ConnectionSummaryDTO.class)
+                .expectBodyList(ConnectionDetailDTO.class)
                 .hasSize(1)
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(answer).getFirst();
     }
 
-    private Connection connection(ConnectionSummaryDTO connected) {
-        return connections.findById(connected.id()).orElseThrow();
+    private Connection connection(long id) {
+        return connections.findById(id).orElseThrow();
     }
 
     /** What the adapter was asked to do, and what the tool says to its next requests if it does not do them. */

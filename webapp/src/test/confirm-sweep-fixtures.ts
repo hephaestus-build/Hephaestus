@@ -479,6 +479,7 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
+		severalConnections: true,
 		reference: exampleWireReference({ provider: "GITHUB", kind: "tool", title: "GitHub", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
@@ -489,6 +490,7 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
+		severalConnections: false,
 		reference: exampleWireReference({ provider: "SLACK", kind: "tool", title: "Slack", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
@@ -499,6 +501,7 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
+		severalConnections: false,
 		reference: exampleWireReference({
 			provider: "OUTLINE",
 			kind: "tool",
@@ -520,7 +523,6 @@ const gitLabWorkspace = {
 	workspaceAddress: `https://hephaestus.build/w/${GITLAB_WORKSPACE}`,
 	displayName: "LRZ",
 	accountLogin: GITLAB_WORKSPACE,
-	providerType: "GITLAB",
 	kind: "GITLAB",
 	serverUrl: "https://gitlab.lrz.de",
 } satisfies Wire<Workspace>;
@@ -769,6 +771,9 @@ export function workspaceHandlers() {
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
+				nextAction: "SYNC",
+				credentialsStored: true,
+				managedAtProvider: false,
 				state: "ACTIVE",
 				createdAt: CREATED,
 				updatedAt: CREATED,
@@ -865,7 +870,6 @@ export function workspaceHandlers() {
 						title: "GitHub",
 						id: "1",
 					}),
-					providerType: "GITHUB",
 					available: true,
 					linked: true,
 					required: false,

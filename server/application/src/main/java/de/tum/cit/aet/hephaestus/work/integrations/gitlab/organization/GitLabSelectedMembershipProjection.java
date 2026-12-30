@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.SelectedProjectMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
@@ -47,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabSelectedMembershipProjection {
+public class GitLabSelectedMembershipProjection implements SelectedProjectMembers {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSelectedMembershipProjection.class);
 
@@ -102,23 +104,44 @@ public class GitLabSelectedMembershipProjection {
      * @return what changed; only {@link Outcome#APPLIED} changed a membership
      */
     public Outcome project(long workspaceId) {
-        Capture capture = Objects.requireNonNull(transactionTemplate.execute(status -> snapshots.capture(workspaceId)));
+        Capture capture =
+                Objects.requireNonNull(transactionTemplate.execute(status -> snapshots.capture(workspaceId, true)));
         Snapshot snapshot = capture.snapshot();
         return snapshot == null ? capture.outcome() : readAndApply(snapshot);
     }
 
-    private Outcome readAndApply(Snapshot snapshot) {
-        long workspaceId = snapshot.workspaceId();
-        Optional<Collection<GitLabUserLookup>> granted;
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    /** The people whom {@link #project} would let join. Also empty when a monitor does not say who has access. */
+    @Override
+    public Optional<List<PersonIdentity>> listed(long workspaceId) {
+        Snapshot snapshot = Objects.requireNonNull(
+                        transactionTemplate.execute(status -> snapshots.capture(workspaceId, false)))
+                .snapshot();
+        if (snapshot == null) return Optional.empty();
+        return tryReadGrants(snapshot)
+                .map(granted -> granted.stream()
+                        .flatMap(person -> userService.identity(person, snapshot.providerId()).stream())
+                        .toList());
+    }
+
+    private Optional<Collection<GitLabUserLookup>> tryReadGrants(Snapshot snapshot) {
         try {
-            granted = readGrants(snapshot);
+            return readGrants(snapshot);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Outcome.UNKNOWN;
         } catch (RuntimeException e) {
-            log.warn("Failed selected membership read: workspaceId={}", workspaceId, e);
-            return Outcome.UNKNOWN;
+            log.warn("Failed selected membership read: workspaceId={}", snapshot.workspaceId(), e);
         }
+        return Optional.empty();
+    }
+
+    private Outcome readAndApply(Snapshot snapshot) {
+        long workspaceId = snapshot.workspaceId();
+        Optional<Collection<GitLabUserLookup>> granted = tryReadGrants(snapshot);
         if (granted.isEmpty()) {
             log.warn("Skipped selected membership changes: reason=incompleteListing, workspaceId={}", workspaceId);
             return Outcome.UNKNOWN;

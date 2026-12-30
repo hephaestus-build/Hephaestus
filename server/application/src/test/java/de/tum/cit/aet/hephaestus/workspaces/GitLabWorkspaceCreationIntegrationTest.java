@@ -890,7 +890,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         WorkspaceDTO workspace = Objects.requireNonNull(created);
         assertThat(workspace.workspaceSlug()).isEqualTo("gitlab-space");
         assertThat(workspace.kind()).isEqualTo("GITLAB");
-        assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
 
@@ -943,7 +942,6 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody();
 
         WorkspaceDTO workspace = Objects.requireNonNull(created);
-        assertThat(workspace.providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(workspace.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
     }
 
@@ -1258,7 +1256,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody();
 
         assertThat(workspaces).isNotNull();
-        // providerType is derived from the active Connection: the GitLab workspace created via the
+        // The sites follow the active connections: the GitLab workspace created via the
         // REST
         // API path provisions a GitLab Connection inline and surfaces as GITLAB.
         assertThat(workspaces)
