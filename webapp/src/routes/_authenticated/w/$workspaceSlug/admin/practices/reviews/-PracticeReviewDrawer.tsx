@@ -489,11 +489,16 @@ function TraceLevelRead({
 // The record sheets
 // ------------------------------------------------------------------------------------------------
 
-function ReviewLevelRead({
+export function ReviewLevelRead({
 	workspaceSlug,
 	reviewId,
 	...props
-}: LevelReadProps & { reviewId: string }) {
+}: {
+	workspaceSlug: string;
+	reviewId: string;
+	nested?: boolean;
+	path?: LevelPath;
+}) {
 	const controller = useReviewController(workspaceSlug, reviewId);
 	const labelEvent = useEventLabel(workspaceSlug);
 	// The sheet shows the work, so a refusal is said on it.

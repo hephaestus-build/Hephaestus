@@ -112,7 +112,7 @@ import { ReviewPracticeList } from "./ReviewPracticeList";
 export interface ReviewLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
-	path: LevelPath;
+	path?: LevelPath;
 	review: PanelState<{ review: ReviewDetail }>;
 	/** Set when the latest read failed, so the sheet shows the last known state and says so. */
 	refreshFailure?: RefreshFailure;
@@ -209,21 +209,31 @@ export function ReviewLevel({
 	coverage,
 }: ReviewLevelProps) {
 	const review = state.status === "ready" ? state.review : undefined;
-	const header = (
-		<ReviewLevelHeader
-			nested={nested}
-			path={path}
-			kind="review"
-			loading={state.status === "loading"}
-			chips={review && <ReviewStatusLine review={review} />}
-			title={review && <ItemReference to={review.item.reference} level="rich" />}
-		/>
-	);
+	const Body = path === undefined ? "div" : DrawerBody;
+	const Footer = path === undefined ? "div" : DrawerFooter;
+	const title = review && <ItemReference to={review.item.reference} level="rich" />;
+	const chips = review && <ReviewStatusLine review={review} />;
+	const header =
+		path === undefined ? (
+			<div className="grid min-w-0 gap-2">
+				<div className="text-lg font-semibold">{title}</div>
+				{chips}
+			</div>
+		) : (
+			<ReviewLevelHeader
+				nested={nested}
+				path={path}
+				kind="review"
+				loading={state.status === "loading"}
+				chips={chips}
+				title={title}
+			/>
+		);
 	if (review === undefined) {
 		return (
 			<>
 				{header}
-				<DrawerBody className="flex flex-col gap-8 pt-2">
+				<Body className="flex flex-col gap-8 pt-2">
 					{state.status === "error" ? (
 						<>
 							{/* A read that fails after an ask still leaves its answer, and the way to its review. */}
@@ -238,7 +248,7 @@ export function ReviewLevel({
 					) : (
 						<LevelBodySkeleton />
 					)}
-				</DrawerBody>
+				</Body>
 			</>
 		);
 	}
@@ -246,7 +256,7 @@ export function ReviewLevel({
 	return (
 		<>
 			{header}
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<Body className="flex flex-col gap-8 pt-2">
 				{refreshFailure !== undefined && (
 					<QueryErrorAlert
 						title="We could not refresh this review. It shows the last known state."
@@ -326,9 +336,9 @@ export function ReviewLevel({
 						<GeneratedPaths review={review} />
 					</SheetTechnical>
 				</SectionStack>
-			</DrawerBody>
+			</Body>
 			{(cancellable || onRequestReview !== undefined) && (
-				<DrawerFooter>
+				<Footer>
 					{cancellable && <ReviewActions {...cancellation} />}
 					{/* While this review still runs, another would only be coalesced into it. */}
 					{!cancellable && onRequestReview !== undefined && (
@@ -344,7 +354,7 @@ export function ReviewLevel({
 							}}
 						/>
 					)}
-				</DrawerFooter>
+				</Footer>
 			)}
 		</>
 	);
