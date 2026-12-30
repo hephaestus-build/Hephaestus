@@ -15,6 +15,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.memory.LearningGoal;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionRecord;
+import de.tum.cit.aet.hephaestus.mentor.together.Entry;
+import de.tum.cit.aet.hephaestus.mentor.together.Intent;
+import de.tum.cit.aet.hephaestus.mentor.together.Problem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -103,6 +106,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Workspace.WorkspaceStatus.class,
                         Set.of(Workspace.WorkspaceStatus.ACTIVE),
                         Set.of(Workspace.WorkspaceStatus.PURGED)),
+                new Contract<>(Entry.State.class, Set.of(Entry.State.PLANNED), Set.of()),
+                new Contract<>(Intent.State.class, Set.of(Intent.State.SAVED), Set.of(Intent.State.CONFIRMED)),
+                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of(Problem.State.WITHDRAWN)),
                 new Contract<>(
                         HostPairing.Status.class,
                         Set.of(HostPairing.Status.PENDING),

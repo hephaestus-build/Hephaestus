@@ -51,7 +51,9 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ws = workspace.getId();
         long maya = accountId(author);
         mentor = Sessions.mentor(ws, maya);
-        other = Sessions.mentor(ws, accountId(persistUser("door-jonas")));
+        long jonas = accountId(persistUser("door-jonas"));
+        other = Sessions.mentor(ws, jonas);
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         item = newItem(ws, 7101);
         work = Sessions.work(item);
         String person = People.person(maya);

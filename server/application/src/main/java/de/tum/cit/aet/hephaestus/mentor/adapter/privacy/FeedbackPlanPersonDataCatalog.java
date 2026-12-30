@@ -37,7 +37,13 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_plan_ended_session",
     "session_person"
 })
-@ErasesColumns({"feedback_plan.account_id", "feedback_plan_advice.account_id", "person_quiet.account_id"})
+@ErasesColumns({
+    "feedback_plan.account_id",
+    "feedback_plan_advice.account_id",
+    "person_quiet.account_id",
+    "send_pass.sender",
+    "session_person.subject"
+})
 public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private static final String PERSON = "CAST(:account AS text), 'tool:' || CAST(:account AS text)";
     private static final String MENTOR = "'mentor:' || t.workspace_id || '/' || CAST(:account AS text)";
