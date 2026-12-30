@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Native addresses and references for a repository source. The connection selects the grammar. */
 public interface ScmManifest extends IntegrationManifest {

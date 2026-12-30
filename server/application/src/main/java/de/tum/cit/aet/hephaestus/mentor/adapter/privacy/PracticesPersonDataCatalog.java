@@ -200,7 +200,8 @@ public class PracticesPersonDataCatalog
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
             + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
-            + " b.feedback_id=f.id AND NOT f.copied_identities_recorded AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
+            + " b.feedback_id=f.id AND NOT f.copied_identities_recorded AND r.evidence_version="
+            + EvidenceVersion.MIGRATED + "))";
 
     /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
     static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;

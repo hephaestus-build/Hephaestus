@@ -212,7 +212,8 @@ class RepositoryConnectionMigrationTest {
                   AND ((r.item_id=981060 AND j.output IS NOT NULL AND jsonb_exists(j.capture,'unreadIssues'))
                     OR (r.item_id IN (981061,981062) AND j.output IS NULL AND j.capture='{"kept":true}'))
                 ORDER BY r.item_id
-                """)).containsExactly("981060:DONE", "981061:PENDING", "981062:DONE");
+                """))
+                .containsExactly("981060:DONE", "981061:PENDING", "981062:DONE");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT slack_team_id FROM slack_participant_consent WHERE workspace_id=981006 AND ingestion_opted_out
                 """)).containsExactly("TD");

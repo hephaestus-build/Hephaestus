@@ -71,8 +71,8 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         return true;
     }
 
-    private static final Addresses ADDRESSES = new Addresses(
-            "/-/", "merge-request", Pattern.compile("note_[1-9][0-9]*"), Pattern.compile("discussion"));
+    private static final Addresses ADDRESSES =
+            new Addresses("/-/", "merge-request", Pattern.compile("note_[1-9][0-9]*"), Pattern.compile("discussion"));
 
     @Override
     public Addresses addresses() {

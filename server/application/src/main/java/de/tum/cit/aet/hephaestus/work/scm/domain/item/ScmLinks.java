@@ -29,7 +29,9 @@ public final class ScmLinks {
                 || !(work.place() instanceof ProviderReference.VisiblePlace repo)
                 || repo.url() == null
                 || !repo.origin().equals(work.origin())) return null;
-        return manifest(work).map(tool -> repo.url() + tool.addresses().repositorySuffix()).orElse(null);
+        return manifest(work)
+                .map(tool -> repo.url() + tool.addresses().repositorySuffix())
+                .orElse(null);
     }
 
     public @Nullable String commit(ProviderReference work, @Nullable String sha) {
@@ -53,7 +55,11 @@ public final class ScmLinks {
     public @Nullable String comment(Visible source, @Nullable String url) {
         if (source.url() == null || url == null || !url.startsWith(source.url() + "#")) return null;
         var anchor = url.substring(source.url().length() + 1);
-        return manifest(source).filter(tool -> tool.addresses().isCommentAnchor(anchor)).isPresent() ? url : null;
+        return manifest(source)
+                        .filter(tool -> tool.addresses().isCommentAnchor(anchor))
+                        .isPresent()
+                ? url
+                : null;
     }
 
     public @Nullable String pipeline(Visible work, @Nullable String path) {

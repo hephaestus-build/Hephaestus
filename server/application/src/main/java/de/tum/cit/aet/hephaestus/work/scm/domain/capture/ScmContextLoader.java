@@ -111,8 +111,9 @@ public class ScmContextLoader implements ContextLoader {
                 .map(CheckoutRepository::kind)
                 .distinct()
                 .flatMap(kind -> ScmManifest.find(manifests, kind).stream())
-                .forEach(manifest ->
-                        section.append(" or `@").append(manifest.addresses().reviewPrefix()).append("/<number>`"));
+                .forEach(manifest -> section.append(" or `@")
+                        .append(manifest.addresses().reviewPrefix())
+                        .append("/<number>`"));
         section.append(" for another version. Then read and search the files, and use `git log`, `git show`,")
                 .append(" `git diff` and `git blame` in the repository's directory.\n\n");
         visible.stream()
