@@ -71,7 +71,7 @@ class CalibrationSessions {
         var source = input.sourceRun() == null ? null : history.read(ws, account, input.sourceRun());
         if (source != null
                 && (!source.workflow().equals(input.workflow())
-                        || input.caseId() != null && !input.caseId().equals(source.caseId()))) throw denied();
+                        || (input.caseId() != null && !input.caseId().equals(source.caseId())))) throw denied();
         var saved = source == null ? input.caseId() : source.caseId();
         if (saved != null) trials.pin(ws, account, saved);
         var id = UUID.nameUUIDFromBytes(

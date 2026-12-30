@@ -48,6 +48,11 @@ class EvidenceServiceTest {
             new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC));
 
     private JsonNode capture() {
+        prepare(owner);
+        return evidence.pin(owner, review, 4, "a");
+    }
+
+    private void prepare(PinnedSources.Access access) {
         var entry = new SourceOperations.Entry(
                 "s",
                 "a",
@@ -68,7 +73,7 @@ class EvidenceServiceTest {
                 List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
                 "proof");
         when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
-        when(sources.capture(owner.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.capture(access.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
         when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
         when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
         when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
@@ -82,7 +87,30 @@ class EvidenceServiceTest {
             return "ver";
         });
         when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> bytes.get());
-        return evidence.pin(owner, review, 4, "a");
+    }
+
+    @Test
+    void shouldRecheckSavedEvidenceForTheSameOwnerAndSource() {
+        var admin = new PinnedSources.Access(7, 3, "calibration", review.toString(), 1, "OPERATIONAL");
+        prepare(admin);
+        var pin = evidence.saveCase(admin, review, 4, "a");
+        when(index.hold(eq(7L), any())).thenReturn(true);
+        var other = new PinnedSources.Access(7, 5, "calibration", review.toString(), 1, "OPERATIONAL");
+        assertThatThrownBy(() -> evidence.readCase(other, review, pin, body(pin).required("query")))
+                .isInstanceOf(SecurityException.class);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(evidence.permitsCase(admin, review, pin)).isTrue();
+            assertThat(evidence.permitsCase(other, review, pin)).isFalse();
+            var trial = new PinnedSources.Access(7, 3, "run", run.toString(), 1, "OPERATIONAL").forCase(review);
+            assertThat(evidence.permits(trial, UUID.randomUUID(), run, pin)).isTrue();
+            when(sources.permits(admin.authority(), "4", "a", List.of("origin")))
+                    .thenReturn(false);
+            assertThat(evidence.permitsCase(admin, review, pin)).isFalse();
+            assertThat(evidence.permits(trial, UUID.randomUUID(), run, pin)).isFalse();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 
     private JsonNode body(JsonNode pin) {

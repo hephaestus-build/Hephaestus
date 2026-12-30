@@ -254,7 +254,7 @@ public class CalibrationOperations {
                     before == null ? null : before.summaries().get(key),
                     r.summaries().get(key)));
             if (before == null || expected == null) continue;
-            if (prior != null && current == null || expected.equals(prior) && !expected.equals(current))
+            if ((prior != null && current == null) || (expected.equals(prior) && !expected.equals(current)))
                 regressions.add(key);
             if (prior != null
                     && !expected.equals(prior)
