@@ -686,7 +686,12 @@ function RepositoryScopeRow({
 				<ItemContent className="min-w-0">
 					<ItemTitle className="w-full min-w-0 gap-2">
 						{row && isVisibleReference(row.reference) ? (
-							<ItemReference to={row.reference} level="placed" interactive={!row.removed} />
+							<ItemReference
+								to={row.reference}
+								itemId={row.id}
+								level="placed"
+								interactive={!row.removed}
+							/>
 						) : (
 							<span className="truncate font-mono" title={name}>
 								{name}

@@ -41,9 +41,8 @@ export const Saved = meta.story({
 export const Mixed = meta.story({
 	args: { cases: [savedCase, savedMergeRequest] },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u }),
-		).toBeVisible();
+		const heading = canvas.getByRole("heading", { name: /Keep the cart.*#52.*GitHub.*d543a2f/u });
+		await expect(heading.querySelector("a, button")).toBeVisible();
 		await expect(
 			canvas.getByRole("heading", { name: /Restore the delivery address.*!14.*GitLab.*c805d13/u }),
 		).toBeVisible();

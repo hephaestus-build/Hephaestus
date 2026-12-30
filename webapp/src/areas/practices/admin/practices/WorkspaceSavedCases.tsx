@@ -49,7 +49,7 @@ function savedCaseLabel(saved: SavedCase) {
 export function SavedCaseTitle({ saved }: { saved: SavedCase }) {
 	return (
 		<>
-			<ItemReference to={saved.reference} level="placed" interactive={false} />
+			<ItemReference to={saved.reference} itemId={saved.itemId} level="placed" />
 			{isVisibleReference(saved.reference) && (
 				<span className="block text-sm font-normal text-muted-foreground">
 					Version <bdi>{saved.itemVersion}</bdi>
@@ -131,7 +131,7 @@ export function WorkspaceSavedCases({
 				</p>
 				{work ? (
 					<p>
-						<ItemReference to={work.reference} level="placed" />
+						<ItemReference to={work.reference} itemId={work.itemId} level="placed" />
 						{isVisibleReference(work.reference) && work.versionLabel !== undefined && (
 							<> · {work.versionLabel}</>
 						)}
