@@ -19,6 +19,7 @@ import { useNow } from "@/hooks/use-now";
 import { ReviewedItem, FindingLink } from "@/integrations/citations/EvidenceFrame";
 import { FindingTargets } from "@/integrations/citations/FindingTarget";
 import type { ItemParts, ItemLinks } from "@/integrations/define-integration";
+import { ItemArrival, type Arrival } from "@/integrations/items/ArrivalTarget";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -53,6 +54,7 @@ export type WorkItemState = PanelState<{
 }>;
 
 interface WorkItemDetailsProps extends ItemLinks {
+	at?: Arrival;
 	lineResult?: { anchor: string; result: WorkResult; history?: ReactNode; threadId?: string };
 	openInFrame?: boolean;
 	part?: string;
@@ -97,6 +99,7 @@ export function WorkItemDetails({
 	state,
 	frame,
 	openInFrame,
+	at,
 	lineResult,
 	part,
 	...navigation
@@ -167,28 +170,30 @@ export function WorkItemDetails({
 				) : undefined;
 			if (part !== undefined || state.renderItem) {
 				return (
-					<NativeItem
-						state={state}
-						frame={frame}
-						part={part}
-						lineResult={lineResult?.anchor === part ? lineResult : undefined}
-						parts={{
-							...navigation,
-							density: drawer ? "level" : "page",
-							level,
-							reference,
-							asOf: state.asOf,
-							revision,
-							review: feedback,
-							open: openInFrame === true ? undefined : open,
-							discussion: messages,
-							links:
-								state.links.length > 0 ? (
-									<LinkedWork links={state.links} level={level} />
-								) : undefined,
-							history: state.history,
-						}}
-					/>
+					<ItemArrival value={at}>
+						<NativeItem
+							state={state}
+							frame={frame}
+							part={part}
+							lineResult={lineResult?.anchor === part ? lineResult : undefined}
+							parts={{
+								...navigation,
+								density: drawer ? "level" : "page",
+								level,
+								reference,
+								asOf: state.asOf,
+								revision,
+								review: feedback,
+								open: openInFrame === true ? undefined : open,
+								discussion: messages,
+								links:
+									state.links.length > 0 ? (
+										<LinkedWork links={state.links} level={level} />
+									) : undefined,
+								history: state.history,
+							}}
+						/>
+					</ItemArrival>
 				);
 			}
 			description = (

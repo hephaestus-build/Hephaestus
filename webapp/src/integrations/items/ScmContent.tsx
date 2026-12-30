@@ -19,6 +19,7 @@ import { useNow } from "@/hooks/use-now";
 import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
+import { ArrivalTarget } from "./ArrivalTarget";
 import { ProviderLink } from "./ProviderLink";
 import { commentLine, ReviewLines, type LineFinding, type LineNotes } from "./scm-conversation";
 
@@ -195,13 +196,17 @@ export function reviewThreads(
 		notes.set(line, [...(notes.get(line) ?? []), <Fragment key={id}>{note}</Fragment>]);
 	}
 	const unplaced: ReactElement[] = [];
-	const discussions = work.type === "PULL_REQUEST" ? detail.discussions : undefined;
+	const { discussions } = detail;
 	for (const thread of discussions?.threads ?? []) {
 		if (thread.comments.length === 0) {
 			continue;
 		}
-		const line = commentLine(changes, thread);
-		const discussion = <Fragment key={thread.id}>{renderThread(thread, line)}</Fragment>;
+		const line = work.type === "PULL_REQUEST" ? commentLine(changes, thread) : undefined;
+		const discussion = (
+			<ArrivalTarget key={thread.id} part="COMMENT" id={thread.id}>
+				{renderThread(thread, line)}
+			</ArrivalTarget>
+		);
 		if (line) {
 			notes.set(line, [...(notes.get(line) ?? []), discussion]);
 		} else {

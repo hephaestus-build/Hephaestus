@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import type { MouseEvent, ReactNode } from "react";
+import { use, type MouseEvent, type ReactNode } from "react";
 import type { WorkReply, WorkReviewThread } from "@/api/types.gen";
 import { GitLabCommentsIcon } from "@/components/icons/gitlab-icons";
 import {
@@ -9,6 +9,7 @@ import {
 import { useNow } from "@/hooks/use-now";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
+import { ArrivalTarget, ItemArrival } from "@/integrations/items/ArrivalTarget";
 import { timeAgo } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { noteActor } from "./actor";
@@ -115,6 +116,8 @@ export function Thread({
 	/** The same thread under its line on the Changes tab. */
 	inDiff?: { href: string; onOpen: (event: MouseEvent<HTMLAnchorElement>) => void };
 }) {
+	const at = use(ItemArrival);
+	const arrived = at?.part === "COMMENT" && at.id === thread.id;
 	const { anchor, comments, resolved } = thread;
 	const [first] = comments;
 	if (!first) {
@@ -144,34 +147,38 @@ export function Thread({
 	const author = noteActor(first.author);
 	return (
 		<li className={cn(css.panel, css.thread)}>
-			{resolved === true ? (
-				<details className={css.disclosure}>
-					<summary>
-						<span className={css.inset}>
-							<span className={css.pair}>
-								<GitLabAvatar actor={author} />
-								<bdi className={css.strong}>{author.name}</bdi>
-							</span>
-							<span>
-								started a thread
-								{anchor && (
-									<>
-										{" "}
-										on <bdi className={css.code}>{anchor.path}</bdi>
-									</>
-								)}
-							</span>
-							<span className={css.subtle}>
-								<Age at={first.createdAt} />
-							</span>
-						</span>
-					</summary>
-					{notes}
-				</details>
-			) : (
-				notes
-			)}
-			<State thread={thread} />
+			<ArrivalTarget part="COMMENT" id={thread.id}>
+				<>
+					{resolved === true ? (
+						<details className={css.disclosure} open={arrived || undefined}>
+							<summary>
+								<span className={css.inset}>
+									<span className={css.pair}>
+										<GitLabAvatar actor={author} />
+										<bdi className={css.strong}>{author.name}</bdi>
+									</span>
+									<span>
+										started a thread
+										{anchor && (
+											<>
+												{" "}
+												on <bdi className={css.code}>{anchor.path}</bdi>
+											</>
+										)}
+									</span>
+									<span className={css.subtle}>
+										<Age at={first.createdAt} />
+									</span>
+								</span>
+							</summary>
+							{notes}
+						</details>
+					) : (
+						notes
+					)}
+					<State thread={thread} />
+				</>
+			</ArrivalTarget>
 		</li>
 	);
 }
