@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read } from "#src/contract/review.ts";
-import { investigate } from "#src/investigate.ts";
+import { conversation, investigate } from "#src/investigate.ts";
 import { answer } from "#src/schema.ts";
 
 const pin = {
@@ -112,7 +112,6 @@ void test("citation repair stays in the same conversation with the read, bad ans
 	assert.deepEqual(result.value, good);
 });
 void test("a workflow check reopens the same agent and cannot reset its call allowance", async () => {
-	const { conversation } = await import("#src/investigate.ts");
 	const state = conversation();
 	const prompts: string[] = [];
 	const run = async (correction?: string) =>
@@ -278,5 +277,32 @@ void test("a diff presents exact citation coordinates both initially and after a
 				]),
 			),
 		);
+	}
+});
+void test("schema, length and workflow corrections share one allowance", async () => {
+	for (const first of ["schema", "length", "workflow"]) {
+		const state = conversation();
+		const run = async (correction?: string) =>
+			investigate(
+				{ ...options, correction },
+				[original],
+				async () => assert.fail("unexpected read"),
+				async (_messages, index) => {
+					if (first === "schema" && index === 0) {
+						return "{}";
+					}
+					if ((first === "length" && index === 0) || (first === "workflow" && index === 1)) {
+						throw new WorkflowError("ANSWER_TOO_LONG");
+					}
+					return JSON.stringify(good);
+				},
+				undefined,
+				state,
+			);
+		await run();
+		await assert.rejects(run("Check again."), {
+			message: first === "workflow" ? "ANSWER_TOO_LONG" : "INVALID_ANSWER",
+		});
+		assert.equal(state.calls, 2);
 	}
 });

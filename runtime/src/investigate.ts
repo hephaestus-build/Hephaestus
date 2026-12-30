@@ -52,6 +52,7 @@ export function conversation() {
 		presented: new Map<string, Span>(),
 		spent: 0,
 		calls: 0,
+		corrected: false,
 	};
 }
 interface Options {
@@ -100,6 +101,7 @@ function turn(
 		? { correction: options.correction }
 		: {
 				instruction: options.prompt,
+				correction: options.correction,
 				target,
 				focus: options.focus,
 				rules:
@@ -173,12 +175,27 @@ async function askOnce(
 		if (
 			!(error instanceof WorkflowError) ||
 			error.reason !== "ANSWER_TOO_LONG" ||
-			truncated ||
+			session.corrected ||
 			session.calls >= limits.maxCalls
 		) {
 			throw error;
 		}
 		return null;
+	}
+}
+function beginAnswer(
+	session: ReturnType<typeof conversation>,
+	maxCalls: number,
+	workflowCorrection?: string,
+) {
+	if (session.calls >= maxCalls) {
+		throw new WorkflowError("RESOURCE_LIMIT");
+	}
+	if (workflowCorrection !== undefined) {
+		if (session.corrected) {
+			throw new WorkflowError("INVALID_ANSWER");
+		}
+		session.corrected = true;
 	}
 }
 export async function investigate(
@@ -198,12 +215,13 @@ export async function investigate(
 		reads.push(...initial);
 	}
 	let next: object = turn(options, initial, target, messages.length > 0, limits);
-	let corrected = false;
+	beginAnswer(session, limits.maxCalls, options.correction);
 	let truncated = false;
-	while (session.calls < limits.maxCalls) {
+	for (;;) {
 		const index = session.calls;
 		const raw = await askOnce(ask, session, limits, next, truncated, options);
 		if (raw === null) {
+			session.corrected = true;
 			truncated = true;
 			messages.pop();
 			continue;
@@ -236,13 +254,12 @@ export async function investigate(
 		if (!issue) {
 			return { value, observations };
 		}
-		if (truncated || corrected || session.calls >= limits.maxCalls) {
+		if (session.corrected || session.calls >= limits.maxCalls) {
 			throw new WorkflowError(issue);
 		}
-		corrected = true;
+		session.corrected = true;
 		next = { correction: correction(issue, options.format, value) };
 	}
-	throw new WorkflowError("RESOURCE_LIMIT");
 }
 function correction(issue: string, format: Options["format"], value: unknown) {
 	if (issue === "BAD_QUOTE") {

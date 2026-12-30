@@ -148,3 +148,30 @@ void test("an explicit dispatch refusal releases a new grant but cannot release 
 	assert.equal(fresh.state, "refused");
 	assert.equal(lost.state, "uncertain");
 });
+void test("mixed content, a wrong tool and multiple calls are refused with measured usage", async () => {
+	const bindings = JSON.stringify({ "17/workspace:11": { ...endpoint, answerTool: true } });
+	const call = { type: "function", function: { name: "respond", arguments: "{}" } };
+	const wrong = { ...call, function: { ...call.function, name: "other" } };
+	for (const message of [
+		{ content: "extra", tool_calls: [call] },
+		{ content: null, tool_calls: [wrong] },
+		{ content: null, tool_calls: [call, call] },
+	]) {
+		const outcome = await purchase(
+			bindings,
+			"17",
+			grant,
+			messages,
+			dispatch,
+			async () =>
+				Response.json({
+					choices: [{ finish_reason: "tool_calls", message }],
+					usage: { prompt_tokens: 32, completion_tokens: 12 },
+				}),
+			false,
+			{ tools: [], tool_choice: { type: "function", function: { name: "respond" } } },
+		);
+		assert.equal(outcome.state, "refused");
+		assert.equal(outcome.usage?.output, 12);
+	}
+});
