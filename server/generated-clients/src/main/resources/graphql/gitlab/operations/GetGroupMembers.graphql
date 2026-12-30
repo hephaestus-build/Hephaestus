@@ -3,8 +3,8 @@ query GetGroupMembers(
     $relations: [GroupMemberRelation!]!
     $first: Int!
     $after: String
-    $projectPath: ID! = ""
-    $withProject: Boolean! = false
+    $projectPath: ID!
+    $withProject: Boolean!
 ) {
     project(fullPath: $projectPath) @include(if: $withProject) {
         id

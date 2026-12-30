@@ -112,6 +112,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import graphql.language.NonNullType;
+import graphql.language.OperationDefinition;
+import graphql.parser.Parser;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -127,8 +130,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -2389,7 +2390,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private HttpGraphQlClient gitLabClient() {
-        Pattern operation = Pattern.compile("query (\\w+)");
         WebClient.Builder webClient = WebClient.builder().exchangeFunction(request -> {
             Optional.ofNullable(whileAnswering.remove(lastRequest)).ifPresent(Runnable::run);
             String answer = Optional.ofNullable(answers.get(lastRequest))
@@ -2406,10 +2406,17 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         GraphQlClientInterceptor recordRequest = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
-                Matcher name = operation.matcher(request.getDocument());
-                lastRequest = (name.find() ? name.group(1) : "")
-                        + " "
-                        + request.getVariables().get("fullPath");
+                var operation = Parser.parse(request.getDocument())
+                        .getDefinitionsOfType(OperationDefinition.class)
+                        .getFirst();
+                lastRequest = operation.getName() + " " + request.getVariables().get("fullPath");
+                for (var variable : operation.getVariableDefinitions()) {
+                    if (variable.getType() instanceof NonNullType) {
+                        assertThat(request.getVariables().get(variable.getName()))
+                                .as("%s requires $%s", lastRequest, variable.getName())
+                                .isNotNull();
+                    }
+                }
                 Object relations = request.getVariables().get("relations");
                 if (relations != null) {
                     relationsAsked.put(lastRequest, relations);

@@ -672,11 +672,10 @@ public class GitLabTeamSyncService {
             var request = client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                     .variable("fullPath", groupFullPath)
                     .variable("relations", GitLabGroupMemberResponse.TEAM_RELATIONS)
+                    .variable("projectPath", project == null ? "" : project.path())
+                    .variable("withProject", project != null)
                     .variable("first", pageSize)
                     .variable("after", cursor);
-            if (project != null) {
-                request = request.variable("projectPath", project.path()).variable("withProject", true);
-            }
             ClientGraphQlResponse response = ScmGraphQlRead.execute(request);
 
             if (teamNativeId != null && response != null) {

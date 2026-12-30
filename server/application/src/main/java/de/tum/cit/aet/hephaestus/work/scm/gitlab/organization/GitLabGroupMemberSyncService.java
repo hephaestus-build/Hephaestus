@@ -207,6 +207,8 @@ public class GitLabGroupMemberSyncService {
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                         .variable("fullPath", groupFullPath)
                         .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
+                        .variable("projectPath", "")
+                        .variable("withProject", false)
                         .variable("first", pageSize)
                         .variable("after", cursor));
 
