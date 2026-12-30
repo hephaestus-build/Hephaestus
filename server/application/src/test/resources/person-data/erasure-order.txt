@@ -2,6 +2,7 @@
 # A new store gets its line where its rows must go. Do not move a line without the reason why the later step cannot need the earlier rows.
 REVIEWS calibration_file
 REVIEWS calibration_capture
+WORK artifact
 REVIEWS person_evidence_copy
 REVIEWS review_attempt_input
 REVIEWS review_step

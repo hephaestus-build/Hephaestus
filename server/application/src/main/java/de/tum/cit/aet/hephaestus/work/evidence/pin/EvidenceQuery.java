@@ -1,0 +1,180 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
+
+/** Only predicates over manifest entries. No path reaches the filesystem. */
+record EvidenceQuery(String op, String scope, String key, int start, Predicate<SourceOperations.Entry> accepts) {
+    static final Set<String> SCOPES = Set.of(
+            "record",
+            "discussion",
+            "decisions",
+            "issues",
+            "commits",
+            "change",
+            "repository",
+            "tests",
+            "document",
+            "answer");
+
+    static EvidenceQuery parse(JsonNode query, String binding) {
+        String op = text(query, "op");
+        String scope = switch (op) {
+            case "source", "search" -> text(query, "scope");
+            case "diff" -> "change";
+            case "history" -> "commits";
+            case "list", "references", "range" -> "repository";
+            default -> throw invalid();
+        };
+        if (!SCOPES.contains(scope)) throw invalid();
+        var fields = switch (op) {
+            case "source" -> Set.of("op", "scope", "cursor");
+            case "list" -> Set.of("op", "root", "glob", "cursor");
+            case "search" -> Set.of("op", "scope", "mode", "pattern", "glob", "cursor");
+            case "diff" -> Set.of("op", "base", "glob", "cursor");
+            case "range" -> Set.of("op", "path", "from", "to", "cursor");
+            case "history" -> Set.of("op", "path", "cursor");
+            default -> Set.of("op", "symbol", "index", "cursor");
+        };
+        if (!fields.containsAll(query.propertyNames())) throw invalid();
+        var digest = new CanonicalDigest().add(binding);
+        for (String name : new TreeSet<>(query.propertyNames())) {
+            if (!name.equals("cursor")) digest.add(name).add(query.path(name).toString());
+        }
+        String key = digest.hex();
+        int start = 0;
+        if (query.has("cursor")) {
+            String cursor = text(query, "cursor");
+            int separator = cursor.indexOf('.');
+            if (separator <= 0) throw invalid();
+            start = Integer.parseInt(cursor.substring(0, separator));
+            if (start <= 0 || !cursor.equals(cursor(key, start))) throw invalid();
+        }
+        Predicate<SourceOperations.Entry> filter = switch (op) {
+            case "list" -> {
+                String root = query.path("root").isString() ? query.path("root").asString() : text(query, "root");
+                if (root.isEmpty() || root.equals(".")) yield entry -> true;
+                path(root);
+                yield entry -> entry.path().startsWith(root + "/");
+            }
+            case "range", "history" -> {
+                String path = text(query, "path");
+                path(path);
+                if (op.equals("range")) {
+                    int from = line(query, "from");
+                    int to = line(query, "to");
+                    if (to < from || to - from >= 2000) throw invalid();
+                }
+                yield entry -> path.equals(entry.path());
+            }
+            case "diff" -> {
+                String base = text(query, "base");
+                yield entry -> base.equals(entry.base());
+            }
+            case "references" -> {
+                String symbol = text(query, "symbol");
+                String index = text(query, "index");
+                yield entry -> index.equals(entry.index()) && entry.symbols().contains(symbol);
+            }
+            case "search" -> {
+                String pattern = text(query, "pattern");
+                if (pattern.length() > 256) throw invalid();
+                yield switch (text(query, "mode")) {
+                    case "literal" -> entry -> entry.text().contains(pattern);
+                    case "regex" -> {
+                        // Repetition of groups uses recursive matching. Only allow repetition of individual atoms.
+                        if (pattern.contains("(") || pattern.contains(")") || pattern.contains("{")) throw invalid();
+                        Predicate<String> matches = bounded(Pattern.compile(pattern, Pattern.MULTILINE));
+                        yield entry -> matches.test(entry.text());
+                    }
+                    default -> throw invalid();
+                };
+            }
+            default -> entry -> true;
+        };
+        if (query.has("glob")) {
+            var matches = glob(text(query, "glob"));
+            Predicate<SourceOperations.Entry> inGlob = entry -> matches.test(entry.path());
+            filter = inGlob.and(filter);
+        }
+        return new EvidenceQuery(op, scope, key, start, filter);
+    }
+
+    static String cursor(String key, int start) {
+        return start + "." + new CanonicalDigest().add(key).addInt(start).hex();
+    }
+
+    private static Predicate<String> glob(String pattern) {
+        path(pattern);
+        if (pattern.length() > 256) throw invalid();
+        var regex = new StringBuilder("\\A");
+        for (int i = 0; i < pattern.length(); i++) {
+            if (pattern.startsWith("**/", i)) {
+                regex.append("(?:.*/)?");
+                i += 2;
+            } else if (pattern.startsWith("**", i)) {
+                regex.append(".*");
+                i++;
+            } else if (pattern.charAt(i) == '*') regex.append("[^/]*");
+            else if (pattern.charAt(i) == '?') regex.append("[^/]");
+            else regex.append(Pattern.quote(pattern.substring(i, i + 1)));
+        }
+        return bounded(Pattern.compile(regex.append("\\z").toString()));
+    }
+
+    private static Predicate<String> bounded(Pattern pattern) {
+        var budget = new Budget();
+        return value -> pattern.matcher(new Input(value, budget)).find();
+    }
+
+    private static final class Budget {
+        private int left = 8_000_000;
+    }
+
+    private record Input(String text, Budget budget) implements CharSequence {
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (--budget.left < 0) throw invalid();
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return new Input(text.substring(start, end), budget);
+        }
+    }
+
+    static void path(String value) {
+        if (value.length() > 1024 || value.contains("\\") || value.chars().anyMatch(Character::isISOControl))
+            throw invalid();
+        for (var part : value.split("/", -1)) {
+            if (part.isBlank() || part.equals("..") || part.equals(".")) throw invalid();
+        }
+    }
+
+    static String text(JsonNode node, String name) {
+        var field = node.path(name);
+        if (!field.isString() || field.asString().isBlank() || field.asString().length() > 1024) throw invalid();
+        return field.asString();
+    }
+
+    static int line(JsonNode node, String name) {
+        var field = node.path(name);
+        if (!field.isIntegralNumber() || !field.canConvertToInt() || field.asInt() < 1) throw invalid();
+        return field.asInt();
+    }
+
+    static IllegalArgumentException invalid() {
+        return new IllegalArgumentException("Invalid evidence request");
+    }
+}

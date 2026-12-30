@@ -40,6 +40,7 @@ final class ErasureOrder {
             new Step(REVIEWS, "calibration_file"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
+            new Step(WORK, "artifact"),
             new Step(REVIEWS, "person_evidence_copy"),
             // After person_evidence_copy, whose step cancels the jobs and deletes the inputs of most attempts.
             new Step(REVIEWS, "review_attempt_input"),

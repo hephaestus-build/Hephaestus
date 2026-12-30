@@ -643,6 +643,7 @@ class CascadeTableTest extends BaseUnitTest {
             "activity_automation",
             "activity_event",
             "agent_run",
+            "artifact",
             "auth_event",
             "auth_rate_limit_bucket",
             "card_command",

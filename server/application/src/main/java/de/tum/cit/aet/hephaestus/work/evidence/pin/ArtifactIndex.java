@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
+interface ArtifactIndex {
+    record Metadata(
+            String requestDigest,
+            String authority,
+            JsonNode pin,
+            int bytes,
+            List<Long> accounts,
+            List<String> dependencies) {}
+
+    record Stored(
+            UUID id,
+            Instant expiresAt,
+            String state,
+            @Nullable String version,
+            @Nullable Metadata metadata) {}
+
+    Optional<Stored> find(long workspaceId, String request);
+
+    Optional<String> requestFor(long workspaceId, UUID id);
+
+    boolean hold(long workspaceId, UUID id);
+
+    boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata);
+
+    boolean publish(long workspaceId, UUID id, String version);
+}

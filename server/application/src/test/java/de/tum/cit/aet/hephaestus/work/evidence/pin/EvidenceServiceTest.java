@@ -1,0 +1,229 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class EvidenceServiceTest {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final UUID review = UUID.randomUUID();
+    private final UUID run = UUID.randomUUID();
+    private final PinnedSources.Access owner =
+            new PinnedSources.Access(7, 3, "review", review.toString(), 2, "PERSONAL");
+    private final PinnedSources.Access reader = new PinnedSources.Access(7, 3, "run", run.toString(), 2, "PERSONAL");
+    private final ArtifactIndex index = mock(ArtifactIndex.class);
+    private final EvidenceObjects objects = mock(EvidenceObjects.class);
+    private final SourceOperations sources = mock(SourceOperations.class);
+    private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
+    private final AtomicReference<Optional<ArtifactIndex.Stored>> stored = new AtomicReference<>(Optional.empty());
+    private final AtomicReference<byte[]> bytes = new AtomicReference<>(new byte[0]);
+    private final Instant now = Instant.parse("2026-01-01T00:00:00Z");
+    private final EvidenceService evidence =
+            new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC));
+
+    private JsonNode capture() {
+        var entry = new SourceOperations.Entry(
+                "s", "a", "record", "old", null, null, null, List.of(), new SourceKind("scm.record"), null);
+        var snapshot = new SourceOperations.Snapshot(
+                "a",
+                now,
+                now.plusSeconds(60),
+                List.of("origin"),
+                List.of(3L),
+                List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
+                "proof");
+        when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
+        when(sources.capture(owner.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.permits(any(), eq("4"), eq("a"), eq(List.of("origin")))).thenReturn(true);
+        when(index.find(eq(7L), anyString())).thenAnswer(_ -> stored.get());
+        when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
+            stored.set(Optional.of(new ArtifactIndex.Stored(
+                    call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4))));
+            return true;
+        });
+        when(index.publish(eq(7L), any(), eq("ver"))).thenReturn(true);
+        when(objects.put(eq(7L), any(), any())).thenAnswer(call -> {
+            bytes.set(call.getArgument(2));
+            return "ver";
+        });
+        when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> bytes.get());
+        return evidence.pin(owner, review, 4, "a");
+    }
+
+    private JsonNode body(JsonNode pin) {
+        return JSON.valueToTree(Map.of(
+                "owner",
+                Map.of("kind", "run", "id", run.toString()),
+                "audience",
+                "PERSONAL",
+                "pin",
+                pin,
+                "query",
+                Map.of("op", "source", "scope", "record")));
+    }
+
+    @Test
+    void shouldReadOnlyThePinnedVersionWhenRetried() {
+        var pin = capture();
+        assertThat(evidence.pin(owner, review, 4, "a")).isEqualTo(pin);
+        assertThat(evidence.read(reader, review, run, body(pin))
+                        .at("/pages/0/text")
+                        .asString())
+                .isEqualTo("old");
+        verify(sources, times(1)).capture(owner.authority(), "4", "a");
+        bytes.get()[0]++;
+        assertThatThrownBy(() -> evidence.read(reader, review, run, body(pin)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldDenyReadsWhenGenerationChangesOrPermissionEnds() {
+        var request = body(capture());
+        var changed = new PinnedSources.Access(7, 3, "run", run.toString(), 3, "PERSONAL");
+        assertThatThrownBy(() -> evidence.read(changed, review, run, request)).isInstanceOf(SecurityException.class);
+        when(sources.permits(reader.authority(), "4", "a", List.of("origin"))).thenReturn(false);
+        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldRefuseAConcurrentErasureWhenTheObjectReturns() {
+        var request = body(capture());
+        when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> {
+            stored.set(Optional.empty());
+            return bytes.get();
+        });
+        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldBindTheSealedAudienceAndOwnerBeforeAnyRead() {
+        var pin = capture();
+        var request = body(pin);
+        for (var access : List.of(
+                new PinnedSources.Access(7, 3, "run", run.toString(), 2, "BOARD"),
+                new PinnedSources.Access(8, 3, "run", run.toString(), 2, "PERSONAL"),
+                new PinnedSources.Access(7, 4, "run", run.toString(), 2, "PERSONAL"),
+                new PinnedSources.Access(7, 3, "run", review.toString(), 2, "PERSONAL"))) {
+            assertThatThrownBy(() -> evidence.read(access, review, run, request))
+                    .isInstanceOf(SecurityException.class);
+        }
+        assertThatThrownBy(() -> evidence.read(reader, UUID.randomUUID(), run, request))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldWithholdASubmittedBoardWhenThePersonIsNotTheSender() {
+        var board = new PinnedSources.Access(7, 3, "review", review.toString(), 2, "BOARD");
+        var entry = new SourceOperations.Entry(
+                "b",
+                "a",
+                "item/board",
+                "text",
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("design.work.elements"),
+                null);
+        var snapshot = new SourceOperations.Snapshot(
+                "a",
+                now,
+                now.plusSeconds(60),
+                List.of("origin"),
+                List.of(4L),
+                List.of(new SourceOperations.Section("record", "partial", List.of(entry), List.of("selection"))),
+                "proof");
+        when(fence.capture()).thenReturn(mock(PersonDataCopyFence.Lease.class));
+        when(sources.capture(board.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.capture(owner.authority(), "4", "a")).thenReturn(Optional.of(snapshot));
+        when(sources.permits(any(), anyString(), anyString(), any())).thenReturn(true);
+        assertThatThrownBy(() -> evidence.pin(board, review, 4, "a")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> evidence.pin(owner, review, 4, "a")).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(objects);
+    }
+
+    @Test
+    void shouldRecheckSourceProofBeforeSavingAResult() {
+        var pin = capture();
+        when(index.hold(eq(7L), any())).thenReturn(true);
+        assertThat(evidence.permits(reader, review, run, pin)).isFalse();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(evidence.permits(reader, review, run, pin)).isTrue();
+            when(sources.permits(reader.authority(), "4", "a", List.of("origin")))
+                    .thenReturn(false);
+            assertThat(evidence.permits(reader, review, run, pin)).isFalse();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test
+    void shouldBindResolutionToTheMentorThatAskedForTheExactRevision() {
+        capture();
+        stored.set(Optional.empty());
+        var mentor = new PinnedSources.Access(7, 3, "mentor", "3", 2, "PERSONAL");
+        var request = JSON.createObjectNode()
+                .put("audience", "PERSONAL")
+                .put("work", "4")
+                .putNull("revision");
+        request.putObject("owner").put("kind", "mentor").put("person", "3");
+        var entry = new SourceOperations.Entry(
+                "page",
+                "a",
+                "item/document.md",
+                "original",
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("tool.document"),
+                null);
+        var snapshot = new SourceOperations.Snapshot(
+                "a",
+                now,
+                now.plusSeconds(60),
+                List.of("origin"),
+                List.of(3L),
+                List.of(new SourceOperations.Section("document", "complete", List.of(entry), List.of())),
+                "proof");
+        when(sources.capture(mentor.authority(), "4", null)).thenReturn(Optional.of(snapshot));
+        when(index.requestFor(eq(7L), any())).thenReturn(Optional.of("request"));
+        var detail = evidence.resolve(mentor, "one", request);
+        var read = JSON.createObjectNode().put("audience", "PERSONAL");
+        read.set("pin", detail.path("value"));
+        read.set("owner", request.path("owner"));
+        read.putObject("query").put("op", "source").put("scope", "document");
+        assertThat(evidence.read(mentor, read).at("/pages/0/text").asString()).isEqualTo("original");
+        assertThatThrownBy(() -> evidence.resolve(mentor, "one", request.put("revision", "other")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> evidence.read(new PinnedSources.Access(7, 5, "mentor", "5", 2, "PERSONAL"), read))
+                .isInstanceOf(SecurityException.class);
+    }
+}
