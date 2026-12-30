@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { URL } from "node:url";
 import { packageDigest } from "./conversion.ts";
 import { migrate } from "./migrate.ts";
 

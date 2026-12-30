@@ -26,7 +26,7 @@ void test("a missing or mismatched workspace binding never dispatches", async ()
 		["17", "{}"],
 		["17", "malformed"],
 		["17", config.replace("judge", "wrong")],
-	]) {
+	] as const) {
 		const outcome = await purchase(binding, workspace, grant, "input", denied, denied);
 		assert.equal(outcome.state, "refused");
 	}

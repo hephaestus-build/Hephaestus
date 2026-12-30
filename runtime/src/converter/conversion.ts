@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { URL } from "node:url";
+
+const encoder = new TextEncoder();
 
 // WorkflowFiles.digest frames each UTF-8 string by byte length, in Java string order.
 export function packageDigest(files: Record<string, string>) {
@@ -10,7 +13,7 @@ export function packageDigest(files: Record<string, string>) {
 			throw new Error("Missing file contents.");
 		}
 		for (const value of [path, text]) {
-			hash.update(`${Buffer.byteLength(value)}:`).update(value);
+			hash.update(`${encoder.encode(value).byteLength}:`).update(value);
 		}
 	}
 	return hash.digest("hex");
@@ -121,7 +124,7 @@ export function convert(original: Original) {
 		) {
 			return refuse("UNREADABLE");
 		}
-		bytes += Buffer.byteLength(text);
+		bytes += encoder.encode(text).byteLength;
 		if (bytes > 768 * 1024) {
 			return refuse("TOO_LARGE");
 		}

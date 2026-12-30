@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { URL } from "node:url";
 
 import { selection, successors } from "./apply.ts";
 import { packageDigest } from "./conversion.ts";

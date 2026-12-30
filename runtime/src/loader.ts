@@ -32,7 +32,7 @@ class Bridge extends RpcTarget {
 
 const loader = {
 	fetch(_request: Request, env: { LOADER: WorkerLoader; PRELUDE: string }) {
-		const [client, socket] = Object.values(new WebSocketPair());
+		const { 0: client, 1: socket } = new WebSocketPair();
 		const bridge = new Bridge(socket);
 		let started = false;
 		socket.accept();
