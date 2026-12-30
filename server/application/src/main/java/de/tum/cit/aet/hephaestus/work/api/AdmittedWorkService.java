@@ -92,7 +92,7 @@ public class AdmittedWorkService {
         if (ids.isEmpty()) return Map.of();
         var candidates =
                 List.copyOf(index.current(workspaceId, act, List.copyOf(ids)).values());
-        return admit(workspaceId, act.requireSelf(), candidates).stream()
+        return admission.admit(workspaceId, act.requireSelf(), candidates).stream()
                 .collect(Collectors.toMap(
                         root -> root.ref().itemId(), root -> root.item().linked()));
     }

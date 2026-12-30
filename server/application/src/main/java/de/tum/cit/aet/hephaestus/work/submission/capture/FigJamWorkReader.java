@@ -150,7 +150,6 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                                         row.itemId(),
                                         CapturedBoardDescriptor.BOARD,
                                         row.boardId(),
-                                        null,
                                         null),
                                 ORIGIN,
                                 person,
