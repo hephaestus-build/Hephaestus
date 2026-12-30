@@ -52,13 +52,15 @@ export async function transferConversations(client: Client) {
 		throw new Error("Runtime connection required");
 	}
 	await client.query("SET LOCAL TIME ZONE 'UTC'");
-	const source = await client.query<{ ready: boolean }>(`
+	const source = await client.query<{ ready: boolean; records: string }>(`
 		SELECT pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('database-migration'))
 			AND pg_has_role(current_user, 'hephaestus_app', 'USAGE')
 			AND NOT row_security_active('public.conversation')
 			AND NOT row_security_active('public.conversation_entry')
 			AND NOT row_security_active('public.conversation_turn')
-			AND NOT EXISTS (SELECT 1 FROM public.conversation_turn WHERE status IN ('QUEUED','RUNNING')) AS ready`);
+			AND NOT EXISTS (SELECT 1 FROM public.conversation_turn WHERE status IN ('QUEUED','RUNNING')) AS ready,
+			((SELECT count(*) FROM public.conversation) + (SELECT count(*) FROM public.conversation_entry)
+				+ (SELECT count(*) FROM public.conversation_turn))::text AS records`);
 	if (source.rows[0]?.ready !== true) {
 		throw new Error("Conversation source incomplete, active or locked");
 	}
@@ -125,6 +127,9 @@ export async function transferConversations(client: Client) {
 		}
 		await copy(null);
 		total += count;
+	}
+	if (source.rows[0].records !== String(total)) {
+		throw new Error("Conversation record count mismatch");
 	}
 	return { owners: rows.length, records: total };
 }

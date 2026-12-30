@@ -8,6 +8,7 @@ await test("the release refuses an incomplete or active conversation source befo
 	t.mock.method(Client.prototype, "connect", async () => undefined);
 	t.mock.method(Client.prototype, "end", async () => undefined);
 	let ready = false;
+	let records = "0";
 	t.mock.method(Client.prototype, "query", async (statement: string) => {
 		sql.push(statement);
 		if (statement.includes("row_security_active")) {
@@ -16,7 +17,7 @@ await test("the release refuses an incomplete or active conversation source befo
 			assert.match(statement, /QUEUED/u);
 			assert.match(statement, /RUNNING/u);
 			assert.match(statement, /pg_try_advisory_xact_lock/u);
-			return { rows: [{ ready }] };
+			return { rows: [{ ready, records }] };
 		}
 		return { rows: [] };
 	});
@@ -26,6 +27,10 @@ await test("the release refuses an incomplete or active conversation source befo
 	await assert.rejects(run(["--transfer-conversations"]), /incomplete|active/u);
 	assert.equal(sql.at(-1), "ROLLBACK");
 	ready = true;
+	records = "1";
+	await assert.rejects(run(["--transfer-conversations"]), /record count/u);
+	assert.equal(sql.at(-1), "ROLLBACK");
+	records = "0";
 	assert.deepEqual(await run(["--transfer-conversations"]), { owners: 0, records: 0 });
 	assert.equal(sql.at(-1), "COMMIT");
 	assert.equal(send.mock.callCount(), 0);

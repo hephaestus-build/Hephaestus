@@ -219,6 +219,7 @@ The converter refuses a source with an open turn.
    Compare `records` with the sum of the row counts in `conversation`, `conversation_entry` and `conversation_turn`.
    The engine checks each record against the preceding digest.
    The converter checks each receipt before it sends the next record.
+   It also checks the total record count against the source before it reports success.
 6. If either count differs, stop the upgrade.
    Otherwise, stop the transfer engine and wait for it to release the bucket before phase 2.
    After phase 3, check a thread, a vote and a read mark with their owner before you reopen access.
