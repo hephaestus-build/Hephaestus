@@ -38,14 +38,17 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
 
 class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ITEMS = "/workspaces/launch/work/items";
+    private static final String THREADS = "/workspaces/launch/work/slack/threads";
     private static final String QUESTION = "Can we retry a failed export without sending a second notification?";
     private static final String ANSWER = "Yes. Store the notification ID with the export and reuse it on retry.";
 
@@ -254,6 +257,126 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(openWork.opens(ws, PersonActFixture.self(silent), item.itemId()))
                 .isFalse();
         get(silent, ITEMS + "/" + item.itemId()).expectStatus().isNotFound();
+    }
+
+    @Test
+    void shouldListTheThreadsThatAChannelMemberMayOpenAndReadALongOneInParts() {
+        var owner = persistUser("testuser");
+        var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        long silent = accountId(owner);
+        long author = accountId(peer);
+        long ws = workspace.getId();
+        String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        long connection = connect(ws, team);
+        link(silent, team, "U1");
+        link(author, team, "U2");
+        var grant = requests.findWithBot(ws, connection, team, ConnectionPurpose.WORK)
+                .orElseThrow();
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.standing(grant, "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PUBLIC);
+        String quiet = thread(ws, connection, team, author, "1798376400.000001", 0);
+        String unsure = thread(ws, connection, team, author, "1798462800.000001", 0);
+        threads.markUnstoredReply(ws, team, "C1", "1798462800.000001");
+        String longOne = thread(ws, connection, team, author, "1798549200.000001", 119);
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        String channelId = channel.getId().toString();
+
+        // Nobody told the channel yet, and this reader wrote nothing there.
+        get(silent, THREADS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
+        get(silent, THREADS + "?channel=" + channelId).expectStatus().isNotFound();
+        get(silent, THREADS + "/" + quiet).expectStatus().isNotFound();
+        channel.setReadersNoticeAt(Instant.now());
+        channels.saveAndFlush(channel);
+
+        assertThat(ids(silent, THREADS)).containsExactly(longOne, unsure, quiet);
+        assertThat(ids(silent, THREADS + "?channel=" + channelId + "&answered=true"))
+                .containsExactly(longOne);
+        assertThat(ids(silent, THREADS + "?answered=false")).containsExactly(quiet);
+        assertThat(ids(silent, THREADS + "?q=REPLY 119&person=member." + author))
+                .containsExactly(longOne);
+        assertThat(ids(silent, THREADS + "?person=me")).isEmpty();
+        assertThat(ids(silent, THREADS + "?from=2026-12-28&to=2026-12-29")).containsExactly(unsure);
+        get(silent, THREADS + "?place=x").expectStatus().isBadRequest();
+        get(silent, THREADS + "?channel=0").expectStatus().isNotFound();
+        get(silent, THREADS + "?size=1")
+                .expectBody()
+                .jsonPath("$.content[0].channelId")
+                .isEqualTo(channelId)
+                .jsonPath("$.content[0].replies")
+                .isEqualTo(119)
+                .jsonPath("$.content[0].participants.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].reference.title")
+                .isEqualTo(QUESTION)
+                .jsonPath("$.nextCursor")
+                .value(cursor -> assertThat(ids(silent, THREADS + "?size=1&cursor=" + cursor))
+                        .containsExactly(unsure));
+        get(silent, THREADS + "/" + longOne)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.work.item.id")
+                .isEqualTo(longOne)
+                .jsonPath("$.thread.incomplete")
+                .isEqualTo(false)
+                .jsonPath("$.thread.messages.length()")
+                .isEqualTo(51)
+                .jsonPath("$.thread.messages[0].text")
+                .isEqualTo(QUESTION)
+                .jsonPath("$.thread.messages[50].text")
+                .isEqualTo("Reply 119")
+                .jsonPath("$.thread.earlier")
+                .value(cursor -> get(silent, THREADS + "/" + longOne + "/messages?cursor=" + cursor)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.content[0].text")
+                        .isEqualTo("Reply 69"));
+        get(silent, THREADS + "/" + unsure)
+                .expectBody()
+                .jsonPath("$.thread.incomplete")
+                .isEqualTo(true);
+
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.UNAVAILABLE);
+        assertThat(ids(silent, THREADS)).isEmpty();
+        get(silent, THREADS + "/" + longOne).expectStatus().isNotFound();
+    }
+
+    private String thread(long ws, long connection, String team, long author, String root, int replies) {
+        messages.insertIfAbsent(ws, team, "C1", root, null, "U2", author, QUESTION);
+        threads.upsertOnMessage(ws, team, "C1", root, root, author);
+        for (int reply = 1; reply <= replies; reply++) {
+            String stamp = String.format(Locale.ROOT, "%s.%06d", root.substring(0, 10), reply + 1);
+            messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", author, "Reply " + reply);
+            threads.upsertOnMessage(ws, team, "C1", root, stamp, author);
+        }
+        var stored = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
+                .orElseThrow();
+        return Long.toString(
+                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, stored.getId(), null, null), connection)
+                        .itemId());
+    }
+
+    private List<String> ids(long account, String path) {
+        var body = get(account, path)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(body)
+                .path("content")
+                .valueStream()
+                .map(row -> row.path("id").asString())
+                .toList();
     }
 
     private WebTestClient.ResponseSpec get(long account, String path) {

@@ -346,11 +346,20 @@ public class SlackChannelHistorySyncService {
                     // Nothing sent these replies live and no run reads them: the thread is not whole.
                     gap = SlackTs.max(gap, message.getTs());
                 }
+                ReplySync replySync = null;
                 if (properties.repliesEnabled()
                         && hasReplies(message)
                         && (firstWindow || hasReplyGap(workspaceId, channel.getSlackTeamId(), channelId, message))) {
-                    ReplySync replySync = syncReplies(
+                    replySync = syncReplies(
                             connection, channel, message, floor, members, repliesBudget, repliesBudgetExhausted, stop);
+                }
+                // Before the early returns below: a thread with unread replies must not count as one without any.
+                int replies = message.getReplyCount() == null ? 0 : message.getReplyCount();
+                writes.write(
+                        channel,
+                        () -> threadRepository.compareReplies(
+                                workspaceId, channel.getSlackTeamId(), channelId, message.getTs(), replies));
+                if (replySync != null) {
                     ingested += replySync.ingested();
                     if (replySync.leftChannel()) {
                         gap = SlackTs.max(gap, message.getTs());

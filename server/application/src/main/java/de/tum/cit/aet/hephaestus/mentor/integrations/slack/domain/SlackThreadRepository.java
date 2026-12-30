@@ -32,18 +32,20 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
      * matches with {@code = ANY(...)}). Native — the conflict-resolving merge has no Spring Data derived form.
      *
      * <p>The caller passes {@code slackThreadTs := thread_ts} for a reply and {@code := ts} for a thread root, so
-     * a root and its replies collapse onto one aggregate row. {@code authorAccountId} is nullable (an unlinked
+     * a root and its replies collapse onto one aggregate row. A new root has no reply that this server refused; the
+     * history sync corrects it from Slack's own count. {@code authorAccountId} is nullable (an unlinked
      * Slack author stamps no member id); the union is a no-op in that case.
      */
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at)
+        INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, has_unstored_reply, created_at)
         VALUES (
             :workspaceId, (SELECT connection_id FROM slack_monitored_channel
                 WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:slackChannelId),
             :teamId, :slackChannelId, :slackThreadTs, :slackTs, :slackTs, 1,
             CASE WHEN :authorAccountId IS NULL THEN '{}'::bigint[] ELSE ARRAY[CAST(:authorAccountId AS bigint)] END,
+            CASE WHEN :slackThreadTs=:slackTs THEN false END,
             now()
         )
         ON CONFLICT (workspace_id, connection_id, slack_team_id, slack_channel_id, slack_thread_ts) DO UPDATE SET
@@ -129,8 +131,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(
-            value = "UPDATE slack_thread SET participant_account_ids = array_remove(participant_account_ids,"
-                    + " :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
+            value = "UPDATE slack_thread SET has_unstored_reply = NULL, participant_account_ids ="
+                    + " array_remove(participant_account_ids, :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
                     + " ANY(participant_account_ids)",
             nativeQuery = true)
     int pruneParticipant(
@@ -148,8 +150,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Modifying
     @Transactional
     @Query(value = """
-        UPDATE slack_thread t SET (first_ts,last_ts,message_count,participant_account_ids) = (
-            SELECT min(m.slack_ts),max(m.slack_ts),count(*),
+        UPDATE slack_thread t SET (has_unstored_reply,first_ts,last_ts,message_count,participant_account_ids) = (
+            SELECT CAST(NULL AS boolean),min(m.slack_ts),max(m.slack_ts),count(*),
                 coalesce(array_agg(DISTINCT m.author_account_id ORDER BY m.author_account_id)
                     FILTER (WHERE m.author_account_id IS NOT NULL),'{}'::bigint[])
             FROM slack_message m WHERE m.workspace_id=:workspaceId AND m.connection_id IS NOT DISTINCT FROM t.connection_id AND m.slack_team_id=t.slack_team_id
@@ -158,6 +160,50 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
         WHERE t.workspace_id=:workspaceId AND t.id=:threadId
         """, nativeQuery = true)
     int recount(long workspaceId, long threadId);
+
+    /** A reply that is not stored came. The thread keeps neither its author nor its time. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack_thread SET has_unstored_reply=true
+        WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:channelId
+          AND slack_thread_ts=:root AND has_unstored_reply IS DISTINCT FROM true
+        """, nativeQuery = true)
+    int markUnstoredReply(long workspaceId, String teamId, String channelId, String root);
+
+    /**
+     * Compares the stored replies with the number that Slack gave. A reply that was refused after Slack answered stays
+     * known.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack_thread t SET has_unstored_reply=coalesce(t.has_unstored_reply,false) OR :replies > (
+            SELECT count(*) FROM slack_message m
+            WHERE m.workspace_id=:workspaceId AND m.connection_id IS NOT DISTINCT FROM t.connection_id
+              AND m.slack_team_id=t.slack_team_id AND m.slack_channel_id=t.slack_channel_id
+              AND m.slack_thread_ts=t.slack_thread_ts AND m.slack_ts<>t.slack_thread_ts AND m.deleted_at IS NULL)
+        WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_channel_id=:channelId
+          AND t.slack_thread_ts=:root
+        """, nativeQuery = true)
+    int compareReplies(long workspaceId, String teamId, String channelId, String root, int replies);
+
+    /** Whether Slack is known to have a reply that is not stored. */
+    @Query("SELECT COUNT(t) > 0 FROM SlackThread t WHERE t.workspaceId = :workspaceId AND t.id = :threadId"
+            + " AND t.hasUnstoredReply = true")
+    boolean missesAReply(long workspaceId, long threadId);
+
+    /** Before the messages of a person are deleted: their replies stay in Slack. */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack_thread t SET has_unstored_reply=NULL
+        WHERE t.workspace_id=:workspaceId AND t.slack_team_id=:teamId AND t.slack_thread_ts IN (
+            SELECT coalesce(m.slack_thread_ts,m.slack_ts) FROM slack_message m
+            WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.author_slack_user_id=:slackUserId
+              AND m.slack_channel_id=t.slack_channel_id)
+        """, nativeQuery = true)
+    int forgetReplies(long workspaceId, String teamId, String slackUserId);
 
     /** Scoped row count for a workspace. */
     long countByWorkspaceId(Long workspaceId);
