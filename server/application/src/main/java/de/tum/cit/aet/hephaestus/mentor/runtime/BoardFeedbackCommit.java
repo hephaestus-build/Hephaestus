@@ -91,6 +91,10 @@ class BoardFeedbackCommit {
                 practices.add(row.result().candidate().practiceId());
         }
         if (!readable.containsAll(rested)) return false;
+        return allows(workspace, reviewId, practices);
+    }
+
+    boolean allows(long workspace, UUID reviewId, Set<Long> practices) {
         // A resume opens the places again, but not for a review that was asked for before the stop.
         if (stoppedPractices.ofReview(workspace, reviewId).stream().anyMatch(practices::contains)) return false;
         var places = feedbackModes.effectivePlaces(workspace, List.copyOf(practices));
