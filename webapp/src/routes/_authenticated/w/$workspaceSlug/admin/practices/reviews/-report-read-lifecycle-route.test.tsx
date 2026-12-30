@@ -136,7 +136,7 @@ describe("report read ownership", () => {
 			status[kind] = 403;
 			await refresh(queryClient, kind);
 			await waitFor(() => expect(screen.queryByRole("table", { name: tableName })).toBeNull());
-			screen.getByRole("heading", { name: /ls1intum\/hephaestus · GitHub/u });
+			screen.getByRole("heading", { name: /ls1intum\/hephaestus\s*·\s*GitHub/u });
 			status[kind] = 503;
 			await refresh(queryClient, kind);
 			expect(screen.queryByRole("table", { name: tableName })).toBeNull();

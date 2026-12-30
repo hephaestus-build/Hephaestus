@@ -52,6 +52,27 @@ class BoardSectionsTest {
     }
 
     @Test
+    void shouldKeepTheCitedCellWhenAnOversizedSiblingCannotBeShown() {
+        var board = new SnapshotBoard(
+                List.of(
+                        new SnapshotBoard.Section("1", null, "Refill"),
+                        new SnapshotBoard.Note("2", "sticky", "1", "x".repeat(2049), null, List.of()),
+                        new SnapshotBoard.Table("3", "1", 1, 1, false, false),
+                        new SnapshotBoard.Cell("4", "3", 0, 0, "Return")),
+                List.of());
+        assertThat(BoardSections.excerpt(board, source, version, "4", Instant.EPOCH))
+                .isInstanceOfSatisfying(EvidencePiece.Section.class, section -> {
+                    assertThat(section.nodes())
+                            .extracting(EvidencePiece.Node::text)
+                            .containsExactly("Refill", "", "Return");
+                    assertThat(section.nodes().getLast().parentId()).isEqualTo(version + "/3");
+                    assertThat(section.omissions().getFirst()).contains("omitted");
+                });
+        assertThat(BoardSections.excerpt(board, source, version, "2", Instant.EPOCH))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+    }
+
+    @Test
     void shouldRejectTheWrongBoardAndAnErasedSubmissionBeforeReadingTheBody() {
         CapturedVersionFacts versions = mock();
         CapturedContents contents = mock();

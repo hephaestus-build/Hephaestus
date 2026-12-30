@@ -96,7 +96,7 @@ describe("the definition an edit submits", () => {
 		await renderEditForm(vi.fn());
 		expect(screen.queryByRole("radio", { name: /^Issue/u })).toBeNull();
 		const note = screen.getByText("You cannot change this after the practice exists.");
-		expect(note.previousElementSibling?.textContent).toBe("Pull request");
+		expect(note.previousElementSibling?.textContent).toBe("Pull request (GitHub and GitLab)");
 	});
 
 	it("saves Going well, which every practice can say", async () => {

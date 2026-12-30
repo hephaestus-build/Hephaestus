@@ -18,11 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -30,10 +28,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -72,6 +70,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -169,6 +168,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         // Channel is ACTIVE (the admin/channel gate is open) so only the person firewall can differ the two authors.
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
+        var source = SlackThreadTestSupport.connect(connectionRepository, workspaceId, TEAM);
+        channel.setConnectionId(source.connection().connectionId());
         channel.setSlackTeamId(TEAM);
         channel.setSlackChannelId(CHANNEL);
         channel.setConsentState(ConsentState.ACTIVE);
@@ -180,6 +181,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
         teams = mock(MessageTeams.class);
+        when(teams.findActive(workspaceId)).thenReturn(Optional.of(source));
         history = mock(MessageHistory.class);
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
@@ -225,6 +227,69 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
+    @Transactional
+    void shouldRequireANewerChoiceOnTheExactTeamAfterAMigratedRefusal() {
+        var time = Instant.parse("2026-01-02T00:00:00Z");
+        String before = SlackTs.ofInstant(time.minusSeconds(1));
+        String after = SlackTs.ofInstant(time.plusSeconds(2));
+        for (String ts : List.of(before, after))
+            messageRepository.insertIfAbsent(workspaceId, TEAM, CHANNEL, ts, null, ALLOWED_USER, null, "Stored");
+        jdbcTemplate.update(
+                """
+            INSERT INTO slack_participant_consent (workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+            VALUES (?,?,?,true,?), (?,'TOTHER',?,true,?)
+            """,
+                workspaceId,
+                TEAM,
+                ALLOWED_USER,
+                Timestamp.from(time),
+                workspaceId,
+                ALLOWED_USER,
+                Timestamp.from(time));
+        var decisions = consentService();
+        assertThat(decisions.recordChannelMessageOptIn(workspaceId, TEAM, ALLOWED_USER, time))
+                .isFalse();
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, ALLOWED_USER))
+                .isFalse();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, after))
+                .isZero();
+        assertThat(decisions.recordChannelMessageOptIn(workspaceId, TEAM, ALLOWED_USER, time.plusSeconds(1)))
+                .isTrue();
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, ALLOWED_USER))
+                .isTrue();
+        assertThat(consentGate().ingestionAllowed(workspaceId, "TOTHER", ALLOWED_USER))
+                .isFalse();
+        assertThat(participantConsentRepository.withholdsCopy(workspaceId, TEAM, ALLOWED_USER, time))
+                .isTrue();
+        assertThat(participantConsentRepository.withholdsCopy(workspaceId, TEAM, ALLOWED_USER, time.plusSeconds(2)))
+                .isFalse();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, before))
+                .isZero();
+        assertThat(messageRepository.applyEdit(workspaceId, TEAM, CHANNEL, before, "Edited", time.plusSeconds(3)))
+                .isOne();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, before))
+                .isZero();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, after))
+                .isOne();
+    }
+
+    @Test
+    @Transactional
+    void sameNativeUserOnAnotherTeamKeepsTheirDecisionAndMessages() {
+        var time = Instant.parse("2026-01-02T00:00:00Z");
+        participantConsentRepository.decide(workspaceId, "TOTHER", OPTED_OUT_USER, false, time);
+        messageRepository.insertIfAbsent(
+                workspaceId, "TOTHER", CHANNEL, "100.1", null, OPTED_OUT_USER, null, "other team");
+        consentService().recordChannelMessageOptOut(workspaceId, TEAM, List.of(OPTED_OUT_USER), null, time);
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, OPTED_OUT_USER))
+                .isFalse();
+        assertThat(consentGate().ingestionAllowed(workspaceId, "TOTHER", OPTED_OUT_USER))
+                .isTrue();
+        assertThat(messageRepository.findIdOf(workspaceId, "TOTHER", CHANNEL, "100.1"))
+                .isPresent();
+    }
+
+    @Test
     void shouldLockTheInboxBeforeChannelRowsDuringAdminErasure() throws Exception {
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -241,7 +306,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 () -> tx.executeWithoutResult(status -> {
                     // The eraser waits for the event without already holding the rows the handler can still write.
                     assertThat(jdbcTemplate.queryForList(
-                                    "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND slack_ts=? FOR UPDATE NOWAIT",
+                                    "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=? AND"
+                                            + " slack_ts=? FOR UPDATE NOWAIT",
                                     Long.class,
                                     workspaceId,
                                     CHANNEL,
@@ -360,12 +426,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, ALLOWED_USER))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, ALLOWED_USER))
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
-        assertThat(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, CHANNEL, "100.1"))
+        assertThat(threadRepository.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(
+                        workspaceId, TEAM, CHANNEL, "100.1"))
                 .hasValueSatisfying(
                         thread -> assertThat(thread.getParticipantAccountIds()).isEmpty());
     }
@@ -388,7 +454,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
-                        history,
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},
@@ -405,12 +470,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "words"),
                 EventSteps.untracked());
-        long event = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
-        jdbcTemplate.update(
-                "UPDATE provider_event SET payload = convert_to(?, 'UTF8') WHERE id = ?",
-                "{\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"message\":{\"user\":\""
-                        + ALLOWED_USER + "\"}}}",
-                event);
+        long event = leasedEdit(TEAM);
+        long otherTeam = leasedEdit("T2");
         var consent = consentService();
         var tx = new TransactionTemplate(transactionManager);
         var edit = HeldTransaction.holdIn(
@@ -418,7 +479,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 jdbcTemplate,
                 () -> eventStore.claimStep(event, 1, "slack.message.edit"),
                 () -> messageRepository.applyEdit(
-                        workspaceId, CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
+                        workspaceId, "T1", CHANNEL, "100.1", "edited words", Instant.ofEpochSecond(101)));
 
         var withdrawal =
                 CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> consent.recordChannelMessageOptOut(
@@ -431,6 +492,21 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT state || '/' || length(payload) FROM provider_event WHERE id = ?", String.class, event))
                 .isEqualTo("DONE/0");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state='LEASED' AND length(payload)>0 FROM provider_event WHERE id = ?",
+                        Boolean.class,
+                        otherTeam))
+                .isTrue();
+    }
+
+    private long leasedEdit(String team) {
+        long event = StoredEventHandling.leased(
+                eventStore, jdbcTemplate, workspaceId, "slack." + team + "." + CHANNEL + ".message");
+        String payload = """
+                {"team_id":"%s","event":{"type":"message","channel":"%s","subtype":"message_changed","message":{"user":"%s"}}}
+                """.formatted(team, CHANNEL, ALLOWED_USER);
+        jdbcTemplate.update("UPDATE provider_event SET payload = convert_to(?, 'UTF8') WHERE id = ?", payload, event);
+        return event;
     }
 
     @Test
@@ -439,7 +515,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         Instant editedAt = Instant.ofEpochSecond(201);
         doThrow(new IllegalStateException("edit transaction failed"))
                 .when(faultingMessages)
-                .applyEdit(workspaceId, CHANNEL, "200.1", "edited body", editedAt);
+                .applyEdit(workspaceId, "T1", CHANNEL, "200.1", "edited body", editedAt);
         var interrupted = service(faultingMessages);
         var edit = new SlackIngestService.Edit("200.1", null, ALLOWED_USER, "edited body", "201.0");
         long delivery = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
@@ -454,7 +530,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
+                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                                + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
                         CHANNEL,
@@ -464,7 +541,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         StoredEventHandling.dispatch(
                 inbox, delivery, 1, Instant.now(), attempt -> ingestService.editMessage(TEAM, CHANNEL, edit, attempt));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?",
+                        "SELECT edited_at FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ? AND"
+                                + " slack_ts = ?",
                         Timestamp.class,
                         workspaceId,
                         CHANNEL,
@@ -480,7 +558,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @DisplayName("an opted-out author is not stored; a non-opted-out author on the same ACTIVE channel is")
     void personFirewall_dropsOptedOutAuthor_keepsAllowedAuthor() {
         // The message at 100.1 comes after the opt-out. The history cutoff alone must not reject it.
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
 
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -505,7 +583,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Test
     @DisplayName("opting back in re-allows a previously opted-out author's ingest")
     void personFirewall_optBackIn_reallowsIngest() {
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.now());
         ingestService.ingestChannelMessage(
                 TEAM,
                 CHANNEL,
@@ -515,7 +593,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .isFalse();
 
         // Opt back in (ingestion_opted_out → false), then a fresh message from the same author is now stored.
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -539,8 +617,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void shouldStillRefuseAnOptedOutAuthorWhenSlackWasDisconnected() {
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
-        participantConsentRepository.decide(workspaceId, ALLOWED_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, ALLOWED_USER, false, Instant.now());
 
         dataEraser.eraseWorkspace(workspaceId);
 
@@ -556,13 +634,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void permanentErasureControl_survivesConsentOptIn_andDoesNotSuppressAnotherTeamOrPerson() {
-        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
-        connectionRepository.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, null, null)));
         IdentityProvider provider = identityProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
 
         // Sent after the opt-in, so only the erasure control can refuse it.
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));

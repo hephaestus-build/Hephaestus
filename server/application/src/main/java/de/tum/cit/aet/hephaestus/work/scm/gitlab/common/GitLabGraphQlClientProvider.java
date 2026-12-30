@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.function.Consumer;
@@ -42,17 +44,21 @@ public class GitLabGraphQlClientProvider {
      * @throws IllegalStateException if the workspace has no active connection or no stored token
      */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
-        return gitlab.ofWorkspace(workspaceId).graphQl(longest);
+        return GitLabReadTarget.access(gitlab, workspaceId).graphQl(longest);
+    }
+
+    public HttpGraphQlClient forConnection(long workspaceId, ConnectionFencingToken grant, Duration longest) {
+        return gitlab.ofWorkspace(workspaceId, grant).graphQl(longest);
     }
 
     /** As {@link #forScope(Long, Duration)}, with the time of each answer: {@link GitLabCalls.Access#datedGraphQl}. */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest, Consumer<Instant> answeredAt) {
-        return gitlab.ofWorkspace(workspaceId).datedGraphQl(longest, answeredAt);
+        return GitLabReadTarget.access(gitlab, workspaceId).datedGraphQl(longest, answeredAt);
     }
 
     /** Before the next page of a job: waits for the new window when the count of the token is nearly spent. */
     public void waitIfRateLimitLow(Long workspaceId) throws InterruptedException {
-        var limit = gitlab.limitOf(workspaceId).orElse(null);
+        var limit = ScmReadTarget.limit(gitlab, workspaceId).orElse(null);
         int remaining = remaining(limit);
         if (limit == null || remaining >= GitLabSyncConstants.CRITICAL_REMAINING_THRESHOLD) return;
         Duration pause =
@@ -69,7 +75,7 @@ public class GitLabGraphQlClientProvider {
     }
 
     public int getRateLimitRemaining(Long workspaceId) {
-        return remaining(gitlab.limitOf(workspaceId).orElse(null));
+        return remaining(ScmReadTarget.limit(gitlab, workspaceId).orElse(null));
     }
 
     /** A closed window has no count, so the new one starts with all calls. */

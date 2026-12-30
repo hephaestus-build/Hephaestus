@@ -283,7 +283,10 @@ public class ProviderEventConsumer {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
             try {
                 events.publishEvent(new Event.Processed(
-                        workspaceId, result.handler().tool(), result.handler().eventName()));
+                        workspaceId,
+                        result.handler().tool(),
+                        result.handler().eventName(),
+                        event.details().connectionId()));
             } catch (RuntimeException readerFailure) {
                 log.warn(
                         "Could not report completed event: eventId={}, error.type={}",

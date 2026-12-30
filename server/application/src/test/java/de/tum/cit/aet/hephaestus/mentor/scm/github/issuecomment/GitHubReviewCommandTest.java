@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment;
 
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
-import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleTooLate;
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleIn;
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.receivedAt;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -17,7 +17,9 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -98,14 +100,26 @@ class GitHubReviewCommandTest extends BaseUnitTest {
         var pullRequest = TestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
         lenient().when(pullRequests.findByRepositoryIdAndNumber(60L, 1)).thenReturn(Optional.of(pullRequest));
         lenient()
-                .when(items.find(WORKSPACE_ID, PULL_REQUEST_ID))
+                .when(items.find(WORKSPACE_ID, 8L, PULL_REQUEST_ID))
                 .thenReturn(Optional.of(new ItemRef(
-                        WORKSPACE_ID, ITEM_ID, new ItemKind("scm.pull_request"), PULL_REQUEST_ID, null, null)));
+                        WORKSPACE_ID,
+                        ITEM_ID,
+                        new ItemKind("scm.pull_request"),
+                        PULL_REQUEST_ID,
+                        null,
+                        null,
+                        8L,
+                        "GITHUB")));
     }
 
     @Test
     void shouldAskForAReviewWhenANewCommentIsExactlyTheCommand() throws IOException {
-        handle(handler, event("created", " /Hephaestus Review \n", "User"));
+        handleIn(
+                WORKSPACE_ID,
+                8L,
+                handler,
+                event("created", " /Hephaestus Review \n", "User"),
+                receivedAt(Instant.now()));
 
         var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
         verify(events).publishEvent(published.capture());
@@ -122,7 +136,20 @@ class GitHubReviewCommandTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheCommentButNotAskWhenTheDeliveryWaitedTooLong() throws IOException {
-        handleTooLate(handler, event("created", "/hephaestus review", "User"));
+        handleIn(
+                WORKSPACE_ID,
+                8L,
+                handler,
+                event("created", "/hephaestus review", "User"),
+                new TestEventAttempt(Instant.now(), new PassThroughTransactionTemplate(), true));
+
+        verify(comments).storeDelivery(any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void shouldNotAskWhenTheDeliveryHasNoConnection() throws IOException {
+        handleIn(WORKSPACE_ID, handler, event("created", "/hephaestus review", "User"), receivedAt(Instant.now()));
 
         verify(comments).storeDelivery(any(), any(), any());
         verify(events, never()).publishEvent(any(Object.class));
@@ -130,30 +157,35 @@ class GitHubReviewCommandTest extends BaseUnitTest {
 
     @Test
     void shouldNotAskWhenTheCommentWasEdited() throws IOException {
-        handle(handler, event("edited", "/hephaestus review", "User"));
+        handleIn(WORKSPACE_ID, 8L, handler, event("edited", "/hephaestus review", "User"), receivedAt(Instant.now()));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     void shouldNotAskWhenABotWroteTheComment() throws IOException {
-        handle(handler, event("created", "/hephaestus review", "Bot"));
+        handleIn(WORKSPACE_ID, 8L, handler, event("created", "/hephaestus review", "Bot"), receivedAt(Instant.now()));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     void shouldNotAskWhenTheCommentSaysMoreThanTheCommand() throws IOException {
-        handle(handler, event("created", "/hephaestus review please", "User"));
+        handleIn(
+                WORKSPACE_ID,
+                8L,
+                handler,
+                event("created", "/hephaestus review please", "User"),
+                receivedAt(Instant.now()));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     void shouldNotAskWhenTheWorkspaceHasNoItemForThePullRequest() throws IOException {
-        when(items.find(WORKSPACE_ID, PULL_REQUEST_ID)).thenReturn(Optional.empty());
+        when(items.find(WORKSPACE_ID, 8L, PULL_REQUEST_ID)).thenReturn(Optional.empty());
 
-        handle(handler, event("created", "/hephaestus review", "User"));
+        handleIn(WORKSPACE_ID, 8L, handler, event("created", "/hephaestus review", "User"), receivedAt(Instant.now()));
 
         verify(events, never()).publishEvent(any(Object.class));
     }

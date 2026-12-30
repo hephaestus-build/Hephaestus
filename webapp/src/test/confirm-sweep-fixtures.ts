@@ -107,7 +107,7 @@ import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
-import { profileReviews, openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
+import { openProfileReviewDetail, profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
@@ -310,8 +310,6 @@ export const instanceHandlers = [
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 ];
 
-const activitySource = exampleReference({ provider: "GITHUB", kind: "tool", id: "1" });
-
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research,
@@ -324,7 +322,7 @@ export const accountHandlers = [
 			workspaceListItem(WORKSPACE, {
 				displayName: "Acme",
 				practicesEnabled: true,
-				activitySources: [activitySource],
+				activitySources: [exampleReference({ provider: "GITHUB", kind: "tool", id: "17" })],
 			}),
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
@@ -468,7 +466,7 @@ const workspace = {
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
 	hasScmIdentity: true,
-	ownActivitySources: [activitySource.origin.sourceKey],
+	ownActivitySources: [ada.reference.origin.sourceKey],
 	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
@@ -998,15 +996,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
 		),
-		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}`, () =>
-			HttpResponse.json(ownActivity),
-		),
-		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}/work/list`, () =>
-			HttpResponse.json(wholeRange(WORK_LOG)),
-		),
-		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}/work`, () =>
-			HttpResponse.json({ content: WORK_LOG }),
-		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
@@ -1033,23 +1022,52 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
 			HttpResponse.json(Object.values(groupStandings)),
 		),
-		http.get(
-			`*/workspaces/:workspaceSlug/practice-profile/reviews/${openProfileReviewDetail.review.id}`,
-			() => HttpResponse.json(openProfileReviewDetail),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
 			HttpResponse.json([
 				{
-					slug: "thin-controllers",
-					name: "Thin controllers",
-					whyItMatters: "Keep business rules in one place.",
+					slug: "explain-the-change",
+					name: "Explain the change",
+					whyItMatters: "Readers need context.",
 					whatGoodLooksLike: null,
 					group: null,
 				},
 			]),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/thin-controllers/guidance", () =>
-			HttpResponse.json({ practiceSlug: "thin-controllers", guide: null, visual: null }),
+		http.get("*/workspaces/:workspaceSlug/practices/explain-the-change/guidance", () =>
+			HttpResponse.json({ practiceSlug: "explain-the-change", guide: null, visual: null }),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/reviews/:reviewId", () =>
+			HttpResponse.json(openProfileReviewDetail),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/HEADER", () =>
+			HttpResponse.json({ kind: "UNAVAILABLE" }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/1/work/list", () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/1/work", () =>
+			HttpResponse.json({ content: WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/1", () =>
+			HttpResponse.json({
+				person: ada,
+				kind: "PERSON",
+				counts: people.people[0]?.counts,
+				from: people.from,
+				to: people.to,
+				actionSeries: { days: [], weeks: [] },
+				weeks: [],
+				repositories: [],
+				breakdown: {
+					pullRequestsClosed: 0,
+					approvals: 2,
+					changeRequests: 1,
+					commentReviews: 0,
+					discussionComments: 4,
+					codeComments: 0,
+					issuesClosed: 0,
+				},
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),

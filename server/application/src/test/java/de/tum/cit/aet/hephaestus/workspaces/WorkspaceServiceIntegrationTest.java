@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -48,6 +49,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ActiveConnections sources;
+
+    @Autowired
+    private ConnectionStatus connectionStatus;
 
     @Autowired
     private OrganizationService organizationService;
@@ -237,7 +241,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB)
                         .flatMap(InstallationFacts::installationOf))
                 .contains(95711017L);
-        assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(connectionStatus.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
         assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))

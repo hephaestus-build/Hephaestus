@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,24 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 /** The fields that the mirror reads. A failed read must stop the sweep before it can infer an absence. */
 public final class MirrorRead {
     private MirrorRead() {}
-
-    public record Document(
-            @Nullable String id,
-            @Nullable String collectionId,
-            @Nullable String parentDocumentId,
-            @Nullable String title,
-            @Nullable String url,
-            @Nullable String urlId,
-            @Nullable Instant createdAt,
-            @Nullable Instant updatedAt,
-            @Nullable Instant publishedAt,
-            @Nullable Instant archivedAt,
-            @Nullable Instant deletedAt,
-            @Nullable Author createdBy,
-            @Nullable Author updatedBy,
-            @Nullable List<String> collaboratorIds) {}
-
-    public record Author(@Nullable String id, @Nullable String name) {}
 
     public record Node(
             @Nullable String id,
@@ -48,13 +30,19 @@ public final class MirrorRead {
     public static @Nullable String text(OutlineContent.Content answer) {
         return switch (answer) {
             case OutlineContent.Text text -> text.value();
+            case OutlineContent.Document ignored -> throw new Failure("Expected Outline text");
+            case OutlineContent.Listing ignored -> throw new Failure("Expected Outline text");
             case OutlineContent.Absent ignored -> null;
             case OutlineContent.Failed failed -> throw failure(failed);
         };
     }
 
     public static List<Document> documents(OutlineContent.Content answer) {
-        return JsonMapper.shared().readValue(Objects.requireNonNull(text(answer)), new TypeReference<>() {});
+        return switch (answer) {
+            case OutlineContent.Listing listing -> listing.documents();
+            case OutlineContent.Failed failed -> throw failure(failed);
+            default -> throw new Failure("Expected an Outline document listing");
+        };
     }
 
     public static List<Node> tree(OutlineContent.Content answer) {
@@ -62,8 +50,12 @@ public final class MirrorRead {
     }
 
     public static Optional<Document> document(OutlineContent.Content answer) {
-        return Optional.ofNullable(text(answer))
-                .map(value -> JsonMapper.shared().readValue(value, Document.class));
+        return switch (answer) {
+            case Document document -> Optional.of(document);
+            case OutlineContent.Absent ignored -> Optional.empty();
+            case OutlineContent.Failed failed -> throw failure(failed);
+            default -> throw new Failure("Expected an Outline document");
+        };
     }
 
     private static Failure failure(OutlineContent.Failed failed) {

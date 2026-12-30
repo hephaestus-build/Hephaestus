@@ -26,8 +26,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -117,7 +121,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -304,7 +307,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         when(git.isEnabled()).thenReturn(true);
-        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
+        when(credentials.find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
                 .thenAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
                     return Optional.of(signIn("token"));
@@ -395,15 +398,22 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         return new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
     }
 
+    private ConnectionFencingToken grant(ItemRef item) {
+        return sourceConnections
+                .findActive(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
+                .orElseThrow()
+                .fencingToken();
+    }
+
     private void answer(
-            long workspaceId,
-            String document,
-            Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
-        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
-            transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-            assertThat(request.document()).isEqualTo(document);
-            return reply.apply(request);
-        }));
+            ItemRef item, String document, Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    assertThat(request.document()).isEqualTo(document);
+                    return reply.apply(request);
+                }));
     }
 
     @ParameterizedTest
@@ -430,7 +440,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         sources.retain(item, version, FoundBy.WEBHOOK)))));
         var empty = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
         answer(
-                item.workspaceId(),
+                item,
                 "GetMergeRequestDiscussions",
                 call -> success
                         ? Mono.just(GraphQlResponses.of(
@@ -474,7 +484,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLogOnlyTheExceptionTypeWhenTheReadThrows() {
         var item = pullRequestItem(fixture());
-        when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                .thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
         try (var read = new LogCapture(GitLabDiscussionSyncService.class);
@@ -498,7 +510,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldReportARateLimitOnce() {
         var item = pullRequestItem(fixture());
         var limited = new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1)));
-        when(clients.forScope(eq(item.workspaceId()), any()))
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(limited)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
@@ -570,7 +583,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Map.of("nodes", notesOnPage, "pageInfo", Map.of("hasNextPage", replies.equals("more"))));
         var first = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true, "endCursor", "next"));
         var last = Map.of("nodes", List.of(discussion), "pageInfo", Map.of("hasNextPage", false));
-        answer(item.workspaceId(), "GetMergeRequestDiscussions", call -> {
+        answer(item, "GetMergeRequestDiscussions", call -> {
             var page = "next".equals(call.text("after")) ? last : first;
             return Mono.just(GraphQlResponses.of(
                     Map.of("project", Map.of("mergeRequest", Map.of("id", gitLabParentId(item), "discussions", page))),
@@ -681,7 +694,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         boolean replaced = outcome.equals("not_admitted");
         String parent = replaced ? "gid://gitlab/Issue/90000001" : gitLabParentId(item);
         answer(
-                item.workspaceId(),
+                item,
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", parent, "notes", page))), List.of())));
@@ -746,25 +759,31 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             gitLab.enqueue(new MockResponse.Builder()
                     .addHeader("Content-Type", "application/json")
                     .body("""
-                            {"data":{"project":{"issue":{"id":"%1$s","notes":{
-                              "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
-                              "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
-                                "internal":false,"url":"https://gitlab.example.test/note/%2$d",
-                                "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
-                                  "avatarUrl":null,"webUrl":"https://gitlab.example.test/author-%3$d",
-                                  "publicEmail":"","bot":false},
-                                "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
-                            """.formatted(
+                        {"data":{"project":{"issue":{"id":"%1$s","notes":{
+                          "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
+                          "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
+                            "internal":false,"url":"https://gitlab.example.test/note/%2$d",
+                            "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
+                              "avatarUrl":null,"webUrl":"https://gitlab.example.test/author-%3$d",
+                              "publicEmail":"","bot":false},
+                            "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
+                        """.formatted(
                             gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
                     .build());
-            var application = new GitLabGraphQlClientProvider(GitLabCallsFixture.over(
-                    GitLabCallsFixture.connected(
-                            item.workspaceId(), "http://127.0.0.1:" + gitLab.getPort(), "synthetic-token"),
-                    () -> context.getBean(WebClient.Builder.class)));
-            when(clients.forScope(eq(item.workspaceId()), any()))
-                    .thenAnswer(call -> application.forScope(item.workspaceId(), call.<Duration>getArgument(1)));
+            var grant = grant(item);
+            var stored = new ConnectedWorkspaces();
+            var source =
+                    ActiveConnectionFixtures.gitLab(grant.connectionId(), 42L, "http://127.0.0.1:" + gitLab.getPort());
+            stored.connect(item.workspaceId(), ActiveConnectionFixtures.withGrant(source, grant), "synthetic-token");
+            var application = new GitLabGraphQlClientProvider(
+                    GitLabCallsFixture.over(stored, () -> context.getBean(WebClient.Builder.class)));
+            when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                    .thenAnswer(call ->
+                            application.forConnection(item.workspaceId(), grant, call.<Duration>getArgument(2)));
 
-            assertThat(discussionReader().read(item.workspaceId(), target).outcome())
+            assertThat(discussionReader()
+                            .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
+                            .outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         }
 
@@ -798,7 +817,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Map.of("id", "gid://gitlab/User/" + authorId, "username", login, "name", "Author"));
         var page = Map.of("count", 1, "nodes", List.of(note), "pageInfo", Map.of("hasNextPage", false));
         answer(
-                item.workspaceId(),
+                item,
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
@@ -837,7 +856,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 ProcessingContext.forSync(
                                         item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)),
                         "AND issue_type = 'ISSUE' AND NOT retired FOR NO KEY UPDATE"),
-                Tx.running(() -> discussionReader().read(item.workspaceId(), target)));
+                Tx.running(() -> discussionReader()
+                        .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
 
         assertThat(result.secondWaited()).as("the reader waits for the issue").isTrue();
         assertThat(result.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
@@ -930,6 +950,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = mergeRequest ? pullRequestItem(fixture) : issueItem(fixture);
         var project = admission.capture(workspaceId, repository).orElseThrow();
         var target = SyncTargetTestBuilder.syncTarget()
+                .nativeId(repository.getNativeId())
                 .id(project.monitorId())
                 .scopeId(workspaceId)
                 .repositoryNameWithOwner(path)
@@ -937,13 +958,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .pullRequestBackfillCheckpoint(0)
                 .build();
         var targets = mock(SyncTargetProvider.class);
-        var actors = mock(WorkspaceActorSelector.class);
+        var repositorySources = mock(RepositorySources.class);
         var mergeRequests = mock(GitLabMergeRequestSyncService.class);
         var handle = mock(SyncExecutionHandle.class);
         var repair = new GitLabHistoricalBackfillService(
                 targets,
                 repositories,
-                actors,
+                repositorySources,
                 null,
                 mergeRequests,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
@@ -952,7 +973,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issues,
                 admission);
         int total = mergeRequest ? 1 : 0;
-        when(actors.connectedProviderId(workspaceId))
+        when(repositorySources.providerId(workspaceId, IntegrationKind.GITLAB.path()))
                 .thenReturn(Optional.of(project.connection().providerId()));
         when(mergeRequests.countMergeRequests(workspaceId, path)).thenReturn(total);
         when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB))
@@ -964,7 +985,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         null,
                         URL,
                         List.of(target),
-                        new SyncContext(workspaceId, "group", "Group", null))));
+                        new SyncContext(workspaceId, "group", "Group", null),
+                        project.connection().connectionId())));
         when(targets.restartCompletedBackfill(workspaceId, target.id(), total, total, true))
                 .thenReturn(Optional.of(target));
         repair.repairCompletedRepositories(workspaceId, handle);
@@ -986,7 +1008,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 Map.of("nodes", List.of(discussion), "pageInfo", end)))
                 : Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page));
         answer(
-                workspaceId,
+                item,
                 mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(Map.of("project", projectData), List.of())));
         var kind = mergeRequest ? GeneralReviewCommentContentSource.KIND : IssueContentSource.COMMENTS;
@@ -1055,6 +1077,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var unavailable = new IllegalStateException("version unavailable");
         when(diffVersions.capture(
                         fixture.workspaceId(),
+                        fixture.connectionId(),
                         fixture.repository().getNameWithOwner(),
                         7,
                         "b".repeat(40),
@@ -1334,7 +1357,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         .when(git)
                         .ensureRepository(any(), anyString(), any());
             case "no credential" ->
-                doReturn(Optional.empty()).when(credentials).find(anyLong(), eq(IntegrationKind.GITLAB), anyString());
+                doReturn(Optional.empty())
+                        .when(credentials)
+                        .find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), anyString());
             case "commit unreadable" ->
                 doThrow(new GitOperationException("Cannot read", new IllegalStateException("ada@example.com")))
                         .when(git)
@@ -1430,7 +1455,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private CaptureRequest diffRequest() {
         when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
+        when(diffVersions.capture(anyLong(), anyLong(), anyString(), eq(7), anyString(), anyString()))
                 .thenReturn(new ScmDiffVersion(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
         return new CaptureRequest(
                 UUID.randomUUID(),

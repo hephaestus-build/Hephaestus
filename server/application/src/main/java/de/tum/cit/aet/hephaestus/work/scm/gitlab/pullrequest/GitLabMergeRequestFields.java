@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,9 +55,78 @@ final class GitLabMergeRequestFields {
                 && fields.get("status") instanceof String status
                 && fields.get("sha") instanceof String sha
                 && !sha.isBlank()) {
-            return GitLabHeadPipeline.reported(status, sha);
+            var details = mergeRequest.get("workPipeline") instanceof Map<?, ?> shown
+                            && !failed(response, mergeRequestPath + ".workPipeline")
+                            && status.equals(shown.get("status"))
+                            && sha.equals(shown.get("sha"))
+                    ? jobs(shown, sha)
+                    : null;
+            // The same commit can have several pipelines. Match the selected run on all three reads.
+            if (details != null
+                    && sha.equals(mergeRequest.get("diffHeadSha"))
+                    && sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")
+                    && !failed(response, mergeRequestPath + ".diffHeadSha")
+                    && details.path().equals(fields.get("path"))
+                    && mergeRequest.get("testPipeline") instanceof Map<?, ?> tests
+                    && !failed(response, mergeRequestPath + ".testPipeline")
+                    && details.path().equals(tests.get("path"))
+                    && status.equals(tests.get("status"))
+                    && sha.equals(tests.get("sha"))) {
+                details = new HeadPipelineDetails(
+                        sha, details.path(), details.jobs(), details.complete(), GitLabTestReport.summary(tests));
+            }
+            return new GitLabHeadPipeline(GitLabHeadPipeline.Kind.REPORTED, status, sha, details);
         }
         return GitLabHeadPipeline.NOT_CAPTURED;
+    }
+
+    private static @Nullable HeadPipelineDetails jobs(Map<?, ?> pipeline, String sha) {
+        if (!(pipeline.get("path") instanceof String path)
+                || path.length() > 512
+                || !path.matches("/[a-zA-Z0-9._/-]+/-/pipelines/[1-9][0-9]*")
+                || !(pipeline.get("jobs") instanceof Map<?, ?> jobs)
+                || !(jobs.get("nodes") instanceof List<?> rows)
+                || rows.size() > 20) return null;
+        String prefix = path.substring(0, path.lastIndexOf("/pipelines/")) + "/jobs/";
+        var values = new ArrayList<HeadPipelineDetails.Job>();
+        boolean complete =
+                jobs.get("pageInfo") instanceof Map<?, ?> info && Boolean.FALSE.equals(info.get("hasNextPage"));
+        for (var row : rows) {
+            if (!(row instanceof Map<?, ?> job)
+                    || !(job.get("name") instanceof String name)
+                    || name.isBlank()
+                    || name.length() > 200
+                    || !(job.get("status") instanceof String status)
+                    || !status.matches("[A-Z_]{1,48}")
+                    || !(job.get("webPath") instanceof String jobPath)
+                    || !jobPath.startsWith(prefix)
+                    || !jobPath.substring(prefix.length()).matches("[1-9][0-9]{0,18}")) {
+                complete = false;
+                continue;
+            }
+            var stage = job.get("stage") instanceof Map<?, ?> grouping
+                            && grouping.get("name") instanceof String label
+                            && label.length() <= 200
+                    ? EvidenceReader.plain(label)
+                    : null;
+            values.add(new HeadPipelineDetails.Job(
+                    EvidenceReader.plain(name),
+                    stage,
+                    status,
+                    time(job.get("startedAt")),
+                    time(job.get("finishedAt")),
+                    jobPath));
+        }
+        return new HeadPipelineDetails(sha, path, values, complete, null);
+    }
+
+    private static @Nullable Instant time(@Nullable Object value) {
+        if (!(value instanceof String text) || text.length() > 64) return null;
+        try {
+            return Instant.parse(text);
+        } catch (DateTimeParseException invalid) {
+            return null;
+        }
     }
 
     /**

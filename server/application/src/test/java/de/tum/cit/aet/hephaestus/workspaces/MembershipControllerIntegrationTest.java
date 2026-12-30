@@ -315,6 +315,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_002),
                 900_002);
         for (var actor : List.of(alpha, beta)) {
+            var account = accounts.findById(accountId(actor)).orElseThrow();
+            if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+            accounts.saveAndFlush(account);
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
         }
@@ -360,6 +363,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(0);
+
+        connectActivitySource(workspace, ensureGitLabProvider());
+        assertThat(workspaceMembershipService
+                        .listMembers(workspace.getId(), "SEARCHABLE", team.getId(), true, PageRequest.of(0, 5))
+                        .getContent())
+                .extracting(Membership::getAccountId)
+                .containsExactlyInAnyOrder(accountId(alpha), accountId(beta));
     }
 
     @Test
@@ -899,6 +909,71 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldSeparateTheVisibleDirectoryFromAdminAccessWhenReadingAsAMember() {
+        var owner = persistUser("directory-owner");
+        var workspace = createWorkspace("people-space", "People", "directory", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+        var hidden = ensureMembership(workspace, persistUser("directory-hidden"), WorkspaceRole.MEMBER);
+        hidden.setHidden(true);
+        var left = ensureMembership(workspace, persistUser("directory-former"), WorkspaceRole.MEMBER);
+        left.setLeftAt(left.getJoinedAt());
+        workspaceMembershipRepository.saveAllAndFlush(List.of(hidden, left));
+        var elsewhere = persistUser("directory-elsewhere");
+        createWorkspace("other-directory", "Other", "other-directory", AccountType.ORG, elsewhere);
+        String slug = workspace.getWorkspaceSlug();
+        Consumer<HttpHeaders> reader = headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user");
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/people", slug)
+                .headers(reader)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].member.id")
+                .value(ids -> assertThat((List<?>) ids)
+                        .map(Object::toString)
+                        .contains(Long.toString(accountId(owner)))
+                        .doesNotContain(
+                                String.valueOf(hidden.getAccountId()),
+                                String.valueOf(left.getAccountId()),
+                                Long.toString(accountId(elsewhere))))
+                .jsonPath("$.content[*].member.role")
+                .doesNotExist()
+                .jsonPath("$.content[*].member.publicActivity")
+                .doesNotExist();
+        String detail = "/workspaces/{slug}/members/{accountId}";
+        webTestClient
+                .get()
+                .uri(detail, slug, accountId(owner))
+                .headers(reader)
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri(detail, slug, accountId(owner))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.role")
+                .isEqualTo("OWNER");
+        webTestClient
+                .get()
+                .uri(detail, slug, accountId(elsewhere))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @Test

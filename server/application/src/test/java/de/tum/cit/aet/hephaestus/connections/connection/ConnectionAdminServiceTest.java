@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -13,20 +14,21 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -72,7 +74,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private SourceProviderNamespaces namespaces;
 
     @Mock
-    private ConnectableKinds connectable;
+    private ConnectedRepositories repositories;
 
     @Mock
     private ConnectionDataSweeper dataSweeper;
@@ -98,7 +100,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 adoption,
                 registrations,
                 namespaces,
-                connectable,
+                repositories,
                 dataSweeper,
                 endingTokens);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
@@ -125,6 +127,21 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .isInstanceOf(AccessForbiddenException.class);
         verify(memberLocks).holdAdmin(42L, 9L);
         verifyNoInteractions(dataSweeper);
+    }
+
+    @Test
+    void shouldNotAddASourceAfterTheAdminLostAccessDuringTokenVerification() {
+        var confirmed = mock(WorkspaceTokens.Confirmed.class);
+        when(workspaces.findStateForUpdate(17L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
+        when(memberLocks.holdAdmin(17L, 42L)).thenReturn(false);
+        assertThatThrownBy(() -> service.addSource(17L, IntegrationKind.GITLAB, confirmed, 42L))
+                .isInstanceOf(AccessForbiddenException.class);
+        var order = inOrder(namespaces, workspaces, memberLocks);
+        order.verify(namespaces).holdBeforeConnection();
+        order.verify(workspaces).findStateForUpdate(17L);
+        order.verify(memberLocks).holdAdmin(17L, 42L);
+        verifyNoInteractions(confirmed, repositories);
     }
 
     @Test
@@ -223,13 +240,6 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         long generation = previous.getCredentialsGeneration();
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        when(connectionRepository.findViewsByWorkspaceId(17L))
-                .thenReturn(List.of(new ConnectionView(
-                        99L,
-                        IntegrationKind.GITLAB,
-                        ConnectionState.DISCONNECTED,
-                        previous.getProviderAccountId(),
-                        null)));
         when(connectionRepository.findByIdAndWorkspaceId(99L, 17L)).thenReturn(Optional.of(previous));
         doAnswer(call -> {
                     ReflectionTestUtils.setField(previous, "version", 1L);
@@ -238,7 +248,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new CheckedConnect.ReconnectSource(token, 99L, "group", config);
+        var reconnect = new CheckedConnect.ReconnectSource(
+                token, 99L, new TokenCheck.Account("group", AccountType.ORG), config);
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);

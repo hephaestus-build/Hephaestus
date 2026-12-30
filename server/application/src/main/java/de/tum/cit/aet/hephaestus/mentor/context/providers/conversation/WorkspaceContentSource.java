@@ -10,15 +10,14 @@ import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -42,8 +41,6 @@ public class WorkspaceContentSource implements ContentSource {
     /** The most assigned issues and the most review requests listed; a longer list is marked truncated. */
     static final int MAX_LISTED = 30;
 
-    private static final int REVIEW_WAIT_URGENCY_DAYS = 3;
-
     private final AccountSummaryQuery accounts;
     private final Workspaces workspaceSummaries;
     private final ConversationWorkQuery queryRepository;
@@ -59,19 +56,21 @@ public class WorkspaceContentSource implements ContentSource {
         return false;
     }
 
-    /** Tx-on-contribute / not-on-buildPayload AOP convention documented at {@link ConversationContextKeys}. */
+    // Each adapter call opens its own read transaction. A database error must not abort the other list read.
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = request.access() == ConversationContextRequest.Access.FULL
                 ? buildPayload(request.workspaceId(), request.developerId())
                 : description(request.workspaceId());
-        payload.findValues("sourceId").forEach(id -> request.sources().scmItem(id.asLong(), OUTPUT_KEY));
+        byte[] bytes;
         try {
-            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
+            bytes = objectMapper.writeValueAsBytes(payload);
         } catch (JacksonException e) {
             throw new IllegalStateException("Failed to serialize workspace context", e);
         }
+        payload.findValues("sourceId").forEach(id -> request.sources().scmItem(id.asLong(), OUTPUT_KEY));
+        files.put(OUTPUT_KEY, bytes);
     }
 
     private ObjectNode description(Long workspaceId) {
@@ -101,55 +100,30 @@ public class WorkspaceContentSource implements ContentSource {
             return root;
         }
         root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
-        // Each sub-context is independent and best-effort: a failing query degrades only its own
-        // section to an empty array, never blanking the whole workspace context. The real cause is
-        // logged here so an unavailable section does not hide the cause.
-        List<ConversationWorkQuery.RequestedReview> reviewPrs = guardedQuery(
-                "pendingReviewRequests", () -> queryRepository.findPendingReviewRequestPrs(workspaceId, developerId));
-        List<ConversationWorkQuery.AssignedIssue> assigned =
-                guardedQuery("assignedIssues", () -> queryRepository.findAssignedOpenIssues(workspaceId, developerId));
-        guarded("assignedIssues", () -> addAssignedIssues(root, assigned), () -> root.putArray("assignedIssues"));
-        guarded(
+        addList(
+                root,
+                "assignedIssues",
+                () -> addAssignedIssues(root, queryRepository.findAssignedOpenIssues(workspaceId, developerId)));
+        addList(
+                root,
                 "pendingReviewRequests",
-                () -> addPendingReviewRequests(root, reviewPrs),
-                () -> root.putArray("pendingReviewRequests"));
-        guarded(
-                "focusSuggestions",
-                () -> addFocusSuggestions(root, assigned, reviewPrs),
-                () -> root.putArray("focusSuggestions"));
+                () -> addPendingReviewRequests(
+                        root, queryRepository.findPendingReviewRequestPrs(workspaceId, developerId)));
 
         return root;
     }
 
-    /** Run a best-effort context step; on failure log the real cause and apply the empty-fallback. */
-    private void guarded(String context, Runnable step, Runnable fallback) {
+    private static void addList(ObjectNode root, String name, Runnable read) {
         try {
-            step.run();
+            read.run();
         } catch (RuntimeException e) {
             log.warn(
-                    "Conversation workspace sub-context '{}' failed, degrading to empty: {}",
-                    context,
-                    e.getClass().getName(),
-                    e);
-            try {
-                fallback.run();
-            } catch (RuntimeException ignored) {
-                // fallback is a pure putArray; nothing further to do
-            }
-        }
-    }
-
-    /** Best-effort query; on failure log the real cause and return an empty list. */
-    private <T> List<T> guardedQuery(String context, Supplier<List<T>> query) {
-        try {
-            return query.get();
-        } catch (RuntimeException e) {
-            log.warn(
-                    "Conversation workspace query '{}' failed, degrading to empty: {}",
-                    context,
-                    e.getClass().getName(),
-                    e);
-            return List.of();
+                    "Conversation workspace list unavailable: list={}, failure={}",
+                    name,
+                    e.getClass().getSimpleName());
+            root.remove(name);
+            root.remove(name + "Truncated");
+            root.withObjectProperty("unavailableLists").put(name, "UNAVAILABLE");
         }
     }
 
@@ -196,28 +170,5 @@ public class WorkspaceContentSource implements ContentSource {
 
     private static void putInstant(ObjectNode node, String key, @Nullable Instant instant) {
         if (instant != null) node.put(key, instant.toString());
-    }
-
-    private void addFocusSuggestions(
-            ObjectNode root,
-            List<ConversationWorkQuery.AssignedIssue> issues,
-            List<ConversationWorkQuery.RequestedReview> reviews) {
-        computeFocusSuggestions(issues, reviews).forEach(root.putArray("focusSuggestions")::add);
-    }
-
-    static List<String> computeFocusSuggestions(
-            List<ConversationWorkQuery.AssignedIssue> issues, List<ConversationWorkQuery.RequestedReview> reviews) {
-        List<String> out = new ArrayList<>();
-        Instant now = Instant.now();
-        long stale = reviews.stream()
-                .map(ConversationWorkQuery.RequestedReview::createdAt)
-                .filter(created ->
-                        created != null && Duration.between(created, now).toDays() >= REVIEW_WAIT_URGENCY_DAYS)
-                .count();
-        if (stale > 0) out.add(stale + " review request(s) waiting " + REVIEW_WAIT_URGENCY_DAYS + "+ days.");
-        long deadlines =
-                issues.stream().filter(issue -> issue.milestoneDueOn() != null).count();
-        if (deadlines > 0) out.add(deadlines + " assigned issue(s) have milestone deadlines.");
-        return out;
     }
 }

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +56,8 @@ public class ConversationBasis {
     private final ConversationTurnRepository turns;
     private final ConversationRepository conversations;
     private final OutlineDocumentStates outlineDocuments;
+    private final ItemIndexService items;
+    private final List<ItemSourceAccess> readers;
 
     /**
      * A source of one prepared context or fetched document, with the path of the document that holds its words. The
@@ -96,11 +101,21 @@ public class ConversationBasis {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean bindSources(long workspaceId, UUID turnId, Collection<Source> sources) {
+        var documents = sources.stream()
+                .filter(source -> source.kind() == SourceKind.DOCUMENT_ITEM)
+                .map(source -> Long.parseLong(source.id()))
+                .collect(Collectors.toSet());
+        if (!readable(workspaceId, documents)) return false;
         Set<Long> read = sources.stream()
                 .filter(source -> source.kind() == SourceKind.OUTLINE_DOCUMENT)
                 .map(source -> Long.parseLong(source.id()))
                 .collect(Collectors.toSet());
-        if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
+        if (!read.isEmpty()) {
+            var owner = turns.findByIdAndWorkspaceId(turnId, workspaceId)
+                    .orElseThrow()
+                    .getAccountId();
+            if (!outlineDocuments.live(workspaceId, owner, read).containsAll(read)) return false;
+        }
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
         if (attemptBasis == null) return true;
         sources.stream()
@@ -239,17 +254,39 @@ public class ConversationBasis {
     }
 
     /**
-     * Whether a source of the basis was erased after the attempt read it: an entry or a lost Outline document. The
+     * Whether a source of the basis was erased after the attempt read it: an entry or a lost document. The
      * caller holds the tree.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean lostSource(long workspaceId, UUID basisId) {
-        return sourceEdges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId);
+    public boolean lostSource(long workspaceId, long readerAccountId, UUID basisId) {
+        return sourceEdges.hasErasedEntry(workspaceId, basisId)
+                || lostOutlineDocument(workspaceId, readerAccountId, basisId)
+                || !readable(
+                        workspaceId, sourceEdges.findSourceIds(workspaceId, basisId, SourceKind.DOCUMENT_ITEM.name()));
     }
 
-    private boolean lostOutlineDocument(long workspaceId, UUID basisId) {
+    private boolean readable(long workspaceId, Collection<Long> ids) {
+        if (ids.isEmpty()) return true;
+        var indexed = items.findAllIndexed(workspaceId, ids);
+        for (long id : ids) {
+            var stored = indexed.get(id);
+            if (stored == null || stored.removed()) return false;
+            var item = stored.ref();
+            if (item.workspaceId() != workspaceId
+                    || item.itemId() != id
+                    || !item.kind().isDocument()
+                    || item.connectionId() == null
+                    || ItemSourceAccess.owner(readers, item)
+                            .filter(reader -> reader.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                            .isEmpty()) return false;
+        }
+        return true;
+    }
+
+    private boolean lostOutlineDocument(long workspaceId, long readerAccountId, UUID basisId) {
         List<Long> read = sourceEdges.findSourceIds(workspaceId, basisId, SourceKind.OUTLINE_DOCUMENT.name());
-        return !read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read);
+        return !read.isEmpty()
+                && !outlineDocuments.live(workspaceId, readerAccountId, read).containsAll(read);
     }
 
     /**

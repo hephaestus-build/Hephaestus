@@ -121,7 +121,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         lenient().when(contextResolver.mayStillWrite(any(), any())).thenReturn(true);
         lenient()
                 .when(mergeRequestProcessor.storedVersion(any(), anyInt(), anyLong()))
-                .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion("abc123", null)));
+                .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion(999555L, "abc123", null)));
 
         // Default: context resolver returns a valid context
         lenient()
@@ -180,13 +180,15 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             // it would read for this change are read here instead.
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
-            when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41, 42));
+            var references = List.of(
+                    new GitLabClosingIssueClient.IssueRef(1, 278964, 41),
+                    new GitLabClosingIssueClient.IssueRef(2, 278964, 42));
+            when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(references);
 
             handle(handler, event);
 
             var context = ArgumentCaptor.forClass(ProcessingContext.class);
-            verify(mergeRequestProcessor)
-                    .replaceClosingIssues(any(), eq(5), eq(List.of(41, 42)), any(), context.capture());
+            verify(mergeRequestProcessor).replaceClosingIssues(any(), eq(5), eq(references), any(), context.capture());
             assertThat(context.getValue().isSync()).isFalse();
         }
 
@@ -281,7 +283,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             GitLabMergeRequestEventDTO event = createEvent("update", "opened", false);
             setupRepository();
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
-            when(closingIssueClient.closesIssues(1L, 278964L, 5)).thenReturn(List.of(41));
+            when(closingIssueClient.closesIssues(1L, 278964L, 5))
+                    .thenReturn(List.of(new GitLabClosingIssueClient.IssueRef(1, 278964, 41)));
             when(contextResolver.mayStillWrite(any(), any())).thenReturn(false);
 
             handle(handler, event);
@@ -310,7 +313,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
             var event = createEvent("merge", "merged", false);
             setupRepository();
             when(mergeRequestProcessor.storedVersion(any(), eq(5), eq(999555L)))
-                    .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion("abc123", null)))
+                    .thenReturn(Optional.of(new GitLabMergeRequestProcessor.StoredVersion(999555L, "abc123", null)))
                     .thenReturn(Optional.empty());
             when(readinessReader.read(eq(1L), anyString(), eq(5))).thenReturn(facts());
 
@@ -436,6 +439,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     attrs,
                     null,
                     null,
+                    null,
                     null);
 
             handle(handler, event);
@@ -455,7 +459,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         @Test
         void missingObjectAttributes_skipsProcessing() {
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), createProject(), null, null, null, null);
+                    "merge_request", "merge_request", createUser(), createProject(), null, null, null, null, null);
 
             handle(handler, event);
 
@@ -488,7 +492,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     null,
                     null);
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), null, attrs, null, null, null);
+                    "merge_request", "merge_request", createUser(), null, attrs, null, null, null, null);
 
             handle(handler, event);
 
@@ -548,6 +552,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 createProject(),
                 attrs,
                 List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
+                null,
                 null,
                 null);
     }

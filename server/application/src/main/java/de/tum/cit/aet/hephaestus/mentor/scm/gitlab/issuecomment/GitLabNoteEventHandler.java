@@ -74,6 +74,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         commands.publish(new Command(
                 command.kind(),
                 command.workspaceId(),
+                command.connectionId(),
                 command.providerId(),
                 command.pullRequestId(),
                 command.authorId(),
@@ -98,10 +99,10 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
 
     @Override
     protected void handlePayload(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event, attempt));
+        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
     }
 
-    private void handleEvent(GitLabNoteEventDTO event, EventSteps attempt) {
+    private void handleEvent(Event delivery, GitLabNoteEventDTO event, EventSteps attempt) {
         var note = event.objectAttributes();
         if (note == null) {
             log.warn("Received note event with missing object_attributes");
@@ -180,8 +181,9 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         if (parent instanceof PullRequest pull
                 && action == GitLabEventAction.CREATE
                 && ReviewCommand.matches(note.note())
-                && ReviewCommand.matches(body)) {
-            handleBotCommand(event, context, pull, safeProjectPath, attempt);
+                && ReviewCommand.matches(body)
+                && delivery.connectionId() != null) {
+            handleBotCommand(event, context, pull, safeProjectPath, delivery.connectionId(), attempt);
         }
     }
 
@@ -213,6 +215,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             ProcessingContext context,
             PullRequest pull,
             String safeProjectPath,
+            long connectionId,
             EventSteps attempt) {
         var attrs = Objects.requireNonNull(event.objectAttributes());
         Long scopeId = context.scopeId();
@@ -237,6 +240,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         commands.publish(new Command(
                 IntegrationKind.GITLAB,
                 scopeId,
+                connectionId,
                 providerId,
                 pull.getId(),
                 authorId,

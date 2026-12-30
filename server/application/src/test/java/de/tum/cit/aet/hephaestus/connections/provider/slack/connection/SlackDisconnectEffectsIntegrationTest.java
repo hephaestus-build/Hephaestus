@@ -64,8 +64,9 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         Connection connection = connections.saveAndFlush(slack);
         long connectionId = Objects.requireNonNull(connection.getId());
 
-        seedChannel(workspaceId);
-        UUID conversation = check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId));
+        seedChannel(workspaceId, connectionId);
+        UUID conversation =
+                check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId), connectionId);
         check.seedQuestion(conversation, "1700000000.000200", WORDS);
         seedDirectMessages(workspaceId);
         insert(
@@ -102,14 +103,22 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         check.verify(connection, strategy, false, person, tables, kept);
     }
 
-    private void seedChannel(long workspaceId) {
-        var slack = new SlackThreadTestSupport(jdbc);
+    private void seedChannel(long workspaceId, long connectionId) {
+        var slack = new SlackThreadTestSupport(jdbc, connectionId);
         slack.seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
         slack.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{}");
         slack.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, WORDS);
         insert(
                 "slack_participant_consent",
-                Map.of("workspace_id", workspaceId, "slack_user_id", "UEFFECTS", "ingestion_opted_out", true));
+                Map.of(
+                        "workspace_id",
+                        workspaceId,
+                        "slack_team_id",
+                        TEAM,
+                        "slack_user_id",
+                        "UEFFECTS",
+                        "ingestion_opted_out",
+                        true));
         insert(
                 "slack_channel_consent_event",
                 Map.of(

@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -16,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +31,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstalledRepositories.class);
 
+    private final ActiveConnections sources;
     private final WorkspaceRoots workspaces;
     private final WorkspaceProviderAccounts providerAccounts;
     private final OrganizationService organizations;
@@ -52,7 +57,14 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                 long organizationId = organizations
                         .upsertIdentity(accountId, login, account.providerId())
                         .getId();
-                if (workspaceId != null) link(workspaceId, organizationId);
+                if (workspaceId != null) {
+                    DataAccessUtils.optionalResult(sources.activeSources(workspaceId).stream()
+                                    .filter(source -> IntegrationKind.GITHUB.equals(source.kind()))
+                                    .filter(source -> InstallationFacts.installationOf(source)
+                                            .filter(id -> id == installationId)
+                                            .isPresent()))
+                            .ifPresent(source -> link(workspaceId, source.connectionId(), organizationId));
+                }
             }
         } else {
             log.warn("Skipped the account of the installation: reason=noIdOrLogin, installationId={}", installationId);
@@ -126,7 +138,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
     }
 
     /** One workspace binds an organization. A person can connect another workspace, which then has none. */
-    private void link(long workspaceId, long organizationId) {
+    private void link(long workspaceId, long connectionId, long organizationId) {
         if (providerAccounts.organizationBound(organizationId)
                 && !providerAccounts.bindsOrganization(workspaceId, organizationId)) {
             log.warn(
@@ -135,7 +147,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                     workspaceId);
             return;
         }
-        if (!workspaces.linkOrganization(workspaceId, organizationId)) {
+        if (!workspaces.linkOrganization(workspaceId, connectionId, organizationId)) {
             log.info(
                     "Skipped organization link: reason=workspaceTakesNoLink, orgId={}, workspaceId={}",
                     organizationId,

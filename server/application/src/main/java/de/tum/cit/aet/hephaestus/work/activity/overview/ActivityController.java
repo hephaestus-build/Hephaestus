@@ -232,12 +232,8 @@ public class ActivityController {
             @ParameterObject ActivityPeopleRangeParams range,
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo) {
-        return ResponseEntity.ok(peopleService.person(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo));
+        return ResponseEntity.ok(
+                peopleService.ownActivity(workspaceContext.id(), range, team, repo == null ? Set.of() : repo));
     }
 
     @GetMapping("/me/work")
@@ -249,13 +245,8 @@ public class ActivityController {
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo,
             @Valid @ParameterObject ActivityWorkFilterParams work) {
-        return ResponseEntity.ok(activityService.personWork(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo,
-                work));
+        return ResponseEntity.ok(
+                activityService.ownWork(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, work));
     }
 
     @GetMapping("/me/work/list")
@@ -270,13 +261,8 @@ public class ActivityController {
                     @RequestParam(required = false)
                     @Nullable
                     Set<ActivityKind> kinds) {
-        return ResponseEntity.ok(activityService.personWorkList(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo,
-                kinds));
+        return ResponseEntity.ok(
+                activityService.ownWorkList(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, kinds));
     }
 
     private static long currentActor() {
@@ -296,7 +282,13 @@ public class ActivityController {
             description = "Your review requests, open pull requests and assigned issues, most recently updated first."
                     + " Pull requests carry their reviewers.")
     @ApiResponse(responseCode = "200", description = "Open work listed")
-    public ResponseEntity<OpenWorkDTO> getOpenWork(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount()));
+    public ResponseEntity<OpenWorkDTO> getOpenWork(
+            WorkspaceContext workspaceContext,
+            @Parameter(description = "Repository source key from this workspace")
+                    @RequestParam(required = false)
+                    @Nullable
+                    String source) {
+        return ResponseEntity.ok(openWorkService.openWork(
+                workspaceContext.id(), source == null ? currentActor() : null, currentAccount(), source));
     }
 }

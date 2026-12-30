@@ -21,11 +21,16 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -59,12 +64,21 @@ class ChangeEvidenceTest {
     private final PullRequestContentSource comments = mock();
     private final ScmCaptureConsent consent = mock();
     private final JsonMapper json = new JsonMapper();
-    private final ChangeEvidence evidence =
-            new ChangeEvidence(store, access, authors, references, providers, diffs, comments, consent, json);
-    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null);
+    private final ChangeEvidence evidence = new ChangeEvidence(
+            store,
+            access,
+            authors,
+            references,
+            providers,
+            diffs,
+            comments,
+            consent,
+            json,
+            new ScmLinks(ScmLabelFixtures.manifests()));
+    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
-    private final ProviderReference.Origin origin = new ProviderReference.Origin("7", "tool", "Tool", null);
+    private final ProviderReference.Origin origin = new ProviderReference.Origin("7", "GITHUB", "Tool", null);
     private final ProviderReference.Visible place = origin.tool("repo", false);
     private final ProviderReference.Visible source = new ProviderReference.Visible(
             "AVAILABLE",
@@ -75,7 +89,7 @@ class ChangeEvidenceTest {
             "#2",
             "Title",
             null,
-            null,
+            "https://source.example.org/test/repo/pull/2",
             null,
             null,
             null,
@@ -83,14 +97,19 @@ class ChangeEvidenceTest {
 
     @BeforeEach
     void authorize() {
-        when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any())).thenReturn(Set.of(5L));
+        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        when(page.onConnection(7L)).thenReturn(page);
         when(references.page(1)).thenReturn(page);
-        when(page.repository(6, 5, "repo")).thenReturn(place);
+        when(page.repository(6, 5, "repo", null)).thenReturn(place);
         when(page.work(6, 3, item.kind(), 2, "Title", null, false, place)).thenReturn(source);
         when(page.work(6, 3, item.kind(), 2, null, null, false, place)).thenReturn(source);
     }
 
     private void work(String notes, String checksFor) {
+        work(notes, checksFor, "GITHUB");
+    }
+
+    private void work(String notes, String checksFor, String tool) {
         var run = new HeadCheckRuns.Run(
                 "Build", "CI", "failed", true, "https://ci.example.org/job?key=value", null, null);
         var checks = json.writeValueAsString(new HeadCheckRuns(checksFor, List.of(run), true, Instant.EPOCH, null));
@@ -99,6 +118,8 @@ class ChangeEvidenceTest {
                 6,
                 5,
                 "repo",
+                null,
+                null,
                 2,
                 "Title",
                 false,
@@ -107,22 +128,36 @@ class ChangeEvidenceTest {
                 HEAD,
                 Instant.EPOCH,
                 checks,
+                null,
+                null,
+                null,
                 true,
                 notes,
                 Instant.EPOCH);
-        when(store.work(eq(1L), eq(2L), any(), any(), any(), anyBoolean())).thenReturn(Optional.of(row));
+        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), eq(ScmItemAccess.KINDS), anyBoolean()))
+                .thenReturn(Optional.of(row));
     }
 
     @Test
     void shouldRejectMissingRepositoryProofAndAmbiguousPlace() {
         work("NONE", HEAD);
-        when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any()))
-                .thenReturn(Set.of())
-                .thenReturn(Set.of(5L));
+        when(access.proof(1, 7, 5, 8))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(page.repository(6, 5, "repo")).thenReturn(ProviderReference.UNAVAILABLE);
+        when(page.repository(6, 5, "repo", null)).thenReturn(ProviderReference.UNAVAILABLE);
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments, diffs);
+    }
+
+    @Test
+    void shouldNotBorrowProofFromAnotherImport() {
+        work("NONE", HEAD);
+        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.empty());
+        when(access.proof(1, 9, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "9")));
+        when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any())).thenReturn(Set.of(5L));
+        assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
+        verifyNoInteractions(references, comments, diffs);
     }
 
     @Test
@@ -139,6 +174,54 @@ class ChangeEvidenceTest {
         assertThat(evidence.read(header))
                 .isInstanceOfSatisfying(
                         EvidencePiece.Header.class, h -> assertThat(h.checks()).isEmpty());
+    }
+
+    @Test
+    void shouldShowOnlyACheckWhoseCapturedRecordAndOccurrenceStillMatch() {
+        work("NONE", HEAD);
+        var runs = new HeadCheckRuns(
+                HEAD,
+                List.of(new HeadCheckRuns.Run("Build", "CI", "failed", true, "https://ci.example.org/job", null, null)),
+                true,
+                Instant.EPOCH,
+                null);
+        var pull = new PullRequest();
+        pull.setHeadRefOid(HEAD);
+        pull.observeHeadCheckRuns(runs);
+        var checks = PullRequestChecksRecord.current(pull, HEAD);
+        var kind = PullRequestContentSource.CHECKS;
+        var state = new SourceCaptureState.Available(
+                SourceContentState.NON_EMPTY,
+                SourceCompleteness.COMPLETE,
+                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
+        String digest = Objects.requireNonNull(SourceFingerprint.of(
+                json, kind, state, Map.of(PullRequestContentSource.CHECKS_FILE, json.writeValueAsBytes(checks))));
+        var location = new EvidenceReader.Citation(
+                kind,
+                "context/checks.json#/head_check_runs/runs/0/name",
+                null,
+                CitationSide.NEW,
+                1,
+                1,
+                "Build",
+                CanonicalDigest.sha256Hex("Build"));
+        var version =
+                ScmVersion.pullRequest("b".repeat(40), HEAD, "Title", null).value();
+        var request =
+                new EvidenceReader.Request(item, 8, version, Instant.EPOCH, Map.of(kind, digest), location, false);
+        assertThat(evidence.read(request))
+                .isInstanceOfSatisfying(
+                        EvidencePiece.Header.class,
+                        h -> assertThat(h.checks())
+                                .singleElement()
+                                .isInstanceOfSatisfying(
+                                        ProviderReference.Visible.class,
+                                        c -> assertThat(c.title()).isEqualTo("Build")));
+        assertThat(evidence.read(new EvidenceReader.Request(
+                        item, 8, version, Instant.EPOCH, Map.of(kind, "different"), location, false)))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        work("NONE", "b".repeat(40));
+        assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 
     @Test
@@ -171,6 +254,27 @@ class ChangeEvidenceTest {
         var provider = new IdentityProviderLookup.Provider(6, type, "https://source.example.org");
         when(providers.findById(6)).thenReturn(Optional.of(provider));
         var kind = Objects.requireNonNull(IntegrationKind.of(type));
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, kind.name());
+        var origin = new ProviderReference.Origin("7", kind.name(), kind.name(), null);
+        var place = origin.tool("repo", false);
+        var source = new ProviderReference.Visible(
+                "AVAILABLE",
+                "3",
+                item.kind().value(),
+                origin,
+                this.source.noun(),
+                "#2",
+                "Title",
+                null,
+                "https://source.example.org/test/repo/"
+                        + (kind.equals(IntegrationKind.GITHUB) ? "pull/2" : "-/merge_requests/2"),
+                null,
+                null,
+                null,
+                place.asPlace());
+        var anchor = kind.equals(IntegrationKind.GITHUB) ? "#discussion_r" : "#note_";
+        when(page.repository(6, 5, "repo", null)).thenReturn(place);
+        when(page.work(6, 3, item.kind(), 2, null, null, false, place)).thenReturn(source);
         var rows = json.createArrayNode();
         var row = rows.addObject()
                 .put("id", 9)
@@ -178,6 +282,13 @@ class ChangeEvidenceTest {
                 .put("author", "writer")
                 .put("author_id", 42)
                 .put("body", "Reply");
+        rows.addObject()
+                .put("id", 10)
+                .put("thread", 12)
+                .put("in_reply_to", 9)
+                .put("author", "writer")
+                .put("author_id", 42)
+                .put("body", "Another reply");
         var state = new SourceCaptureState.Available(
                 SourceContentState.NON_EMPTY,
                 SourceCompleteness.COMPLETE,
@@ -198,13 +309,17 @@ class ChangeEvidenceTest {
                 CanonicalDigest.sha256Hex("Reply"));
         var request = new EvidenceReader.Request(
                 item, 8, "reviewed", null, Map.of(PullRequestContentSource.COMMENTS, fingerprint), citation, true);
-        work("INTERNAL", HEAD);
+        work("INTERNAL", HEAD, kind.name());
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(comments);
-        work("NONE", HEAD);
-        when(store.boundedComments(1, 3, item.kind().value())).thenReturn(true);
-        when(store.thread(1, 3, item.kind().value(), 12, 9))
-                .thenReturn(Optional.of(new ScmEvidenceStore.ThreadState("RESOLVED", Instant.EPOCH, null, null)));
+        work("NONE", HEAD, kind.name());
+        when(store.boundedComments(1, 7, 3, item.kind().value())).thenReturn(true);
+        when(store.thread(1, 7, 3, item.kind().value(), 12))
+                .thenReturn(List.of(
+                        new ScmEvidenceStore.ThreadState(
+                                10, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "17"),
+                        new ScmEvidenceStore.ThreadState(
+                                9, "RESOLVED", Instant.EPOCH, null, null, source.url() + anchor + "16")));
         User writer = mock();
         when(writer.getId()).thenReturn(45L);
         when(writer.getNativeId()).thenReturn(42L);
@@ -215,7 +330,10 @@ class ChangeEvidenceTest {
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         when(consent.mayRead(writer, provider)).thenReturn(true);
         assertThat(evidence.read(request)).isInstanceOfSatisfying(EvidencePiece.ReviewThread.class, t -> {
-            assertThat(t.turns()).extracting(EvidencePiece.Turn::text).containsExactly("Reply");
+            assertThat(t.turns()).extracting(EvidencePiece.Turn::text).containsExactly("Reply", "Another reply");
+            assertThat(t.turns())
+                    .extracting(turn -> ((ProviderReference.Visible) turn.message()).url())
+                    .containsExactly(source.url() + anchor + "16", source.url() + anchor + "17");
             assertThat(t.resolved()).isTrue();
         });
         String suggestion = "```suggestion\nreturn 2;\n```";
@@ -246,7 +364,7 @@ class ChangeEvidenceTest {
                 Map.of(PullRequestContentSource.COMMENTS, pinned),
                 inline,
                 false);
-        when(diffs.open(any(), eq(source), eq(onLine), eq(inline), any())).thenAnswer(call -> {
+        when(diffs.open(any(), eq(source), any(), any(), any())).thenAnswer(call -> {
             ReviewedDiff.Location location = call.getArgument(4);
             return new EvidencePiece.Diff(
                     "DIFF",
@@ -260,14 +378,37 @@ class ChangeEvidenceTest {
                     location.first(),
                     location.last(),
                     location.comment(),
-                    location.suggestion());
+                    location.suggestion(),
+                    List.of(),
+                    null,
+                    null);
         });
         assertThat(evidence.read(onLine)).isInstanceOfSatisfying(EvidencePiece.Diff.class, d -> {
             assertThat(d.suggestion()).isEqualTo("return 2;");
             assertThat(d.startLine()).isEqualTo(5);
+            assertThat(Objects.requireNonNull(d.thread()).path()).isEqualTo("a");
+            assertThat(Objects.requireNonNull(d.thread()).line()).isEqualTo(5);
             assertThat(Objects.requireNonNull(d.comment()).text()).isEqualTo(suggestion);
         });
+        var file = new EvidenceReader.Citation(
+                PullRequestContentSource.DIFF,
+                "a",
+                HEAD,
+                CitationSide.NEW,
+                5,
+                5,
+                "return 2;",
+                CanonicalDigest.sha256Hex("file"));
+        var location = new EvidenceReader.Request(item, 8, onLine.version(), null, onLine.fingerprints(), file, false);
+        assertThat(evidence.read(location))
+                .isInstanceOfSatisfying(
+                        EvidencePiece.Diff.class,
+                        d -> assertThat(Objects.requireNonNull(d.thread()).line())
+                                .isEqualTo(5));
         row.put("body", "Later edit");
+        assertThat(evidence.read(location))
+                .isInstanceOfSatisfying(
+                        EvidencePiece.Diff.class, d -> assertThat(d.thread()).isNull());
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
     }
 }

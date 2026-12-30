@@ -209,7 +209,8 @@ public class ConversationRedaction {
     public boolean eraseStaleCopies(ConversationTurn attempt, List<ConversationEntry> appended) {
         Instant attemptStart = Objects.requireNonNull(attempt.getStartedAt(), "A held turn has started");
         UUID attemptBasis = attempt.getBasisId();
-        boolean basisLost = attemptBasis != null && basis.lostSource(attempt.getWorkspaceId(), attemptBasis);
+        boolean basisLost = attemptBasis != null
+                && basis.lostSource(attempt.getWorkspaceId(), attempt.getAccountId(), attemptBasis);
         List<UUID> stale = new ArrayList<>();
         for (ConversationEntry entry : appended) {
             if (isStaleSummary(entry, attemptStart) || quotesChanged(entry, attemptStart)) {

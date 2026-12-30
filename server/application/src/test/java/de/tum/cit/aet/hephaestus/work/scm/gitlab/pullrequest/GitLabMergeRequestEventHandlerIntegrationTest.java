@@ -3027,7 +3027,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 null, // milestone
                 headPipeline,
                 null,
-                null); // closingIssueNumbers
+                null); // closingIssues
     }
 
     /** Delivers {@code event} as the stream does: stored, then read from GitLab, then offered for review. */

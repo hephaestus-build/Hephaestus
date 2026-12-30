@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
@@ -101,10 +102,13 @@ class GitLabPushCommits {
             GitLabPushEventDTO event, Repository repository, GitLabProjectAdmission.ProjectRead read) {
         try {
             long scopeId = read.connection().workspaceId();
-            if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+            if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITLAB)) {
                 return;
             }
-            repositoryFetch.fetch(new RepositoryKey(scopeId, repository.getId()), repository.getNameWithOwner());
+            repositoryFetch.fetch(
+                    new RepositoryKey(scopeId, repository.getId()),
+                    repository.getNameWithOwner(),
+                    read.connection().connectionId());
             log.debug(
                     "Fetched non-default branch push: ref={}, repo={}",
                     sanitizeForLog(event.ref()),
@@ -140,7 +144,8 @@ class GitLabPushCommits {
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String serverUrl;
         try {
-            serverUrl = repositoryFetch.fetch(key, repository.getNameWithOwner());
+            serverUrl = repositoryFetch.fetch(
+                    key, repository.getNameWithOwner(), read.connection().connectionId());
         } catch (GitOperationException
                 | CredentialUnreadableException
                 | EncryptionException

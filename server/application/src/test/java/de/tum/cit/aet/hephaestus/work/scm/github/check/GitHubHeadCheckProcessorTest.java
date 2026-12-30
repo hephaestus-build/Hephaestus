@@ -71,7 +71,7 @@ class GitHubHeadCheckProcessorTest extends BaseUnitTest {
                         CheckState.SUCCESS,
                         ProcessingContext.forSync(1L, repository, IdentityProviderType.GITHUB));
 
-        assertThat(open.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
+        assertThat(open.getHeadCheckState()).isEqualTo(CheckState.PENDING);
         assertThat(open.getHeadCheckSha()).isEqualTo(HEAD);
         verify(pullRequestRepository).save(open);
         assertThat(alreadyFailed.getHeadCheckState()).isEqualTo(CheckState.FAILURE);

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 
-@Schema(description = "How often one kind of activity happened on a piece of work")
+@Schema(description = "How often one kind of activity happened")
 public record ActivityActionDTO(
         @NonNull @Schema(description = "What was done") ActivityKind kind,
 

@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
@@ -286,7 +288,8 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         thread.setRootComment(root);
         threads.save(thread);
         var service = service(request -> Mono.just(page(
-                "[{\"id\":5103,\"noteable_id\":4003,\"body\":\"Still here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
+                "[{\"id\":5103,\"noteable_id\":4003,\"body\":\"Still"
+                        + " here\",\"type\":\"DiffNote\",\"system\":false,\"author\":{\"id\":42}}]",
                 1,
                 1,
                 "")));
@@ -712,8 +715,15 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
-        var gitlab =
-                GitLabCallsFixture.over(GitLabCallsFixture.connected(workspaceId, serverUrl, "stored-token"), clients);
+        var credentials = new ConnectedWorkspaces();
+        var grant = projectAdmission
+                .capture(workspaceId, repository)
+                .orElseThrow()
+                .connection()
+                .fencingToken();
+        var source = ActiveConnectionFixtures.gitLab(grant.connectionId(), 41L, serverUrl);
+        credentials.connect(workspaceId, ActiveConnectionFixtures.withGrant(source, grant), "stored-token");
+        var gitlab = GitLabCallsFixture.over(credentials, clients);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         return new GitLabNoteReconciliationService(

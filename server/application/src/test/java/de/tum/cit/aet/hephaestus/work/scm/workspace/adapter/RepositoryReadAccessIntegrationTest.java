@@ -1,18 +1,33 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -22,6 +37,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -211,6 +227,239 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
 
         assertThat(confirmed()).containsExactly(named.getId());
+
+        long source = WorkspaceTestFixtures.sourceId(id(workspace));
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isTrue();
+        jdbc.update(
+                "UPDATE repository_to_monitor SET proof_access_generation=proof_access_generation+1"
+                        + " WHERE workspace_id=? AND native_id=?",
+                id(workspace),
+                named.getNativeId());
+        assertThat(confirmed())
+                .as("a recent collaborator list cannot restore a quarantined monitor")
+                .isEmpty();
+        assertThat(repositories.isMonitoredOnConnection(id(workspace), source, id(named)))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCountOnlyReadableHistoryOnThisImportAndStopOnRevocation(
+            IdentityProviderType type,
+            @Autowired PullRequestRepository pulls,
+            @Autowired ItemIndexService index,
+            @Autowired ScmReferences references,
+            @Autowired ScmWorkDetail details,
+            @Autowired SqlReadMeasurement reads) {
+        connect(type);
+        var repo = repository(Repository.Visibility.PRIVATE);
+        monitor(workspace, repo);
+        listed(workspace, repo, reader);
+        var merger = user("merger");
+        long space = id(workspace);
+        long account = accountId(reader);
+        long connection = WorkspaceTestFixtures.sourceId(space);
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, id(repo), null, null), connection);
+        var work = new PullRequest();
+        work.setNativeId(nativeIds.incrementAndGet());
+        work.setProviderId(repo.getProviderId());
+        work.setRepository(repo);
+        work.setAuthor(reader);
+        work.setNumber(42);
+        work.setTitle("Restore the route");
+        work.setBody("Read the route from the URL.");
+        work.setState(Issue.State.MERGED);
+        var merged = Instant.parse("2026-03-04T12:00:00Z");
+        work.setMergedBy(merger);
+        work.setMergedAt(merged);
+        String revision = "a".repeat(40);
+        work.setHeadRefOid(revision);
+        work.observeHeadChecks("b".repeat(40), CheckState.SUCCESS, true, merged);
+        if (type == IdentityProviderType.GITLAB) {
+            var counts = new HeadPipelineDetails.Counts(5, 2, 1, 1, 1);
+            work.setHeadPipelineDetails(new HeadPipelineDetails(
+                    revision,
+                    "/" + repo.getNameWithOwner() + "/-/pipelines/31",
+                    List.of(),
+                    true,
+                    new HeadPipelineDetails.Report(
+                            counts, false, List.of(new HeadPipelineDetails.Suite("unit", counts)))));
+        }
+        var stored = pulls.saveAndFlush(work);
+        var item = index.upsert(
+                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.getId(), root.itemId(), null));
+        var page = references.page(space).onConnection(connection);
+        var place = page.repository(repo.getProviderId(), id(repo), repo.getNameWithOwner(), repo.getHtmlUrl());
+        var ref = (ProviderReference.Visible)
+                page.work(repo.getProviderId(), stored.getId(), item.kind(), 42, stored.getTitle(), null, false, place);
+        var other = createWorkspace("second", "Second", "second", AccountType.ORG, reader);
+        connectActivitySource(other, provider);
+        monitor(other, repo);
+        listed(other, repo, reader);
+        for (var target : List.of(workspace, other)) {
+            jdbc.update(
+                    """
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id)
+                VALUES (gen_random_uuid(),?,?, 'merge','PULL_REQUEST_MERGED',CAST(? AS timestamptz),?,?,'pull_request',?)
+                """,
+                    id(target),
+                    WorkspaceTestFixtures.sourceId(id(target)),
+                    merged.toString(),
+                    id(reader),
+                    id(repo),
+                    stored.getId());
+        }
+        var one = reads.measure(() -> details.read(item, account, ref, revision).orElseThrow());
+        assertThat(one.value().work().checks()).isNull();
+        assertThat(one.value().testReport()).isNull();
+        assertThat(one.value().work().createdAt()).isNull();
+        assertThat(one.value().history()).singleElement().satisfies(event -> {
+            assertThat(event.kind()).isEqualTo("PULL_REQUEST_MERGED");
+            assertThat(Objects.requireNonNull(event.actor()).id())
+                    .isEqualTo(merger.getId().toString());
+        });
+
+        jdbc.update(
+                """
+            WITH notes AS (
+              INSERT INTO issue_comment(native_id,provider_id,author_id,issue_id,body,created_at)
+              SELECT 900000+n,?,?,?,'Note '||n, CAST(? AS timestamptz) - n*interval '1 minute'
+              FROM generate_series(1,101) n RETURNING id,created_at,author_id
+            )
+            INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                actor_id,repository_id,target_type,target_id)
+            SELECT gen_random_uuid(),?,?,'note-'||id,'COMMENT_CREATED',created_at,author_id,?,'issue_comment',id FROM notes
+            """, repo.getProviderId(), id(merger), stored.getId(), merged.toString(), space, connection, id(repo));
+        if (type == IdentityProviderType.GITLAB) {
+            stored.observeHeadChecks(revision, CheckState.FAILURE, true, merged.plusSeconds(1));
+            pulls.saveAndFlush(stored);
+        }
+        var many =
+                reads.measure(() -> details.read(item, account, ref, revision).orElseThrow());
+        if (type == IdentityProviderType.GITLAB) {
+            var report = Objects.requireNonNull(many.value().testReport());
+            assertThat(report.sha()).isEqualTo(revision);
+            assertThat(report.total()).isEqualTo(5);
+            assertThat(report.suites()).singleElement().satisfies(suite -> {
+                assertThat(suite.name()).isEqualTo("unit");
+                assertThat(suite.passed()).isEqualTo(2);
+                assertThat(suite.failed()).isOne();
+                assertThat(suite.skipped()).isOne();
+                assertThat(suite.errors()).isOne();
+            });
+        }
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(many.value().history()).hasSize(100);
+        assertThat(many.value().history().get(1))
+                .extracting(SourceOccurrenceDTO::kind, SourceOccurrenceDTO::text)
+                .containsExactly("COMMENTED", "Note 1");
+        assertThat(many.value().omitted()).isEqualTo(2);
+        var thread =
+                jdbc.queryForObject("""
+                INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,outdated)
+                VALUES (?,?,?,'RESOLVED',false) RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), repo.getProviderId(), stored.getId());
+        for (int i = 0; i < 3; i++) {
+            long owner = i == 2 ? id(other) : space;
+            var comment = jdbc.queryForObject(
+                    """
+                    WITH note AS (
+                        INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,
+                            author_id,created_at,line,original_line,path,side,commit_id,body)
+                        VALUES (?,?,?,?,?,CAST(? AS timestamptz),7,4,'Route.java','LEFT',?,?)
+                        RETURNING id,created_at,author_id
+                    )
+                    INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                        actor_id,repository_id,target_type,target_id)
+                    SELECT gen_random_uuid(),?,?,'discussion-'||id,'REVIEW_COMMENT_CREATED',created_at,
+                        author_id,?,'review_comment',id FROM note RETURNING target_id
+                    """,
+                    Long.class,
+                    nativeIds.incrementAndGet(),
+                    repo.getProviderId(),
+                    stored.getId(),
+                    thread,
+                    id(reader),
+                    merged.plusSeconds(i + 1).toString(),
+                    revision,
+                    "Turn " + i,
+                    owner,
+                    WorkspaceTestFixtures.sourceId(owner),
+                    id(repo));
+            if (i == 0) {
+                jdbc.update("UPDATE pull_request_review_thread SET root_comment_id=? WHERE id=?", comment, thread);
+            }
+        }
+        var discussions =
+                details.read(item, account, ref, revision).orElseThrow().discussions();
+        assertThat(discussions.partial()).isFalse();
+        assertThat(discussions.threads()).singleElement().satisfies(discussion -> {
+            assertThat(discussion.resolved()).isTrue();
+            assertThat(discussion.outdated()).isFalse();
+            var position = Objects.requireNonNull(discussion.anchor());
+            assertThat(position.sha()).isEqualTo(revision);
+            assertThat(position.path()).isEqualTo("Route.java");
+            assertThat(position.side().name()).isEqualTo("LEFT");
+            assertThat(position.line()).isEqualTo(7);
+            assertThat(discussion.comments()).extracting(reply -> reply.body()).containsExactly("Turn 0", "Turn 1");
+        });
+        jdbc.update("UPDATE pull_request_review_comment SET side='UNKNOWN' WHERE thread_id=?", thread);
+        assertThat(details.read(item, account, ref, revision)
+                        .orElseThrow()
+                        .discussions()
+                        .threads()
+                        .getFirst()
+                        .anchor())
+                .isNull();
+        jdbc.update("""
+            INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id,requested_at,requested_by_id)
+            VALUES (?,?,CAST(? AS timestamptz),?)
+            """, stored.getId(), id(merger), merged.minusSeconds(30).toString(), id(reader));
+        jdbc.update(
+                "UPDATE issue SET closed_at = CAST(? AS timestamptz), closed_by_id = ? WHERE id = ?",
+                merged.plusMillis(100).toString(),
+                id(merger),
+                stored.getId());
+        for (var at : List.of(merged.minusSeconds(1), merged)) {
+            jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id)
+                VALUES (gen_random_uuid(),?,?,?,'PULL_REQUEST_CLOSED',CAST(? AS timestamptz),?,?,'pull_request',?)
+                """, space, connection, "close-" + at, at.toString(), id(reader), id(repo), stored.getId());
+        }
+        long group = requestTeam(workspace, stored, merged);
+        requestTeam(other, stored, merged);
+        var updated = details.read(item, account, ref, revision).orElseThrow();
+        assertThat(updated.work().requestedTeams()).singleElement().satisfies(request -> {
+            assertThat(request.id()).isEqualTo(group);
+            assertThat(request.requestedAt()).isEqualTo(merged);
+            assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
+        });
+        jdbc.update("INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)", space, group);
+        assertThat(details.read(item, account, ref, revision)
+                        .orElseThrow()
+                        .work()
+                        .requestedTeams())
+                .isEmpty();
+        assertThat(updated.work().reviewers()).singleElement().satisfies(request -> {
+            assertThat(request.requestedAt()).isEqualTo(merged.minusSeconds(30));
+            assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
+        });
+        assertThat(updated.history())
+                .filteredOn(event -> event.kind().equals("PULL_REQUEST_CLOSED"))
+                .extracting(
+                        event -> event.actor() == null ? null : event.actor().id())
+                .containsExactly(merger.getId().toString(), null);
+        assertThatThrownBy(() -> details.read(item, account, ref, "b".repeat(40)))
+                .isInstanceOf(EntityNotFoundException.class);
+        listed(workspace, repo);
+        assertThatThrownBy(() -> details.read(item, account, ref, revision))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     private void connect(IdentityProviderType type) {
@@ -218,6 +467,34 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         reader = user("reader");
         workspace = createWorkspace("readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
+    }
+
+    private long requestTeam(Workspace owner, PullRequest pull, Instant requested) {
+        long nativeId = nativeIds.incrementAndGet();
+        long organization = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id",
+                Long.class,
+                pull.getProviderId(),
+                nativeId,
+                "owner-" + nativeId));
+        long source = WorkspaceTestFixtures.sourceId(id(owner));
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                id(owner),
+                bound -> bound.update(
+                        "INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)",
+                        id(owner),
+                        source,
+                        organization));
+        long team = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'App','app') RETURNING id
+                """, Long.class, pull.getProviderId(), nativeIds.incrementAndGet(), organization));
+        jdbc.update("""
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id,requested_at,requested_by_id)
+                VALUES (?,?,CAST(? AS timestamptz),?)
+                """, pull.getId(), team, requested.toString(), id(reader));
+        return team;
     }
 
     private User user(String login) {

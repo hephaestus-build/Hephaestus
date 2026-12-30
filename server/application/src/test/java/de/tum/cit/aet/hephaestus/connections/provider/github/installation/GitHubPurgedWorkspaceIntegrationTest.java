@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallation
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -71,9 +70,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycleService;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -261,7 +257,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(request.url().getPath().endsWith("/installations") ? installation : app)
                 .build());
-        return new GitHubInstallationReconciler(tokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
+        return new GitHubInstallationReconciler(tokens, binding, GitHubAppCallsFixture.over(github));
     }
 
     private Map<String, @Nullable Object> row(long id) {

@@ -7,6 +7,7 @@ import org.jspecify.annotations.NonNull;
 public record ActivityPeopleDTO(
         @NonNull Instant from,
         @NonNull Instant to,
+        @NonNull ActivityActionSeriesDTO actionSeries,
         @NonNull List<ActivityPersonDTO> people,
         @NonNull List<ActivityPersonDTO> automation,
         @NonNull ActivityCoverageDTO coverage,

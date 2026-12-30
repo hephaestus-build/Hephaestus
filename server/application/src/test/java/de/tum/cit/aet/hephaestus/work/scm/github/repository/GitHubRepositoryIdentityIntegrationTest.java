@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -313,13 +314,19 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         long stored = Objects.requireNonNull(
                 repository(ensureGitHubProvider(), OLD_ID).getId());
         long installation = randomInstallation();
-        long workspaceId = monitorScope(publicMonitor("deleted-waiting", installation, NAME));
+        var monitor = monitors.findById(publicMonitor("deleted-waiting", installation, NAME))
+                .orElseThrow();
 
         try (var executor = Executors.newSingleThreadExecutor()) {
             var removal = HeldTransaction.holdIn(
                     transactions, jdbc, () -> unusedRepositories.lockForRemoval(List.of(stored)));
             var delivery = CompletableFuture.runAsync(
-                    () -> handleIn(workspaceId, handler, deletedFor(installation), observations.databaseTime()),
+                    () -> TestEventAttempt.handleIn(
+                            monitor.getWorkspaceId(),
+                            monitor.getConnectionId(),
+                            handler,
+                            deletedFor(installation),
+                            new TestEventAttempt(observations.databaseTime(), transactions, false)),
                     executor);
             removal.commitAfter(delivery, () -> {
                 assertThat(delivery).isNotDone();

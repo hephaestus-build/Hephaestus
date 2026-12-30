@@ -93,15 +93,16 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void leavesTheCancelToTheCheckpointsOfTheScopeSync() {
             // A cancel that arrives after the last checkpoint skipped nothing, so the runner never infers one.
-            runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
+            runner.reconcile(ref, handle);
 
             verify(scopeSync).syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verifyNoInteractions(handle);
+            verify(handle).firstRead();
         }
 
         @Test
         void shouldDiscoverTheInstallationOnTheFirstRead() {
-            runner.reconcile(ref, handle, SyncJobType.INITIAL);
+            when(handle.firstRead()).thenReturn(true);
+            runner.reconcile(ref, handle);
             verify(scopeSync).syncNewConnection(WORKSPACE_ID, handle);
         }
     }
@@ -115,7 +116,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 .thenReturn(List.of(added));
         when(dataSync.syncAddedTarget(added)).thenReturn(true);
 
-        assertThat(runner.schedule()).contains("0 0 3 * * *");
+        assertThat(runner.schedule()).isEqualTo("0 0 3 * * *");
         assertThat(runner.sourcesWait(WORKSPACE_ID, ref.connectionId())).isTrue();
         runner.readWaiting(ref, handle);
 
@@ -151,7 +152,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
             // The runner re-reads the scope once per outer pass and again after each repository's batch
             // (to fold in the checkpoints that batch just persisted): 1 + 2 reads for the first pass,
             // then an empty scope so the second pass finds nothing pending and stops.
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(targetA, targetB))
                     .thenReturn(List.of(targetA, targetB))
                     .thenReturn(List.of(targetA, targetB))
@@ -173,7 +174,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
             SyncTarget targetA = pendingTarget(1L, "acme/repo-a");
             SyncTarget targetB = pendingTarget(2L, "acme/repo-b");
             SyncTarget targetC = pendingTarget(3L, "acme/repo-c");
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(targetA, targetB, targetC));
             // outer-check(false) -> inner: targetA(false, processed) -> targetB(true, cancel: break) ->
             // outer-check(true, stop)
@@ -200,7 +201,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
             runner.backfill(ref, handle);
 
             verify(backfillService, never()).runBackfillBatch(any(), anyInt(), any());
-            verify(syncTargetProvider, never()).getSyncTargetsForScope(any());
+            verify(syncTargetProvider, never()).getSyncTargetsForScope(any(), eq(IntegrationKind.GITHUB));
             verify(handle).reportCancelled();
         }
 
@@ -208,7 +209,8 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         void noProgressAcrossAllPendingRepositories_stopsInsteadOfSpinning() {
             SyncTarget targetA = pendingTarget(1L, "acme/repo-a");
             SyncTarget targetB = pendingTarget(2L, "acme/repo-b");
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID)).thenReturn(List.of(targetA, targetB));
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(List.of(targetA, targetB));
             when(handle.isCancellationRequested()).thenReturn(false);
             when(backfillService.runBackfillBatch(any(), anyInt(), any())).thenReturn(false);
 
@@ -216,7 +218,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
 
             // Exactly one outer pass: one scope read to open it, plus one checkpoint refresh per
             // repository. A second pass would read the scope a fourth time.
-            verify(syncTargetProvider, times(3)).getSyncTargetsForScope(WORKSPACE_ID);
+            verify(syncTargetProvider, times(3)).getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB);
             verify(backfillService, times(2)).runBackfillBatch(any(), anyInt(), any());
             verify(handle).reportWarnings();
         }
@@ -261,7 +263,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void reportsOncePerVendorPageRatherThanOncePerBatch() {
             SyncTarget target = initializedTarget(1L, "acme/repo", 100, 100);
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(target))
                     .thenReturn(List.of());
             answerWithPages(target, 80, 60, 40);
@@ -276,7 +278,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void reportsDeterminateTotalsFromThePersistedHighWaterMarks() {
             SyncTarget target = initializedTarget(1L, "acme/repo", 100, 100);
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(target))
                     .thenReturn(List.of());
             answerWithPages(target, 60);
@@ -296,7 +298,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void reportsAHumanNarrativeNamingTheRepositoryAndTheNumberRange() {
             SyncTarget target = initializedTarget(1L, "ls1intum/Artemis", 4812, 4812);
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(target))
                     .thenReturn(List.of());
             answerWithPages(target, 3200);
@@ -316,7 +318,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void uninitializedTarget_reportsNullTotalRatherThanFakingADenominator() {
             SyncTarget target = pendingTarget(1L, "acme/repo");
-            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID))
+            when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITHUB))
                     .thenReturn(List.of(target))
                     .thenReturn(List.of());
             answerWithPages(target, 60);

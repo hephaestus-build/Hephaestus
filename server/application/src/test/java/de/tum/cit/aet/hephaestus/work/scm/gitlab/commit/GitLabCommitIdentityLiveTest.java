@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -165,7 +166,10 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
             Scope scope = scope(fixture);
             long captured = capture(scope, fixture.commit("transfer.txt"));
             fixture.transfer();
-            var metadata = targets.beginRepositoryReads(scope.workspaceId(), scope.providerId())
+            var metadata = targets.beginRepositoryReads(
+                            scope.workspaceId(),
+                            scope.providerId(),
+                            WorkspaceTestFixtures.sourceId(scope.workspaceId()))
                     .forRepository(fixture.projectId());
             var discovered = projects.fetchProjectById(scope.workspaceId(), fixture.projectId())
                     .orElseThrow();
@@ -196,6 +200,8 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         var config = new GitLabConfig(fixture.server(), fixture.groupId(), null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
+        ConnectionFixtures.confirmRoot(
+                connection, new Connection.Root(fixture.groupId(), AccountType.ORG, fixture.groupPath(), null));
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);
@@ -281,8 +287,8 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                         commitId))
                 .isEqualTo(state);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM commit_identity_change WHERE target='git_commit.author_id'"
-                                + " AND row_id=? AND old_user_id=? AND new_user_id IS NOT DISTINCT FROM ? AND outcome=?",
+                        "SELECT count(*) FROM commit_identity_change WHERE target='git_commit.author_id' AND row_id=?"
+                                + " AND old_user_id=? AND new_user_id IS NOT DISTINCT FROM ? AND outcome=?",
                         Long.class,
                         commitId,
                         scope.wrongUserId(),

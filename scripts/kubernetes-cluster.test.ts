@@ -33,6 +33,8 @@ import {
 	RELEASE,
 	restartedPods,
 	SANDBOXES,
+	serversUseSlackFake,
+	loggedSlackRefusal,
 	signInPod,
 	statefulPods,
 	outcomeChecks,
@@ -695,6 +697,25 @@ await test("the sign-in Pod runs the server template with the e2e sign-in, on lo
 	);
 });
 
+const slackServer = (value?: string) => ({
+	name: "server",
+	env: value === undefined ? [] : [{ name: "SLACK_API_BASE_URL", value }],
+});
+
+await test("the Slack turn waits for terminating servers that can still post outside the fake", () => {
+	const fake = "http://slack.capacity-bench-turn-roll.svc.cluster.local:8080";
+	const current = { spec: { containers: [slackServer(fake)] } };
+	assert.equal(serversUseSlackFake([]), false);
+	for (const value of [undefined, "https://slack.com"]) {
+		const old = {
+			metadata: { deletionTimestamp: "2026-01-01T00:00:00Z" },
+			spec: { containers: [slackServer(value), { ...slackServer(fake), name: "sidecar" }] },
+		};
+		assert.equal(serversUseSlackFake([current, old]), false);
+	}
+	assert.equal(serversUseSlackFake([current]), true);
+});
+
 await test("the sign-in Pod's extra variables replace the template's own", () => {
 	const template = {
 		metadata: {},
@@ -941,19 +962,30 @@ await test("the drill's wait fails at once on a failed turn, and on a post that 
 	);
 });
 
+await test("the refusal must name the reply action even when the fake saw no post", () => {
+	const log = JSON.stringify({
+		context: { event: { name: "slack.write.refused" }, action: { id: "reply" } },
+	});
+	assert.equal(loggedSlackRefusal(`bad slack.write.refused\n${log}`, "reply"), true);
+	assert.equal(loggedSlackRefusal(log, "other"), false);
+	assert.equal(loggedSlackRefusal(log.replace("slack.write.refused", "unrelated"), "reply"), false);
+});
+
 await test("a failed Slack reply names each call and the outbox row, never a text, also when one read fails", async () => {
-	const refused = { ...accepted, ts: null, error: "invalid_blocks" };
+	const refused = { ...accepted, ts: null, error: "invalid_blocks", peer: "10.0.0.1" };
 	const stored = '[{"state":"FAILED","stop_reason":"REJECTED"}]';
 	const [calls, action] = await slackFailureEvidence({
+		servers: new Map([["10.0.0.1", "server-a"]]),
 		calls: async () => [refused],
 		action: async () => `${stored}\n`,
 	});
 	assert.equal(
 		calls,
-		'turn roll: the fake Slack received: [{"at":"2026-01-01T00:00:00.000Z","method":"chat.postMessage","authorized":true,"error":"invalid_blocks"}]',
+		'turn roll: the fake Slack received: [{"at":"2026-01-01T00:00:00.000Z","method":"chat.postMessage","authorized":true,"error":"invalid_blocks","senderPod":"server-a"}]',
 	);
 	assert.equal(action, `turn roll: the reply's agent_action: ${stored}`);
 	const [unread, still] = await slackFailureEvidence({
+		servers: new Map([["10.0.0.1", "server-a"]]),
 		calls: async () => {
 			throw new Error("the fake is gone");
 		},

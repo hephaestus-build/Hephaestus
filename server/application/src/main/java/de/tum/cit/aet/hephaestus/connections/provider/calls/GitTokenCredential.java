@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.calls;
 
 import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import java.net.URI;
 import java.util.function.Consumer;
@@ -21,13 +20,8 @@ public final class GitTokenCredential implements GitCredential {
 
     /**
      * @param apiRead reads the repository at this path with the credential that the connection has then
-     * @param source gave the token, and is asked again after a refusal
+     * @param reload reads the credential of the same connection after a refusal
      */
-    public GitTokenCredential(
-            String token, String cloneUrl, Consumer<String> apiRead, GitCredentialSource source, long workspaceId) {
-        this(token, cloneUrl, apiRead, () -> source.find(workspaceId, cloneUrl), _ -> {});
-    }
-
     public GitTokenCredential(
             String token,
             String cloneUrl,

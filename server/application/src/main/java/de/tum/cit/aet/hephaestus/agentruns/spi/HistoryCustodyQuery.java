@@ -22,8 +22,8 @@ public interface HistoryCustodyQuery {
     record Receipt(UUID reviewId, UUID producingJobId) {}
 
     /**
-     * When each receipt's producing job captured its evidence, as its retained capture manifest records it. A receipt
-     * is absent when its job, its review or a valid manifest time is missing.
+     * When each receipt's producing job captured its evidence, as its source summary records it. A receipt
+     * is absent when its job, its review or a valid capture time is missing.
      */
     Map<Receipt, Instant> capturedAt(long workspaceId, Collection<Receipt> receipts);
 }

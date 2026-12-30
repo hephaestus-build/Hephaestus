@@ -2,19 +2,111 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 @Tag("unit")
 class ReviewedDiffTest {
+    private final ScmLinks links = new ScmLinks(ScmLabelFixtures.manifests());
     private static final String BEFORE = "first\nold\n" + "gap\n".repeat(12) + "last\n";
     private static final String AFTER = "first\nnew\n" + "gap\n".repeat(12) + "tail\n";
+
+    @Test
+    void shouldReadOnlyChangesBetweenTheRequestedCommits(@TempDir Path directory) throws Exception {
+        try (var git = Git.init().setDirectory(directory.toFile()).call()) {
+            Files.writeString(directory.resolve("a"), BEFORE);
+            Files.writeString(directory.resolve("b"), "removed\n");
+            git.add().addFilepattern(".").call();
+            var before = git.commit()
+                    .setMessage("before")
+                    .setAuthor("Reader", "reader@example.invalid")
+                    .setCommitter("Reader", "reader@example.invalid")
+                    .call();
+            Files.writeString(directory.resolve("a"), AFTER);
+            git.rm().addFilepattern("b").call();
+            Files.writeString(directory.resolve("c"), "new\n");
+            Files.write(directory.resolve("d"), new byte[] {0, 1});
+            git.add().addFilepattern(".").call();
+            var after = git.commit()
+                    .setMessage("after")
+                    .setAuthor("Reader", "reader@example.invalid")
+                    .setCommitter("Reader", "reader@example.invalid")
+                    .call();
+            Files.writeString(directory.resolve("a"), "uncaptured");
+            var changes = Objects.requireNonNull(
+                    ReviewedDiff.files(git.getRepository(), ProviderReference.UNAVAILABLE, before, after, links));
+            assertThat(changes.partial()).isFalse();
+            assertThat(changes.baseSha()).isEqualTo(before.name());
+            assertThat(changes.headSha()).isEqualTo(after.name());
+            assertThat(changes.files())
+                    .extracting(WorkChangesDTO.WorkFileDTO::status)
+                    .containsExactly("MODIFIED", "DELETED", "ADDED", "ADDED");
+            var edit = changes.files().getFirst();
+            assertThat(edit.additions()).isEqualTo(2);
+            assertThat(edit.deletions()).isEqualTo(2);
+            assertThat(edit.lines())
+                    .extracting(line -> line.text())
+                    .contains("new", "last", "tail")
+                    .doesNotContain("uncaptured");
+            assertThat(changes.files().get(1).deletions()).isOne();
+            assertThat(changes.files().get(2).additions()).isOne();
+            assertThat(changes.files().getLast().additions()).isNull();
+            assertThat(changes.files().getLast().partial()).isTrue();
+        }
+    }
+
+    @Test
+    void shouldNotOpenAMirrorForARevokedOrWithheldChange() {
+        var git = mock(GitRepositoryManager.class);
+        var authors = mock(ScmItemSourceAccess.class);
+        var proof = mock(RepositoryReadAccess.class);
+        var diffs = new ReviewedDiff(git, authors, proof, links);
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, "GITHUB");
+        var work = new ProviderReference.Origin("7", "GITHUB", "GitHub", null).tool("repo", false);
+        var base = "b".repeat(40);
+        var head = "c".repeat(40);
+        when(git.isEnabled()).thenReturn(true);
+        assertThat(diffs.current(item, 8, work, 5, base, head)).isNull();
+        when(proof.proof(1, 7, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        when(authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING))
+                .thenReturn(Set.of(item))
+                .thenReturn(Set.of());
+        assertThat(diffs.current(item, 8, work, 5, base, head)).isNull();
+        when(authors.partlyErased(List.of(item))).thenReturn(Set.of(item));
+        assertThat(diffs.current(item, 8, work, 5, base, head)).isNull();
+        verify(git, times(3)).isEnabled();
+        verifyNoMoreInteractions(git);
+    }
 
     private static EvidenceReader.Citation citation(String file, String quote, int line) {
         return new EvidenceReader.Citation(
@@ -26,6 +118,19 @@ class ReviewedDiffTest {
                 line,
                 quote,
                 CanonicalDigest.sha256Hex(file));
+    }
+
+    @Test
+    void shouldNumberBothSidesAndLinkOnlyTheReviewedRevision() {
+        var lines = ReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n-before\n+after\n", "file", CitationSide.NEW);
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(0).oldLine()).isEqualTo(7);
+        assertThat(lines.get(1).newLine()).isNull();
+        assertThat(lines.get(1).url()).isNull();
+        assertThat(lines.get(2).oldLine()).isNull();
+        assertThat(lines.get(2).url()).isEqualTo("file#L9");
+        assertThat(ReviewedDiff.lines("@@ -7,2 +8,2 @@\n same\n", null, CitationSide.OLD))
+                .isEmpty();
     }
 
     @Test

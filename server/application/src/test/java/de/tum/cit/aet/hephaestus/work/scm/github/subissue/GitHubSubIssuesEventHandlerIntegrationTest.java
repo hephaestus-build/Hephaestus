@@ -289,7 +289,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
-                workspace, testRepository.getNameWithOwner(), testRepository.getNativeId());
+                workspace, connection.getId(), testRepository.getNameWithOwner(), testRepository.getNativeId());
         monitors.saveAndFlush(monitor);
         return workspace;
     }

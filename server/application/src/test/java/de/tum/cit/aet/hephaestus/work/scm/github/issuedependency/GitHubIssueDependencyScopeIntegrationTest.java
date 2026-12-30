@@ -13,13 +13,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Part;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -56,7 +56,6 @@ import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -109,7 +108,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private GitHubGraphQlSyncCoordinator coordinator;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private SourceWrites writes;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -150,6 +149,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(stored(source, 7)).isPresent();
         assertThat(stored(source, 8)).isEmpty();
+        assertThat(dependencyClock()).isNull();
     }
 
     @Test
@@ -164,6 +164,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 .syncDependenciesForScope(workspace.getId());
 
         assertThat(stored(source, 7)).isEmpty();
+        assertThat(dependencyClock()).isNull();
     }
 
     @Test
@@ -183,11 +184,11 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         service.syncDependenciesForScope(workspace.getId());
         boolean foreignWritten = stored(foreign, 7).isPresent();
         boolean siblingWritten = stored(sibling, 7).isPresent();
-        assertThat(service.syncDependenciesForScope(workspace.getId())).isEqualTo(-1);
+        assertThat(dependencyClock()).isNull();
         var correct = repository(github, nativeId, target);
-        resetTimestamp();
 
         @Nullable Throwable collision = catchThrowable(() -> service.syncDependenciesForScope(workspace.getId()));
+        assertThat(service.syncDependenciesForScope(workspace.getId())).isEqualTo(-1);
 
         assertSoftly(softly -> {
             softly.assertThat(foreignWritten)
@@ -440,8 +441,10 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(List::of)));
     }
 
-    private void resetTimestamp() {
-        syncStates.recordSynced(workspace.getId(), Part.ISSUE_DEPENDENCIES, Instant.EPOCH);
+    private @Nullable Instant dependencyClock() {
+        return syncStates
+                .times(workspace.getId(), syncTargets.beginListing(workspace.getId(), IntegrationKind.GITHUB))
+                .issueDependencies();
     }
 
     private GitHubIssueDependencySyncService service(Map<String, String> pages) {
@@ -479,7 +482,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
+                writes,
                 coordinator);
     }
 

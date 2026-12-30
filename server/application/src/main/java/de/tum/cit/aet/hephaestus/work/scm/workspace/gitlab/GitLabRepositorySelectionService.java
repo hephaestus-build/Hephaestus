@@ -60,23 +60,26 @@ public class GitLabRepositorySelectionService {
 
     /** Whether the workspace's GitLab connection follows every project of its group, as stored now. */
     @Transactional(readOnly = true)
-    public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
+    public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext, long connectionId) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).id();
-        var source = sources.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
+        var source = sources.findActive(workspaceId, connectionId)
+                .filter(active -> IntegrationKind.GITLAB.equals(active.kind()))
+                .orElseThrow(() -> gitLabNotActive(slug));
         return storedSelection(workspaceId, source.connectionId());
     }
 
     /** Changes the selection under the same lifecycle lock as Add, Stop, and discovery. */
     public RepositorySelection updateGitLabRepositorySelection(
-            WorkspaceContext workspaceContext, RepositorySelection requested) {
+            WorkspaceContext workspaceContext, long connectionId, RepositorySelection requested) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).id();
         RepositorySelection selection = transactionTemplate.execute(status -> {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB).orElseThrow(() -> gitLabNotActive(slug));
+            var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
+                    .orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored =
                     storedSelection(workspaceId, held.fencingToken().connectionId());
             if (stored == requested) return stored;
@@ -120,7 +123,7 @@ public class GitLabRepositorySelectionService {
     private static ResponseStatusException gitLabNotActive(String slug) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                LoggingUtils.sanitizeForLog("The workspace “" + slug + "” has no active GitLab connection."
-                        + " Only a connected GitLab workspace chooses which projects it follows."));
+                LoggingUtils.sanitizeForLog("This GitLab connection is unavailable in “" + slug
+                        + "”. Choose an active GitLab connection."));
     }
 }

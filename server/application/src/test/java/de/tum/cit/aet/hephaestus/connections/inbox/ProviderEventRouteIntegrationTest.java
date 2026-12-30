@@ -221,7 +221,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         String subject = "github.?.?.installation";
         try (var server = server(existing)) {
             long id = accept(server, workspace.getId(), subject);
-            var expected = new Event.Processed(workspace.getId(), "github", "installation.installation");
+            var expected = new Event.Processed(workspace.getId(), "github", "installation.installation", null);
             doAnswer(call -> {
                         assertThat(jdbc.queryForObject(
                                         "SELECT state FROM provider_event WHERE id = ?", String.class, id))

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.file.Files;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Tag;
@@ -37,6 +40,9 @@ class KeptCopyRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AttemptInputs inputs;
+
+    @Autowired
+    private EvidenceFileReads reads;
 
     @Autowired
     private ReviewJobRepository jobs;
@@ -85,6 +91,12 @@ class KeptCopyRetentionIntegrationTest extends BaseIntegrationTest {
         become(since, job);
 
         inputs.removeEnded();
+        if (since == Since.COPY_EXPIRED)
+            assertThatThrownBy(() -> reads.prepareManifest(job, Set.of(), null))
+                    .isInstanceOfSatisfying(
+                            CheckoutUnverifiedException.class,
+                            failure -> assertThat(failure.reason())
+                                    .isEqualTo(CheckoutUnverifiedException.Reason.COPY_EXPIRED));
 
         assertThat(jdbc.queryForList(
                         "SELECT copy_id FROM review_attempt_input WHERE job_id=? AND copy_id=?",

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversati
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics.MembershipStatus;
@@ -825,11 +826,12 @@ public class SlackMessageService implements CapabilityImplementation {
                         workspaceId, channelId, response.getError() == null ? "unknown" : response.getError());
             }
             return HistoryPage.of(
-                    workspaceId,
-                    channelId,
-                    response.getMessages(),
-                    response.isHasMore(),
-                    response.getResponseMetadata());
+                            workspaceId,
+                            channelId,
+                            response.getMessages(),
+                            response.isHasMore(),
+                            response.getResponseMetadata())
+                    .withScopes(SlackMessageDetails.Scopes.reported(response.getHttpResponseHeaders()));
         } catch (ThrottleException | SlackApiException | IOException e) {
             throw failure(workspaceId, channelId, e);
         }
@@ -862,11 +864,12 @@ public class SlackMessageService implements CapabilityImplementation {
                         workspaceId, channelId, response.getError() == null ? "unknown" : response.getError());
             }
             return HistoryPage.of(
-                    workspaceId,
-                    channelId,
-                    response.getMessages(),
-                    response.isHasMore(),
-                    response.getResponseMetadata());
+                            workspaceId,
+                            channelId,
+                            response.getMessages(),
+                            response.isHasMore(),
+                            response.getResponseMetadata())
+                    .withScopes(SlackMessageDetails.Scopes.reported(response.getHttpResponseHeaders()));
         } catch (ThrottleException | SlackApiException | IOException e) {
             throw failure(workspaceId, channelId, e);
         }
@@ -879,6 +882,30 @@ public class SlackMessageService implements CapabilityImplementation {
      */
     public MemberPage fetchMemberPage(MessageGrant connection, String channelId, @Nullable String cursor, int limit) {
         return memberPage(connection, channelId, cursor, limit, SlackBackoff.history(time));
+    }
+
+    /** Check the current shares and the scopes on this exact response. Never page or wait for rate limits. */
+    Optional<HistoryPage> currentPage(MessageGrant grant, String channel, String root) {
+        try {
+            var response = readOnce(
+                    grant,
+                    channel,
+                    methods -> methods.conversationsReplies(
+                            req -> req.channel(channel).ts(root).limit(50)));
+            if (!response.isOk()
+                    || response.getMessages() == null
+                    || response.getMessages().size() > 50) return Optional.empty();
+            var scopes = SlackMessageDetails.Scopes.reported(response.getHttpResponseHeaders());
+            if (!scopes.files() && !scopes.reactions()) return Optional.empty();
+            return Optional.of(new HistoryPage(response.getMessages(), null, scopes));
+        } catch (SlackSendException
+                | ThrottleException
+                | SlackApiException
+                | IOException
+                | CredentialUnreadableException
+                | MissingCredentialKeyException unavailable) {
+            return Optional.empty();
+        }
     }
 
     /** Opening evidence cannot wait for a background sync's rate limit budget. */
@@ -1046,7 +1073,14 @@ public class SlackMessageService implements CapabilityImplementation {
 
     /** One page of channel history/replies: the raw SDK messages plus the pagination cursor (null when exhausted). */
     public record HistoryPage(
-            List<Message> messages, @Nullable String nextCursor) {
+            List<Message> messages, @Nullable String nextCursor, SlackMessageDetails.Scopes scopes) {
+        public HistoryPage(List<Message> messages, @Nullable String nextCursor) {
+            this(messages, nextCursor, new SlackMessageDetails.Scopes(false, false));
+        }
+
+        private HistoryPage withScopes(SlackMessageDetails.Scopes granted) {
+            return new HistoryPage(messages, nextCursor, granted);
+        }
 
         /** A page as Slack answered it. More to read without a cursor is a truncated read, never the end. */
         static HistoryPage of(

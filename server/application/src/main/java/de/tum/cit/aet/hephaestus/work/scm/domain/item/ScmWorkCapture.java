@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -125,6 +126,11 @@ public class ScmWorkCapture {
         return preparer.remote(pinned, ScmCapturedWork.of(current.work(), current.review()));
     }
 
+    Optional<Set<PersonIdentity>> changeAuthors(ItemSnapshot pinned) {
+        var remote = reviewedRepository(pinned, null);
+        return preparer.inMirror(remote).flatMap(contributors::changeAuthors);
+    }
+
     /** Fetches the reviewed repository; the caller runs it with no transaction. */
     void fetch(ReviewRepositoryPreparer.Remote reviewed) {
         preparer.fetch(reviewed);
@@ -142,6 +148,7 @@ public class ScmWorkCapture {
             var work = reviewed.work();
             return reader.capture(
                     reviewed.key().workspaceId(),
+                    reviewed.connectionId(),
                     work.repositoryPath(),
                     work.number(),
                     Objects.requireNonNull(work.base()),
@@ -252,8 +259,7 @@ public class ScmWorkCapture {
     /** Refuses a capture of work whose connection or people changed since it was pinned. */
     static void requireUnchanged(ItemSnapshot pinned, ItemSnapshot verified) {
         if (!Objects.equals(verified.integration(), pinned.integration())
-                || !verified.roles().equals(pinned.roles()))
-            throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
+                || !verified.roles().equals(pinned.roles())) throw ScmVersion.versionUnavailable();
     }
 
     /**

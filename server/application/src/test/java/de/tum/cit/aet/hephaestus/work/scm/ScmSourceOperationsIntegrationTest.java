@@ -1,0 +1,219 @@
+package de.tum.cit.aet.hephaestus.work.scm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private PullRequestRepository pulls;
+
+    @Autowired
+    private RepositorySyncTargets sync;
+
+    @Autowired
+    private RepositoryReadAccess readers;
+
+    @Autowired
+    private ItemIndexService index;
+
+    @Autowired
+    private ScmItemService items;
+
+    @Autowired
+    private SourceOperations operations;
+
+    @Autowired
+    private PullRequestReviewThreadRepository threads;
+
+    @Autowired
+    private PullRequestReviewCommentRepository comments;
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCapturePrivateWorkOnlyForACurrentReader(IdentityProviderType type) {
+        boolean gitlab = type == IdentityProviderType.GITLAB;
+        var provider = gitlab ? ensureGitLabProvider() : ensureGitHubProvider();
+        var author = person(provider, 872001, "author");
+        var other = person(provider, 872002, "member");
+        var workspace = createWorkspace("atlas", "Atlas", "atlas", AccountType.ORG, author);
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspaces.saveAndFlush(workspace);
+        ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
+        connectActivitySource(workspace, provider);
+        long space = workspace.getId();
+        long connection = WorkspaceTestFixtures.sourceId(space);
+        var repository = repository(provider);
+        var monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        list(monitor, Set.of(author.getNativeId()));
+        long repo = Objects.requireNonNull(repository.getId());
+        var root =
+                index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null, null), connection);
+        var pull = pull(author, repository, gitlab);
+        if (!gitlab) inline(pull, author);
+        var item = index.upsert(
+                new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+        String work = Long.toString(item.itemId());
+        var allowed = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
+        var denied = new SourceOperations.Access(space, accountId(other), "review", "fixture", 1, "PERSONAL");
+        assertThat(readers.proof(space, connection, repo, allowed.accountId())).isPresent();
+        assertThat(readers.proof(space, connection, repo, denied.accountId())).isEmpty();
+        String revision = items.currentVersion(item).orElseThrow().value();
+        var snapshot = operations.capture(allowed, work, revision).orElseThrow();
+        assertThat(snapshot.sections())
+                .flatExtracting(SourceOperations.Section::entries)
+                .extracting(SourceOperations.Entry::text)
+                .contains(Objects.requireNonNull(pull.getBody()));
+        var paths = snapshot.sections().stream()
+                .flatMap(section -> section.entries().stream())
+                .map(SourceOperations.Entry::path)
+                .toList();
+        if (gitlab) assertThat(paths).containsExactly("item/title.txt", "item/description.md");
+        else assertThat(paths).contains("item/record.json", "item/checks.json", "item/comments/872006.json");
+        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+                .isTrue();
+        var refused = operations.capture(denied, work, revision);
+        assertThat(refused).isEmpty();
+        assertThat(operations.permits(denied, work, revision, snapshot.dependencies()))
+                .isFalse();
+
+        list(monitor, Set.of());
+        assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
+                .isFalse();
+        assertThat(operations.capture(allowed, work, revision)).isEmpty();
+    }
+
+    private User person(IdentityProvider provider, long id, String login) {
+        var user = userRepository.saveAndFlush(TestUserFactory.createUser(id, login, provider));
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, user);
+        jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", accountId(user));
+        return user;
+    }
+
+    private void list(RepositoryToMonitor monitor, Set<Long> readers) {
+        sync.recordRepositoryReaders(
+                sync.beginReadersProof(
+                        monitor.getWorkspaceId(), monitor.getId(), monitor.getNativeId(), monitor.getProviderId()),
+                new ReaderListing.Listed(readers));
+    }
+
+    private Repository repository(IdentityProvider provider) {
+        var repo = new Repository();
+        repo.setNativeId(872003L);
+        repo.setProviderId(Objects.requireNonNull(provider.getId()));
+        repo.setName("maps");
+        repo.setNameWithOwner("atlas/maps");
+        repo.setHtmlUrl(provider.getServerUrl() + "/atlas/maps");
+        repo.setVisibility(Repository.Visibility.PRIVATE);
+        repo.setPrivate(true);
+        repo.setDefaultBranch("main");
+        return repositories.saveAndFlush(repo);
+    }
+
+    private PullRequest pull(User author, Repository repository, boolean gitlab) {
+        var pull = new PullRequest();
+        pull.setNativeId(872004L);
+        pull.setProviderId(repository.getProviderId());
+        pull.setNumber(42);
+        pull.setTitle("Keep the selected route after a reload");
+        pull.setBody("Save the route in the URL and restore it when the map opens.");
+        pull.setState(Issue.State.OPEN);
+        pull.setHtmlUrl(repository.getHtmlUrl() + (gitlab ? "/-/merge_requests/42" : "/pull/42"));
+        pull.setRepository(repository);
+        pull.setAuthor(author);
+        pull.setCreatedAt(Instant.parse("2026-06-08T11:00:00Z"));
+        pull.setUpdatedAt(pull.getCreatedAt());
+        pull.setBaseRefName("main");
+        pull.setHeadRefName("keep-route");
+        pull.setBaseRefOid("a".repeat(40));
+        pull.setHeadRefOid("b".repeat(40));
+        if (!gitlab) {
+            var finished = Instant.parse("2026-06-08T11:04:00Z");
+            pull.observeHeadCheckRuns(new HeadCheckRuns(
+                    Objects.requireNonNull(pull.getHeadRefOid()),
+                    List.of(new HeadCheckRuns.Run(
+                            "Route tests", null, "success", true, null, finished.minusSeconds(90), finished)),
+                    true,
+                    finished,
+                    null));
+        }
+        return pulls.saveAndFlush(pull);
+    }
+
+    private void inline(PullRequest pull, User author) {
+        var thread = new PullRequestReviewThread();
+        thread.setNativeId(872005L);
+        thread.setProviderId(pull.getProviderId());
+        thread.setNodeId("route-thread");
+        thread.setPullRequest(pull);
+        var comment = new PullRequestReviewComment();
+        comment.setNativeId(872006L);
+        comment.setProviderId(pull.getProviderId());
+        comment.setPullRequest(pull);
+        comment.setThread(threads.saveAndFlush(thread));
+        comment.setAuthor(author);
+        comment.setPath("src/routes.ts");
+        comment.setLine(18);
+        comment.setSide(PullRequestReviewComment.Side.RIGHT);
+        comment.setCommitId(pull.getHeadRefOid());
+        comment.setBody("An unknown route opens the default map.");
+        comment.setCreatedAt(Instant.parse("2026-06-08T11:05:00Z"));
+        comment.setHtmlUrl(pull.getHtmlUrl() + "#discussion_r872006");
+        comments.saveAndFlush(comment);
+    }
+}

@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -24,10 +26,18 @@ public record ConnectGitHubRequestDTO(
         @Nullable
         @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*", message = "Enter an access token to reconnect GitHub.")
         @Size(max = 512, message = "An access token has at most 512 characters.")
-        String accessToken)
+        String accessToken,
+
+        @Nullable @Positive Long connectionId)
         implements CreateConnectionRequest {
     public static final String KIND = "GITHUB";
     public static final String EXAMPLE = "{\"kind\":\"" + KIND + "\"}";
+
+    @AssertTrue(message = "To reconnect with a token, give the connection ID and the token together.")
+    @Schema(hidden = true)
+    private boolean isTargetConsistent() {
+        return (connectionId == null) == (accessToken == null);
+    }
 
     @Override
     public @Nullable String token() {

@@ -16,13 +16,13 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class BoardReviewGate {
+public class BoardReviewGate {
     private final WorkspaceQueries workspaces;
     private final SharedWorkAiPermission sharedWorkAi;
     private final BoardReviewChoices choices;
 
     /** The reasons of the workspace come before the member's own. */
-    void require(long workspaceId, long accountId) {
+    public void require(long workspaceId, long accountId) {
         if (!sharedWorkAi.permitsSharedWork(workspaceId)
                 || workspaces
                         .findById(workspaceId)

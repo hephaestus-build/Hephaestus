@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -22,7 +23,8 @@ public record ProblemDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String explanation,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<EvidenceCitationDTO> citations,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @With
+        List<EvidenceCitationDTO> citations,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ClaimBasis basis,

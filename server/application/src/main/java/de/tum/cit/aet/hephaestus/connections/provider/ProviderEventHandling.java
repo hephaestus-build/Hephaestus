@@ -29,7 +29,10 @@ public abstract class ProviderEventHandling<T> implements EventHandler {
     public Answer handle(Event event, EventSteps steps) {
         T payload;
         try {
-            payload = Objects.requireNonNull(eventMapper).readValue(event.content(), payloadType());
+            var mapper = Objects.requireNonNull(eventMapper);
+            payload = event.connection() instanceof VerifiedJson verified
+                    ? mapper.treeToValue(verified.payload(), payloadType())
+                    : mapper.readValue(event.content(), payloadType());
         } catch (JacksonException failure) {
             Throwable root = failure;
             for (int depth = 0; depth < 16 && root.getCause() != null; depth++) {

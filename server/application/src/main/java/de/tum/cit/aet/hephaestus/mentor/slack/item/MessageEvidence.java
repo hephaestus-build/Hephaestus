@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -23,6 +24,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -63,13 +65,18 @@ public class MessageEvidence implements EvidenceReader.Checked {
 
     private EvidencePiece read(Request request, long id, Citation citation, int at, ChannelReaders.Proof proof) {
         long ws = request.item().workspaceId();
-        var team = connections.findUse(ws).allowed().orElse(null);
+        Long connection = request.item().connectionId();
+        if (connection == null
+                || !IntegrationKind.SLACK.name().equals(request.item().sourceTool())) return UNAVAILABLE;
+        var team = connections.findUse(ws, connection).allowed().orElse(null);
         var thread = threads.findConsentedCandidateRow(ws, id).orElse(null);
         if (team == null
                 || team.workspaceId() != ws
                 || team.teamId().isBlank()
                 || thread == null
                 || thread.getWorkspaceId() != ws
+                || !connection.equals(thread.getConnectionId())
+                || team.connection().connectionId() != connection
                 || !team.teamId().equals(thread.getSlackTeamId())
                 || !projection.permitsReader(ws, request.reader(), team.teamId())) return UNAVAILABLE;
         String channel = thread.getSlackChannelId();
@@ -80,9 +87,9 @@ public class MessageEvidence implements EvidenceReader.Checked {
                                 .references(ws, request.reader(), List.of(request.item()))
                                 .get(request.item().itemId())
                         instanceof ProviderReference.Visible source)
-                || projection.threadReadability(ws, channel, ts) != ThreadProjection.ThreadReadability.READABLE)
-            return UNAVAILABLE;
-        var payload = projection.threadPayload(ws, channel, ts);
+                || projection.threadReadability(ws, team.teamId(), channel, ts)
+                        != ThreadProjection.ThreadReadability.READABLE) return UNAVAILABLE;
+        var payload = projection.threadPayload(ws, team.teamId(), channel, ts);
         if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
                 .value()
                 .equals(request.version())) return UNAVAILABLE;
@@ -122,7 +129,12 @@ public class MessageEvidence implements EvidenceReader.Checked {
             String label = row.path("authorName").asString("");
             var person =
                     origin.person(author, null, label.isBlank() || label.length() > 128 ? null : plain(label), null);
-            turns.add(new EvidencePiece.Turn(message(source, stamp), person, plain(text), sent));
+            turns.add(new EvidencePiece.Turn(
+                    message(source, stamp, SlackLinks.message(team, channel, ts, stamp)),
+                    person,
+                    plain(text),
+                    sent,
+                    row.path("edited").asBoolean(false)));
         }
         if (selected < 0) return UNAVAILABLE;
         return new EvidencePiece.Message(
@@ -135,7 +147,8 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 selected);
     }
 
-    private static ProviderReference.Visible message(ProviderReference.Visible source, String stamp) {
+    private static ProviderReference.Visible message(
+            ProviderReference.Visible source, String stamp, @Nullable String url) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
                 source.id() + "/" + stamp,
@@ -145,7 +158,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 null,
                 null,
                 null,
-                null,
+                url,
                 null,
                 null,
                 null,

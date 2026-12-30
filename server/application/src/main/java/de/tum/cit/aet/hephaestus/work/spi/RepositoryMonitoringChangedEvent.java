@@ -12,12 +12,13 @@ import java.util.List;
  * although the source is no longer monitored. Any other change unindexes a source that the workspace no longer
  * monitors.
  */
-public record RepositoryMonitoringChangedEvent(long workspaceId, List<Long> repositoryIds, boolean retainIndex) {
+public record RepositoryMonitoringChangedEvent(
+        long workspaceId, long connectionId, List<Long> repositoryIds, boolean retainIndex) {
     public RepositoryMonitoringChangedEvent {
         repositoryIds = List.copyOf(repositoryIds);
     }
 
-    public RepositoryMonitoringChangedEvent(long workspaceId, List<Long> repositoryIds) {
-        this(workspaceId, repositoryIds, false);
+    public RepositoryMonitoringChangedEvent(long workspaceId, long connectionId, List<Long> repositoryIds) {
+        this(workspaceId, connectionId, repositoryIds, false);
     }
 }

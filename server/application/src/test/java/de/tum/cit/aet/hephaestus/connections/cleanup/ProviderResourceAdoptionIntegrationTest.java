@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -66,6 +67,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -823,7 +825,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         long workspace = owner.getWorkspaceId();
         // The new token starts a check of the webhook, and GitLab still has it.
-        when(gitLab.getGroupWebhook(workspace, 99L, provider.oldId))
+        when(gitLab.getGroupWebhook(workspace, owner.getId(), 99L, provider.oldId))
                 .thenReturn(Optional.of(new WebhookInfo(provider.oldId, provider.hookUrl(false))));
         problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(ConnectionFixtures.problemsOf(current(owner)))
@@ -1287,7 +1289,11 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             var credential = new BearerToken(token, null);
             return switch (previous.getKind().name()) {
                 case "GITLAB" ->
-                    new CheckedConnect.ReconnectSource(credential, previous.getId(), "group", previous.getConfig());
+                    new CheckedConnect.ReconnectSource(
+                            credential,
+                            previous.getId(),
+                            new TokenCheck.Account("group", AccountType.ORG),
+                            previous.getConfig());
                 case "OUTLINE" ->
                     new CheckedConnect.Install(
                             credential, new OutlineConfig(origin(), previous.getProviderAccountId()));

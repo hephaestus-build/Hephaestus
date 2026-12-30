@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
@@ -180,7 +180,7 @@ public class OpenAPIConfiguration {
     private static final String NUMBER_TYPE = "number";
 
     @Bean
-    ModelConverter integrationKindSchema(IntegrationManifestRegistry manifests) {
+    ModelConverter integrationKindSchema(List<IntegrationManifest> manifests) {
         return (type, context, chain) -> {
             if (type.getType() != IntegrationKind.class
                     && !(type.getType() instanceof JavaType javaType
@@ -192,7 +192,8 @@ public class OpenAPIConfiguration {
                 var schema = new StringSchema();
                 NamedEnumModelConverter.openWireSchema(
                         schema,
-                        manifests.registeredKinds().stream()
+                        manifests.stream()
+                                .map(IntegrationManifest::kind)
                                 .sorted()
                                 .map(IntegrationKind::name)
                                 .toList());

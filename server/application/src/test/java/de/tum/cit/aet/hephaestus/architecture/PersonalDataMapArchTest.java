@@ -178,13 +178,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_settings",
             "review_scope_repository",
             "pull_request_closing_issue",
-            "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
             "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
+            "workspace_organization", // The exclusive organization key contains no membership data.
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
             "attempt_public_key",
             "workspace_model_assignment",

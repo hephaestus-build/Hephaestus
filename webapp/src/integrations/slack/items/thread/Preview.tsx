@@ -141,7 +141,7 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 			</div>
 		);
 	}
-	const excerpt = hasText(facts?.evidence?.text) ? facts.evidence : undefined;
+	const excerpt = hasText(facts?.evidence?.text.trim()) ? facts.evidence : undefined;
 	const time = to.kind === "chat.message" || to.kind === "message" ? asDate(facts?.at) : undefined;
 	const author = messageAuthor(to.kind, facts?.people);
 	const isMessage = excerpt?.kind === "message" || excerpt?.kind === "comment";

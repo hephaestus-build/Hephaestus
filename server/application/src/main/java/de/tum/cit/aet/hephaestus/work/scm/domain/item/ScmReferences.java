@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -9,13 +8,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Fact;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,40 +28,108 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ScmReferences {
-    private final WorkspaceSources connections;
+    private final RepositorySources connections;
+    private final RepositoryRepository repositories;
     private final IntegrationManifestRegistry manifests;
     private final IdentityProviderLookup providers;
     private final WorkReferences words;
 
     public Page page(long workspaceId) {
-        var matched = new HashMap<Long, Source>();
-        var sites = connections.activeSources(workspaceId).stream()
-                .collect(Collectors.groupingBy(
-                        WorkspaceSources.Source::type, Collectors.groupingBy(WorkspaceSources.Source::origin)));
-        for (var entry : sites.entrySet()) {
-            var kind = IntegrationKind.of(entry.getKey());
-            if (kind == null || kind.family() != IntegrationFamily.SCM) continue;
-            var manifest = ScmManifest.find(manifests, kind);
-            if (manifest.isEmpty()) continue;
-            var origins = entry.getValue();
-            var type = kind.scmProviderType();
-            for (var provider : providers.atOrigins(type, origins.keySet())) {
-                var server = type.sourceOrigin(provider.serverUrl()).orElseThrow();
-                var candidates = origins.get(server);
-                if (candidates == null || candidates.size() != 1) continue;
-                var origin = Origin.connection(candidates.getFirst().connectionId(), kind, server);
-                matched.put(provider.id(), new Source(kind, origin, server, manifest.get()));
+        var ids = connections.providerIds(workspaceId);
+        var providersById = providers.requireByIds(Set.copyOf(ids.values()));
+        var matched = new HashMap<Long, Map<Long, Source>>();
+        ids.forEach((connection, providerId) -> {
+            var provider = providersById.get(providerId);
+            if (provider == null) return;
+            var kind = IntegrationKind.of(provider.type());
+            if (kind == null || kind.family() != IntegrationFamily.SCM) return;
+            var server = provider.type().sourceOrigin(provider.serverUrl()).orElse(null);
+            if (server == null) return;
+            ScmManifest.find(manifests, kind)
+                    .ifPresent(manifest -> matched.computeIfAbsent(providerId, ignored -> new HashMap<>())
+                            .put(
+                                    connection,
+                                    new Source(
+                                            connection,
+                                            kind,
+                                            Origin.connection(connection, kind, server),
+                                            server,
+                                            manifest)));
+        });
+        var owners = new HashMap<Long, Long>();
+        if (matched.values().stream().anyMatch(sources -> sources.size() > 1)) {
+            for (var monitor : repositories.findMonitoredRepositories(workspaceId)) {
+                owners.merge(monitor.getId(), monitor.getConnectionId(), (a, b) -> a.equals(b) ? a : 0L);
             }
         }
-        return new Page(Map.copyOf(matched), words);
+        return new Page(matched, owners, words, null);
     }
 
-    private record Source(IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {}
+    public record Source(long connectionId, IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {
+        public @Nullable String pageUrl(String path) {
+            return Page.exactPage(this, path, server + "/" + path);
+        }
+    }
 
     @RequiredArgsConstructor
     public static final class Page {
-        private final Map<Long, Source> sources;
+        private final Map<Long, Map<Long, Source>> sources;
+        private final Map<Long, Long> owners;
         private final WorkReferences words;
+        private final @Nullable Long connectionId;
+
+        /** Keep the grant for lookup, but use its public alias on every reference, including people and places. */
+        public Page published(SystemSecrets secrets) {
+            var groups = new HashMap<Long, Map<Long, Source>>();
+            sources.forEach((provider, imports) -> {
+                var entries = new HashMap<Long, Source>();
+                imports.forEach((id, source) -> entries.put(
+                        id,
+                        new Source(
+                                id,
+                                source.kind(),
+                                source.origin().published(secrets),
+                                source.server(),
+                                source.manifest())));
+                groups.put(provider, entries);
+            });
+            return new Page(groups, owners, words, connectionId);
+        }
+
+        public Page onConnection(long id) {
+            return new Page(sources, owners, words, id);
+        }
+
+        public Map<Long, Source> sources() {
+            var selected = new HashMap<Long, Source>();
+            for (var providerId : sources.keySet()) {
+                var member = source(providerId);
+                if (member != null) selected.put(providerId, member);
+            }
+            return Map.copyOf(selected);
+        }
+
+        public Set<Long> connectionIds() {
+            return sources.values().stream()
+                    .flatMap(group -> group.keySet().stream())
+                    .collect(Collectors.toSet());
+        }
+
+        private @Nullable Source source(long providerId) {
+            var candidates = sources.getOrDefault(providerId, Map.of());
+            if (connectionId != null) return candidates.get(connectionId);
+            return candidates.size() == 1 ? candidates.values().iterator().next() : null;
+        }
+
+        private @Nullable Source source(long providerId, ProviderReference repository) {
+            if (!(repository instanceof Visible visible)) return source(providerId);
+            var candidates = sources.getOrDefault(providerId, Map.of());
+            for (var entry : candidates.entrySet()) {
+                if ((connectionId == null || connectionId.equals(entry.getKey()))
+                        && entry.getValue().origin().equals(visible.origin())) return entry.getValue();
+            }
+            return null;
+        }
 
         private static @Nullable String exactPage(Source source, String path, @Nullable String url) {
             if (url == null || url.contains("?") || url.contains("#")) return null;
@@ -75,7 +146,12 @@ public class ScmReferences {
         }
 
         public ProviderReference repository(long providerId, long id, String path, @Nullable String url) {
-            var source = sources.get(providerId);
+            var source = source(providerId);
+            if (source == null && connectionId == null) {
+                var owner = owners.get(id);
+                if (owner != null)
+                    source = sources.getOrDefault(providerId, Map.of()).get(owner);
+            }
             if (source == null || path.isBlank()) return ProviderReference.UNAVAILABLE;
             var kind = ScmItemEvents.REPOSITORY;
             return new Visible(
@@ -103,7 +179,7 @@ public class ScmReferences {
                 @Nullable String url,
                 boolean draft,
                 ProviderReference repository) {
-            var source = sources.get(providerId);
+            var source = source(providerId, repository);
             if (source == null || number <= 0) return ProviderReference.UNAVAILABLE;
             var noun = words.noun(source.kind(), kind);
             var label = source.manifest().nativeNumber(kind, number);
@@ -119,7 +195,10 @@ public class ScmReferences {
                     && url != null
                     && !url.contains("?")
                     && (!url.contains("#")
-                            || (review && source.manifest().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
+                            || (review
+                                    && source.manifest()
+                                            .addresses()
+                                            .isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest()::workAddress)
@@ -144,8 +223,8 @@ public class ScmReferences {
         }
 
         ProviderReference file(long providerId, long id, String path, Visible repository) {
-            var source = sources.get(providerId);
-            if (source == null || !source.origin().equals(repository.origin())) return ProviderReference.UNAVAILABLE;
+            var source = source(providerId, repository);
+            if (source == null) return ProviderReference.UNAVAILABLE;
             var kind = ScmItemEvents.FILE;
             return new Visible(
                     "AVAILABLE",
@@ -164,7 +243,7 @@ public class ScmReferences {
         }
 
         public ProviderReference team(long providerId, long id, String name, @Nullable String slug) {
-            var source = sources.get(providerId);
+            var source = source(providerId);
             if (source == null) return ProviderReference.UNAVAILABLE;
             return new Visible(
                     "AVAILABLE",
@@ -191,7 +270,7 @@ public class ScmReferences {
                 @Nullable String name,
                 @Nullable String avatar,
                 @Nullable String url) {
-            var source = sources.get(providerId);
+            var source = source(providerId);
             if (source == null) return ProviderReference.UNAVAILABLE;
             return source.origin()
                     .person(

@@ -6,8 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -77,6 +83,9 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionResultErasure results;
 
     private Scenario scenario;
+    private Connection outline;
+    private Connection slack;
+    private Connection github;
     private Map<ItemKind, Derived> derived;
 
     private record Derived(UUID result, UUID feedback) {}
@@ -86,19 +95,34 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         // The practice reviews pull requests; a result can still name work of another kind, as erasure must see.
         scenario = data.scenario(PULL_REQUEST, DefinitionTestFixtures.definition());
+        long ws = scenario.workspace().getId();
+        outline = OutlineTestFixtures.connection(connections, scenario.workspace());
+        slack = ended(new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T99", "Notes", null)));
+        github = ended(new Connection(ws, IntegrationKind.GITHUB, new GitHubPatConfig(null)));
         derived = Map.of(
-                PULL_REQUEST, derive(scenario),
-                DOCUMENT, derive(on(DOCUMENT)),
-                THREAD, derive(on(THREAD)));
+                PULL_REQUEST, derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), github.getId())),
+                DOCUMENT, derive(data.onOtherWork(scenario, DOCUMENT, aSource(), outline.getId())),
+                THREAD, derive(data.onOtherWork(scenario, THREAD, aSource(), slack.getId())));
     }
 
     @ParameterizedTest
     @CsvSource({"GITHUB, scm.pull_request", "GITLAB, scm.pull_request", "OUTLINE, docs.document", "SLACK, chat.thread"})
     void shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought(IntegrationKind ended, String erased) {
-        disconnect(ended);
+        if (ended.equals(IntegrationKind.GITLAB)) {
+            var gitlab = ended(new Connection(
+                    scenario.workspace().getId(), ended, new GitLabConfig("https://git.example.test", 42L, null)));
+            var target = derive(data.onOtherWork(scenario, PULL_REQUEST, aSource(), gitlab.getId()));
+            disconnect(gitlab);
+            assertThat(exists("result", target.result())).isFalse();
+            assertThat(exists("feedback", target.feedback())).isFalse();
+        } else
+            disconnect(
+                    ended.equals(IntegrationKind.GITHUB)
+                            ? github
+                            : ended.equals(IntegrationKind.OUTLINE) ? outline : slack);
 
         derived.forEach((kind, rows) -> {
-            boolean kept = !kind.equals(new ItemKind(erased));
+            boolean kept = ended.equals(IntegrationKind.GITLAB) || !kind.equals(new ItemKind(erased));
             assertThat(exists("result", rows.result())).as("result on %s", kind).isEqualTo(kept);
             assertThat(exists("feedback", rows.feedback()))
                     .as("feedback on %s", kind)
@@ -142,15 +166,17 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(End.class)
     void shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt(End end) {
-        var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
+        var connection = outline;
         var document = OutlineTestFixtures.document(documents, connection);
         var kind = new ItemKind(end.kind);
         long source = kind.equals(DOCUMENT) ? document.getId() : aSource();
         long other = kind.equals(DOCUMENT)
                 ? OutlineTestFixtures.document(documents, connection).getId()
                 : aSource();
-        Derived ended = derive(data.onOtherWork(scenario, kind, source));
-        Derived kept = derive(data.onOtherWork(scenario, kind, other));
+        Derived ended =
+                derive(data.onOtherWork(scenario, kind, source, kind.equals(DOCUMENT) ? connection.getId() : null));
+        Derived kept =
+                derive(data.onOtherWork(scenario, kind, other, kind.equals(DOCUMENT) ? connection.getId() : null));
 
         long ws = scenario.workspace().getId();
         switch (end) {
@@ -174,10 +200,10 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     /** Each kind has its own source ids, so a thread can have the source id of a removed document. */
     @Test
     void shouldKeepTheRowsOfAThreadWithTheSourceIdOfTheRemovedDocument() {
-        var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
+        var connection = outline;
         var document = OutlineTestFixtures.document(documents, connection);
         long source = document.getId();
-        Derived ended = derive(data.onOtherWork(scenario, DOCUMENT, source));
+        Derived ended = derive(data.onOtherWork(scenario, DOCUMENT, source, connection.getId()));
         Derived kept = derive(data.onOtherWork(scenario, THREAD, source));
 
         assertThat(collections.eraseAgain(scenario.workspace().getId(), connection.getId(), document.getCollectionId()))
@@ -231,7 +257,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     void shouldAskReviewsBeforeTheMentor() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "ConversationSourceErasure");
+                .containsExactly("ItemResultErasure", "ConversationSourceErasure", "SourceDependencyErasure");
     }
 
     /**
@@ -248,7 +274,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .param("id", edit.feedback())
                 .update();
 
-        disconnect(IntegrationKind.OUTLINE);
+        disconnect(outline);
 
         assertThat(exists("feedback", original)).isFalse();
         assertThat(exists("feedback", edit.feedback())).isFalse();
@@ -263,13 +289,14 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void disconnect(IntegrationKind kind) {
+    private void disconnect(Connection connection) {
         long ws = scenario.workspace().getId();
-        underTheFence(ws, () -> results.erase(new WorkspaceConnectionRef(kind, ws, "instance", 1L)));
+        underTheFence(ws, () -> results.erase(connection.toRef()));
     }
 
-    private Scenario on(ItemKind kind) {
-        return data.onOtherWork(scenario, kind, aSource());
+    private Connection ended(Connection connection) {
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        return connections.saveAndFlush(connection);
     }
 
     private static long aSource() {

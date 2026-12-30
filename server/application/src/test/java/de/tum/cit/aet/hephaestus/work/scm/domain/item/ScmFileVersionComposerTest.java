@@ -27,10 +27,11 @@ class ScmFileVersionComposerTest extends BaseUnitTest {
         var items = mock(ScmItemAccess.class);
         var access = mock(ScmRepositoryAccess.class);
         var tree = mock(ScmGitTree.class);
-        var file = new ItemRef(1, 2, ScmItemEvents.FILE, null, 3L, "src/a.ts");
+        var file = new ItemRef(1, 2, ScmItemEvents.FILE, null, 3L, "src/a.ts", 1L, "GITHUB");
         var key = new RepositoryKey(1, 4);
         var pinned = new ItemVersion("a".repeat(40), null);
-        var remote = new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB);
+        var remote =
+                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB, 1L);
         when(access.remote(file)).thenReturn(remote);
         when(access.sync(remote)).thenReturn(key);
         var self = new ScmFileVersions.Entry("src/a.ts", "100644", "b".repeat(40));
@@ -80,12 +81,13 @@ class ScmFileVersionComposerTest extends BaseUnitTest {
         var access = mock(ScmRepositoryAccess.class);
         var tree = mock(ScmGitTree.class);
         var selected = LongStream.range(10, 2011)
-                .mapToObj(id -> new ItemRef(1, id, ScmItemEvents.FILE, null, 3L, "src/" + id + ".ts"))
+                .mapToObj(id -> new ItemRef(1, id, ScmItemEvents.FILE, null, 3L, "src/" + id + ".ts", 1L, "GITHUB"))
                 .toList();
         var first = selected.getFirst();
         var key = new RepositoryKey(1, 4);
         var pinned = new ItemVersion("a".repeat(40), null);
-        var remote = new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB);
+        var remote =
+                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repo.git", IntegrationKind.GITHUB, 1L);
         when(access.remote(first)).thenReturn(remote);
         when(access.sync(remote)).thenReturn(key);
         when(tree.index(key, pinned.value()))

@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 public record SyncedReviewCommand(
         @ContentFree IntegrationKind kind,
         long workspaceId,
+        long connectionId,
         long pullRequestId,
         long providerId,
         long authorId,

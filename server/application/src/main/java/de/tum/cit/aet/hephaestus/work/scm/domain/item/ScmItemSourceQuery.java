@@ -16,17 +16,20 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
     @NativeQuery("""
         SELECT i.id, p.type AS tool FROM item i
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
+            AND parent.kind='scm.repository' AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
         JOIN issue w ON w.id=i.source_id AND w.repository_id=parent.source_id
         JOIN identity_provider_view p ON p.id=w.provider_id
-        WHERE i.kind=:kind AND i.source_id=:issueId
+        WHERE i.kind=:kind AND i.source_id=:issueId AND i.source_tool=p.type
         """)
+    @WorkspaceAgnostic(
+            "A mirror event names a global issue. Find each registered import with its matching parent and provider.")
     List<IssueItem> issueItems(String kind, long issueId);
 
     record IssueItem(long id, String tool) {}
 
     @Query(
-            value =
-                    "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND source_id=:sourceId",
+            value = "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND"
+                    + " source_id=:sourceId",
             nativeQuery = true)
     List<WorkspaceItem> deletedItems(@Param("kind") String kind, @Param("sourceId") long sourceId);
 
@@ -34,14 +37,15 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT p.id AS sourceId, p.repository.id AS repositoryId
         FROM PullRequest p JOIN p.closingIssues i
         JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
+            AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, pm.providerId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
-        WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId
+            AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, im.providerId, i.repository.nativeId, i.repository.providerId) = true
+        WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId AND pm.connectionId=im.connectionId AND pm.connectionId=:connectionId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id
         """)
-    List<LinkedWork> closingPullRequests(@Param("workspaceId") long workspaceId, @Param("issueId") long issueId);
+    List<LinkedWork> closingPullRequests(
+            @Param("workspaceId") long workspaceId, long connectionId, @Param("issueId") long issueId);
 
     /**
      * The workspaces that monitor this repository, or {@code workspaceId} alone if it does. Their monitors stay until the
@@ -49,18 +53,18 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
      * committed before is not in the answer. NOWAIT, because a removal that runs now can wait for a row of the caller.
      */
     @Query(value = """
-        SELECT m.workspace_id FROM repository_to_monitor m
-        JOIN (SELECT s.workspace_id, s.connection_id, r.native_id, r.name_with_owner
-              FROM repository r JOIN workspace_source_provider s ON s.provider_id=r.provider_id
-              WHERE r.id=:repositoryId AND s.sync_problem IS NULL) source
-          ON m.workspace_id=source.workspace_id AND m.connection_id=source.connection_id
-          AND m.native_id=source.native_id AND m.name_with_owner=source.name_with_owner
-        WHERE m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
+        SELECT m.workspace_id AS workspaceId, m.connection_id AS connectionId FROM repository_to_monitor m
+        JOIN workspace_source_provider s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
+          AND s.provider_id=m.provider_id AND s.sync_problem IS NULL
+        WHERE m.provider_id=:providerId AND m.native_id=:nativeId AND m.name_with_owner=:nameWithOwner
+          AND (CAST(:workspaceId AS bigint) IS NULL OR m.workspace_id=:workspaceId)
         ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
-    List<Long> claimMonitoringWorkspaces(
-            @Param("repositoryId") long repositoryId, @Param("workspaceId") @Nullable Long workspaceId);
+    List<Import> claimMonitoringWorkspaces(
+            long providerId, long nativeId, String nameWithOwner, @Nullable Long workspaceId);
+
+    record Import(long workspaceId, long connectionId) {}
 
     interface LinkedWork {
         long getSourceId();

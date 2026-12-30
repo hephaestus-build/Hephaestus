@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConnectionProvisioner implements ConnectionProvisioning {
     private final ConnectionRepository connectionRepository;
+    private final Clock clock;
     private final ConnectionLifecycle connectionLifecycle;
     private final StoreCredential credentials;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -36,21 +38,35 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     @Transactional
     public long withToken(
             long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
+        return storeToken(workspaceId, config, displayName, token, correlationId, true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long addSource(
+            long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
+        if (config.connectedGroupId() == null) throw new IllegalArgumentException("Expected a verified group");
+        return storeToken(workspaceId, config, displayName, token, correlationId, false);
+    }
+
+    private long storeToken(
+            long workspaceId,
+            ConnectionConfig config,
+            String displayName,
+            String token,
+            String correlationId,
+            boolean created) {
         if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
         // The server also provisions workspaces at startup, without a signed-in person.
         var cause = SecurityUtils.getCurrentAccountId()
                 .map(account -> Cause.byAccount(
-                        "PAT_PROVISIONED",
-                        "USER",
-                        account,
-                        correlationId,
-                        "Provisioned PAT connection on workspace creation"))
+                        "PAT_PROVISIONED", "USER", account, correlationId, "Provisioned token connection"))
                 .orElseGet(() -> new Cause(
                         "PAT_PROVISIONED",
                         "SYSTEM",
                         "connection-provisioner",
                         correlationId,
-                        "Provisioned PAT connection on workspace creation"));
+                        "Provisioned token connection"));
         var credential = new BearerToken(token, null);
         // An activation takes the same locks in this order.
         sourceNamespaces.holdBeforeConnection();
@@ -58,14 +74,17 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         Connection fresh = new Connection(workspaceId, config.kind(), config);
         fresh.setDisplayName(displayName);
         var workspace = roots.beginConnection(workspaceId);
+        if (created && !connectionRepository.findViewsByWorkspaceId(workspaceId).isEmpty()) {
+            throw new IllegalStateException("Only a new workspace can choose its first connection");
+        }
+        AccountType type = created ? workspace.accountType() : AccountType.ORG;
         String accountId = config.tokenAccountId();
-        if (accountId != null && workspace.accountType() != null) {
-            fresh.confirmRoot(
-                    new Connection.Root(Long.parseLong(accountId), workspace.accountType(), displayName, null));
+        if (accountId != null && type != null) {
+            fresh.confirmRoot(new Connection.Root(Long.parseLong(accountId), type, displayName, null));
         }
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
         credentials.store(connection, credential, cause);
-        if (workspace.accountType() == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
+        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
         return connection.getId();
     }
 
@@ -76,22 +95,9 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         IntegrationKind kind = config.kind();
         String installationId = Objects.requireNonNull(config.providerAccountId());
         String actor = kind.name().toLowerCase(Locale.ROOT) + "-install-" + installationId;
-        // It may retire one connection and then activate this one, which registers its namespace.
+        // The activation registers its namespace before the account is confirmed.
         sourceNamespaces.holdBeforeConnection();
         adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, null);
-
-        for (Connection other : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
-                workspaceId, ConnectionState.ACTIVE, List.of(kind))) {
-            if (installationId.equals(other.getProviderAccountId())) continue;
-            connectionLifecycle.replace(
-                    other,
-                    new Cause(
-                            "REPLACED_BY_INSTALL",
-                            "SYSTEM",
-                            actor,
-                            correlationId + "-retire-" + other.getId(),
-                            "Replaced by app installation " + installationId));
-        }
 
         Connection connection = connectionRepository
                 .findByProviderAccount(workspaceId, kind, installationId)
@@ -131,8 +137,41 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                 .orElseThrow();
         long connectionId = connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
         AccountType type = account.type() == InstalledAccount.Type.ORGANIZATION ? AccountType.ORG : AccountType.USER;
+        // Until erasure removes the organization link, another installation of the same account
+        // can still find the workspace that disconnected it. Retry after the link is gone.
+        if (connectionRepository.erasingInstallation(
+                workspaceId,
+                config.kind(),
+                Objects.requireNonNull(connection.getOrigin()),
+                type,
+                account.id(),
+                clock.instant())) {
+            throw ConnectionDataKeptException.erasing();
+        }
         connection.confirmRoot(new Connection.Root(account.id(), type, account.login(), account.managementUrl()));
         if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connectionId);
+        roots.renameAccount(workspaceId, connectionId, account.login());
+        // A report for one installation must leave other accounts and token connections alone.
+        var replaced = connectionRepository
+                .findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(config.kind()))
+                .stream()
+                .filter(other -> other.getId() != connectionId)
+                .filter(other -> other.getConfig().credentialUse() == ConnectionConfig.CredentialUse.IDENTITY)
+                .filter(other -> Objects.equals(other.getOrigin(), connection.getOrigin()))
+                .filter(other -> other.getRoot() != null
+                        && other.getRoot().type() == type
+                        && account.id().equals(other.getRoot().nativeId()))
+                .toList();
+        if (replaced.size() > 1) throw new IllegalStateException("Several installations have the same account");
+        ConnectionRepository.unique(replaced)
+                .ifPresent(other -> connectionLifecycle.replace(
+                        other,
+                        new Cause(
+                                "REPLACED_BY_INSTALL",
+                                "SYSTEM",
+                                "connection-provisioner",
+                                "install-bind-" + connectionId + "-retire-" + other.getId(),
+                                "Replaced by app installation " + config.providerAccountId())));
     }
 
     /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */

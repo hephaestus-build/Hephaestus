@@ -170,6 +170,10 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
         assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
                 .isEmpty();
+        assertThat(links.resolveActiveAccountIds(removed.getProviderId(), List.of("42", "71"), null))
+                .isEmpty();
+        assertThat(links.resolveActiveAccountIds(sameSubject.getProviderId(), List.of("42", "71"), null))
+                .isEqualTo(Map.of("42", otherId, "71", ownerId));
         assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getProviderTeamId()))
                 .contains(ownerId);
         assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))

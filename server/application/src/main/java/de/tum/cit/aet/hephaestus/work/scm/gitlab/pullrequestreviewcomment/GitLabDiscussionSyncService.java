@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
@@ -151,38 +152,47 @@ public class GitLabDiscussionSyncService {
         Instant requestedAt = readStart();
         var notes = new NoteCoverage();
         var nativeId = pr.getNativeId();
-        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
-            for (Map<String, Object> discussionNode : nodes) {
-                notes.observe(discussionNode);
-                ThreadResolution resolution = threadResolution(discussionNode);
-                if (resolution != null) {
-                    resolutions.add(resolution);
-                }
-                try {
-                    var stored = RefusedReviewRetry.run(() -> admission.write(
-                            read, () -> processDiscussion(discussionNode, pr, repository, providerId, scopeId, head)));
-                    if (stored.isEmpty()) {
-                        notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-                        continue;
+        ScmDiscussionRead pages = readDiscussions(
+                scopeId, read.connection().fencingToken(), projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
+                    for (Map<String, Object> discussionNode : nodes) {
+                        notes.observe(discussionNode);
+                        ThreadResolution resolution = threadResolution(discussionNode);
+                        if (resolution != null) {
+                            resolutions.add(resolution);
+                        }
+                        try {
+                            var stored = RefusedReviewRetry.run(() -> admission.write(
+                                    read,
+                                    () -> processDiscussion(
+                                            discussionNode,
+                                            pr,
+                                            repository,
+                                            providerId,
+                                            scopeId,
+                                            read.connection().connectionId(),
+                                            head)));
+                            if (stored.isEmpty()) {
+                                notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+                                continue;
+                            }
+                            int[] result = stored.get();
+                            totals[0] += result[0];
+                            totals[1] += result[1];
+                            totals[2] += result[2];
+                            if (result[2] > 0) notes.refused = true;
+                        } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
+                            throw conflict;
+                        } catch (Exception e) {
+                            log.warn(
+                                    "Error processing discussion: context={}, error={}",
+                                    safeContext,
+                                    e.getClass().getSimpleName());
+                            totals[2]++;
+                            notes.refused = true;
+                            if (e instanceof RefusedReviewRetry.Failed failed) notes.retryFailed = failed;
+                        }
                     }
-                    int[] result = stored.get();
-                    totals[0] += result[0];
-                    totals[1] += result[1];
-                    totals[2] += result[2];
-                    if (result[2] > 0) notes.refused = true;
-                } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
-                    throw conflict;
-                } catch (Exception e) {
-                    log.warn(
-                            "Error processing discussion: context={}, error={}",
-                            safeContext,
-                            e.getClass().getSimpleName());
-                    totals[2]++;
-                    notes.refused = true;
-                    if (e instanceof RefusedReviewRetry.Failed failed) notes.retryFailed = failed;
-                }
-            }
-        });
+                });
         ScmDiscussionRead ended = pages.outcome() == Outcome.WHOLE ? notes.read : pages;
         boolean whole = ended.outcome() == Outcome.WHOLE;
         var unstored = UnstoredNotes.observed(notes.internal, notes.refused);
@@ -257,14 +267,15 @@ public class GitLabDiscussionSyncService {
         String safeContext = sanitizeForLog(projectPath) + "!" + mrIid;
         List<ThreadResolution> read = new ArrayList<>();
         Instant requestedAt = readStart();
-        ScmDiscussionRead pages = readDiscussions(scopeId, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
-            for (Map<String, Object> discussionNode : nodes) {
-                ThreadResolution resolution = threadResolution(discussionNode);
-                if (resolution != null) {
-                    read.add(resolution);
-                }
-            }
-        });
+        ScmDiscussionRead pages =
+                readDiscussions(scopeId, null, projectPath, mrIid, nativeId, safeContext, (nodes, head) -> {
+                    for (Map<String, Object> discussionNode : nodes) {
+                        ThreadResolution resolution = threadResolution(discussionNode);
+                        if (resolution != null) {
+                            read.add(resolution);
+                        }
+                    }
+                });
         return pages.outcome() == Outcome.WHOLE ? new DiscussionRead(nativeId, requestedAt, read) : null;
     }
 
@@ -380,9 +391,11 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    private static CommentRead commentRead(Map<String, Object> note, @Nullable String head) {
+    private static CommentRead commentRead(Map<String, Object> note, @Nullable String head, long connectionId) {
         return new CommentRead(
-                head, Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")));
+                head,
+                Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")),
+                connectionId);
     }
 
     /** A missing note limits evidence independently of the page that the read reached. */
@@ -449,6 +462,7 @@ public class GitLabDiscussionSyncService {
      */
     private ScmDiscussionRead readDiscussions(
             Long scopeId,
+            @Nullable ConnectionFencingToken grant,
             String projectPath,
             int mrIid,
             long nativeId,
@@ -459,7 +473,9 @@ public class GitLabDiscussionSyncService {
         int page = 0;
 
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
+            HttpGraphQlClient client = grant == null
+                    ? graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout())
+                    : graphQlClientProvider.forConnection(scopeId, grant, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Discussion sync reached max pages: context={}", safeContext);
@@ -556,6 +572,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         String discussionGlobalId = (String) discussionNode.get("id");
         if (discussionGlobalId == null) {
@@ -589,9 +606,19 @@ public class GitLabDiscussionSyncService {
 
         if (isDiffDiscussion) {
             return processDiffDiscussion(
-                    discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId, head);
+                    discussionNode,
+                    discussionGlobalId,
+                    resolved,
+                    noteNodes,
+                    pr,
+                    repository,
+                    providerId,
+                    scopeId,
+                    connectionId,
+                    head);
         } else {
-            return processGeneralDiscussion(discussionGlobalId, noteNodes, pr, repository, providerId, scopeId, head);
+            return processGeneralDiscussion(
+                    discussionGlobalId, noteNodes, pr, repository, providerId, scopeId, connectionId, head);
         }
     }
 
@@ -608,6 +635,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         int diffNotes = 0;
         int missed = 0;
@@ -715,8 +743,8 @@ public class GitLabDiscussionSyncService {
                     scopeId,
                     true,
                     authorId);
-            PullRequestReviewComment comment =
-                    reviewCommentProcessor.findOrCreateComment(noteData, commentContext, commentRead(noteNode, head));
+            PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(
+                    noteData, commentContext, commentRead(noteNode, head, connectionId));
 
             if (comment != null) {
                 diffNotes++;
@@ -778,6 +806,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         int generalNotes = 0;
         int missed = 0;
@@ -820,7 +849,12 @@ public class GitLabDiscussionSyncService {
                                 : null);
 
                 if (issueCommentProcessor.processFromSync(
-                                syncData, pr, providerId, scopeId, discussionGlobalId, commentRead(noteNode, head))
+                                syncData,
+                                pr,
+                                providerId,
+                                scopeId,
+                                discussionGlobalId,
+                                commentRead(noteNode, head, connectionId))
                         != null) {
                     generalNotes++;
                 } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)

@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *     whose role to check and whom the history names
  * @param connectionId the connection that the person reconnects, null for a first connection
  * @param lifecycleGeneration of that connection, or without one the sum over the workspace's connections of the kind.
- *     Each state change raises it, so a changed value means that the workspace moved on after the person started
+ *     The first activation of an installation can precede its callback and does not count in the sum
  */
 public record ConnectAttempt(
         long workspaceId,

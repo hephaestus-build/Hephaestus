@@ -56,7 +56,7 @@ public class DocumentCaptureSource implements ContentSource {
 
     @Override
     public boolean supports(ConversationContextRequest request) {
-        return true;
+        return request.access() == ConversationContextRequest.Access.FULL;
     }
 
     /** Documentation is enrichment: a missing corpus or resolution failure degrades to writing nothing. */
@@ -147,20 +147,15 @@ public class DocumentCaptureSource implements ContentSource {
         }
     }
 
-    /**
-     * Live documents only: the handoff refuses a context that names a deleted one. Without a match for the question the
-     * newest documents are used, because documentation enrichment must not require a matching user message.
-     */
+    /** A search with no admitted matches must never substitute unrelated documents. */
     private List<ProjectedDocument> rankedConversationDocuments(ConversationContextRequest request) {
+        if (!supports(request)) return List.of();
         String query = deriveQueryText(null, currentUserMessageText(request));
-        if (!query.isBlank()) {
-            List<ProjectedDocument> ranked =
-                    projection.searchDocuments(request.workspaceId(), query, MAX_CONVERSATION_DOCUMENTS + 1);
-            if (!ranked.isEmpty()) {
-                return ranked;
-            }
-        }
-        return projection.documentsForWorkspace(request.workspaceId()).stream()
+        if (!query.isBlank())
+            return projection.searchDocuments(
+                    request.workspaceId(), request.developerId(), query, MAX_CONVERSATION_DOCUMENTS + 1);
+        if (request.stimulusEntryId() != null) return List.of();
+        return projection.documentsForWorkspace(request.workspaceId(), request.developerId()).stream()
                 .filter(doc -> !doc.deleted())
                 .toList();
     }

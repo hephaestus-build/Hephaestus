@@ -20,7 +20,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +57,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Test
     void shouldPublishMergedPullRequestResourcesUsingItsSourceId() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(
+                .thenReturn(List.of(
                         new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
         PullRequest merged = new PullRequest();
         merged.setId(4009553323L);
@@ -104,8 +103,8 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
     @Test
     void shouldSayTheListIsUnknownWhenTheAccountIsNotLinked() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
+                .thenReturn(
+                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -118,7 +117,7 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheListIsUnavailableWithoutAConnectedInstance() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.empty());
+        when(work.actors(1L, 2L)).thenReturn(List.of());
 
         JsonNode payload = source.buildPayload(1L, 2L);
 

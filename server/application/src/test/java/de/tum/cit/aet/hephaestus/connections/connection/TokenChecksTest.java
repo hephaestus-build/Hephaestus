@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
@@ -57,38 +58,41 @@ class TokenChecksTest extends BaseUnitTest {
     }
 
     private ReconnectSource reconnect(Disconnected... candidates) {
-        return checks.requireOneConfirmed(IntegrationKind.GITLAB, List.of(candidates));
+        return checks.requireConfirmed(IntegrationKind.GITLAB, List.of(candidates), 8L);
     }
 
     @Test
     void shouldReconnectTheGroupThatTheTokenReachesUnderItsPresentPath() {
-        when(check.check(question(42L))).thenReturn(new Answer.Refused("not 42"));
         when(check.check(question(43L))).thenReturn(confirmed(43L));
 
         assertThat(reconnect(disconnected(7L, 42L), disconnected(8L, 43L)))
                 .isEqualTo(new ReconnectSource(
                         new BearerToken("glpat-new", null),
                         8L,
-                        "renamed-group",
+                        new TokenCheck.Account("renamed-group", AccountType.ORG),
                         confirmed(43L).config()));
     }
 
     @Test
-    void shouldSayWhyTheNewestWasRefusedWhenTheTokenReachesNone() {
-        when(check.check(question(42L))).thenReturn(new Answer.Refused("not 42"));
-        when(check.check(question(43L))).thenReturn(new Answer.Refused("not 43"));
+    void shouldRefuseAnUnknownConnectionBeforeSendingTheToken() {
+        assertThatThrownBy(() -> reconnect(disconnected(7L, 42L))).isInstanceOf(InvalidInputException.class);
+        verify(check, never()).check(any());
+    }
 
+    @Test
+    void shouldNeverTryAnotherGroupWhenTheSelectedOneRefusesTheToken() {
+        when(check.check(question(43L))).thenReturn(new Answer.Refused("not 43"));
         assertThatThrownBy(() -> reconnect(disconnected(7L, 42L), disconnected(8L, 43L)))
                 .isInstanceOfSatisfying(ErrorResponseException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-                    assertThat(refused.getBody().getDetail()).isEqualTo("not 42");
+                    assertThat(refused.getBody().getDetail()).isEqualTo("not 43");
                 });
+        verify(check, never()).check(question(42L));
     }
 
-    /** The one without an answer could be the group of the token, so an older one must not take its place. */
     @Test
     void shouldAskForNoOtherGroupWhenGitLabDoesNotAnswer() {
-        when(check.check(question(42L))).thenReturn(new Answer.Unanswered("GitLab did not confirm this token"));
+        when(check.check(question(43L))).thenReturn(new Answer.Unanswered("GitLab did not confirm this token"));
 
         assertThatThrownBy(() -> reconnect(disconnected(7L, 42L), disconnected(8L, 43L)))
                 .isInstanceOfSatisfying(ErrorResponseException.class, unanswered -> {
@@ -97,7 +101,7 @@ class TokenChecksTest extends BaseUnitTest {
                             .isEqualTo("GitLab did not confirm this token, so Hephaestus connected nothing."
                                     + " Try again in a moment.");
                 });
-        verify(check, never()).check(question(43L));
+        verify(check, never()).check(question(42L));
     }
 
     @Test

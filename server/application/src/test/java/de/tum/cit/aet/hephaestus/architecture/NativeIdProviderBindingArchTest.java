@@ -65,28 +65,20 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final Pattern AND = Pattern.compile("And(?=[A-Z])");
     private static final Set<String> QUERY_ANNOTATIONS = Set.of("Query", "NativeQuery");
 
-    // This predicate binds the repository provider to the monitor workspace's source connection.
-    // The view of Connections, workspace_source_provider, names that provider. Pin its shape so weakening the shared
-    // predicate cannot weaken this test's check.
-    private static final String MONITOR_SCOPE = normalized(MonitoredRepositoryScope.NATIVE_RTM_R);
-    private static final boolean REVIEWED_MONITOR_SCOPE =
-            fingerprint(MONITOR_SCOPE).equals("af20976c0e464639192e8cdcf8c826e332fde5aad9d793306fbba84fd0f324d1");
-
-    // Until the monitor gained a connection column, the workspace alone selected the source.
-    // Keep the original pin for migrations against that schema. Current queries must bind both keys.
-    private static final String WORKSPACE_MONITOR_SCOPE =
-            MONITOR_SCOPE.replace(" and monitor_source.connection_id = rtm.connection_id", "");
+    // Before monitors stored their own provider and connection, the workspace selected the source.
+    private static final String WORKSPACE_MONITOR_SCOPE = normalized("""
+        (rtm.native_id = r.native_id AND EXISTS (SELECT 1 FROM workspace_source_provider monitor_source WHERE
+         monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = r.provider_id))
+        """);
     private static final boolean REVIEWED_WORKSPACE_MONITOR_SCOPE = fingerprint(WORKSPACE_MONITOR_SCOPE)
             .equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
 
-    // The removal predicate uses the same keys, including on an ended connection.
-    private static final String RETAINED_SCOPE = normalized(MonitoredRepositoryScope.RETAINED_RTM_R);
-    private static final boolean REVIEWED_RETAINED_SCOPE =
-            fingerprint(RETAINED_SCOPE).equals("3eeea333328b90fe20464e736b4ddc8d6e56c112c4785cdc73b2c87082d09590");
-
-    // The one predicate that compares a copied identity's subject binds its provider by type and origin, which
-    // identity_provider holds unique together. It reads them from JSON keys, which the normalization blanks, so the
-    // rule for type and origin cannot see them. Pin its text so a change to it needs a review of this test.
+    // The one predicate that compares a copied identity's subject binds its provider by type and
+    // origin, which
+    // identity_provider holds unique together. It reads them from JSON keys, which the normalization
+    // blanks, so the
+    // rule for type and origin cannot see them. Pin its text so a change to it needs a review of this
+    // test.
     private static final String COPIED_IDENTITY = normalized(CopiedIdentityMatch.PERSON);
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("db29d77dff2751abdf8f70804e13c02c6605966663916fe3fb478f779feb24e3");
@@ -200,12 +192,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         String retained = query.replace(MonitoredRepositoryScope.NATIVE_RTM_R, MonitoredRepositoryScope.RETAINED_RTM_R);
         scan(Path.of("fixture"), 1, retained, violations);
         assertThat(violations).isEmpty();
-        scan(Path.of("fixture"), 1, query.replace("monitor_source.provider_id = r.provider_id", "TRUE"), violations);
-        scan(
-                Path.of("fixture"),
-                1,
-                retained.replace("monitor_source.connection_id = rtm.connection_id", "TRUE"),
-                violations);
+        scan(Path.of("fixture"), 1, query.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
+        scan(Path.of("fixture"), 1, retained.replace("rtm.provider_id = r.provider_id", "TRUE"), violations);
         assertThat(violations).hasSize(2);
     }
 
@@ -394,14 +382,13 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static void scan(Path file, long line, String raw, List<Violation> violations) {
         if (!NATIVE_ID.matcher(raw).find()) return;
         String sql = normalized(raw);
-        String predicates = REVIEWED_MONITOR_SCOPE ? sql.replace(MONITOR_SCOPE, "(true)") : sql;
+        String predicates = sql;
         if (REVIEWED_WORKSPACE_MONITOR_SCOPE
                 && file.startsWith(CHANGELOG)
                 && file.getFileName().toString().matches("[0-9]{14}-.*[.]xml")
                 && file.getFileName().toString().compareTo("20261229225700") < 0) {
             predicates = predicates.replace(WORKSPACE_MONITOR_SCOPE, "(true)");
         }
-        if (REVIEWED_RETAINED_SCOPE) predicates = predicates.replace(RETAINED_SCOPE, "(true)");
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
         if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");
         var scopes = new ArrayDeque<Position>();

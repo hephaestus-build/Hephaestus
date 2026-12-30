@@ -61,6 +61,6 @@ public class UnclaimedTeamRetentionJob {
     /** Whether a workspace that has settings for the team has not finished a team sync since the organization is missing. */
     static boolean awaitsATeamSync(Team team, TeamRepository teams, WorkspaceSyncStates states) {
         Instant since = Objects.requireNonNull(team.getOrganizationMissingSince());
-        return states.anyAwaitsTeamSync(teams.findWorkspaceIdsWithSettings(team.getId()), since);
+        return states.anyAwaitsTeamSync(teams.findWorkspaceIdsWithSettings(team.getId()), team.getProviderId(), since);
     }
 }

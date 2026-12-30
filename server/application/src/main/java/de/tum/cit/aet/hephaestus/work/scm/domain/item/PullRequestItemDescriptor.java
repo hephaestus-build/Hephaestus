@@ -24,7 +24,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PullRequestItemDescriptor implements ItemDescriptor {
+public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+    @Override
+    public List<ItemKind> ancestors() {
+        return List.of(ScmItemEvents.REPOSITORY);
+    }
+
     /** A submitted review is captured with the same sources. */
     static final Map<SourceKind, String> ORDINARY_GAPS = Map.of(
             PullRequestContentSource.CORE, PullRequestContentSource.RETAINED_BODY_UNKNOWN,

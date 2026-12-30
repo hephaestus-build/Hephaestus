@@ -71,6 +71,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -106,10 +107,12 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -351,16 +354,23 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/restore-erase");
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 
     /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
     private UUID restoredCase(List<PersonIdentity> roles) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = Objects.requireNonNull(owner.queryForObject("""
-                INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id
-                """, Long.class, workspace.getId(), System.nanoTime()));
+        long item = Objects.requireNonNull(owner.queryForObject(
+                """
+                INSERT INTO item(workspace_id,kind,source_id,connection_id,source_tool)
+                VALUES (?,'scm.pull_request',?,?,?) RETURNING id
+                """,
+                Long.class,
+                workspace.getId(),
+                System.nanoTime(),
+                connection.getId(),
+                connection.getKind().name()));
         var id = UUID.randomUUID();
         owner.update(
                 """
@@ -1545,6 +1555,37 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(mirrored(collectionId)).isZero();
     }
 
+    @Test
+    void shouldKeepTheOtherTeamsRefusalWhenReplayingASlackIdentityErasureTwice() throws Exception {
+        var administrator = persistAccount("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        accounts.saveAndFlush(administrator);
+        identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        long workspaceId = workspace.getId();
+        jdbc.update("""
+                INSERT INTO slack_participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out)
+                VALUES (?,'TA','U1',true), (?,'TB','U1',true)
+                """, workspaceId, workspaceId);
+        var backup = Backup.of(jdbc, workspaceId);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,
+                 "administratorAccountId":%d,"facts":[{"kind":"PERSON_ERASED","refs":{"externalCopiesRemoved":false,
+                 "identities":[{"providerType":"SLACK","serverUrl":"https://slack.com","teamId":"TA","subject":"U1"}]}}]}
+                """.formatted(administrator.getId());
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            // Restore the rows and the journal so the second run must apply the fact again.
+            backup.restore();
+            recover(manifest);
+            assertThat(jdbc.queryForMap("""
+                    SELECT slack_team_id, ingestion_opted_out FROM slack_participant_consent
+                    WHERE workspace_id=? AND slack_user_id='U1'
+                    """, workspaceId))
+                    .containsEntry("slack_team_id", "TB")
+                    .containsEntry("ingestion_opted_out", true);
+        }
+    }
+
     /** Row 30: the opt-out, and what the live opt-out erases of a person whom the restored identity link names. */
     @Test
     void shouldWithdrawAgainASlackParticipantWhoseWordsARestoreBroughtBack() throws Exception {
@@ -1552,8 +1593,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         slackMessageBy("1700000201.000100", "U-opted-out", "Words of a participant who opted out");
         slackMessageBy("1700000202.000100", "U-staying", "Words of a participant who stays");
         slackMessageBy("1700000204.000100", "U-also-opted-out", "Words of a second participant who opted out");
-        long waiting = waitingSlackEventBy("U-opted-out");
-        long stayingWaiting = waitingSlackEventBy("U-staying");
+        long waiting = waitingSlackEventBy("T-restore", "U-opted-out");
+        long stayingWaiting = waitingSlackEventBy("T-restore", "U-staying");
+        long otherTeam = waitingSlackEventBy("T-other", "U-opted-out");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
         var conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews,
@@ -1585,6 +1627,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackMessagesOf("U-opted-out")).isZero();
         assertThat(eventState(waiting)).isEqualTo("DONE/0");
         assertThat(eventState(stayingWaiting)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
+        assertThat(eventState(otherTeam)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
         assertThat(slackMessagesOf("U-also-opted-out"))
                 .as("recovery withdraws every Slack user that the fact lists")
                 .isZero();
@@ -1717,7 +1760,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 gitLabWorkspace, gitLab.getNameWithOwner(), gitLab.getNativeId()));
         UUID receipt = UUID.randomUUID();
-        String manifest = stoppedProjectRemoved(receipt, gitLabWorkspace, gitLab.getId(), gitLab.getNativeId());
+        String manifest = stoppedProjectRemoved(
+                receipt, gitLabWorkspace, gitLab.getId(), gitLab.getNativeId(), above(JournalIdSequence.ITEM));
         assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isFalse();
 
         recover(manifest);
@@ -1739,13 +1783,53 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(gitLabStops(gitLabWorkspace).excludes(gitLab.getNativeId())).isTrue();
     }
 
+    @Test
+    void shouldReplayAnOldRemovalOnlyOnTheImportThatItsItemNamesWhenTwoGroupsShareAServer() throws Exception {
+        var restored = gitLabWorkspace();
+        long workspaceId = restored.getId();
+        long owner = gitLabStops(restored).connectionId();
+        var ended = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(GITLAB_URL, 73L, null));
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+        long peer = connections.saveAndFlush(ended).getId();
+        var project = gitLabRepository(restored.getAccountLogin() + "/shared-project");
+        long monitor = monitorAndIndex(restored, project);
+        long item = items.findOnConnection(workspaceId, owner, ScmItemEvents.REPOSITORY.value(), project.getId())
+                .orElseThrow()
+                .itemId();
+        long kept = items.importRoot(
+                        new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, project.getId(), null, null), peer)
+                .itemId();
+        UUID receipt = UUID.randomUUID();
+
+        // Without the item, a later reader listing could make the restored monitor usable again.
+        String ambiguous = stoppedProjectRemoved(
+                receipt, restored, project.getId(), project.getNativeId(), above(JournalIdSequence.ITEM));
+        assertThatThrownBy(() -> recover(ambiguous)).hasStackTraceContaining("ERASURE_INCOMPLETE");
+        assertThat(monitors.findById(monitor)).isPresent();
+
+        String manifest = stoppedProjectRemoved(receipt, restored, project.getId(), project.getNativeId(), item);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var events = recovering(manifest);
+            assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
+                    .isEqualTo(0);
+            assertThat(monitors.findById(monitor)).isEmpty();
+            assertThat(items.find(workspaceId, item).orElseThrow().removed()).isTrue();
+            assertThat(gitLabStops(restored).excludes(project.getNativeId())).isTrue();
+            assertThat(items.find(workspaceId, kept).orElseThrow().removed()).isFalse();
+            assertThat(beans.getBean(StoppedRepositories.class)
+                            .stopped(workspaceId, peer, IdentityProviderType.GITLAB, GITLAB_URL))
+                    .isEmpty();
+        }
+    }
+
     /** Row 29, a GitLab project that the backup lacks: the fact's native ID writes the stop again. */
     @Test
     void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         long absentRepository = above(JournalIdSequence.REPOSITORY);
-        String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
+        String manifest = stoppedProjectRemoved(
+                UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId, above(JournalIdSequence.ITEM));
         assertThat(repositories.findById(absentRepository)).isEmpty();
         assertThat(gitLabStops(gitLabWorkspace).excludes(nativeId)).isFalse();
 
@@ -3211,20 +3295,22 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 text));
     }
 
-    private long waitingSlackEventBy(String author) {
+    private long waitingSlackEventBy(String team, String author) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
                 INSERT INTO provider_event
                   (workspace_id, provider, subject, scope_key, delivery_key, about, payload, state, attempt, failures,
                    lease_epoch, available_at)
-                VALUES (?, 'slack', 'slack.T-restore.C-restore.message', 'restore', ?, '{}', convert_to(?, 'UTF8'),
+                VALUES (?, 'slack', ?, 'restore', ?, '{}', convert_to(?, 'UTF8'),
                         'QUEUED', 0, 0, 0, now() + interval '1 day')
                 RETURNING id
                 """,
                 Long.class,
                 workspace.getId(),
+                "slack." + team + ".C-restore.message",
                 UUID.randomUUID().toString(),
-                "{\"event\":{\"type\":\"message\",\"user\":\"" + author + "\",\"text\":\"words\"}}"));
+                mapper.writeValueAsString(
+                        Map.of("team_id", team, "event", Map.of("type", "message", "user", author, "text", "words")))));
     }
 
     /** The state of the event and the length of its payload. */
@@ -3281,13 +3367,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 GITLAB_URL);
     }
 
-    /** The journal's fact for a stopped project's removal, as the writer records it: the receipt is the entry ID. */
-    private String stoppedProjectRemoved(UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
+    /** An earlier release recorded the receipt as the entry ID and omitted the connection. */
+    private String stoppedProjectRemoved(
+            UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId, long itemId) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
-                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, above(JournalIdSequence.ITEM), nativeId);
+                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, itemId, nativeId);
     }
 
     /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
@@ -3335,11 +3422,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long slackThread(String threadTs, long participant) {
-        new SlackThreadTestSupport(jdbc)
-                .seedThread(workspace.getId(), "C-restore", threadTs, threadTs, 1, "{" + participant + "}");
+        var slack = new SlackThreadTestSupport(jdbc);
+        slack.seedChannel(workspace.getId(), "T-restore", "C-restore", "ACTIVE");
+        slack.seedThread(workspace.getId(), "C-restore", threadTs, threadTs, 1, "{" + participant + "}");
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = 'C-restore'"
-                        + " AND slack_thread_ts = ?",
+                "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_team_id = 'T-restore'"
+                        + " AND slack_channel_id = 'C-restore' AND slack_thread_ts = ?",
                 Long.class,
                 workspace.getId(),
                 threadTs));

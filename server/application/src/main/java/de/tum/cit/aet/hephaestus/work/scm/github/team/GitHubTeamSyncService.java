@@ -203,6 +203,8 @@ public class GitHubTeamSyncService {
                     break;
                 }
 
+                if (!graphQlResponse.getErrors().isEmpty()) break;
+
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(scopeId, "team sync", "scopeId", logScopeId, log)) {
@@ -263,6 +265,7 @@ public class GitHubTeamSyncService {
                 }
                 hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo.getEndCursor();
+                if (hasNextPage && (cursor == null || cursor.isBlank())) break;
                 retryAttempt = 0;
             }
 
@@ -272,7 +275,9 @@ public class GitHubTeamSyncService {
                         "teams", teamsReceived, reportedTotalCount, hasNextPage, "scopeId=" + logScopeId);
             }
 
-            complete = !hasNextPage;
+            complete = !hasNextPage
+                    && teamsReceived == reportedTotalCount
+                    && !Thread.currentThread().isInterrupted();
             pagesProcessed = pageCount;
         } catch (Exception e) {
             rethrowIfStopped(e);
@@ -503,7 +508,10 @@ public class GitHubTeamSyncService {
                 TeamMembership existingMembership = existingMemberships.get(user.getId());
                 if (existingMembership != null) {
                     // Update role if changed
-                    if (existingMembership.getRole() != role) {
+                    if (existingMembership.getRole() != role
+                            || !Objects.equals(
+                                    existingMembership.getNativeRole(),
+                                    graphQlRole == null ? null : graphQlRole.name())) {
                         log.debug(
                                 "Updated team membership role: userId={}, teamName={}, oldRole={}, newRole={}",
                                 user.getId(),
@@ -511,11 +519,13 @@ public class GitHubTeamSyncService {
                                 existingMembership.getRole(),
                                 role);
                         existingMembership.setRole(role);
+                        existingMembership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                         teamMembershipRepository.save(existingMembership);
                     }
                 } else {
                     // Create new membership
                     TeamMembership membership = new TeamMembership(team, user, role);
+                    membership.setNativeRole(graphQlRole == null ? null : graphQlRole.name());
                     teamMembershipRepository.save(membership);
                     log.debug(
                             "Created team membership: userId={}, teamName={}, role={}",

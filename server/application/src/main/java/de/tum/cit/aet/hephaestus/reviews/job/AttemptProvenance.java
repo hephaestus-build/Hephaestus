@@ -12,13 +12,13 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -121,8 +121,7 @@ class AttemptProvenance {
         var inputPaths = inputs.filesOnDisk();
         var inputDirectories = inputs.directories();
         String inputsDigest = ProvenanceDigest.inputsDigestHex(inputFiles, inputPaths, directoryPaths, jobId);
-        JsonNode capture = capture(snapshotMetadata(inputFiles, inputPaths), inputs.automatedReviewReadinessReport());
-        var stamp = capture instanceof ObjectNode object ? object : objectMapper.createObjectNode();
+        var stamp = capture(inputPaths, inputs.automatedReviewReadinessReport());
         keepAbsent(stamp, job.getCapture());
         if (inputs.unreadIssues() != null && !inputs.unreadIssues().isEmpty())
             stamp.set("unreadIssues", objectMapper.valueToTree(inputs.unreadIssues()));
@@ -185,42 +184,23 @@ class AttemptProvenance {
             if (!applicability.has(check.getKey())) applicability.set(check.getKey(), check.getValue());
     }
 
-    private static Map<String, byte[]> snapshotMetadata(Map<String, byte[]> scaffolding, Map<String, Path> paths) {
-        var metadata = new HashMap<>(scaffolding);
-        for (String path : List.of(
-                SandboxLayout.MANIFEST_PATH,
-                SandboxLayout.PRACTICES_PREFIX + "index.json",
-                SandboxLayout.CONTEXT_PREFIX + "metadata.json",
-                SandboxLayout.CONTEXT_PREFIX + "issue_metadata.json")) {
-            Path source = paths.get(path);
-            if (source != null) {
-                try {
-                    metadata.put(path, Files.readAllBytes(source));
-                } catch (IOException exception) {
-                    throw new UncheckedIOException(exception);
-                }
-            }
+    private ObjectNode capture(Map<String, Path> files, @Nullable AutomatedReviewReadinessReport readiness) {
+        var stamp = objectMapper.createObjectNode();
+        var index = files.get(SandboxLayout.MANIFEST_PATH);
+        var practices = files.get(SandboxLayout.PRACTICES_PREFIX + "index.json");
+        if (index == null) {
+            if (practices != null || readiness != null)
+                throw new IllegalStateException("Practice review inputs have an incomplete evidence snapshot");
+            return stamp;
         }
-        return metadata;
-    }
-
-    private @Nullable JsonNode capture(
-            Map<String, byte[]> inputFiles, @Nullable AutomatedReviewReadinessReport automatedReviewReadinessReport) {
-        byte[] manifest = inputFiles.get(SandboxLayout.MANIFEST_PATH);
-        byte[] practices = inputFiles.get(SandboxLayout.PRACTICES_PREFIX + "index.json");
-        // Java null, not NullNode: NullNode serializes to the JSON value null, which is a non-SQL-NULL
-        // jsonb and so passes every IS NOT NULL predicate a reader writes against this column.
-        if (manifest == null && practices == null && automatedReviewReadinessReport == null) return null;
-        if (manifest == null) {
-            throw new IllegalStateException("Practice review inputs have an incomplete evidence snapshot");
+        try (var input = Files.newInputStream(index)) {
+            var summary = objectMapper.readValue(input, JobFolderIndex.Retained.class);
+            stamp.set("sourceSummary", objectMapper.valueToTree(summary));
+            if (practices != null) stamp.set("practices", objectMapper.readTree(Files.readAllBytes(practices)));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
-        ObjectNode snapshot = objectMapper.createObjectNode();
-        snapshot.set("manifest", objectMapper.readTree(manifest));
-        if (practices != null) {
-            snapshot.set("practices", objectMapper.readTree(practices));
-        }
-        if (automatedReviewReadinessReport != null)
-            snapshot.set("readiness", objectMapper.valueToTree(automatedReviewReadinessReport));
-        return snapshot;
+        if (readiness != null) stamp.set("readiness", objectMapper.valueToTree(readiness));
+        return stamp;
     }
 }

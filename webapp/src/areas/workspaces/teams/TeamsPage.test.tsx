@@ -1,12 +1,12 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 
 import { TeamsPage } from "./TeamsPage";
 
-const team: TeamInfo = {
+const team: TeamInfo = exampleTeam({
 	id: 7,
 	reference: exampleReference({
 		provider: "GITHUB",
@@ -25,7 +25,7 @@ const team: TeamInfo = {
 	labels: [],
 	members: [],
 	hidden: false,
-};
+});
 
 function prefersReducedMotion(matches: boolean) {
 	const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");

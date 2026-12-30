@@ -174,15 +174,8 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     void shouldReadTheCallFieldsOfARunsJobInItsWorkspaceOnly() {
         UUID id = staleRunningJob(readableSnapshot());
         var job = jobRepository.findById(id).orElseThrow();
-        // A repository tree capture lists the citable text of every captured file: megabytes in one column.
         var capture = objectMapper.createObjectNode();
-        var texts = capture.putObject("manifest").putArray("citableTexts");
-        for (int file = 0; file < 20_000; file++)
-            texts.addObject()
-                    .put("source", "scm.repository.tree")
-                    .put("path", "src/main/java/some/deeply/nested/package/File" + file + ".java")
-                    .put("stagedPath", "repos/reviewed/src/main/java/some/deeply/nested/package/File" + file + ".java")
-                    .put("sha256", "a".repeat(64));
+        capture.putObject("program").putObject("files").put("review.json", "A".repeat(8 * 1024 * 1024));
         transactionTemplate.executeWithoutResult(status -> assertThat(
                         jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), capture))
                 .isEqualTo(1));

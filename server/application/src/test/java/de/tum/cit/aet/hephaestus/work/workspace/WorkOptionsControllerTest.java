@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.Wo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.WorkspaceSources.Source;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
@@ -43,20 +44,26 @@ class WorkOptionsControllerTest extends BaseUnitTest {
         when(scm.activeSources(31L))
                 .thenReturn(List.of(
                         new Source(1L, IdentityProviderType.GITLAB, url, ""),
-                        new Source(2L, IdentityProviderType.GITLAB, "https://private.example.test", "")));
-        when(providers.requireByIds(Set.of(42L)))
-                .thenReturn(Map.of(42L, new IdentityProviderLookup.Provider(42L, IdentityProviderType.GITLAB, url)));
+                        new Source(2L, IdentityProviderType.GITLAB, "https://private.example.test", ""),
+                        new Source(3L, IdentityProviderType.GITLAB, url, "")));
         var access = mock(RepositoryReadAccess.class);
-        when(access.confirmedProviders(31L, 7L)).thenReturn(Set.of(42L));
+        when(access.confirmedByConnection(31L, 7L)).thenReturn(Map.of(3L, Set.of(42L)));
+        when(access.confirmedByConnection(31L, 9L)).thenReturn(Map.of(3L, Set.of(42L), 1L, Set.of(42L)));
         var boards = mock(BoardSubmissions.class);
         when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
         var choices = mock(BoardReviewChoices.class);
         when(choices.forReview(31L, 7L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
+        when(choices.forReview(31L, 9L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
         when(choices.forReview(31L, 8L)).thenReturn(BoardReviewChoices.Answer.PERMITTED);
         var sources = new MemberWorkSources(scm, boards, choices, access, mock(AccountIdentityQuery.class), providers);
 
         assertThat(sources.visible(31L, 7L).keySet()).containsExactly(IntegrationKind.GITLAB);
-        assertThat(sources.visible(31L, 7L).get(IntegrationKind.GITLAB)).hasSize(1);
+        var first = ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, url)
+                .tool(null, false);
+        var second = ProviderReference.Origin.connection(3L, IntegrationKind.GITLAB, url)
+                .tool(null, false);
+        assertThat(sources.visible(31L, 7L).get(IntegrationKind.GITLAB)).containsExactly(second);
+        assertThat(sources.visible(31L, 9L).get(IntegrationKind.GITLAB)).containsExactlyInAnyOrder(first, second);
         assertThat(sources.visible(31L, 8L).keySet()).containsExactly(IntegrationKind.FIGMA);
     }
 
@@ -74,7 +81,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                 providers);
         var controller = new WorkOptionsController(
                 sources,
-                new IntegrationManifestRegistry(List.of(new SlackManifest(), new OutlineManifest())),
+                new IntegrationManifestRegistry(List.of(new SlackManifest(mock()), new OutlineManifest())),
                 new ItemDescriptorRegistry(List.of(new ThreadItemDescriptor(), new DocumentItemDescriptor())));
         var chat = "https://slack.com";
         var docs = "https://docs.example.test";
@@ -110,7 +117,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
     void shouldKeepScheduledEventsAndOnlyTheCopiesAndEventsOfThisProvider() {
         var controller = new WorkOptionsController(
                 mock(MemberWorkSources.class),
-                new IntegrationManifestRegistry(List.of(new GitLabManifest(), new SlackManifest())),
+                new IntegrationManifestRegistry(List.of(new GitLabManifest(), new SlackManifest(mock()))),
                 new ItemDescriptorRegistry(List.of(
                         new ThreadItemDescriptor(),
                         new PullRequestItemDescriptor(),

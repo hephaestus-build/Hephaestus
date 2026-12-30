@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
@@ -25,11 +27,11 @@ public class GitLabRepositoryIdentityLookup implements RepositoryIdentityLookup 
 
     /** Empty without an active GitLab connection that stores a token. */
     @Override
-    public Optional<RepositoryIdentity> resolve(long workspaceId, String fullPath) {
+    public Optional<RepositoryIdentity> resolve(long workspaceId, ConnectionFencingToken grant, String fullPath) {
         GitLabCalls.Access access;
         try {
-            access = gitlab.ofWorkspace(workspaceId);
-        } catch (IllegalStateException notConnected) {
+            access = gitlab.ofWorkspace(workspaceId, grant);
+        } catch (ConnectionEndedException | IllegalStateException notConnected) {
             return Optional.empty();
         }
         return projects.fetchProject(access, fullPath).flatMap(project -> {

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.EmbeddedReviews
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,15 +56,23 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public ScmDiscussionRead read(long workspaceId, Target target) {
+    public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
+        return WorkReadTarget.withConnection(
+                workspaceId, connectionId, () -> readDiscussion(workspaceId, connectionId, target));
+    }
+
+    private ScmDiscussionRead readDiscussion(long workspaceId, long connectionId, Target target) {
         if (clients.isRateLimitCritical(workspaceId)) return ScmDiscussionRead.of(Outcome.RATE_LIMITED);
         String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
         boolean pull = target.pullRequest();
-        var grant = sourceWrites.find(workspaceId, IntegrationKind.GITHUB).orElse(null);
-        if (grant == null) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-        var response = clients.forScope(workspaceId, properties.graphqlTimeout())
+        var grant = sourceWrites
+                .find(workspaceId, IntegrationKind.GITHUB, connectionId)
+                .orElse(null);
+        if (grant == null || grant.connection().connectionId() != connectionId)
+            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        var response = clients.forConnection(workspaceId, grant.connection(), properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
                 .variable("name", repository.name())
@@ -126,6 +135,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 return Outcome.NOT_ADMITTED;
             var outcome = storeDiscussion(
                     workspaceId,
+                    connectionId,
                     current,
                     messages,
                     submitted,
@@ -147,12 +157,14 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
 
     private Outcome storeDiscussion(
             long workspaceId,
+            long connectionId,
             PullRequest current,
             EmbeddedCommentsDTO messages,
             EmbeddedReviewsDTO submitted,
             EmbeddedReviewThreadsDTO inline,
             @Nullable String head) {
-        if (!storeComments(workspaceId, current, messages, new CommentRead(head, true))) return Outcome.NOTE_NOT_STORED;
+        if (!storeComments(workspaceId, current, messages, new CommentRead(head, true, connectionId)))
+            return Outcome.NOTE_NOT_STORED;
         var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;

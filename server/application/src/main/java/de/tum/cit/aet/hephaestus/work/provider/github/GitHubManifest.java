@@ -7,33 +7,80 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for GitHub. */
 @Component
-public class GitHubManifest implements ScmManifest {
+public class GitHubManifest implements ScmManifest, SourceOperationManifest {
+    private Supplier<Optional<Reader>> operations = Optional::empty;
+
+    // Jobs have no reader. On the server, GitHubSourceReader needs ScmItemService, whose ScmItemAccess
+    // needs the IntegrationManifestRegistry that includes this manifest.
+    @Autowired
+    void configureReads(ObjectProvider<GitHubSourceReader> readers) {
+        operations = () -> Optional.ofNullable(readers.getIfAvailable());
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        if (!ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE)) return Optional.empty();
+        return operations.get();
+    }
 
     private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
+    private static final Addresses ADDRESSES = new Addresses(
+            "/",
+            "pull",
+            Pattern.compile("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*"),
+            Pattern.compile("pullrequestreview-[1-9][0-9]{0,18}"));
+
     @Override
-    public boolean isReviewAnchor(String fragment) {
-        return fragment.matches("pullrequestreview-[1-9][0-9]{0,18}");
+    public Addresses addresses() {
+        return ADDRESSES;
     }
 
     @Override
-    public String reviewPrefix() {
-        return "pull";
+    public String rootPlace(String path) {
+        return "ORGANIZATION";
+    }
+
+    @Override
+    public PlaceCodes placeCodes() {
+        return new PlaceCodes("TEAM", "REPOSITORY");
+    }
+
+    @Override
+    public RootPage rootPage(String path) {
+        return new RootPage(
+                "GITHUB_ORGANIZATION",
+                "scm.organization",
+                new ItemDescriptor.Words("organization", "organizations"),
+                "orgs/" + path + "/people");
+    }
+
+    @Override
+    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
+        var address = "orgs/" + root + "/teams/" + slug;
+        return new TeamPage(
+                child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
     }
 
     @Override
@@ -97,6 +144,30 @@ public class GitHubManifest implements ScmManifest {
             return "UNKNOWN";
         }
         return recordedCommit.equals(currentHead) ? "CURRENT_HEAD" : "OTHER_COMMIT";
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(
+                new PlaceKind(
+                        "ORGANIZATION",
+                        new ItemDescriptor.Words("organization", "organizations"),
+                        Set.of(),
+                        List.of(new PlaceKind.Role("ADMIN", "Owner"), new PlaceKind.Role("MEMBER", "Member"))),
+                new PlaceKind(
+                        "TEAM",
+                        teamName(),
+                        Set.of("ORGANIZATION", "TEAM"),
+                        List.of(
+                                new PlaceKind.Role("MAINTAINER", "Maintainer"),
+                                new PlaceKind.Role("MEMBER", "Member"))),
+                new PlaceKind(
+                        "REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return ScmManifest.activityWords(new ItemDescriptor.Words("pull request", "pull requests"));
     }
 
     @Override

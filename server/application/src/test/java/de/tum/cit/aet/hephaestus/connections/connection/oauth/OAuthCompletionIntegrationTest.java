@@ -349,7 +349,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAFirstGitHubConnectionWhenGitLabWasConnectedMeanwhile() {
+    void shouldKeepGitLabWhenTheFirstGitHubConnectionCompletes() {
         ensureGitHubProvider();
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
@@ -358,15 +358,18 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ConnectionFixtures.reachState(gitLab, ConnectionState.ACTIVE);
         connections.saveAndFlush(gitLab);
 
-        assertThatThrownBy(() -> callbacks.completeFirstConnection(
-                        new ConnectAttempt(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
-                        verifiedInstallation(fresh, installation).completed(77L)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The workspace was connected in the meantime.");
+        callbacks.completeFirstConnection(
+                new ConnectAttempt(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
+                verifiedInstallation(fresh, installation).completed(77L));
 
         assertThat(connections.findByWorkspaceId(fresh.getId()))
                 .extracting(Connection::getKind)
-                .containsExactly(IntegrationKind.GITLAB);
+                .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.GITHUB);
+        assertThat(connections
+                        .findActive(fresh.getId(), IntegrationKind.GITLAB)
+                        .orElseThrow()
+                        .getId())
+                .isEqualTo(gitLab.getId());
     }
 
     @Test

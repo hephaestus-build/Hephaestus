@@ -107,7 +107,6 @@ public class InstalledAccounts {
             if (!newWorkspaceAllowed) return new Result(Outcome.NOT_ALLOWED, null);
             connected = create(installation, ownerAccountId);
         }
-        accountWorkspaces.renameAccount(connected, account.login());
         provisioning.withInstallation(
                 connected, installation.config(), account.login(), "install-bind-" + installation.id());
         provisioning.recordInstallationRoot(connected, installation.config(), account, created);
@@ -121,7 +120,6 @@ public class InstalledAccounts {
      * finds the repositories. The caller holds the workspace too.
      */
     public <T> T connectByPerson(Installation installation, long workspaceId, Supplier<T> connection) {
-        accountWorkspaces.renameAccount(workspaceId, installation.account().login());
         T stored = connection.get();
         provisioning.recordInstallationRoot(workspaceId, installation.config(), installation.account(), false);
         repositories.follow(installation.id(), installation.account(), workspaceId, false, List.of());
@@ -152,10 +150,8 @@ public class InstalledAccounts {
     }
 
     private boolean usesToken(long workspaceId, IntegrationKind kind) {
-        return connections
-                .findActive(workspaceId, kind)
-                .filter(active -> active.config().credentialUse() == CredentialUse.PASTED && active.hasCredentials())
-                .isPresent();
+        return connections.active(workspaceId, kind).stream()
+                .anyMatch(active -> active.config().credentialUse() == CredentialUse.PASTED && active.hasCredentials());
     }
 
     private long create(Installation installation, @Nullable Long ownerAccountId) {

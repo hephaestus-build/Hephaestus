@@ -190,15 +190,18 @@ public class PracticesPersonDataCatalog
     }
 
     /**
-     * Feedback of migrated history in a workspace where the person was active. The 1.0 upgrade wrote a
-     * {@code MIGRATION} entry in the checks of its review, and new feedback never rests on a migrated result.
+     * Feedback of migrated history in a workspace where the person was active. The 1.0 upgrade marked
+     * the review with {@code MIGRATION}, or the feedback rests on a migrated result and has no
+     * complete record of the people whose words it copied. A result can lose its evidence on
+     * upgrade while the feedback keeps its own record.
      */
     private static final String MIGRATED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
             + activeWorkspace("f.workspace_id")
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
             + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
-            + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
+            + " b.feedback_id=f.id AND NOT f.copied_identities_recorded AND r.evidence_version="
+            + EvidenceVersion.MIGRATED + "))";
 
     /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
     static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;

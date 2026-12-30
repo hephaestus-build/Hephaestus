@@ -18,7 +18,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -356,6 +361,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
     @ParameterizedTest
     @EnumSource(Writer.class)
     void shouldSendACallBeforeAWriterOfItsRightOrNever(Writer writer) {
+        if (writer == Writer.ERASES) bindReview();
         long member = Objects.requireNonNull(data.member(workspace).getId());
         var pending = review(member);
         var sent = new AtomicInteger();
@@ -375,6 +381,7 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
+        if (writer == Writer.ERASES) bindReview();
         long another = Objects.requireNonNull(data.member(workspace).getId());
         var other = review(another);
         var sendFirst = meetings.meet(Tx.stopping(() -> send(other, sent), LAST_LOCK), Tx.running(() -> {
@@ -402,6 +409,13 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         assertThat(sent).hasValue(2);
     }
 
+    private void bindReview() {
+        var connection = new Connection(workspace, IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        var stored = context.getBean(ConnectionRepository.class).saveAndFlush(connection);
+        scenario = data.onOtherWork(scenario, scenario.item().getKind(), 43L, stored.getId());
+    }
+
     private void write(Writer writer, long member) {
         switch (writer) {
             case LEAVES -> context.getBean(MembershipService.class).leave(workspace, member);
@@ -414,7 +428,11 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 transactions.executeWithoutResult(status -> {
                     context.getBean(ConversationContextLocks.class).exclude(List.of(workspace));
                     context.getBean(ConnectionResultErasure.class)
-                            .erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, null, 1L));
+                            .erase(new WorkspaceConnectionRef(
+                                    IntegrationKind.GITHUB,
+                                    workspace,
+                                    null,
+                                    Objects.requireNonNull(scenario.item().getConnectionId())));
                 });
         }
     }

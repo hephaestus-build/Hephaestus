@@ -189,11 +189,11 @@ WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 ON CONFLICT (id) DO NOTHING;
 
 -- Public reads require a current confirmation from a public observation of the same monitor, through the current access.
-INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, native_id, generated_paths,
+INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
   repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
-SELECT r.id, r.name_with_owner, 9, r.native_id, '[]'::jsonb, statement_timestamp(), statement_timestamp(),
+SELECT r.id, r.name_with_owner, 9, source.connection_id, source.provider_id, r.native_id, '[]'::jsonb, statement_timestamp(), statement_timestamp(),
   source.connection_id, source.repository_access_generation
-FROM repository r JOIN workspace_source_provider source ON source.workspace_id = 9
+FROM repository r JOIN workspace_source_provider source ON source.workspace_id = 9 AND source.provider_id = r.provider_id
 WHERE r.id IN (930001, 930002, 930003)
 ON CONFLICT (id) DO UPDATE SET
   proof_connection_id = EXCLUDED.proof_connection_id,
@@ -225,18 +225,21 @@ WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO activity_event (id, event_key, event_type, occurred_at, actor_id, workspace_id, repository_id,
-  target_type, target_id, ingested_at)
-VALUES
+  target_type, target_id, ingested_at, connection_id)
+SELECT e.id::uuid, e.event_key, e.event_type, e.occurred_at::timestamptz, e.actor_id, e.workspace_id,
+       e.repository_id, e.target_type, e.target_id, now(), m.connection_id
+FROM (VALUES
   ('93000000-0000-4000-8000-000000000001', 'e2e-public:api:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930001, 'pull_request', 930011, now()),
+    '2026-01-10T12:00:00Z', 930001, 9, 930001, 'pull_request', 930011),
   ('93000000-0000-4000-8000-000000000002', 'e2e-public:api:merged', 'PULL_REQUEST_MERGED',
-    '2026-01-10T13:00:00Z', 930001, 9, 930001, 'pull_request', 930011, now()),
+    '2026-01-10T13:00:00Z', 930001, 9, 930001, 'pull_request', 930011),
   ('93000000-0000-4000-8000-000000000003', 'e2e-public:web:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930002, 'pull_request', 930012, now()),
+    '2026-01-10T12:00:00Z', 930001, 9, 930002, 'pull_request', 930012),
   ('93000000-0000-4000-8000-000000000004', 'e2e-public:private:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930003, 'pull_request', 930013, now()),
+    '2026-01-10T12:00:00Z', 930001, 9, 930003, 'pull_request', 930013),
   ('93000000-0000-4000-8000-000000000005', 'e2e-public:hidden:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930002, 9, 930001, 'pull_request', 930014, now())
+    '2026-01-10T12:00:00Z', 930002, 9, 930001, 'pull_request', 930014)) AS e(id, event_key, event_type, occurred_at, actor_id, workspace_id, repository_id, target_type, target_id)
+JOIN repository_to_monitor m ON m.workspace_id = e.workspace_id AND m.id = e.repository_id
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('account', 'id'), (SELECT max(id) FROM account), true);

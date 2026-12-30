@@ -345,7 +345,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldReachNobodyWhileTheToolIsTurnedOff(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
-        lookup = lookup(other -> other != kind);
+        lookup = lookup(other -> !kind.equals(other));
 
         assertRefused(kind, sender(kind), "no-subscription");
     }

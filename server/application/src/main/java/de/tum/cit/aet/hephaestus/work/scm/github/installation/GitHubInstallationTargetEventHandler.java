@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubInstallationTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -56,19 +57,18 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
 
     @Override
     protected void handlePayload(Event delivery, GitHubInstallationTargetEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
+        boolean renamed = delivery.connection() instanceof GitHubInstallationTarget verified
+                ? verified.renamed()
+                : "renamed".equalsIgnoreCase(event.action());
+        if (renamed) writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
-        if (!"renamed".equalsIgnoreCase(event.action())) {
-            return;
-        }
-
         var installation = event.installation();
         var account = event.account();
 
         if (installation == null || account == null) {
-            log.warn("Received installation_target event with missing data: action={}", event.action());
+            log.warn("Received installation_target rename with missing data");
             return;
         }
 

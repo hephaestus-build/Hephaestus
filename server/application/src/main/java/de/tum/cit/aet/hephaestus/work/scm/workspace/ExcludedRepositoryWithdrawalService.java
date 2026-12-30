@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -66,7 +67,7 @@ public class ExcludedRepositoryWithdrawalService {
             try {
                 ownTransaction()
                         .executeWithoutResult(
-                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, event.nativeId()));
+                                status -> repositoryMonitors.withdrawExcludedRepository(workspaceId, event));
             } catch (RuntimeException failure) {
                 failed++;
                 log.error(
@@ -98,7 +99,7 @@ public class ExcludedRepositoryWithdrawalService {
                 ownTransaction().executeWithoutResult(status -> {
                     if (workspaces.findByIdForUpdate(workspaceId).isEmpty()) return;
                     // Asked again under the workspace lock: the destination may have been replaced since.
-                    if (scopeFilter.exclusionsOf(event.nativeId()).isEmpty()) return;
+                    if (!stillExcluded(scopeFilter, event)) return;
                     eventPublisher.publishEvent(new RepositoryWithdrawnFromWorkspaceEvent(workspaceId, repositoryIds));
                     for (long repositoryId : repositoryIds) {
                         journal.record(
@@ -117,6 +118,12 @@ public class ExcludedRepositoryWithdrawalService {
             }
         }
         return failed;
+    }
+
+    static boolean stillExcluded(WorkspaceScopeFilter filter, RepositoryExcludedFromWorkspacesEvent event) {
+        return filter.exclusionsOf(event.nativeId()).stream()
+                .anyMatch(excluded -> excluded.kind().equals(event.kind())
+                        && ScmOrigin.same(excluded.serverUrl(), event.serverUrl()));
     }
 
     /** A transaction of its own, even when a caller publishes the event inside one. */

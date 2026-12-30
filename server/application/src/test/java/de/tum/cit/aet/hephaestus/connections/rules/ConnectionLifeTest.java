@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Facts;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptDataAnswer;
-import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Tool;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -29,10 +28,6 @@ class ConnectionLifeTest {
     private static final Instant BEFORE = NOW.minusNanos(1);
     private static final Instant AFTER = NOW.plusNanos(1);
     private static final Instant DATE = Instant.parse("2026-11-10T12:00:00Z");
-
-    private static final Tool GITHUB = new Tool("GITHUB", "SCM");
-    private static final Tool GITLAB = new Tool("GITLAB", "SCM");
-    private static final Tool SLACK = new Tool("SLACK", "MESSAGING");
 
     private static final long SEEN = 4;
     private static final long OLDER = 3;
@@ -111,7 +106,10 @@ class ConnectionLifeTest {
                     .isEqualTo(waits);
             assertThat(ConnectionLife.end(ended(generation, NOW), SEEN, ending)).isEqualTo(waits);
             assertThat(ConnectionLife.end(ended(generation, AFTER), SEEN, ending))
-                    .isEqualTo(ending instanceof Ending.Disconnected ? dueNow : waits);
+                    .isEqualTo(
+                            ending instanceof Ending.Disconnected || ending instanceof Ending.ReaderDisconnected
+                                    ? dueNow
+                                    : waits);
         }
     }
 
@@ -126,50 +124,18 @@ class ConnectionLifeTest {
     static Stream<Arguments> keptData() {
         return Stream.of(
                 arguments("nothing kept", List.of(), KeptDataAnswer.FREE),
-                arguments("same account, later", List.of(new KeptData(GITHUB, "1", AFTER)), KeptDataAnswer.FREE),
-                arguments("same account, now", List.of(new KeptData(GITHUB, "1", NOW)), KeptDataAnswer.ERASING),
-                arguments("same account, past", List.of(new KeptData(GITHUB, "1", BEFORE)), KeptDataAnswer.ERASING),
-                arguments(
-                        "other account, later",
-                        List.of(new KeptData(GITHUB, "2", AFTER)),
-                        KeptDataAnswer.OTHER_ACCOUNT),
-                arguments("other account, now", List.of(new KeptData(GITHUB, "2", NOW)), KeptDataAnswer.ERASING),
-                arguments(
-                        "no account, later", List.of(new KeptData(GITHUB, null, AFTER)), KeptDataAnswer.OTHER_ACCOUNT),
-                arguments(
-                        "other kind of the family, later",
-                        List.of(new KeptData(GITLAB, "1", AFTER)),
-                        KeptDataAnswer.OTHER_ACCOUNT),
-                arguments(
-                        "other kind of the family, now",
-                        List.of(new KeptData(GITLAB, "1", NOW)),
-                        KeptDataAnswer.ERASING),
-                arguments("other family, later", List.of(new KeptData(SLACK, "1", AFTER)), KeptDataAnswer.FREE),
-                arguments("other family, past", List.of(new KeptData(SLACK, "1", BEFORE)), KeptDataAnswer.FREE),
-                arguments(
-                        "the first that stops it answers",
-                        List.of(
-                                new KeptData(SLACK, "1", BEFORE),
-                                new KeptData(GITHUB, "1", AFTER),
-                                new KeptData(GITLAB, "1", AFTER),
-                                new KeptData(GITHUB, "1", BEFORE)),
-                        KeptDataAnswer.OTHER_ACCOUNT));
+                arguments("same account, later", List.of(new KeptData("1", AFTER)), KeptDataAnswer.FREE),
+                arguments("same account, now", List.of(new KeptData("1", NOW)), KeptDataAnswer.ERASING),
+                arguments("same account, past", List.of(new KeptData("1", BEFORE)), KeptDataAnswer.ERASING),
+                arguments("other account, later", List.of(new KeptData("2", AFTER)), KeptDataAnswer.OTHER_ACCOUNT),
+                arguments("other account, now", List.of(new KeptData("2", NOW)), KeptDataAnswer.ERASING),
+                arguments("no account, later", List.of(new KeptData(null, AFTER)), KeptDataAnswer.OTHER_ACCOUNT));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("keptData")
-    void shouldLetOnlyTheSameAccountStartBesideKeptDataOfItsFamily(
-            String name, List<KeptData> kept, KeptDataAnswer expected) {
-        assertThat(ConnectionLife.besideKeptData(kept, new Tool("GITHUB", "SCM"), "1", NOW))
-                .isEqualTo(expected);
-    }
-
-    /** A GitHub token names no account. */
-    @Test
-    void shouldTakeTwoConnectionsWithoutAnAccountForTheSame() {
-        var kept = List.of(new KeptData(GITHUB, null, AFTER));
-
-        assertThat(ConnectionLife.besideKeptData(kept, GITHUB, null, NOW)).isEqualTo(KeptDataAnswer.FREE);
+    void shouldProtectTheStoredAccountOfASingletonTool(String name, List<KeptData> kept, KeptDataAnswer expected) {
+        assertThat(ConnectionLife.besideKeptData(kept, "1", NOW)).isEqualTo(expected);
     }
 
     @Test
@@ -197,14 +163,5 @@ class ConnectionLifeTest {
         assertThat(ConnectionLife.isDue(BEFORE, NOW)).isTrue();
         assertThat(ConnectionLife.isDue(NOW, NOW)).isTrue();
         assertThat(ConnectionLife.isDue(AFTER, NOW)).isFalse();
-    }
-
-    @Test
-    void shouldSeeThatAnErasureTakesTheDataOfAnActiveConnectionOfTheFamily() {
-        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of())).isFalse();
-        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(SLACK))).isFalse();
-        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(SLACK, GITLAB)))
-                .isTrue();
-        assertThat(ConnectionLife.takesDataOfActive(GITHUB, List.of(GITHUB))).isTrue();
     }
 }

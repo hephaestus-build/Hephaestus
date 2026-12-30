@@ -317,7 +317,7 @@ export interface SweepReport {
 /** A signed-in page that the sweep renders, and the main heading that shows it has its content. */
 export interface SweptRoute {
 	url: string;
-	heading: string;
+	heading: string | RegExp;
 	/** The level of the heading, where the page is a dialog over the shell. */
 	level?: number;
 	/**

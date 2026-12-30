@@ -203,20 +203,19 @@ Rules for these kinds:
   A later opt-in that the restored database holds stays.
 - `REPOSITORY_REMOVED`: the references show what the admin removed.
   With `monitorId`, the repository leaves the workspace's monitor list.
-  With `repositoryId` and `itemId`, a GitLab project is stopped, and the work that the workspace kept of it is removed.
+  With `repositoryId` and `itemId`, recovery stops the GitLab project and removes the work that the workspace kept.
   With `repositoryId` alone, the work that the workspace kept of the repository is removed.
-  `nativeId` is the GitLab ID of the stopped project.
-  Recovery writes the stop again from it, even when the backup lacks the repository.
-  The next group sync then skips the project.
-  `connectionId` is the GitLab connection that the project was stopped on.
-  It gives recovery the GitLab server of the project, also after a later disconnect.
-  A fact from an earlier release has no `connectionId`.
-  Recovery then uses the server of the active GitLab connection.
-  If the workspace has none, recovery cannot stop the project and counts it.
-  A fact from an earlier release can also have no `nativeId`.
-  Recovery then reads the project from the restored repository.
-  If the backup lacks that repository too, recovery cannot stop the project and counts it.
-  See step 6 of [Check that it worked](#check-that-it-worked).
+  `nativeId` identifies the GitLab project even if the backup lacks the repository.
+  If an older fact omits `nativeId`, recovery uses the restored repository.
+  `connectionId` identifies the GitLab connection, even after a disconnect.
+  The next group sync skips the project on that connection.
+  If an older fact omits `connectionId`, recovery checks the repository item that `itemId` names.
+  The item must belong to the same workspace and repository.
+  Recovery uses the GitLab connection that imported that item, even if another group uses the same server.
+  Without that connection ID, recovery checks all GitLab connections that match the project, including those that ended.
+  Exactly one must match, and it must be active.
+  If the stop remains unresolved, recovery blocks startup or counts a skipped stop.
+  See step 5 of [Check that it worked](#check-that-it-worked).
 - `RESEARCH_REMOVAL_OWED`, `RESEARCH_REMOVAL_RECORDED` and `RESEARCH_MAPPING_ERASED`: the removals of a released dataset, as the research steward recorded them.
   `rowKey` and `rowKeys` are the participant keys of the released rows.
   `reason` is `CONSENT_WITHDRAWN`, `CONSENT_SUPERSEDED`, `QUESTION_CHANGED` or `ACCOUNT_ERASED`.
@@ -541,7 +540,7 @@ A busy instance can use more than 1,000 IDs after the last fact with only a few 
 A new row can then take the ID of a row from that time, which no fact names.
 
 A restart of the recovery moves each sequence again and skips more IDs.
-The runtime role needs `UPDATE` on each of these sequences, which `database-roles.sql` grants.
+The runtime role needs `UPDATE` on each of these sequences. The [database roles](./helm-chart#database-roles) give it that right by default.
 
 The Secret holds private identities, so give namespace access only to the recovery operators.
 A Secret holds less than 1 MiB.
@@ -644,9 +643,9 @@ Silence it in your Alertmanager for the time of the recovery.
 
 4. After step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation), the new server Deployment has no `erasure-recovery` profile and no manifest mount.
 5. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
-   A value above `0` counts the stopped GitLab projects that recovery could not stop again.
-   Some are facts from an earlier release for a project that the backup lacks.
-   The others are projects of a GitLab connection that ended or that the restore does not hold.
+   This value counts GitLab projects that recovery could not stop again.
+   An older fact and the backup together can lack the project ID or identify several possible connections.
+   If a skipped stop could expose restored work, recovery blocks startup with `ERASURE_INCOMPLETE` instead.
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
    Then select **Remove synced work** under **Stopped projects**.
@@ -748,9 +747,13 @@ It does not quote the manifest or the identities.
      Check the kind against the table in [Write the manifest](#write-the-manifest).
      If someone added a fact of an unsupported kind in error, remove it from the recovery manifest.
      Keep that fact in the incident record.
-   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
+   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names: as `hephaestus_owner`, run `GRANT USAGE, SELECT, UPDATE ON SEQUENCE <sequence> TO hephaestus_app`. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
+   - For `ERASURE_INCOMPLETE` on a project removal, check the workspace, repository and item IDs against the incident record.
+     Recovery blocks startup if the IDs conflict or an unresolved stop leaves an indexed project or a monitor.
+     Confirm the original GitLab group before you supply its `connectionId` in the manifest.
+     If you cannot confirm the group, keep the other Deployments stopped.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
      For a fact with `beforeRevision`, check that the entry is a question from a Slack direct message.
    - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.

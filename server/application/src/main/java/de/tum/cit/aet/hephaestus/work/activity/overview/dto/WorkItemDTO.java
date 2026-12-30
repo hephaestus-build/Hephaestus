@@ -47,16 +47,10 @@ public record WorkItemDTO(
         @Nullable @Schema(description = "When it was last updated")
         Instant updatedAt,
 
-        @Nullable
-        @Schema(
-                description = "The pull request's reviewers besides its author, where each review stands; only open"
-                        + " work lists them")
+        @Nullable @Schema(description = "The pull request's reviewers besides its author, where each review stands")
         List<ReviewerDTO> reviewers,
 
-        @Nullable
-        @Schema(
-                description = "The member's teams the pull request asks for a review; only team review requests list"
-                        + " them")
+        @Nullable @Schema(description = "Teams asked to review. The personal review queue lists the member's teams.")
         List<TeamRefDTO> requestedTeams,
 
         @NonNull ProviderReference reference) {

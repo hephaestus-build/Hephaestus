@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,31 +43,18 @@ class TokenChecks {
         };
     }
 
-    /**
-     * Finds the ended connection that the token reaches. It asks in the given order, and it asks no further when the
-     * provider does not answer, because that one could be it.
-     *
-     * @param candidates at least one
-     * @throws ErrorResponseException as {@link #requireConfirmed}. If the token reaches none, it says why the first one
-     *     was refused
-     */
-    CheckedConnect.ReconnectSource requireOneConfirmed(IntegrationKind kind, List<Disconnected> candidates) {
-        Answer.Refused first = null;
-        for (Disconnected candidate : candidates) {
-            switch (ask(kind, candidate.question())) {
-                case Answer.Confirmed(var config, var account, var _) -> {
-                    return new CheckedConnect.ReconnectSource(
-                            new BearerToken(candidate.question().token(), null),
-                            candidate.connectionId(),
-                            Objects.requireNonNull(account, "A source has an account")
-                                    .name(),
-                            config);
-                }
-                case Answer.Refused refused -> first = first == null ? refused : first;
-                case Answer.Unanswered unanswered -> throw unanswered(unanswered, "connected nothing");
-            }
-        }
-        throw refused(Objects.requireNonNull(first, "No connection to ask for"));
+    CheckedConnect.ReconnectSource requireConfirmed(IntegrationKind kind, List<Disconnected> candidates, long id) {
+        var question = candidates.stream()
+                .filter(candidate -> candidate.connectionId() == id)
+                .findFirst()
+                .orElseThrow(() -> new InvalidInputException("Choose a disconnected connection in this workspace."))
+                .question();
+        var confirmed = requireConfirmed(kind, question, "connected nothing");
+        return new CheckedConnect.ReconnectSource(
+                new BearerToken(question.token(), null),
+                id,
+                Objects.requireNonNull(confirmed.account()),
+                confirmed.config());
     }
 
     private Answer ask(IntegrationKind kind, Question question) {

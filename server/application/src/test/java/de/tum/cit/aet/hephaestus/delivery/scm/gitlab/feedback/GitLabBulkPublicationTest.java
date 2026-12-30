@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -73,7 +74,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final String DRAFTS = "/api/v4/projects/group%2Fproject/merge_requests/42/draft_notes";
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
-            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 5L), "group/project!42", "c".repeat(40));
     private static final CommentTarget COMMAND =
             new CommentTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
@@ -148,7 +149,9 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         var replaced = writerFor(ScmFeedbackFixtures.resolver(), connection.credentials());
         var fenced = new AtomicInteger();
 
-        var result = replaced.postPackage(TARGET, publication(), (ids, done) -> fenced.incrementAndGet() > 0);
+        var original = ScmFeedbackFixtures.target(
+                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
+        var result = replaced.postPackage(original, publication(), (ids, done) -> fenced.incrementAndGet() > 0);
 
         assertThat(result.receipts()).hasSize(3).noneMatch(CopyReceipt::acknowledged);
         assertThat(provider.calls()).isEmpty();
@@ -182,7 +185,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldReportAnUnavailableTargetWithoutAnActiveGitLabConnection() {
-        var writer = writerFor(ScmFeedbackFixtures.resolver(), mock(StoredCredentials.class));
+        var writer = writerFor(ScmFeedbackFixtures.resolver(), new ConnectedWorkspaces());
         var publication = publication();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))

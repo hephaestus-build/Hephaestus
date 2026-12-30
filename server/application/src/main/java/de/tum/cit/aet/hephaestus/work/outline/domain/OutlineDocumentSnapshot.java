@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
@@ -37,7 +40,22 @@ public record OutlineDocumentSnapshot(
         @Nullable Instant deletedAt,
         @Nullable Integer bodyLength,
         @Nullable Long version,
-        @Nullable String createdBySubject) {
+        @Nullable String createdBySubject,
+        @Nullable Long outlineRevision,
+        @Nullable Instant publishedAt) {
+    /** The same words can be published again in a different place or under a different revision. */
+    public ItemVersion itemVersion(String hash) {
+        String observed = new CanonicalDigest()
+                .add(hash)
+                .add(documentId)
+                .add(collectionId)
+                .addNullable(parentDocumentId)
+                .addNullable(outlineRevision == null ? null : outlineRevision.toString())
+                .addNullable(outlineUpdatedAt == null ? null : outlineUpdatedAt.toString())
+                .hex();
+        return DocumentEvents.version(title, observed, archivedAt != null, createdBySubject);
+    }
+
     /** Whether the document has been tombstoned (removed upstream). Mirrors {@link OutlineDocument#isDeleted()}. */
     public boolean isDeleted() {
         return deletedAt != null;
@@ -64,6 +82,8 @@ public record OutlineDocumentSnapshot(
                 doc.getDeletedAt(),
                 doc.getBodyMarkdown() == null ? null : doc.getBodyMarkdown().length(),
                 doc.getVersion(),
-                doc.getCreatedBySubject());
+                doc.getCreatedBySubject(),
+                doc.getOutlineRevision(),
+                doc.getPublishedAt());
     }
 }

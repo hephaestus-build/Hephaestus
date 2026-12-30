@@ -92,31 +92,29 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     /** #5795 N9: the file holds live documents, and each document in it is a source of the turn. */
     @Test
-    void shouldGiveOnlyLiveDocumentsWhenNoDocumentMatchesTheQuestion() {
+    void shouldNotSubstituteUnrelatedDocumentsWhenNoDocumentMatchesTheQuestion() {
         UUID question = UUID.randomUUID();
         when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, question))
                 .thenReturn(Optional.of("something niche"));
         when(projection.searchDocuments(
-                        eq(WORKSPACE_ID), anyString(), eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
+                        eq(WORKSPACE_ID),
+                        eq(7L),
+                        anyString(),
+                        eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
                 .thenReturn(List.of());
-        var stored = new ArrayList<>(List.of(doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
-        for (long id = 0; id < DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS; id++)
-            stored.add(deleted("removed-" + id, 90L + id));
-        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(stored);
         var sources = new ArrayList<String>();
         Map<String, byte[]> files = new LinkedHashMap<>();
 
         provider.contribute(request(question, sources), files);
 
-        JsonNode root = objectMapper.readTree(Objects.requireNonNull(files.get("inputs/context/outline_docs.json")));
-        assertThat(root.path("documents").findValuesAsString("title")).containsExactly("Roadmap");
-        assertThat(root.path("hasMore").asBoolean()).isFalse();
-        assertThat(sources).containsExactly("41 inputs/context/outline_docs.json");
+        assertThat(files).isEmpty();
+        assertThat(sources).isEmpty();
+        verify(projection, never()).documentsForWorkspace(anyLong(), anyLong());
     }
 
     @Test
     void shouldWriteNoFileWhenEveryDocumentIsDeleted() {
-        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(List.of(deleted("removed", 90L)));
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L)).thenReturn(List.of(deleted("removed", 90L)));
         var sources = new ArrayList<String>();
         Map<String, byte[]> files = new LinkedHashMap<>();
 
@@ -128,7 +126,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void shouldGiveALiveDocumentWhoseBodyIsNotStored() {
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(withoutBody("archive", "Archive", false, 45L)));
         var sources = new ArrayList<String>();
         Map<String, byte[]> files = new LinkedHashMap<>();
@@ -239,7 +237,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         var many = IntStream.rangeClosed(0, DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS)
                 .mapToObj(index -> doc("Engineering", "doc-" + index, "Doc " + index, "Body."))
                 .toList();
-        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(many);
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L)).thenReturn(many);
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         provider.contribute(conversationRequest(), files);
@@ -251,7 +249,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void conversationPathEmitsSingleJsonArray() throws Exception {
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(
                         doc("Engineering", "onboarding-guide", "Onboarding Guide", "Welcome."),
                         doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
@@ -284,7 +282,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void conversationPathEmitsCollectionNameOnlyWhenCaptured() throws Exception {
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(
                         docWithCollectionName(
                                 "engineering", "Engineering Docs", "onboarding-guide", "Onboarding Guide", "Welcome."),
@@ -304,7 +302,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void conversationPathEmitsAuthorNameAndResolvedAccountId() throws Exception {
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(
                         authoredDoc(
                                 "Engineering",
@@ -334,7 +332,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void conversationPathEmitsTimestampsAndCollaborators() throws Exception {
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(
                         authoredDoc(
                                 "Engineering",
@@ -401,7 +399,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 "https://docs.example/doc/release-guide-abc123",
                 source,
                 44L);
-        when(projection.documentsForWorkspace(WORKSPACE_ID))
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L))
                 .thenReturn(List.of(linked, doc("Product", "roadmap", "Roadmap", "Q3 plans.")));
 
         Map<String, byte[]> files = new LinkedHashMap<>();
@@ -425,7 +423,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
     @Test
     void conversationPathWritesNothingWhenWorkspaceHasNoDocuments() {
-        when(projection.documentsForWorkspace(WORKSPACE_ID)).thenReturn(List.of());
+        when(projection.documentsForWorkspace(WORKSPACE_ID, 7L)).thenReturn(List.of());
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         provider.contribute(conversationRequest(), files);
@@ -457,7 +455,10 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, messageId))
                 .thenReturn(Optional.of("How do we deploy the webhook server?"));
         when(projection.searchDocuments(
-                        eq(WORKSPACE_ID), anyString(), eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
+                        eq(WORKSPACE_ID),
+                        eq(7L),
+                        anyString(),
+                        eq(DocumentCaptureSource.MAX_CONVERSATION_DOCUMENTS + 1)))
                 .thenReturn(List.of(doc("Ops", "deploy-guide", "Deploy Guide", "Steps.")));
 
         Map<String, byte[]> files = new LinkedHashMap<>();
@@ -468,6 +469,6 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
                 .path("documents");
         assertThat(root).hasSize(1);
         assertThat(root.get(0).get("slug").asString()).isEqualTo("deploy-guide");
-        verify(projection, never()).documentsForWorkspace(anyLong());
+        verify(projection, never()).documentsForWorkspace(anyLong(), anyLong());
     }
 }

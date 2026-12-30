@@ -110,8 +110,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                            30000 + id, '{"mode":"GITHUB_APP"}'
                     FROM added RETURNING workspace_id,id
                 )
-                INSERT INTO repository_to_monitor (workspace_id, connection_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
+                INSERT INTO repository_to_monitor (workspace_id, connection_id, provider_id, native_id, name_with_owner, generated_paths)
+                SELECT workspace_id, id, (SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
                 """);
         jdbc.execute("ANALYZE workspace, connection, repository_to_monitor");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))
@@ -366,7 +366,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(connection.getId());
         HeldTransaction deleting = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, recipient.getId());
-            jdbc.update("DELETE FROM connection WHERE id = ? AND workspace_id = ?", id, recipient.getId());
+            deleteConnection(recipient.getId(), id);
         });
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY));
@@ -393,7 +393,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(connection.getId());
         HeldTransaction deleting = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, source.getId());
-            jdbc.update("DELETE FROM connection WHERE id = ? AND workspace_id = ?", id, source.getId());
+            deleteConnection(source.getId(), id);
         });
         var receiving = CompletableFuture.supplyAsync(
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20011"), "deleted-app-source", BODY));
@@ -452,6 +452,14 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         return workspace;
     }
 
+    private void deleteConnection(long workspaceId, long connectionId) {
+        jdbc.update(
+                "DELETE FROM repository_to_monitor WHERE workspace_id = ? AND connection_id = ?",
+                workspaceId,
+                connectionId);
+        jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND id = ?", workspaceId, connectionId);
+    }
+
     private Workspace workspace(String slug, long installation) {
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces,
@@ -460,7 +468,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 installation);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(installation);
         monitor.setNameWithOwner(LOGIN + "/app");
         monitors.save(monitor);

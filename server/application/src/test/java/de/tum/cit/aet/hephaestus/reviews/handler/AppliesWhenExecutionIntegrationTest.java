@@ -481,7 +481,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         when(files.prepare(eq(job), any(), any(), any(), any())).thenAnswer(call -> {
             PreparedEvidence evidence = call.getArgument(1);
             var capture = mapper.createObjectNode();
-            capture.set("manifest", mapper.valueToTree(evidence.manifest()));
+            if (evidence.manifest() != null)
+                capture.set(
+                        "sourceSummary", mapper.valueToTree(evidence.manifest().retained()));
             capture.set("readiness", mapper.valueToTree(call.getArgument(2)));
             capture.set("index", mapper.readTree(evidence.files().get(SandboxLayout.PRACTICES_PREFIX + "index.json")));
             job.setCapture(capture);
@@ -663,7 +665,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
         assertThat(practice.getReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
         var manifest = Objects.requireNonNull(mapper.treeToValue(
-                Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.Retained.class));
+                Objects.requireNonNull(job.getCapture()).path("sourceSummary"), JobFolderIndex.Retained.class));
         var kinds = Set.of(
                 ReviewThreadContentSource.KIND,
                 PullRequestContentSource.COMMENTS,
@@ -855,7 +857,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         .isEmpty())
                 .isTrue();
         assertThat(Objects.requireNonNull(job.getCapture())
-                        .path("manifest")
+                        .path("sourceSummary")
                         .path("sources")
                         .get(0)
                         .path("state")

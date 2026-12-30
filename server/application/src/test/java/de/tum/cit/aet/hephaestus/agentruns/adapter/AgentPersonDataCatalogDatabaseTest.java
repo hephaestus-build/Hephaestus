@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
+import de.tum.cit.aet.hephaestus.work.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -63,12 +64,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
 class AgentPersonDataCatalogDatabaseTest {
+    private static SourceItems sources(NamedParameterJdbcTemplate jdbc) {
+        return new SourceItemsAdapter(jdbc, new OutlineDocumentImportsAdapter(jdbc));
+    }
+
     @Test
     void shouldFindTheReviewedSourceAndItsRemovedChildButNotASecondGeneration() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        var sources = new SourceItemsAdapter(jdbc);
+        var sources = sources(jdbc);
         var ids = List.of(992109L);
         var catalog = catalog(jdbc, sources);
         var jobs = catalog.contributors().stream()
@@ -76,6 +81,13 @@ class AgentPersonDataCatalogDatabaseTest {
                 .findFirst()
                 .orElseThrow();
         var child = "00000000-0000-0000-0000-000000992112";
+        // The review mirror is gone. Its removed item still identifies its parent for erasure.
+        assertThat(jdbc.getJdbcTemplate().queryForList("""
+                SELECT p.connection_id FROM item c
+                JOIN item p ON (p.workspace_id,p.id)=(c.workspace_id,c.parent_id)
+                WHERE c.workspace_id=992101 AND c.id=5 AND c.removed_at IS NOT NULL
+                  AND c.connection_id IS NULL AND c.source_tool IS NULL
+                """, Long.class)).containsExactly(992700L);
         var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
         assertThat(jobs.select(person).rows())
                 .containsExactlyInAnyOrderElementsOf(jobKeys(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
@@ -95,10 +107,23 @@ class AgentPersonDataCatalogDatabaseTest {
                 .containsExactly(child);
 
         jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at) VALUES
-                    (993701,992101,'docs.document',992109,4,now(),now()),
-                    (993702,992101,'chat.thread',992109,993701,now(),null),
-                    (993703,992201,'chat.thread',992109,null,now(),null)
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at,connection_id,source_tool)
+                SELECT 993701,workspace_id,'chat.thread',992110,id,now(),now(),connection_id,source_tool
+                FROM item WHERE workspace_id=992101 AND id=4
+                """);
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)
+                SELECT 993702,workspace_id,'chat.thread',992109,id,now(),connection_id,source_tool
+                FROM item WHERE workspace_id=992101 AND id=993701
+                """);
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO item(id,workspace_id,kind,source_id,created_at) VALUES
+                    (993703,992201,'chat.thread',992109,now()),
+                    (993704,992101,'docs.document',992109,now())
+                """);
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at)
+                VALUES (993705,992101,'chat.thread',992111,5,now(),now())
                 """);
         assertThat(sources.find(ids, List.of(), List.of()))
                 .containsExactlyInAnyOrder(
@@ -106,7 +131,8 @@ class AgentPersonDataCatalogDatabaseTest {
                         new Match(992101, 4, true),
                         new Match(992101, 5, false),
                         new Match(992101, 993701, false));
-        assertThat(sources.find(ids, List.of(), ids))
+        assertThat(sources.find(List.of(), List.of(), ids)).isEmpty();
+        assertThat(sources.find(ids, List.of(992110L), ids))
                 .containsExactlyInAnyOrder(
                         new Match(992101, 3, true),
                         new Match(992101, 4, true),
@@ -115,6 +141,15 @@ class AgentPersonDataCatalogDatabaseTest {
                         new Match(992101, 993702, false));
         assertThat(sources.find(List.of(), ids, List.of()))
                 .containsExactlyInAnyOrder(new Match(992101, 993702, true), new Match(992201, 993703, true));
+
+        // A live child must still match its parent's connection.
+        assertThat(jdbc.getJdbcTemplate().update("""
+                UPDATE item SET removed_at=NULL
+                WHERE workspace_id=992101 AND id=5 AND connection_id IS NULL AND removed_at IS NOT NULL
+                """)).isOne();
+        assertThat(sources.find(ids, List.of(), List.of()))
+                .extracting(Match::itemId)
+                .containsExactlyInAnyOrder(3L, 4L, 993701L);
     }
 
     @Test
@@ -125,7 +160,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var cancellation = mock(ReviewJobCancellation.class);
-        var noAcknowledgement = catalog(jdbc, new SourceItemsAdapter(jdbc));
+        var noAcknowledgement = catalog(jdbc, sources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         plain.update("""
@@ -161,7 +196,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 cancellation,
                 mock(ReviewJobSettlement.class),
                 runs,
-                new ReviewPersonalSources(jdbc, new SourceItemsAdapter(jdbc)),
+                new ReviewPersonalSources(jdbc, sources(jdbc)),
                 products,
                 new ReportPersonalSources(jdbc));
         var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
@@ -248,7 +283,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
-        var catalog = catalog(jdbc, new SourceItemsAdapter(jdbc));
+        var catalog = catalog(jdbc, sources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), List.of(992109L));
         var jobs = catalog.contributors().stream()
                 .filter(store -> store.store().equals("review_job"))
@@ -376,7 +411,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
-        var catalog = catalog(jdbc, new SourceItemsAdapter(jdbc));
+        var catalog = catalog(jdbc, sources(jdbc));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
         Long workspace = plain.queryForObject("SELECT workspace_id FROM review_job WHERE id=?", Long.class, job);
@@ -444,7 +479,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 cancellation,
                 settlement,
                 mock(AgentRuns.class),
-                new ReviewPersonalSources(jdbc, new SourceItemsAdapter(jdbc)),
+                new ReviewPersonalSources(jdbc, sources(jdbc)),
                 products(jdbc, JsonMapper.builder().build(), mock(FeedbackResultErasure.class)),
                 new ReportPersonalSources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));

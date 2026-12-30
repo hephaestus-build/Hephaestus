@@ -176,12 +176,17 @@ The owner can bypass the row policies on its tables, except on a table that forc
 The chart's default privileges give `hephaestus_app` EXECUTE on each routine that `hephaestus_owner` creates in `public`.
 When a migration adds a definer function, the server can call it immediately.
 
+The role setup of the chart does not change the rights of `hephaestus_app` on an object that `hephaestus_owner` owns.
+Thus, a right that a migration gives or revokes stays until another migration changes it.
+
 Add a definer function only for a narrow job that must cross such a boundary.
 To add one:
 
 1. Set `SET search_path = pg_catalog, pg_temp` on the function.
-2. Revoke EXECUTE from `PUBLIC`, as `maintain_auth_event_partitions` does.
-3. Add its schema-qualified signature to `DefinerFunctionAllowlistDatabaseTest`.
+2. Revoke EXECUTE from `PUBLIC`.
+   If the server calls the function, grant EXECUTE to `hephaestus_app`.
+   If only a trigger or another definer function uses it, revoke EXECUTE from `hephaestus_app` too.
+3. If the server calls it, add its schema-qualified signature to `DefinerFunctionAllowlistDatabaseTest`.
 
 That test fails if the application role can call a definer function that the list does not name.
 It also fails if a listed function has another owner or another search path, or if `PUBLIC` can call it.

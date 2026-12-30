@@ -47,6 +47,7 @@ public record SlackMonitoredChannelDTO(
         if (team != null
                 && team.workspaceId() == channel.getWorkspaceId()
                 && !team.teamId().isBlank()
+                && Long.valueOf(team.connection().connectionId()).equals(channel.getConnectionId())
                 && team.teamId().equals(channel.getSlackTeamId())) {
             var origin = ProviderReference.Origin.connection(
                     team.connection().connectionId(), team.connection().kind(), null);

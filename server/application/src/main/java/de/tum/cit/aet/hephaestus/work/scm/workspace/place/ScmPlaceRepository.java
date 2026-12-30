@@ -1,0 +1,121 @@
+package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
+
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+/** Who is in an organization or a team of the shared mirror. The caller proves that the workspace may name each id. */
+interface ScmPlaceRepository extends Repository<User, Long> {
+    /** The account that linked this one, also of a person who left or is being removed: the caller withholds by it. */
+    String ACCOUNT = """
+            u.id AS userId, u.provider_id AS providerId, u.login AS login, u.name AS name,
+            u.avatar_url AS avatarUrl, u.html_url AS htmlUrl,
+            (u.type = 'BOT' OR EXISTS (SELECT 1 FROM activity_automation machine
+                WHERE machine.workspace_id = :workspaceId AND machine.user_id = u.id)) AS automated,
+            (SELECT i.account_id FROM standing_link_view i WHERE i.provider_id = u.provider_id AND i.provider_team_id = ''
+                AND i.provider_user_key = CAST(u.native_id AS text)) AS accountId
+        """;
+
+    interface Account {
+        long getUserId();
+
+        long getProviderId();
+
+        String getLogin();
+
+        @Nullable
+        String getName();
+
+        @Nullable
+        String getAvatarUrl();
+
+        @Nullable
+        String getHtmlUrl();
+
+        boolean getAutomated();
+
+        @Nullable
+        Long getAccountId();
+    }
+
+    interface Held extends Account {
+        boolean getRoot();
+
+        long getPlaceId();
+
+        @Nullable
+        String getNativeRole();
+
+        @Nullable
+        String getOrigin();
+
+        /** The provider's own id of the group. */
+        @Nullable
+        Long getGrantedBy();
+
+        @Nullable
+        Instant getExpiresAt();
+    }
+
+    interface PlaceId {
+        boolean getRoot();
+
+        long getPlaceId();
+    }
+
+    String HELD = """
+        WITH held AS (
+            SELECT TRUE AS root, organization_id AS place_id, user_id, native_role, membership_origin AS origin,
+                granted_by_group_id, expires_at FROM organization_membership
+            UNION ALL
+            SELECT FALSE, team_id, user_id, native_role, membership_origin, granted_by_group_id, expires_at
+            FROM team_membership
+            UNION ALL
+            SELECT FALSE, team_id, user_id, native_role, 'INHERITED', granted_by_group_id, expires_at
+            FROM team_inherited_member
+        )
+        """;
+    // The provider ends a membership at its date. The next sync only removes the row.
+    String CURRENT = " (h.expires_at IS NULL OR h.expires_at > now()) ";
+
+    @Query(
+            value = HELD + "SELECT h.root AS root, h.place_id AS placeId, h.native_role AS nativeRole,"
+                    + " h.origin AS origin, h.granted_by_group_id AS grantedBy, h.expires_at AS expiresAt, " + ACCOUNT
+                    + """
+        FROM held h JOIN "user" u ON u.id = h.user_id
+        WHERE ((h.root AND h.place_id = ANY(CAST(:organizations AS bigint[])))
+            OR (NOT h.root AND h.place_id = ANY(CAST(:teams AS bigint[]))))
+          AND u.type IN ('USER', 'BOT') AND""" + CURRENT,
+            nativeQuery = true)
+    List<Held> members(long workspaceId, Long[] organizations, Long[] teams);
+
+    /** The organizations and teams that hold one of these accounts. */
+    @Query(value = HELD + """
+        SELECT DISTINCT h.root AS root, h.place_id AS placeId
+        FROM held h JOIN "user" u ON u.id = h.user_id
+        JOIN standing_link_view i ON i.provider_id = u.provider_id AND i.provider_team_id = ''
+            AND i.provider_user_key = CAST(u.native_id AS text)
+        JOIN member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
+        WHERE m.account_id = :accountId AND u.type = 'USER' AND""" + CURRENT, nativeQuery = true)
+    List<PlaceId> placesOf(long workspaceId, long accountId);
+
+    /** Who acted in these repositories, or stands on their open work. */
+    @Query(value = """
+        WITH actor AS (
+            SELECT e.actor_id AS id FROM activity_event e
+            WHERE e.workspace_id = :workspaceId AND e.repository_id = ANY(CAST(:repositories AS bigint[]))
+            UNION SELECT w.author_id FROM issue w
+            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
+            UNION SELECT a.user_id FROM issue w JOIN issue_assignee a ON a.issue_id = w.id
+            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
+            UNION SELECT q.user_id FROM issue w JOIN pull_request_requested_reviewers q ON q.pull_request_id = w.id
+            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
+        )
+        SELECT""" + " " + ACCOUNT + """
+        FROM actor JOIN "user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
+        """, nativeQuery = true)
+    List<Account> actors(long workspaceId, Long[] repositories);
+}

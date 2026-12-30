@@ -16,6 +16,8 @@ class CommandAnswerOwner implements MessageOwner {
 
     @Override
     public boolean mayGo(long workspaceId, Message.Place place) {
-        return evidence.work(workspaceId, place.itemId()).isPresent();
+        return evidence.work(workspaceId, place.itemId())
+                .filter(work -> work.connectionId() == place.connectionId())
+                .isPresent();
     }
 }

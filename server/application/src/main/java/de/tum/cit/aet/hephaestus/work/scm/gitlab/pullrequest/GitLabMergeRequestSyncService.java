@@ -646,10 +646,10 @@ public class GitLabMergeRequestSyncService {
 
         // One REST request per merge request that moved: the closes-issues route is the only place
         // GitLab states the links, and a merge request that did not change did not change them.
-        List<Integer> closingIssueNumbers = null;
+        List<GitLabClosingIssueClient.IssueRef> closingIssues = null;
         Integer iid = parseIid(fields.iid());
         if (iid != null && mergeRequestProcessor.closingIssuesStale(repository, iid, fields.updatedAt())) {
-            closingIssueNumbers = closingIssueClient.closesIssues(scopeId, repository.getNativeId(), iid);
+            closingIssues = closingIssueClient.closesIssues(scopeId, repository.getNativeId(), iid);
         }
 
         var approvalRows = iid != null
@@ -706,7 +706,7 @@ public class GitLabMergeRequestSyncService {
                 syncParticipants,
                 milestone,
                 headPipeline,
-                closingIssueNumbers,
+                closingIssues,
                 approvalRows);
         GitLabItemWrite<PullRequest> write = RefusedReviewRetry.run(() -> admission.write(
                         read,
@@ -1296,7 +1296,8 @@ public class GitLabMergeRequestSyncService {
 
         if (!reachedEnd) {
             log.warn(
-                    "Reviewer follow-up pagination stopped before the list ended, keeping the stored reviewers: context={}",
+                    "Reviewer follow-up pagination stopped before the list ended, keeping the stored reviewers:"
+                            + " context={}",
                     context);
             return null;
         }
@@ -1400,7 +1401,8 @@ public class GitLabMergeRequestSyncService {
 
         if (!reachedEnd) {
             log.warn(
-                    "Approver follow-up pagination stopped before the list ended, keeping the stored approvals: context={}",
+                    "Approver follow-up pagination stopped before the list ended, keeping the stored approvals:"
+                            + " context={}",
                     context);
             return null;
         }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ public class WorkspaceRepositoryMonitorsAdapter
         implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
     private final SyncedWorkspaces workspaces;
+    private final RepositorySourceLocks locks;
 
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {
@@ -32,16 +35,16 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
-    public Set<Long> monitoredNativeIds(long workspaceId) {
-        return monitors.findActiveMonitors(workspaceId).stream()
+    public Set<Long> monitoredNativeIds(long workspaceId, long connectionId) {
+        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .map(RepositoryToMonitor::getNativeId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
     }
 
     @Override
-    public List<String> monitoredNames(long workspaceId, Set<Long> nativeIds) {
-        return monitors.findActiveMonitors(workspaceId).stream()
+    public List<String> monitoredNames(long workspaceId, long connectionId, Set<Long> nativeIds) {
+        return monitors.findActiveMonitors(workspaceId, connectionId).stream()
                 .filter(monitor -> nativeIds.contains(monitor.getNativeId()))
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .sorted()
@@ -130,7 +133,10 @@ public class WorkspaceRepositoryMonitorsAdapter
         monitor.setNativeId(nativeId);
         if (workspaces.find(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         monitor.setWorkspaceId(workspaceId);
+        long providerId = locks.lockProviderId(workspaceId, connectionId)
+                .orElseThrow(() -> new EntityNotFoundException("Repository source", connectionId));
         monitor.setConnectionId(connectionId);
+        monitor.setProviderId(providerId);
         return monitors.saveAndFlush(monitor);
     }
 
@@ -156,8 +162,11 @@ public class WorkspaceRepositoryMonitorsAdapter
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void clear(long workspaceId) {
-        monitors.deleteAll(monitors.findByWorkspaceId(workspaceId));
+    public void clear(long workspaceId, @Nullable Long connectionId) {
+        monitors.deleteAll(
+                connectionId == null
+                        ? monitors.findByWorkspaceId(workspaceId)
+                        : monitors.findByWorkspaceIdAndConnectionId(workspaceId, connectionId));
         monitors.flush();
     }
 

@@ -14,7 +14,7 @@ public class ScmPullRequestItems implements PullRequestItems {
     private final ItemIndexService items;
 
     @Override
-    public Optional<ItemRef> find(long workspaceId, long pullRequestId) {
-        return items.findSource(workspaceId, ScmItemEvents.PULL_REQUEST.value(), pullRequestId);
+    public Optional<ItemRef> find(long workspaceId, long connectionId, long pullRequestId) {
+        return items.findOnConnection(workspaceId, connectionId, ScmItemEvents.PULL_REQUEST.value(), pullRequestId);
     }
 }

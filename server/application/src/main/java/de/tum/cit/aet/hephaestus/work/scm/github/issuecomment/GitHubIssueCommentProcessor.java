@@ -214,7 +214,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             issue = createMinimalParentEntityWithRetry(issueDto, context);
             if (issue == null) {
                 log.warn(
-                        "Skipped comment processing: reason=failedToCreateParent, repoId={}, issueNumber={}, commentId={}",
+                        "Skipped comment processing: reason=failedToCreateParent, repoId={}, issueNumber={},"
+                                + " commentId={}",
                         context.repository().getId(),
                         issueDto.number(),
                         dto.id());
@@ -331,6 +332,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     eventPublisher.publishEvent(new SyncedReviewCommand(
                             IntegrationKind.GITHUB,
                             context.scopeId(),
+                            read.connectionId(),
                             issueId,
                             providerId,
                             authorId,
@@ -525,7 +527,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         populateBaseIssueFields(issue, dto, repository, context);
         Issue saved = issueRepository.save(issue);
         log.info(
-                "Created stub Issue from comment webhook (will be hydrated by issue webhook or sync): issueId={}, issueNumber={}, repoName={}",
+                "Created stub Issue from comment webhook (will be hydrated by issue webhook or sync): issueId={},"
+                        + " issueNumber={}, repoName={}",
                 saved.getId(),
                 saved.getNumber(),
                 repository.getNameWithOwner());
@@ -564,7 +567,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
         PullRequest saved = pullRequestRepository.save(pr);
         log.info(
-                "Created stub PullRequest from comment webhook (will be hydrated by PR webhook or sync): prId={}, prNumber={}, repoName={}",
+                "Created stub PullRequest from comment webhook (will be hydrated by PR webhook or sync): prId={},"
+                        + " prNumber={}, repoName={}",
                 saved.getId(),
                 saved.getNumber(),
                 repository.getNameWithOwner());
@@ -631,8 +635,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
      */
     private Issue.@Nullable State convertState(@Nullable String state) {
         if (state == null) {
-            log.warn(
-                    "Issue state is null when creating stub from comment webhook, defaulting to OPEN. This may indicate missing data in webhook payload.");
+            log.warn("Issue state is null when creating stub from comment webhook, defaulting to OPEN. This may"
+                    + " indicate missing data in webhook payload.");
             return Issue.State.OPEN;
         }
         return switch (state.toUpperCase(Locale.ROOT)) {

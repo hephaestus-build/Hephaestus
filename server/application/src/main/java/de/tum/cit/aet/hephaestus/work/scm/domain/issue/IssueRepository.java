@@ -162,7 +162,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, RepositoryToMonitor m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         """;
 
@@ -221,7 +221,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND EXISTS (
                 SELECT 1 FROM RepositoryToMonitor m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId,
+                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId,
                         i.repository.nativeId, i.repository.providerId) = true
             )
         """)
@@ -504,14 +504,14 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             parent_issue_id, sub_issues_total, sub_issues_completed, sub_issues_percent_completed,
             issue_type
         )
-        SELECT
+        VALUES (
             :nativeId, :providerId, :number, :title, :body, :state, :stateReason, :htmlUrl,
             COALESCE(:isLocked, false), :nativeState, CASE WHEN CAST(:nativeState AS text) IS NOT NULL THEN CAST(:lastSyncAt AS timestamptz) END,
             :closedAt, :commentsCount, :lastSyncAt, :createdAt, :updatedAt,
             :authorId, :repositoryId, :milestoneId, :issueTypeId,
             :parentIssueId, :subIssuesTotal, :subIssuesCompleted, :subIssuesPercentCompleted,
             'ISSUE'
-        WHERE EXISTS (SELECT 1 FROM repository r WHERE r.id=:repositoryId AND r.provider_id=:providerId)
+        )
         ON CONFLICT (repository_id, issue_type, number) WHERE NOT retired DO UPDATE SET
             title = EXCLUDED.title,
             body = EXCLUDED.body,
@@ -522,6 +522,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             html_url = EXCLUDED.html_url,
             is_locked = COALESCE(:isLocked, issue.is_locked),
             closed_at = EXCLUDED.closed_at,
+            closed_by_id = CASE WHEN date_trunc('second', issue.closed_at) = date_trunc('second', EXCLUDED.closed_at)
+                THEN issue.closed_by_id END,
             comments_count = COALESCE(:commentsCount, issue.comments_count),
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = EXCLUDED.updated_at,

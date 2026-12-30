@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview.State;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -174,7 +175,19 @@ class OpenWorkServiceTest extends BaseUnitTest {
         };
     }
 
-    private static ReviewRequest request(User reviewer, @Nullable ReviewState stated) {
+    @Test
+    void shouldKeepTheRequestAlongsideTheVerdictOnASourceThatListsBoth() {
+        var reviews = List.of(review(1, zoe, State.APPROVED, DAY.plusSeconds(5)));
+        assertThat(OpenWorkService.reviewersOf(page, ada, reviews, List.of(request(zoe, null)), true))
+                .singleElement()
+                .satisfies(reviewer -> {
+                    assertThat(reviewer.state()).isEqualTo(ReviewerState.APPROVED);
+                    assertThat(reviewer.requestedAt()).isEqualTo(DAY);
+                    assertThat(reviewer.requestedBy()).isEqualTo(UserInfoDTO.fromUser(ada, page));
+                });
+    }
+
+    private ReviewRequest request(User reviewer, @Nullable ReviewState stated) {
         return new ReviewRequest() {
             @Override
             public Long getPullRequestId() {
@@ -189,6 +202,16 @@ class OpenWorkServiceTest extends BaseUnitTest {
             @Override
             public @Nullable ReviewState getReviewState() {
                 return stated;
+            }
+
+            @Override
+            public Instant getRequestedAt() {
+                return DAY;
+            }
+
+            @Override
+            public User getRequestedBy() {
+                return ada;
             }
         };
     }

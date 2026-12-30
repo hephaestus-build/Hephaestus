@@ -11,9 +11,10 @@ import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class MemberWorkSources {
+public class MemberWorkSources {
     private final IdentityProviderLookup.WorkspaceSources connections;
     private final BoardSubmissions submissions;
     private final BoardReviewChoices choices;
@@ -33,23 +34,24 @@ class MemberWorkSources {
 
     public Map<IntegrationKind, List<ProviderReference>> visible(long workspaceId, long accountId) {
         var sources = new HashMap<IntegrationKind, List<ProviderReference>>();
-        var readable = access.confirmedProviders(workspaceId, accountId);
+        var readable = access.confirmedByConnection(workspaceId, accountId);
         var links = identities.activeLinksForAccount(accountId);
-        var ids = new HashSet<>(readable);
-        links.forEach(link -> ids.add(link.providerId()));
+        var ids = links.stream()
+                .map(AccountIdentityQuery.IdentityView::providerId)
+                .collect(Collectors.toSet());
         var byId = providers.requireByIds(ids);
         var current = connections.activeSources(workspaceId);
         for (var source : current) {
-            if (current.stream()
-                    .anyMatch(other -> other.connectionId() != source.connectionId()
-                            && other.type() == source.type()
-                            && other.origin().equals(source.origin())
-                            && other.teamId().equals(source.teamId()))) continue;
             var kind = IntegrationKind.of(source.type());
             if (kind == null) continue;
             boolean visible = kind.family() == IntegrationFamily.SCM
-                    ? readable.stream().anyMatch(id -> matches(byId.get(id), source))
+                    ? !readable.getOrDefault(source.connectionId(), Set.of()).isEmpty()
                     : !source.teamId().isBlank()
+                            && current.stream()
+                                    .noneMatch(other -> other.connectionId() != source.connectionId()
+                                            && other.type() == source.type()
+                                            && other.origin().equals(source.origin())
+                                            && other.teamId().equals(source.teamId()))
                             && links.stream()
                                     .anyMatch(link -> source.teamId().equals(link.providerTeamId())
                                             && matches(byId.get(link.providerId()), source));

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.basis;
 public enum SourceKind {
     ENTRY,
     OUTLINE_DOCUMENT,
+    /** A workspace item ID, independent of the adapter's mirror row number. */
+    DOCUMENT_ITEM,
     REPOSITORY,
     GOAL,
     /** A person who had a role on a work item when the attempt read it. */

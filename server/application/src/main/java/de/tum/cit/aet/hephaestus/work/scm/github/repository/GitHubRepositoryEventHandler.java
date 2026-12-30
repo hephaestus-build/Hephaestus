@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
@@ -166,10 +165,11 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
         log.info("Processing repository deletion: repoName={}, installationId={}", safeFullName, installationId);
 
         // The event of an installation also reaches a workspace that is connected with a token.
-        if (workspaceId != null && nativeId != null) {
+        if (workspaceId != null) {
+            if (delivery.connectionId() == null || nativeId == null) return;
             monitors.removeDeletedRepository(
                     workspaceId,
-                    IntegrationKind.GITHUB,
+                    delivery.connectionId(),
                     identityProviders
                             .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                             .orElse(null),
@@ -275,7 +275,8 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
 
         if (nativeId == null && previousNameWithOwner == null) {
             log.warn(
-                    "Cannot process repository {} - payload carries neither a repository id nor a previous name: newRepoName={}",
+                    "Cannot process repository {} - payload carries neither a repository id nor a previous name:"
+                            + " newRepoName={}",
                     event.action(),
                     safeNewFullName);
             return;

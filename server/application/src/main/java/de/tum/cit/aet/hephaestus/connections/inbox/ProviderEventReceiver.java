@@ -148,7 +148,7 @@ public class ProviderEventReceiver {
             store.boundStatements(STATEMENT_TIMEOUT);
             return switch (connections.recipients(kind, event)) {
                 case Recipients.Installation(String serverUrl) ->
-                    store.store(List.of(arrival(null, kind, event, deliveryKey, serverUrl, 0, stored, body)));
+                    store.store(List.of(arrival(null, null, kind, event, deliveryKey, serverUrl, 0, stored, body)));
                 case Recipients.Connections(var active, var refusals) -> {
                     refusals.forEach(reason -> rejected(provider, reason));
                     List<Arrival> arrivals = new ArrayList<>();
@@ -157,6 +157,7 @@ public class ProviderEventReceiver {
                     for (var connection : active) {
                         var arrival = arrival(
                                 connection.workspaceId(),
+                                connection.id(),
                                 kind,
                                 event,
                                 deliveryKey,
@@ -185,6 +186,7 @@ public class ProviderEventReceiver {
 
     private static Arrival arrival(
             @Nullable Long workspaceId,
+            @Nullable Long connectionId,
             IntegrationKind kind,
             VerifiedEvent event,
             String deliveryKey,
@@ -214,7 +216,7 @@ public class ProviderEventReceiver {
                 event.subject(),
                 deliveryKey,
                 event.onlyRemoves(),
-                new ProviderEvent.Details(serverUrl, sender, event.about(), traceContext),
+                new ProviderEvent.Details(serverUrl, sender, event.about(), traceContext, connectionId),
                 body);
     }
 

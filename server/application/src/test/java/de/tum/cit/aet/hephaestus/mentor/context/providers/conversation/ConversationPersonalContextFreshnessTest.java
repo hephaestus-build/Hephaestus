@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -48,7 +49,7 @@ class ConversationPersonalContextFreshnessTest extends BaseUnitTest {
                 when(queries.fetchUserCounts(
                                 eq(1L), eq(2L), any(Instant.class), any(Instant.class), any(Instant.class)))
                         .thenReturn(Optional.of(new ConversationUserCounts(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)));
-                yield new UserContentSource(accounts, queries, mapper);
+                yield new UserContentSource(accounts, queries, mapper, Clock.systemUTC());
             }
             case WORKSPACE -> {
                 var workspaces = mock(Workspaces.class);

@@ -20,6 +20,7 @@ public class JobPreparationException extends RuntimeException {
         REVIEW_RANGE_UNAVAILABLE,
         INPUT_CONTRACT_INVALID,
         REQUIRED_SOURCE_COLLECTION_FAILED,
+        COPY_EXPIRED,
         /** A required source is larger than its capture limit. */
         REQUIRED_SOURCE_TOO_LARGE,
         WORKSPACE_RENDERING_FAILED,

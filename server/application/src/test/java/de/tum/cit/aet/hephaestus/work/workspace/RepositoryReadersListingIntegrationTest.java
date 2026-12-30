@@ -711,6 +711,53 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(generation);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void onlyTheMatchingConnectionWaitsForTheAnswer(boolean listing) {
+        var monitor = monitor("locked-source");
+        var other = monitor("unrelated-source");
+        var read = read(monitor);
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> {
+                            if (listing) {
+                                provider.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
+                            } else {
+                                confirm(observations, read, true);
+                            }
+                            return true;
+                        },
+                        listing ? "store_repository_readers" : "store_repository_observation"),
+                Tx.running(() -> transactions.execute(status -> {
+                    assertThat(jdbc.queryForList("""
+                            SELECT id FROM connection WHERE id IN (?, ?) FOR UPDATE SKIP LOCKED
+                            """, Long.class, monitor.getConnectionId(), other.getConnectionId()))
+                            .containsExactly(other.getConnectionId());
+                    assertThat(jdbc.queryForList(
+                                    "SELECT id FROM identity_provider WHERE id = ? FOR NO KEY UPDATE NOWAIT",
+                                    Long.class,
+                                    gitHub))
+                            .containsExactly(gitHub);
+                    return jdbc.update(
+                            "UPDATE connection SET state='DISCONNECTED' WHERE id=?", monitor.getConnectionId());
+                })));
+        assertThat(met.secondWaited()).isTrue();
+    }
+
+    @Test
+    void onlyARegisteredProviderCanStartTheClockForAnUnconnectedWorkspace() {
+        var monitor = monitor("no-active-source");
+        long workspace = scope(monitor);
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", workspace);
+
+        var inactive = observations.capture(workspace, gitHub, monitor.getConnectionId(), null);
+        assertThat(inactive.credential()).isNull();
+        assertThat(inactive.requestedAt()).isAfter(Instant.EPOCH);
+        var unknown = observations.capture(workspace, -1L, monitor.getConnectionId(), null);
+        assertThat(unknown.credential()).isNull();
+        assertThat(unknown.requestedAt()).isEqualTo(Instant.EPOCH);
+    }
+
     /** Each change of the access that a proof was made with, and the change that gives the same access again. */
     enum AccessChange {
         CREDENTIAL("credentials_generation = credentials_generation + 1", "display_name = 'Same credential'"),
@@ -729,6 +776,30 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         AccessChange(String change, String undo) {
             this.change = change;
             this.undo = undo;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldCheckTheConnectionAgainAfterWaitingForAChange(AccessChange access) {
+        for (boolean listing : List.of(false, true)) {
+            var monitor = monitor("waiting-" + (listing ? "listing" : "observation"));
+            var read = read(monitor);
+            String change = "UPDATE connection SET " + access.change + " WHERE workspace_id = ?";
+            var met = meetings.meet(
+                    Tx.stopping(() -> transactions.execute(status -> jdbc.update(change, scope(monitor))), change),
+                    Tx.running(() -> {
+                        if (listing) {
+                            provider.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
+                        } else {
+                            confirm(observations, read, true);
+                        }
+                        return true;
+                    }));
+            assertThat(met.secondWaited()).isTrue();
+            assertThat(generation(monitor)).isEqualTo(read.generation());
+            assertThat(readers(monitor)).isEmpty();
+            assertThat(countsAsPublic(monitor)).isFalse();
         }
     }
 
@@ -802,8 +873,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                         Long.class,
                         workspace))
                 .containsExactly(1L, 1L);
-        assertThat(Objects.requireNonNull(read(monitor).credential()).connectionId())
+        assertThat(read(monitor).credential()).isNull();
+        var replacement = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspaces.findById(workspace).orElseThrow(), Objects.requireNonNull(second),
+                monitor.getNameWithOwner(), monitor.getNativeId()));
+        assertThat(Objects.requireNonNull(read(replacement).credential()).connectionId())
                 .isEqualTo(second);
+        assertThat(monitorsListing(replacement, 11L)).isEmpty();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         assertThat(monitorsListing(monitor, 11L)).isEmpty();
     }

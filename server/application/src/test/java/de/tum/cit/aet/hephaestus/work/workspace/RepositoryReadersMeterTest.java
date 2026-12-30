@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
@@ -17,6 +18,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,15 @@ class RepositoryReadersMeterTest {
     }
 
     @Test
+    void shouldIgnoreAnEndedConnectionsWaitWhenAnotherSourceStillReadsTheSamePath() {
+        measure(
+                Set.of(),
+                proof(1L, 15L, LISTED, ProofState.PENDING, ProofReason.AWAITING_READERS, 9),
+                pending(LISTED, 2));
+        assertThat(waitingSeconds()).isCloseTo((double) Duration.ofDays(2).toSeconds(), within(60.0));
+    }
+
+    @Test
     void shouldStillCountARepositoryThatTheSyncListsKeepOutByItsProof() {
         measure(Set.of(LISTED), pending(KEPT_OUT, 9), pending(LISTED, 2), proven(LISTED, 1));
 
@@ -76,9 +87,12 @@ class RepositoryReadersMeterTest {
         when(monitors.findReadersProofs()).thenReturn(List.of(proofs));
         var accounts = mock(WorkspaceProviderAccounts.class);
         when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
+        var sources = mock(ConnectionStatus.class);
+        when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
                         monitors,
                         accounts,
+                        sources,
                         new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
                         registry)
                 .measure();
@@ -108,11 +122,17 @@ class RepositoryReadersMeterTest {
     /** The other time of the row is much older, so that a test sees when the meter reads the wrong one. */
     private static MonitoredReadersProof proof(
             long workspaceId, String repository, ProofState state, ProofReason reason, int days) {
+        return proof(workspaceId, workspaceId + 10, repository, state, reason, days);
+    }
+
+    private static MonitoredReadersProof proof(
+            long workspaceId, long connectionId, String repository, ProofState state, ProofReason reason, int days) {
         Instant since = Instant.now().minus(Duration.ofDays(days));
         Instant other = since.minus(Duration.ofDays(400));
         boolean proven = state == ProofState.PROVEN;
         return new MonitoredReadersProof(
                 workspaceId,
+                connectionId,
                 repository,
                 (proven ? VisibilityClass.WORKSPACE : VisibilityClass.UNPROVEN).name(),
                 state.name(),

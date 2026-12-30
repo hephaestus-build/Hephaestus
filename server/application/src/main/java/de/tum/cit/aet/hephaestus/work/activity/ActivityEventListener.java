@@ -9,13 +9,14 @@ import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Writes each act that Activity shows in the transaction of its change, so both stay or neither does. An SCM event
- * whose act Activity does not show has no handler here, and nothing stores it as activity.
+ * Capture the monitor while the job or webhook still holds its connection. Spring publishes each returned
+ * act for {@link ActivityEventService} to write before commit, when the complete change is visible.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -60,23 +61,12 @@ public class ActivityEventListener {
         return scm.user(authorId).map(User::getId).orElse(null);
     }
 
-    private void record(
-            Long workspaceId,
-            ActivityEventType type,
-            Instant occurredAt,
-            @Nullable Long actorId,
-            @Nullable Long repositoryId,
-            ActivityTargetType targetType,
-            Long targetId) {
-        activityEventService.record(workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId);
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestCreated(ScmDomainEvent.PullRequestCreated event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onPullRequestCreated(ScmDomainEvent.PullRequestCreated event) {
         var pr = event.pullRequest();
         Long scopeId = validScopeId("PR created", pr.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long authorId = pr.authorId();
         Instant createdAt = pr.createdAt();
@@ -86,9 +76,9 @@ public class ActivityEventListener {
                     pr.id(),
                     pr.authorId(),
                     pr.createdAt());
-            return;
+            return null;
         }
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.PULL_REQUEST_OPENED,
                 createdAt,
@@ -98,18 +88,18 @@ public class ActivityEventListener {
                 pr.id());
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestMerged(ScmDomainEvent.PullRequestMerged event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onPullRequestMerged(ScmDomainEvent.PullRequestMerged event) {
         var pr = event.pullRequest();
         Long scopeId = validScopeId("PR merged", pr.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         // Merging is the outcome of the author's work, so the author is the actor, as for opened and closed.
         Long authorId = pr.authorId();
         if (authorId == null) {
             log.debug("Skipping PR merged event (author may be deleted): prId={}", pr.id());
-            return;
+            return null;
         }
         Instant occurredAt = pr.mergedAt() != null ? pr.mergedAt() : pr.updatedAt();
         if (occurredAt == null) {
@@ -117,7 +107,7 @@ public class ActivityEventListener {
         }
         final Instant finalOccurredAt = occurredAt;
         // A close or a merge is its stored moment, so every path derives the same event key for it.
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.PULL_REQUEST_MERGED,
                 finalOccurredAt,
@@ -127,20 +117,20 @@ public class ActivityEventListener {
                 pr.id());
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onPullRequestClosed(ScmDomainEvent.PullRequestClosed event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onPullRequestClosed(ScmDomainEvent.PullRequestClosed event) {
         if (event.wasMerged()) {
-            return;
+            return null;
         }
         var pr = event.pullRequest();
         Long scopeId = validScopeId("PR closed", pr.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long authorId = pr.authorId();
         if (authorId == null) {
             log.debug("Skipping PR closed event (author may be deleted): prId={}", pr.id());
-            return;
+            return null;
         }
         Instant occurredAt = pr.closedAt() != null ? pr.closedAt() : pr.updatedAt();
         if (occurredAt == null) {
@@ -148,7 +138,7 @@ public class ActivityEventListener {
         }
         final Instant finalOccurredAt = occurredAt;
         // A close or a merge is its stored moment, so every path derives the same event key for it.
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.PULL_REQUEST_CLOSED,
                 finalOccurredAt,
@@ -158,11 +148,11 @@ public class ActivityEventListener {
                 pr.id());
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
         var reviewData = event.review();
         ActivityEventType type = submittedType(reviewData.state());
-        if (type == null) return;
+        if (type == null) return null;
         Long scopeId = validScopeId(
                 "Review submitted", reviewData.id(), event.context().scopeId());
         log.debug(
@@ -173,47 +163,50 @@ public class ActivityEventListener {
                 reviewData.authorId(),
                 reviewData.repositoryId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long authorId = reviewData.authorId();
         Long repositoryId = reviewData.repositoryId();
         if (authorId == null || repositoryId == null) {
             log.warn(
-                    "Skipping review submitted event (author or repository may be deleted): reviewId={}, authorId={}, repositoryId={}",
+                    "Skipping review submitted event (author or repository may be deleted): reviewId={}, authorId={},"
+                            + " repositoryId={}",
                     reviewData.id(),
                     reviewData.authorId(),
                     reviewData.repositoryId());
-            return;
+            return null;
         }
         Instant occurredAt = reviewData.submittedAt();
         if (occurredAt == null) {
-            return;
+            return null;
         }
-        record(scopeId, type, occurredAt, authorId, repositoryId, ActivityTargetType.REVIEW, reviewData.id());
+        return activityEventService.capture(
+                scopeId, type, occurredAt, authorId, repositoryId, ActivityTargetType.REVIEW, reviewData.id());
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onCommentCreated(ScmDomainEvent.CommentCreated event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onCommentCreated(ScmDomainEvent.CommentCreated event) {
         var commentData = event.comment();
         Long scopeId = validScopeId(
                 "Comment created", commentData.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long authorId = commentData.authorId();
         Long repositoryId = commentData.repositoryId();
         if (authorId == null || repositoryId == null) {
             log.debug(
-                    "Skipping comment created event (author may be deleted): commentId={}, authorId={}, repositoryId={}",
+                    "Skipping comment created event (author may be deleted): commentId={}, authorId={},"
+                            + " repositoryId={}",
                     commentData.id(),
                     commentData.authorId(),
                     commentData.repositoryId());
-            return;
+            return null;
         }
         Instant occurredAt = commentData.createdAt() != null
                 ? commentData.createdAt()
                 : event.context().occurredAt();
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.COMMENT_CREATED,
                 occurredAt,
@@ -228,28 +221,29 @@ public class ActivityEventListener {
      *
      * <p>Recorded for comments linked to a review (GitHub) and for standalone diff notes (GitLab) alike.
      */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReviewCommentCreated(ScmDomainEvent.ReviewCommentCreated event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onReviewCommentCreated(ScmDomainEvent.ReviewCommentCreated event) {
         var commentData = event.comment();
         Long scopeId = validScopeId(
                 "Review comment created", commentData.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long authorId = commentData.authorId();
         Long repositoryId = commentData.repositoryId();
         if (authorId == null || repositoryId == null) {
             log.debug(
-                    "Skipping review comment created event (author may be deleted): commentId={}, authorId={}, repositoryId={}",
+                    "Skipping review comment created event (author may be deleted): commentId={}, authorId={},"
+                            + " repositoryId={}",
                     commentData.id(),
                     commentData.authorId(),
                     commentData.repositoryId());
-            return;
+            return null;
         }
         Instant occurredAt = commentData.createdAt() != null
                 ? commentData.createdAt()
                 : event.context().occurredAt();
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.REVIEW_COMMENT_CREATED,
                 occurredAt,
@@ -287,17 +281,17 @@ public class ActivityEventListener {
      * the event is still recorded for audit purposes. This handles
      * cases where the GitHub user was deleted or the issue was created by a bot.
      */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueCreated(ScmDomainEvent.IssueCreated event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onIssueCreated(ScmDomainEvent.IssueCreated event) {
         var issueData = event.issue();
         // Skip pull requests - they have their own event (PULL_REQUEST_OPENED)
         if (issueData.isPullRequest()) {
-            return;
+            return null;
         }
         Long scopeId =
                 validScopeId("Issue created", issueData.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Long actor = actorIdOrNull(issueData.authorId());
         // Log unknown authors for observability, but don't skip the event
@@ -309,7 +303,7 @@ public class ActivityEventListener {
         Instant occurredAt = issueData.createdAt() != null
                 ? issueData.createdAt()
                 : event.context().occurredAt();
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.ISSUE_CREATED,
                 occurredAt,
@@ -324,17 +318,17 @@ public class ActivityEventListener {
      *
      * <p>Events are recorded even when author is unknown (null actor).
      */
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onIssueClosed(ScmDomainEvent.IssueClosed event) {
+    @EventListener
+    public ActivityEventService.@Nullable Pending onIssueClosed(ScmDomainEvent.IssueClosed event) {
         var issueData = event.issue();
         // Skip pull requests - they have their own events
         if (issueData.isPullRequest()) {
-            return;
+            return null;
         }
         Long scopeId =
                 validScopeId("Issue closed", issueData.id(), event.context().scopeId());
         if (scopeId == null) {
-            return;
+            return null;
         }
         Instant occurredAt = issueData.closedAt() != null ? issueData.closedAt() : issueData.updatedAt();
         if (occurredAt == null) {
@@ -342,7 +336,7 @@ public class ActivityEventListener {
         }
         final Instant finalOccurredAt = occurredAt;
         // A close or a merge is its stored moment, so every path derives the same event key for it.
-        record(
+        return activityEventService.capture(
                 scopeId,
                 ActivityEventType.ISSUE_CLOSED,
                 finalOccurredAt,

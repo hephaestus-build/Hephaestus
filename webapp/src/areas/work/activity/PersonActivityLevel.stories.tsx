@@ -75,10 +75,9 @@ export const Default = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: /Ada Lovelace/u })).toBeVisible();
-		await expect(panel.getByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })).toHaveAttribute(
-			"href",
-			"https://github.com/ada",
-		);
+		for (const link of panel.getAllByRole("link", { name: /^Ada Lovelace.*ada.*GitHub/u })) {
+			await expect(link).toHaveAttribute("href", "https://github.com/ada");
+		}
 		// The same parts as the Activity page, after what needs you.
 		const sections = panel
 			.getAllByRole("heading", { level: 3 })

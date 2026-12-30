@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Write and maintenance access to the activity ledger; the read model lives in {@code activity.overview}. */
 @Repository
-public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UUID> {
+public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UUID>, ActivityOwnership {
     String REPLY_ONLY_REVIEW = """
             r.state IN ('COMMENTED','DISMISSED') AND coalesce(r.body,'') !~ '[^[:space:]]'
             AND EXISTS (SELECT 1 FROM pull_request_review_comment c
@@ -33,12 +33,37 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Modifying
     @Query(value = """
-            DELETE FROM activity_event e USING pull_request_review r, pull_request_review_comment comment
-            WHERE e.workspace_id=:workspaceId AND e.target_type='review' AND e.target_id=r.id
-              AND e.event_type='REVIEW_COMMENTED' AND comment.id=:commentId AND comment.review_id=r.id
-              AND (
-            """ + REPLY_ONLY_REVIEW + ")", nativeQuery = true)
-    int deleteReplyOnlyReviewEvents(@Param("workspaceId") long workspaceId, @Param("commentId") long commentId);
+        DELETE FROM activity_event e USING pull_request_review r, pull_request_review_comment comment, (
+        """ + CURRENT_OWNER + """
+        ) current_owner
+        WHERE e.workspace_id=:workspaceId AND e.connection_id=current_owner.connection_id
+          AND e.repository_id=:repositoryId AND e.target_type='review' AND e.target_id=r.id
+          AND e.event_type='REVIEW_COMMENTED' AND comment.id=:commentId AND comment.review_id=r.id
+          AND (
+        """ + REPLY_ONLY_REVIEW + ")", nativeQuery = true)
+    int deleteReplyOnlyReviewEvents(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("owner") Owner owner,
+            @Param("commentId") long commentId);
+
+    @Transactional
+    default int insertIfAbsent(
+            UUID id,
+            String eventKey,
+            String eventType,
+            Instant occurredAt,
+            @Nullable Long actorId,
+            Long workspaceId,
+            @Nullable Long repositoryId,
+            String targetType,
+            Long targetId) {
+        var proof =
+                repositoryId == null ? null : owner(workspaceId, repositoryId).orElse(null);
+        if (repositoryId != null && proof == null) return 0;
+        return insertIfAbsent(
+                id, eventKey, eventType, occurredAt, actorId, workspaceId, repositoryId, targetType, targetId, proof);
+    }
 
     /**
      * Atomically inserts an activity event if absent.
@@ -46,23 +71,26 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
      * <p>ON CONFLICT DO NOTHING avoids the race where exists() passes but save() fails
      * with DataIntegrityViolationException at commit.
      *
-     * @return 1 if inserted, 0 if duplicate (conflict on workspace_id + event_key)
+     * @return 1 if inserted, 0 if the event already exists or its monitor or actor is no longer admitted
      */
     @Modifying
     @Transactional
     @Query(value = """
         INSERT INTO activity_event (
             id, event_key, event_type, occurred_at, actor_id,
-            workspace_id, repository_id, target_type, target_id, ingested_at
+            workspace_id, connection_id, repository_id, target_type, target_id, ingested_at
         )
         SELECT :id, :eventKey, :eventType, :occurredAt, :actorId,
-            :workspaceId, :repositoryId, :targetType, :targetId, CURRENT_TIMESTAMP
+            :workspaceId, owner.connection_id, :repositoryId, :targetType, :targetId, CURRENT_TIMESTAMP
+        FROM (
+        """ + CURRENT_OWNER + """
+        ) owner
         WHERE NOT EXISTS (
             SELECT 1 FROM person_view p JOIN "user" u
               ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
             WHERE u.id=:actorId AND p.provider_team_id=''
         )
-        ON CONFLICT (workspace_id, event_key) DO NOTHING
+        ON CONFLICT (workspace_id, connection_id, event_key) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,
@@ -73,7 +101,8 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
             @Param("workspaceId") Long workspaceId,
             @Param("repositoryId") @Nullable Long repositoryId,
             @Param("targetType") String targetType,
-            @Param("targetId") Long targetId);
+            @Param("targetId") Long targetId,
+            @Param("owner") @Nullable Owner owner);
 
     /** Removes every workspace's facts about a mirror row that no longer exists or names nobody. */
     @WorkspaceAgnostic("Mirror row IDs are instance-global: a removed row is gone in every workspace that recorded it")
@@ -96,14 +125,17 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Modifying
     @Query(
-            value =
-                    "DELETE FROM activity_event WHERE workspace_id = :workspaceId AND repository_id IN (:repositoryIds)",
+            value = "DELETE FROM activity_event WHERE workspace_id = :workspaceId AND repository_id IN (:repositoryIds)"
+                    + " AND (CAST(:connectionId AS bigint) IS NULL OR connection_id = :connectionId)",
             nativeQuery = true)
     int deleteByWorkspaceIdAndRepositoryIds(
-            @Param("workspaceId") long workspaceId, @Param("repositoryIds") Collection<Long> repositoryIds);
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") @Nullable Long connectionId,
+            @Param("repositoryIds") Collection<Long> repositoryIds);
 
     @WorkspaceAgnostic(
-            "Instance-wide repository exclusion finds the workspaces that hold its Activity; each withdraws under its own lock")
+            "Instance-wide repository exclusion finds the workspaces that hold its Activity; each withdraws under its"
+                    + " own lock")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM activity_event WHERE repository_id IN (:repositoryIds)",
             nativeQuery = true)
@@ -111,6 +143,13 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Query(value = "SELECT COUNT(*) FROM activity_event WHERE workspace_id = :workspaceId", nativeQuery = true)
     long countByWorkspaceId(@Param("workspaceId") Long workspaceId);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM activity_event WHERE workspace_id = :workspaceId
+          AND connection_id = :connectionId
+        """, nativeQuery = true)
+    void deleteForConnection(long workspaceId, long connectionId);
 
     @Modifying
     @Transactional

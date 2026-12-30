@@ -130,6 +130,24 @@ function serve() {
 	// The first handler that matches answers, so these go before the populated reads.
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(ANSWERS)),
+		http.get(
+			"*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/:piece",
+			({ params, request }) => {
+				const result = resultWithOtherPerson(String(params.resultId));
+				const query = new URL(request.url).searchParams;
+				const citations = new Map([
+					[
+						"PROBLEM",
+						result.problems.find((problem) => problem.id === query.get("problemId"))?.citations,
+					],
+					["CITATION", result.evidence?.citations],
+				]).get(String(params.piece));
+				const quote = citations?.[Number(query.get("index"))]?.quote;
+				return HttpResponse.json(
+					quote == null ? { kind: "UNAVAILABLE" } : { kind: "QUOTE", quote, omissions: [] },
+				);
+			},
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId", ({ params }) =>
 			HttpResponse.json(resultWithOtherPerson(String(params.resultId))),
 		),

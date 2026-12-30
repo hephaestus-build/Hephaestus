@@ -37,6 +37,7 @@ import reactor.core.publisher.Mono;
 class GitLabWebhookClientTest extends BaseUnitTest {
 
     private static final Long SCOPE_ID = 1L;
+    private static final long CONNECTION_ID = 7L;
     private static final long GROUP_ID = 42L;
     private static final String SERVER_URL = "https://gitlab.com";
     private static final String TOKEN = "glpat-test-token";
@@ -87,22 +88,26 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     }
 
     private static Row access(IntegrationKind kind, String serverUrl, String token) {
-        return new Row(token(kind, 1L, serverUrl), new BearerToken(token, null));
+        return new Row(token(kind, CONNECTION_ID, serverUrl), new BearerToken(token, null));
     }
 
     @Test
     void refusesRequestsWithoutAnActiveGitLabCredentialAndServer() {
-        assertRefused();
+        assertRefused(ConnectionEndedException.class);
         credentials.connect(SCOPE_ID, access(IntegrationKind.GITHUB, SERVER_URL, TOKEN));
-        assertRefused();
+        assertRefused(ConnectionEndedException.class);
         credentials.connect(SCOPE_ID, access(IntegrationKind.GITLAB, SERVER_URL, " "));
-        assertRefused();
+        assertRefused(IllegalStateException.class);
+        stubCredential();
+        assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, CONNECTION_ID + 1, GROUP_ID))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(credentials.tokenReads()).isEqualTo(1);
         assertThat(asked).isEmpty();
     }
 
-    private void assertRefused() {
-        assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
-                .isInstanceOf(IllegalStateException.class)
+    private void assertRefused(Class<? extends RuntimeException> expected) {
+        assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, CONNECTION_ID, GROUP_ID))
+                .isInstanceOf(expected)
                 .hasMessageNotContaining(TOKEN);
     }
 
@@ -110,9 +115,9 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     void shouldReportARegistrationWithoutACredentialAsNotSent() {
         credentials.disconnect(SCOPE_ID);
 
-        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, CONNECTION_ID, GROUP_ID, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class);
-        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, CONFIG))
+        assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, CONNECTION_ID, 8L, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class);
         assertThat(asked).isEmpty();
     }
@@ -122,7 +127,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         var rows = new ArrayDeque<>(List.of(access(IntegrationKind.GITLAB, SERVER_URL, TOKEN)));
         credentials.connect(SCOPE_ID, rows::poll);
 
-        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+        assertThatThrownBy(() -> webhookClient.registerGroupWebhook(SCOPE_ID, CONNECTION_ID, GROUP_ID, CONFIG))
                 .isInstanceOf(GitLabWebhookClient.NotSentException.class)
                 .hasCauseInstanceOf(ConnectionEndedException.class);
         assertThat(asked).isEmpty();
@@ -142,16 +147,17 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         bodies.put("/api/v4/projects/8/hooks/15/events", "[]");
         bodies.put("/api/v4/projects/8/hooks/16/events", "[{}]");
 
-        assertThat(webhookClient.latestDelivery(1L, HookParent.GROUP, 42L, 11L)).isEqualTo(Delivery.CONNECTION_ERROR);
-        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 12L))
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.GROUP, 42L, 11L))
+                .isEqualTo(Delivery.CONNECTION_ERROR);
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.PROJECT, 8L, 12L))
                 .isEqualTo(Delivery.HTTP_ERROR);
-        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 13L))
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.PROJECT, 8L, 13L))
                 .isEqualTo(Delivery.SUCCESS);
-        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 14L))
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.PROJECT, 8L, 14L))
                 .isEqualTo(Delivery.SUCCESS);
-        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 15L))
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.PROJECT, 8L, 15L))
                 .isEqualTo(Delivery.NO_EVENTS);
-        assertThat(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 16L))
+        assertThat(webhookClient.latestDelivery(SCOPE_ID, CONNECTION_ID, HookParent.PROJECT, 8L, 16L))
                 .isEqualTo(Delivery.UNKNOWN);
         assertThat(asked).hasSize(6).allMatch(request -> request.endsWith("/events?per_page=1"));
     }
@@ -164,7 +170,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
             stubCredential();
             bodies.put("/api/v4/groups/42/hooks", "{\"id\":99,\"url\":\"https://example.com/webhooks/gitlab\"}");
 
-            assertThat(webhookClient.registerGroupWebhook(SCOPE_ID, GROUP_ID, CONFIG))
+            assertThat(webhookClient.registerGroupWebhook(SCOPE_ID, CONNECTION_ID, GROUP_ID, CONFIG))
                     .isEqualTo(new WebhookInfo(99L, "https://example.com/webhooks/gitlab"));
 
             assertThat(asked).containsExactly("POST https://gitlab.com/api/v4/groups/42/hooks");
@@ -175,7 +181,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
             stubCredential();
             status = HttpStatus.BAD_GATEWAY;
 
-            assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, 8L, CONFIG))
+            assertThatThrownBy(() -> webhookClient.registerProjectWebhook(SCOPE_ID, CONNECTION_ID, 8L, CONFIG))
                     .isInstanceOf(WebClientResponseException.BadGateway.class);
 
             assertThat(asked).containsExactly("POST https://gitlab.com/api/v4/projects/8/hooks");
@@ -192,7 +198,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
                     "/api/v4/groups/42/hooks/99",
                     "{\"id\":99,\"url\":\"https://example.com/webhooks/gitlab\",\"alert_status\":\"disabled\"}");
 
-            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 99L))
+            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, CONNECTION_ID, GROUP_ID, 99L))
                     .contains(new WebhookInfo(99L, "https://example.com/webhooks/gitlab", "disabled"));
         }
 
@@ -201,7 +207,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
             stubCredential();
             status = HttpStatus.NOT_FOUND;
 
-            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, GROUP_ID, 999L)).isEmpty();
+            assertThat(webhookClient.getGroupWebhook(SCOPE_ID, CONNECTION_ID, GROUP_ID, 999L))
+                    .isEmpty();
         }
     }
 
@@ -215,7 +222,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
                     "/api/v4/groups/42/hooks",
                     "[{\"id\":1,\"url\":\"https://a.com/hooks\"},{\"id\":2,\"url\":\"https://b.com/hooks\"}]");
 
-            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
+            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, CONNECTION_ID, GROUP_ID))
                     .containsExactly(
                             new WebhookInfo(1L, "https://a.com/hooks"), new WebhookInfo(2L, "https://b.com/hooks"));
         }
@@ -225,7 +232,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
             stubCredential();
             bodies.put("/api/v4/groups/42/hooks", "[]");
 
-            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID)).isEmpty();
+            assertThat(webhookClient.listGroupWebhooks(SCOPE_ID, CONNECTION_ID, GROUP_ID))
+                    .isEmpty();
         }
     }
 

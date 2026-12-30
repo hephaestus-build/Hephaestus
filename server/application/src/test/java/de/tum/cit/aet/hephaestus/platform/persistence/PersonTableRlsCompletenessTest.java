@@ -115,6 +115,18 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertWorkspaceSecurity(String table) {
+        if (table.equals("workspace_organization")) {
+            // An installation must resolve the exclusive holder before it can bind the workspace.
+            assertThat(jdbc.queryForList("""
+                    SELECT attname FROM pg_attribute WHERE attrelid = 'workspace_organization'::regclass
+                        AND attnum > 0 AND NOT attisdropped
+                    """, String.class))
+                    .containsExactlyInAnyOrder("organization_id", "workspace_id", "connection_id");
+            assertPolicies(
+                    table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
+            assertInvokerViews(table);
+            return;
+        }
         if (table.equals("review_person")) {
             assertReviewPeopleSecurity();
             return;

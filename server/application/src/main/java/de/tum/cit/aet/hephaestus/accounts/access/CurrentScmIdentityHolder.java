@@ -1,37 +1,44 @@
 package de.tum.cit.aet.hephaestus.accounts.access;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
-/**
- * Verified SCM actor for a workspace request or conversation turn. The actor id is the lookup key. The account's actor ids are every actor of the same account
- * that is a member of the workspace, the selected one included, so what the account created
- * through another of them stays its own when the selection changes.
- */
+/** A workspace member can have several verified identities even when a request selects no single actor. */
 public final class CurrentScmIdentityHolder {
 
-    private record Identity(long userId, Set<Long> accountActorIds) {}
+    private record Identity(@Nullable Long userId, Map<Long, ActorProfile> actors) {}
 
     private static final ThreadLocal<Identity> IDENTITY = new ThreadLocal<>();
 
     private CurrentScmIdentityHolder() {}
 
-    public static void set(long userId, Set<Long> accountActorIds) {
-        if (!accountActorIds.contains(userId)) {
+    public static void set(@Nullable Long userId, List<ActorProfile> members) {
+        var actors = members.stream().collect(Collectors.toUnmodifiableMap(ActorProfile::actorId, Function.identity()));
+        if (userId != null && !actors.containsKey(userId)) {
             throw new IllegalArgumentException("The selected actor must be one of the account's actors");
         }
-        IDENTITY.set(new Identity(userId, Set.copyOf(accountActorIds)));
+        IDENTITY.set(new Identity(userId, actors));
     }
 
     public static Optional<Long> getUserId() {
-        return Optional.ofNullable(IDENTITY.get()).map(Identity::userId);
+        var identity = IDENTITY.get();
+        return identity == null ? Optional.empty() : Optional.ofNullable(identity.userId());
     }
 
-    /** Empty when no actor is pinned. */
+    /** All verified actors of the member, including when a source still needs to be selected. */
     public static Set<Long> getAccountActorIds() {
-        return Optional.ofNullable(IDENTITY.get())
-                .map(Identity::accountActorIds)
-                .orElse(Set.of());
+        return getAccountActors().keySet();
+    }
+
+    public static Map<Long, ActorProfile> getAccountActors() {
+        var identity = IDENTITY.get();
+        return identity == null ? Map.of() : identity.actors();
     }
 
     /** MUST be called in a {@code finally} so the ThreadLocal never leaks across pooled threads. */

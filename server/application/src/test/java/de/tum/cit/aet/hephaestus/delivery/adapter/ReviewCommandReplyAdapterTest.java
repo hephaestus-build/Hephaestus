@@ -14,8 +14,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -52,10 +55,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.GraphQlTransportException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
-    private static final Message.Place PLACE = new Message.Place("GITHUB", 3L, "repo#4", "45");
+    private static final Message.Place PLACE = new Message.Place("GITHUB", 8L, 3L, "repo#4", "45");
     private final AgentActions actions = mock(AgentActions.class);
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
@@ -98,6 +102,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .containsOnlyOnce(
                         requests.getAllValues().get(2).deliveryKey(),
                         requests.getAllValues().get(3).deliveryKey());
+        assertThat(first.payload().path("provider").asString()).isEqualTo("GITHUB");
         assertThat(adapter.variants()).isNotNull();
         verifyNoInteractions(sink, fence);
     }
@@ -107,31 +112,31 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         var marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
-        when(sink.read(2L, ConnectionPurpose.STARTED_WRITE, "repo#4", "45", marker))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
+        when(sink.read(2L, 8L, ConnectionPurpose.STARTED_WRITE, "repo#4", "45", marker))
                 .thenReturn(new Target("pr", null, true, "comment"));
         when(fence.beginWrite()).thenReturn(true);
         var body = body(marker);
-        when(sink.reply(2L, target, body)).thenThrow(new IllegalStateException("lost receipt"));
+        when(sink.reply(2L, 8L, target, body)).thenThrow(new IllegalStateException("lost receipt"));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
         assertThat(adapter.execute(attempt(request, true))).isEqualTo(new ActionResult.Done("comment"));
         verify(fence).beginWrite();
-        verify(sink).reply(2L, target, body);
+        verify(sink).reply(2L, 8L, target, body);
     }
 
     @Test
     void shouldAnswerInPlainTextWithALinkAndItsMarker() {
         var request = queue("Nothing changed. Ask @someone");
         var marker = DeliveryKeys.replyMarker(request.deliveryKey());
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", marker))
                 .thenReturn(new Target("pr", null, true, null));
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(anyLong(), any(), any())).thenReturn("comment");
+        when(sink.reply(anyLong(), anyLong(), any(), any())).thenReturn("comment");
 
         assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Done("comment"));
 
         var body = ArgumentCaptor.forClass(String.class);
-        verify(sink).reply(eq(2L), any(), body.capture());
+        verify(sink).reply(eq(2L), eq(8L), any(), body.capture());
         assertThat(body.getValue())
                 .startsWith("Nothing changed.")
                 // Posted text: a name never notifies anyone.
@@ -144,7 +149,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldStartNoWriteWhenTheTextCannotBeBuilt() {
         var request = queue();
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, null));
         var answerText = mock(RequestAnswerText.class);
         when(answerText.requestAnswer(2L, 3L, "Answer")).thenThrow(new IllegalStateException("no workspace"));
@@ -152,7 +157,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         assertThatThrownBy(() -> adapter(List.of(sink), answerText).execute(attempt(request, false)))
                 .hasMessage("no workspace");
         verifyNoInteractions(fence);
-        verify(sink, never()).reply(anyLong(), any(), any());
+        verify(sink, never()).reply(anyLong(), anyLong(), any(), any());
     }
 
     /** Somebody can delete the answer, also together with the command, before the next attempt reads. */
@@ -161,6 +166,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         when(sink.read(
                         2L,
+                        8L,
                         ConnectionPurpose.STARTED_WRITE,
                         "repo#4",
                         "45",
@@ -176,7 +182,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldNeverWriteOnAnIncompleteReadOrWithoutTheOriginalCommand() {
         var request = queue();
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenThrow(new IllegalStateException("partial"))
                 .thenReturn(new Target("pr", null, false, null));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
@@ -188,7 +194,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldAbandonTheWriteWhenTheLeaseHasGone() {
         var request = queue();
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, null));
         assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Abandoned());
     }
@@ -197,7 +203,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldOnlyReadTheProviderDuringRestore() {
         var request = queue();
         var check = check(request);
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, "receipt"))
                 .thenReturn(new Target("pr", null, true, null));
 
@@ -215,7 +221,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldEndTheRestoreCheckWhenOnlyAnotherAccountPostedTheAnswer() {
         var request = queue();
         var check = check(request);
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenThrow(new ForeignAnswerException())
                 .thenThrow(new ReadFailure("incomplete-page"));
 
@@ -228,9 +234,9 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         String marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, target, body(marker))).thenThrow(new OutboundEgressSuppressedException("reply"));
+        when(sink.reply(2L, 8L, target, body(marker))).thenThrow(new OutboundEgressSuppressedException("reply"));
 
         assertThat(adapter.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
@@ -241,11 +247,11 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         String marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker))
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", marker))
                 .thenThrow(limited(NOW.plusSeconds(90)))
                 .thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, target, body(marker))).thenThrow(limited(NOW.minusSeconds(1)));
+        when(sink.reply(2L, 8L, target, body(marker))).thenThrow(limited(NOW.minusSeconds(1)));
 
         assertThat(adapter.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.NotWritten(Duration.ofSeconds(90)));
@@ -260,6 +266,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         when(sink.read(
                         2L,
+                        8L,
                         ConnectionPurpose.STARTED_WRITE,
                         "repo#4",
                         "45",
@@ -279,9 +286,6 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @CsvSource({"true, true, true", "true, false, false", "false, true, false"})
     void shouldAnswerOnlyThroughTheQueuedConnectionOnWorkThatIsStillRead(
             boolean connected, boolean monitored, boolean current) {
-        when(connections.findActiveId(2L, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(8L))
-                .thenReturn(Optional.of(9L));
         var request = queue();
         when(locks.shareActive(2L, 8L)).thenReturn(connected);
         // A new connection of the same kind does not stand in for the one that brought the command.
@@ -295,15 +299,41 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAskTheActiveConnectionForAnAnswerThatWasQueuedWithoutOne() {
-        when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+    void shouldPauseTheAnswerOnlyWhileItsConnectionIsSuspended() {
         var request = queue();
-        when(owner.mayGo(2L, PLACE)).thenReturn(true);
-        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
+        var original = mock(ActiveConnection.class);
+        when(connections.findActive(2L, 8L)).thenReturn(Optional.of(original));
+        when(original.has(ConnectionProblemType.PROVIDER_SUSPENDED)).thenReturn(true, false);
 
-        when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(9L));
-        when(locks.shareActive(2L, 9L)).thenReturn(true);
-        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isTrue();
+        assertThat(adapter.toolPaused(2L, request.payload())).isTrue();
+        assertThat(adapter.toolPaused(2L, request.payload())).isFalse();
+    }
+
+    @Test
+    void shouldWithdrawAnUnsentReplyOnlyWhenItsConnectionHasGone() {
+        var request = queue();
+        var ended = new ConnectionEndedException(2L);
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(ended);
+        when(connections.findActive(2L, 8L))
+                .thenReturn(Optional.of(mock(ActiveConnection.class)))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isSameAs(ended);
+        assertThat(adapter.execute(attempt(request, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verifyNoInteractions(fence);
+    }
+
+    @Test
+    void shouldRefuseToGuessTheConnectionOfAnOlderAnswer() {
+        var request = queue();
+        ((ObjectNode) request.payload()).remove("connectionId");
+        assertThat(adapter.sourceIsCurrent(2L, request.payload(), false)).isFalse();
+        assertThat(adapter.check(check(request))).isEqualTo(new CheckResult.Unknown());
+        assertThat(adapter.execute(attempt(request, true)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED));
+        verifyNoInteractions(owner, locks, connections, fence);
+        verify(sink, never()).read(anyLong(), anyLong(), any(), any(), any(), any());
     }
 
     private ActionRequest queue() {

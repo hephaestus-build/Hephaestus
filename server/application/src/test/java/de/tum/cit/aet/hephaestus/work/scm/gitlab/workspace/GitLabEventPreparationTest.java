@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture.Sender;
@@ -137,7 +139,7 @@ class GitLabEventPreparationTest {
 
     @BeforeEach
     void setUp() {
-        when(projectAdmission.captureConnection(WORKSPACE_ID, PROVIDER_ID))
+        when(projectAdmission.captureConnection(WORKSPACE_ID, PROVIDER_ID, CONNECTION_ID))
                 .thenAnswer(invocation -> Optional.of(originalConnection));
         lenient()
                 .when(projectAdmission.beginRepositoryReads(any()))
@@ -146,7 +148,7 @@ class GitLabEventPreparationTest {
         GitLabCalls instance = mock(GitLabCalls.class);
         when(instance.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-        var routeHold = new GitLabRouteHold(workspaces, scopeFilter);
+        var routeHold = new GitLabRouteHold(workspaces, sources, scopeFilter);
         var states = mock(WorkspaceSummaryQuery.class);
         when(states.findState(WORKSPACE_ID))
                 .thenAnswer(call -> Optional.of(new WorkspaceSummaryQuery.WorkspaceState(
@@ -176,21 +178,17 @@ class GitLabEventPreparationTest {
                 repositoryMonitors,
                 projectSync,
                 syncTargets,
-                instance,
                 transactionManager,
                 projectAdmission,
                 observations,
                 unusedRepositories);
         preparation = new GitLabEventPreparation(
-                routeHold,
                 proof.holds(),
                 sources,
                 identityProviders,
                 repositoryRepository,
                 teamSync,
                 userService,
-                instance,
-                new ObjectMapper(),
                 transactionManager,
                 projectAdmission,
                 routeWrites);
@@ -198,7 +196,7 @@ class GitLabEventPreparationTest {
         provider.setId(PROVIDER_ID);
         provider.setType(IdentityProviderType.GITLAB);
         provider.setServerUrl(ORIGIN + "/");
-        when(identityProviders.findId(IdentityProviderType.GITLAB, ORIGIN + "/"))
+        when(identityProviders.findId(IdentityProviderType.GITLAB, ORIGIN))
                 .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
@@ -214,12 +212,29 @@ class GitLabEventPreparationTest {
         clearInvocations(locks, sources, workspaces, scopeFilter);
     }
 
+    @Test
+    void refusesToPrepareAnotherBodyWithTheSameProof() {
+        String body = "{\"object_kind\":\"issue\",\"project_id\":42}";
+        var verified = (VerifiedJson) Objects.requireNonNull(proof.prove(WORKSPACE_ID, body, webhook()));
+        assertThat(verified.content()).isEqualTo(body);
+        assertThat(verified.payload().path("project_id").asLong()).isEqualTo(42);
+        assertThat(verified.toString()).doesNotContain("project_id");
+        var delivery = new Event("gitlab", "issue", WORKSPACE_ID, Instant.EPOCH, "{}", verified, CONNECTION_ID);
+        assertThat(preparation.prepare(delivery, EventSteps.untracked(), Answer.Done::new))
+                .isInstanceOf(Answer.Skipped.class);
+    }
+
     /** The workspace's active GitLab connection, as the lock and the read under it find it. */
     private void activeConnection(long connectionId, String serverUrl) {
-        when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+        lenient()
+                .when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, connectionId))
                 .thenReturn(Optional.of(new LockedConnection(
                         new ConnectionFencingToken(connectionId, IntegrationKind.GITLAB, GENERATION, 0), 0)));
-        when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(gitLab(connectionId, GROUP_ID, serverUrl)));
+        lenient()
+                .when(sources.findActive(WORKSPACE_ID, connectionId))
+                .thenAnswer(call -> Optional.of(withAccountPath(
+                        gitLab(connectionId, GROUP_ID, serverUrl),
+                        Objects.requireNonNull(workspace.getAccountLogin()))));
     }
 
     private void workspaceIs(WorkspaceStatus status) {
@@ -227,7 +242,8 @@ class GitLabEventPreparationTest {
     }
 
     private void noActiveConnection() {
-        when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID))
+                .thenReturn(Optional.empty());
     }
 
     @Nested
@@ -245,7 +261,7 @@ class GitLabEventPreparationTest {
             assertThat(admitted).isTrue();
             assertThat(seen.get()).isEqualTo(route);
             assertThat(GitLabEventPreparation.current()).isEmpty();
-            verify(locks, times(2)).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
+            verify(locks, times(2)).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID);
         }
 
         @Test
@@ -289,7 +305,7 @@ class GitLabEventPreparationTest {
 
             assertNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"), WORKSPACE_ID, hookOfB);
 
-            verify(projectAdmission, never()).captureConnection(anyLong(), anyLong());
+            verify(projectAdmission, never()).captureConnection(anyLong(), anyLong(), anyLong());
         }
 
         @Test
@@ -343,7 +359,7 @@ class GitLabEventPreparationTest {
         void shouldLetAFailedLookupPropagateSoTheDeliveryIsRedelivered() {
             doThrow(new IllegalStateException("database unavailable"))
                     .when(locks)
-                    .holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
+                    .holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID);
             Runnable handling = mock(Runnable.class);
 
             assertThatThrownBy(() -> admit(WORKSPACE_ID, new Message(NEUTRAL_EVENT, webhook()), handling))
@@ -418,9 +434,10 @@ class GitLabEventPreparationTest {
                     () -> seen.set(GitLabEventPreparation.current().orElseThrow()));
 
             assertThat(admitted).isTrue();
+            var expected = Objects.requireNonNull(proof.prove(WORKSPACE_ID, workEvent(PROJECT_A, path), webhook()));
             assertThat(seen.get())
                     .isEqualTo(new GitLabEventPreparation.AdmittedRoute(
-                            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, RENAMED_GROUP, route.proof()));
+                            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP_ID, RENAMED_GROUP, expected));
             verify(syncTargets, never()).recordRepositoryLoss(any());
             assertNothingRemoved();
         }
@@ -459,7 +476,7 @@ class GitLabEventPreparationTest {
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).persistProject(any(), any());
-            verify(repositoryMonitors, never()).monitorAllowed(any(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
 
         @Test
@@ -472,7 +489,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(workEvent(PROJECT_A, GROUP + "/sub/new"));
-            verify(repositoryMonitors).monitorAllowed(workspace, List.of(stored));
+            verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
             assertProjectNotAdmitted(workEvent(PROJECT_A, "course.fixture.invalid/workshop-other/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/hidden"));
         }
@@ -502,7 +519,7 @@ class GitLabEventPreparationTest {
             when(projectSync.persistProject(eq(current), any())).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(projectEvent("project_rename", PROJECT_A, GROUP + "/stale"));
-            verify(repositoryMonitors).monitorAllowed(workspace, List.of(stored));
+            verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
         }
 
         @Test
@@ -714,7 +731,8 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(reported(PROJECT_B, "other-group/b")));
             String forged = """
                     {"event_name":"project_transfer","project_id":%d,"path_with_namespace":"other-group/b",\
-                    "old_path_with_namespace":"%s/a"}""".formatted(PROJECT_B, GROUP);
+                "old_path_with_namespace":"%s/a"}\
+                """.formatted(PROJECT_B, GROUP);
 
             assertProjectNotAdmitted(forged);
             assertProjectNotAdmitted(forged);
@@ -729,7 +747,7 @@ class GitLabEventPreparationTest {
             // Active when the route is resolved, disconnected by the time the reported project would be stored.
             var held = Optional.of(new LockedConnection(
                     new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITLAB, GENERATION, 0), 0));
-            when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+            when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID))
                     .thenReturn(held)
                     .thenReturn(held)
                     .thenReturn(Optional.empty());
@@ -745,7 +763,7 @@ class GitLabEventPreparationTest {
             // The connection is active with the same group at both times. Only its lifecycle changed.
             var held = Optional.of(new LockedConnection(
                     new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITLAB, GENERATION, 0), 0));
-            when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+            when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID))
                     .thenReturn(held)
                     .thenReturn(held)
                     .thenReturn(Optional.of(new LockedConnection(
@@ -767,7 +785,8 @@ class GitLabEventPreparationTest {
         void shouldFetchTheProfilesOfTheAuthorsThatANoteNames() {
             String note = """
                     {"object_kind":"note","user":{"id":9},"object_attributes":{"author_id":7},
-                    "issue":{"author_id":6},"merge_request":{"author_id":8}}""";
+                "issue":{"author_id":6},"merge_request":{"author_id":8}}\
+                """;
 
             assertThat(admit(WORKSPACE_ID, new Message(note, webhook()), () -> {}))
                     .isTrue();
@@ -779,7 +798,8 @@ class GitLabEventPreparationTest {
         void shouldFetchAProfileOnceWhenThePayloadNamesItTwice() {
             String note = """
                     {"object_kind":"note","user":{"id":9},"object_attributes":{"author_id":9},
-                    "merge_request":{"author_id":7}}""";
+                "merge_request":{"author_id":7}}\
+                """;
 
             assertThat(admit(WORKSPACE_ID, new Message(note, webhook()), () -> {}))
                     .isTrue();
@@ -829,11 +849,14 @@ class GitLabEventPreparationTest {
         @Test
         void shouldReportTheMembershipGitLabHoldsAndIgnoreAGroupItDoesNotReport() {
             String member = """
-                    {"event_name":"user_remove_from_group","group_id":%d,"user_id":9}""";
+                {"event_name":"user_remove_from_group","group_id":%d,"user_id":9}\
+                """;
             GitLabGroupMemberResponse maintainer = new GitLabGroupMemberResponse(
                     new GitLabGroupMemberResponse.GitLabMemberUser(
                             "gid://gitlab/User/9", "alice", null, null, null, null),
-                    new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40));
+                    new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40),
+                    null,
+                    null);
             when(teamSync.fetchMembership(WORKSPACE_ID, GROUP, GROUP_ID, 9L, true))
                     .thenReturn(Optional.of(List.of(maintainer)));
             AtomicReference<GitLabEventPreparation.@Nullable ReportedMembership> seen = new AtomicReference<>();
@@ -874,7 +897,7 @@ class GitLabEventPreparationTest {
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
                     .isFalse();
-            verify(repositoryMonitors, never()).monitorAllowed(any(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
 
         @Test
@@ -896,7 +919,7 @@ class GitLabEventPreparationTest {
                             () -> assertThat(routeWrites.admitRepository(route, selected))
                                     .isTrue()))
                     .isTrue();
-            verify(repositoryMonitors, never()).monitorAllowed(any(), any());
+            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
 
         @Test
@@ -905,22 +928,25 @@ class GitLabEventPreparationTest {
 
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/a")))
                     .isFalse();
-            verify(locks).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
-            verify(repositoryMonitors, never()).monitorAllowed(any(), any());
+            verify(locks).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID);
+            verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
     }
 
     private static final String NEUTRAL_EVENT = """
-            {"object_kind":"pipeline"}""";
+        {"object_kind":"pipeline"}\
+        """;
 
     private static String workEvent(long projectId, String path) {
         return """
-                {"object_kind":"issue","project":{"id":%d,"path_with_namespace":"%s"}}""".formatted(projectId, path);
+            {"object_kind":"issue","project":{"id":%d,"path_with_namespace":"%s"}}\
+            """.formatted(projectId, path);
     }
 
     private static String projectEvent(String eventName, long projectId, String path) {
         return """
-                {"event_name":"%s","project_id":%d,"path_with_namespace":"%s"}""".formatted(eventName, projectId, path);
+            {"event_name":"%s","project_id":%d,"path_with_namespace":"%s"}\
+            """.formatted(eventName, projectId, path);
     }
 
     private GitLabProjectResponse reported(long nativeId, String fullPath) {
@@ -995,7 +1021,7 @@ class GitLabEventPreparationTest {
     private boolean admit(@Nullable Long workspaceId, Message event, Runnable handling) {
         var reference = proof.prove(workspaceId, event.body(), event.sender());
         if (reference == null) return false;
-        var delivery = new Event("gitlab", "issue", workspaceId, Instant.EPOCH, event.body(), reference);
+        var delivery = new Event("gitlab", "issue", workspaceId, Instant.EPOCH, event.body(), reference, CONNECTION_ID);
         return preparation.prepare(delivery, EventSteps.untracked(), () -> {
                     handling.run();
                     return new Answer.Done();

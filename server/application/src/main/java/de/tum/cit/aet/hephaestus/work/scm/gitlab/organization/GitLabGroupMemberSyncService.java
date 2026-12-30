@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabMembershipEvidence;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabAccessLevel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
@@ -122,8 +124,7 @@ public class GitLabGroupMemberSyncService {
      * @param groupFullPath the full path of the connected group (e.g., "org/team")
      */
     public Optional<Organization> connectedOrganization(long scopeId, String groupFullPath) {
-        return repositorySources
-                .providerId(scopeId)
+        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId ->
                         organizationRepository.findByLoginIgnoreCaseAndProviderId(groupFullPath, providerId));
     }
@@ -207,6 +208,8 @@ public class GitLabGroupMemberSyncService {
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                         .variable("fullPath", groupFullPath)
                         .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
+                        .variable("projectPath", "")
+                        .variable("withProject", false)
                         .variable("first", pageSize)
                         .variable("after", cursor));
 
@@ -258,7 +261,8 @@ public class GitLabGroupMemberSyncService {
                 cursor = pageInfo.endCursor();
                 if (cursor == null) {
                     log.warn(
-                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={}, page={}",
+                            "Pagination cursor null despite hasNextPage=true: context=groupMemberSync, groupPath={},"
+                                    + " page={}",
                             safeGroupPath,
                             pageCount);
                     break;
@@ -273,8 +277,11 @@ public class GitLabGroupMemberSyncService {
                 Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
             } while (pageCount < MAX_PAGINATION_PAGES);
 
-            Map<Long, OrganizationMemberRole> syncedRoles = new HashMap<>();
-            Map<Long, Long> nativeIds = new HashMap<>();
+            var evidence = syncCompletedNormally && everyMemberIdentified && !listedByNativeId.isEmpty()
+                    ? GitLabMembershipEvidence.read(
+                            client, graphQlClientProvider, responseHandler, scopeId, groupFullPath, groupId)
+                    : Optional.<GitLabMembershipEvidence>empty();
+            Map<Long, ListedMember> syncedMembers = new HashMap<>();
             Set<Long> kept = new HashSet<>();
             boolean complete = syncCompletedNormally && everyMemberIdentified;
             if (complete) {
@@ -287,8 +294,7 @@ public class GitLabGroupMemberSyncService {
                         complete = false;
                         break;
                     }
-                    syncedRoles.put(userId, mapAccessLevel(listed.accessLevel()));
-                    nativeIds.put(userId, listed.nativeId());
+                    syncedMembers.put(userId, listed);
                 }
             }
             if (complete) {
@@ -300,11 +306,23 @@ public class GitLabGroupMemberSyncService {
                     }
                     // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.
                     kept.clear();
-                    syncedRoles.forEach((userId, role) -> {
+                    syncedMembers.forEach((userId, listed) -> {
                         // Checked again in the transaction that writes: an erasure admitted since the first check
                         // keeps the row out, and the check wakes the restricted-identity sweep after this commit.
-                        if (erased.erased(providerId, Objects.requireNonNull(nativeIds.get(userId)))) return;
-                        if (organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0) {
+                        if (erased.erased(providerId, listed.nativeId())) return;
+                        var source = evidence.map(e -> e.source(
+                                        listed.nativeId(), listed.accessLevel().stringValue(), true))
+                                .orElse(null);
+                        if (organizationMembershipRepository.upsertMembership(
+                                        organization.getId(),
+                                        userId,
+                                        mapAccessLevel(listed.accessLevel()),
+                                        new OrganizationMembershipRepository.Grant(
+                                                listed.accessLevel().stringValue(),
+                                                source == null ? null : source.origin(),
+                                                source == null ? null : source.groupId(),
+                                                source == null ? null : source.expiresAt()))
+                                > 0) {
                             kept.add(userId);
                         }
                     });
@@ -314,7 +332,8 @@ public class GitLabGroupMemberSyncService {
             }
             if (!complete) {
                 log.warn(
-                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={}, pagesComplete={}, membersIdentified={}",
+                        "Skipped group membership changes: reason=incompleteSync, groupPath={}, pagesProcessed={},"
+                                + " pagesComplete={}, membersIdentified={}",
                         safeGroupPath,
                         pageCount + 1,
                         syncCompletedNormally,

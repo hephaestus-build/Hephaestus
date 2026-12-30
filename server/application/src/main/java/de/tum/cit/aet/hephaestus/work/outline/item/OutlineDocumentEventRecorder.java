@@ -57,9 +57,20 @@ public class OutlineDocumentEventRecorder {
         var item = items.importRoot(
                 new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null),
                 grant.connectionId());
-        var version = DocumentEvents.version(
-                document.title(), hash, document.archivedAt() != null, document.createdBySubject());
+        var version = document.itemVersion(hash);
+        Instant nativeTime = switch (outlineEventName == null ? "" : outlineEventName) {
+            case "documents.publish" -> document.publishedAt();
+            case "documents.update" -> document.outlineUpdatedAt();
+            default -> document.archivedAt();
+        };
         return Optional.of(items.record(new ItemEventInput(
-                workspaceId, item.itemId(), event, version.value(), occurredAt, foundBy, null, null)));
+                workspaceId,
+                item.itemId(),
+                event,
+                version.value(),
+                nativeTime == null ? occurredAt : nativeTime,
+                foundBy,
+                null,
+                null)));
     }
 }

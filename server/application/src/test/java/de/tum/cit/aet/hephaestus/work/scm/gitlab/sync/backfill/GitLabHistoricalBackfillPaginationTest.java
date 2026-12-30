@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -43,7 +44,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -374,9 +374,10 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             var admission = mock(GitLabProjectAdmission.class);
             GitLabAdmissionTestFixtures.permit(admission, SCOPE_ID, repository, TARGET_ID);
             var repositories = mock(RepositoryRepository.class);
-            when(repositories.findByNameWithOwnerAndProviderId(REPO, 20L)).thenReturn(Optional.of(repository));
-            var actors = mock(WorkspaceActorSelector.class);
-            when(actors.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(20L));
+            when(repositories.findByNativeIdAndProviderId(1L, 20L)).thenReturn(Optional.of(repository));
+            var repositorySources = mock(RepositorySources.class);
+            when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB.path()))
+                    .thenReturn(Optional.of(20L));
 
             when(targets.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                     .thenAnswer(invocation -> Optional.of(new SyncSession(
@@ -387,9 +388,11 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
                             null,
                             null,
                             List.of(target()),
-                            new SyncContext(SCOPE_ID, "acme", "Acme", null))));
+                            new SyncContext(SCOPE_ID, "acme", "Acme", null),
+                            1L)));
             lenient().when(targets.findSyncTargetById(TARGET_ID)).thenAnswer(invocation -> Optional.of(target()));
-            when(targets.getSyncTargetsForScope(SCOPE_ID)).thenAnswer(invocation -> List.of(target()));
+            when(targets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITLAB))
+                    .thenAnswer(invocation -> List.of(target()));
             if (kind == Kind.ISSUE) {
                 lenient()
                         .doAnswer(invocation -> {
@@ -438,7 +441,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
             services = () -> new GitLabHistoricalBackfillService(
                     targets,
                     repositories,
-                    actors,
+                    repositorySources,
                     kind == Kind.ISSUE ? issueReader(provider, handler, properties, admission) : null,
                     kind == Kind.MERGE_REQUEST ? mergeRequestReader(provider, handler, properties, admission) : null,
                     new SyncSchedulerProperties(

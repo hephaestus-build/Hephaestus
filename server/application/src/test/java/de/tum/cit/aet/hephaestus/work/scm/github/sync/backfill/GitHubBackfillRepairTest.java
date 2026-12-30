@@ -13,8 +13,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -25,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +68,7 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     private GitHubIssueCommentSyncService comments;
 
     @Mock
-    private WorkspaceActorSelector actors;
+    private RepositorySources repositorySources;
 
     @Mock
     private HttpGraphQlClient client;
@@ -85,7 +88,16 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         repair = new GitHubBackfillRepair(
-                repositories, pullRequests, issues, clients, properties, state, ledger, actors, comments);
+                repositories,
+                pullRequests,
+                issues,
+                clients,
+                properties,
+                state,
+                ledger,
+                repositorySources,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                comments);
         target = SyncTargetTestBuilder.syncTarget()
                 .id(7L)
                 .scopeId(3L)
@@ -98,10 +110,10 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
         var repo = new Repository();
         repo.setId(8L);
         repo.setNameWithOwner("org/repo");
-        when(actors.connectedProviderId(3L)).thenReturn(Optional.of(2L));
-        when(repositories.findByNameWithOwnerAndProviderId("org/repo", 2L)).thenReturn(Optional.of(repo));
+        when(repositorySources.providerId(3L, IntegrationKind.GITHUB.path())).thenReturn(Optional.of(2L));
+        when(repositories.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.of(repo));
         lenient().when(pullRequests.countStoredByRepositoryId(8L)).thenReturn(100L);
-        lenient().when(clients.forScope(eq(3L), any())).thenReturn(client);
+        lenient().when(clients.forConnection(eq(3L), any(), any())).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(request);
         lenient().when(request.variable(anyString(), anyString())).thenReturn(request);
         lenient().when(request.execute()).thenReturn(Mono.just(response));
@@ -206,7 +218,7 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
 
     @Test
     void shouldReportMissingStoredRepositoryToTheAdminRepositoryLoop() {
-        when(repositories.findByNameWithOwnerAndProviderId("org/repo", 2L)).thenReturn(Optional.empty());
+        when(repositories.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> repair.inspect(target, true))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Stored repository not found");

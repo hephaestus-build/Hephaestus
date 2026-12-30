@@ -29,14 +29,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -207,8 +203,7 @@ public class WorkspaceContextFilter implements Filter {
                 sendNotFound(httpResponse, slug, host);
                 return;
             }
-            var currentUsers = currentAccountUsers.resolve();
-            MembershipResolution membership = fetchUserRoles(workspace, currentUsers);
+            MembershipResolution membership = fetchUserRoles(workspace);
             Set<WorkspaceRole> roles = membership.roles();
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
@@ -265,9 +260,10 @@ public class WorkspaceContextFilter implements Filter {
 
             WorkspaceContextHolder.setContext(context);
 
-            // Pin the verified actor id.
-            resolveWorkspaceIdentity(workspace, currentUsers, membership.memberUserIds())
-                    .ifPresent(user -> CurrentScmIdentityHolder.set(user.actorId(), membership.memberUserIds()));
+            var actor = actorSelector.select(
+                    workspace.getId(),
+                    membership.actors().stream().map(ActorProfile::actorId).toList());
+            CurrentScmIdentityHolder.set(actor.orElse(null), membership.actors());
 
             log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
 
@@ -304,34 +300,18 @@ public class WorkspaceContextFilter implements Filter {
                         .isPresent();
     }
 
-    private record MembershipResolution(Set<WorkspaceRole> roles, Set<Long> memberUserIds) {
-        static final MembershipResolution EMPTY = new MembershipResolution(Set.of(), Set.of());
+    private record MembershipResolution(Set<WorkspaceRole> roles, List<ActorProfile> actors) {
+        static final MembershipResolution EMPTY = new MembershipResolution(Set.of(), List.of());
     }
 
-    private Optional<ActorProfile> resolveWorkspaceIdentity(
-            Workspace workspace, List<ActorProfile> users, Set<Long> memberUserIds) {
-        List<ActorProfile> members = users.stream()
-                .filter(u -> u != null && memberUserIds.contains(u.actorId()))
-                .toList();
-        return actorSelector
-                .select(
-                        workspace.getId(),
-                        members.stream().map(ActorProfile::actorId).toList())
-                .flatMap(id -> members.stream().filter(u -> id == u.actorId()).findFirst());
-    }
-
-    private MembershipResolution fetchUserRoles(Workspace workspace, Collection<ActorProfile> users) {
+    private MembershipResolution fetchUserRoles(Workspace workspace) {
         Long accountId = SecurityUtils.getCurrentAccountId().orElse(null);
         if (accountId == null) return MembershipResolution.EMPTY;
         var role = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
                 .flatMap(WorkspaceAdmission::roleOf);
         if (role.isEmpty()) return MembershipResolution.EMPTY;
-        Set<Long> actorIds = users.stream()
-                .map(ActorProfile::actorId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        return new MembershipResolution(Set.of(role.get()), actorIds);
+        return new MembershipResolution(Set.of(role.get()), currentAccountUsers.resolve());
     }
 
     private boolean handleSlugRedirect(

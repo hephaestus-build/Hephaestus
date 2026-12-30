@@ -90,7 +90,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                         .isPresent()
                 ? Boolean.TRUE
                 : null;
-        boolean vendorHealthDegraded = sources.findActive(workspaceId)
+        boolean vendorHealthDegraded = sources.findActive(workspaceId, connectionId)
                 .filter(source -> source.connectionId() == connectionId)
                 .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                 .isPresent();
@@ -99,7 +99,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
-                gitHub.limitOf(workspaceId).orElse(null),
+                gitHub.limitOf(workspaceId, connectionId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()

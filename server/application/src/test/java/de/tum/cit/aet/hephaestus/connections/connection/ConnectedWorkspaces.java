@@ -6,7 +6,6 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -19,7 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -28,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -61,13 +61,9 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     }
 
     private ConnectedWorkspaces(ConnectionRepository connections, CredentialReader credentials, Workspaces workspaces) {
-        super(connections, TestTool.catalog(), credentials, workspaces);
+        super(connections, credentials, workspaces);
         repository = connections;
-        lenient()
-                .when(connections.findActive(anyLong(), any()))
-                .thenAnswer(call -> stored(call.getArgument(0))
-                        .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                        .filter(connection -> connection.getKind().equals(call.getArgument(1))));
+        lenient().when(connections.findActive(anyLong(), any())).thenCallRealMethod();
         lenient()
                 .when(connections.findStored(anyLong(), any()))
                 .thenAnswer(call -> stored(call.getArgument(0))
@@ -92,17 +88,17 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         lenient()
                 .when(connections.findByWorkspaceIdAndStateAndKindIn(anyLong(), any(), any()))
                 .thenAnswer(call -> {
-                    long workspaceId = call.getArgument(0);
-                    var active = new ArrayList<>(stored(workspaceId).stream()
+                    Collection<IntegrationKind> kinds = call.getArgument(2);
+                    return all(call.getArgument(0))
                             .filter(connection -> connection.getState() == call.getArgument(1))
-                            .toList());
-                    if (beside.containsKey(workspaceId)) active.add(stored(workspaceId, beside.get(workspaceId)));
-                    return active;
+                            .filter(connection -> kinds.contains(connection.getKind()))
+                            .toList();
                 });
         lenient()
                 .when(connections.findByIdAndWorkspaceId(anyLong(), anyLong()))
-                .thenAnswer(call -> stored(call.getArgument(1))
-                        .filter(connection -> call.getArgument(0).equals(connection.getId())));
+                .thenAnswer(call -> all(call.getArgument(1))
+                        .filter(connection -> call.getArgument(0).equals(connection.getId()))
+                        .findFirst());
         lenient().when(credentials.credentialsOf(any())).thenAnswer(call -> {
             recorded = true;
             return tokenOf(call.getArgument(0));
@@ -149,7 +145,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         return this;
     }
 
-    /** A second active connection, which the database refuses. */
+    /** A second active connection in this workspace. */
     void connectBeside(long workspaceId, ActiveConnection source) {
         beside.put(workspaceId, new Row(source, null));
     }
@@ -181,6 +177,12 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     private Optional<CredentialBundle> tokenOf(Connection connection) {
         tokenReads.incrementAndGet();
         return Optional.ofNullable(tokens.get(connection));
+    }
+
+    private Stream<Connection> all(long workspaceId) {
+        return Stream.concat(
+                stored(workspaceId).stream(),
+                Optional.ofNullable(beside.get(workspaceId)).stream().map(row -> stored(workspaceId, row)));
     }
 
     private Optional<Connection> stored(long workspaceId) {

@@ -10,6 +10,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -83,6 +87,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private JdbcClient sql;
@@ -246,6 +256,17 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                 active(new Connection(workspace, kind, new OutlineConfig("https://" + name + ".example.test", name)));
             default -> throw new IllegalArgumentException("No review reads work of " + kind);
         }
+        if (IntegrationKind.GITHUB.equals(kind) || IntegrationKind.GITLAB.equals(kind)) {
+            var url = connection().getConfig().sourceServer(kind).orElseThrow();
+            var provider = providers
+                    .findByTypeAndServerUrl(kind.scmProviderType(), url)
+                    .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(kind.scmProviderType(), url)));
+            var link = new Identity();
+            link.setAccount(base.account());
+            link.setProviderId(Objects.requireNonNull(provider.getId()));
+            link.setProviderUserKey(Long.toString(randomId()));
+            identities.saveAndFlush(link);
+        }
     }
 
     private void active(Connection connection) {
@@ -280,8 +301,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     }
 
     private ReviewAdmissionData.Pending running(ItemKind kind) {
+        var source = connection();
         var pending = admissions.pending(
-                data.onOtherWork(base, kind, randomId()),
+                data.onOtherWork(base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null),
                 Instant.now(),
                 Objects.requireNonNull(base.account().getId()));
         admissions.running(pending, 1);

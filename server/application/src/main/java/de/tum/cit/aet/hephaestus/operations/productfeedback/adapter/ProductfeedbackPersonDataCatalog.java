@@ -33,6 +33,7 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IssueErasure erasure;
+    private final ReportDeletion reports;
     private final ReportIssues issues;
 
     @Override
@@ -46,7 +47,14 @@ public class ProductfeedbackPersonDataCatalog implements PersonDataCatalog {
                         "t.account_id = :account",
                         "id,account_id,workspace_id,kind,message,page_path,created_at,submission_minute,app_version,resolved_at,resolved_by_account_id",
                         "id",
-                        ""),
+                        "") {
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return reports.selected(selection.rows().stream()
+                                .map(key -> UUID.fromString(key.columns().get("id")))
+                                .toList());
+                    }
+                },
                 // Another admin can resolve the report again while the erasure runs. Then the row names that admin.
                 // The same is true for the destinations.
                 new StillMatchingJdbcPersonDataStore(

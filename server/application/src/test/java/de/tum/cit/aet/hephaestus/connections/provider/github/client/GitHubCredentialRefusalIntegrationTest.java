@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -54,7 +56,8 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
 
         // A 403 (an organization policy, a missing scope) refuses one call, not the token.
         call(client(workspace), HttpStatus.FORBIDDEN, () -> {});
-        assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
+        assertThat(syncTargets.isScopeActiveForSync(workspace, IntegrationKind.GITHUB))
+                .isTrue();
         assertThat(problems(workspace)).isEmpty();
 
         call(client(workspace), HttpStatus.UNAUTHORIZED, () -> {});
@@ -62,7 +65,8 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(problems(workspace)).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITHUB))
                 .isEmpty();
-        assertThat(syncTargets.isScopeActiveForSync(workspace)).isFalse();
+        assertThat(syncTargets.isScopeActiveForSync(workspace, IntegrationKind.GITHUB))
+                .isFalse();
 
         ConnectionFixtures.storeToken(
                 tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-replacement");
@@ -83,12 +87,16 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                         tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-new"));
 
         assertThat(problems(workspace)).isEmpty();
-        assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
+        assertThat(syncTargets.isScopeActiveForSync(workspace, IntegrationKind.GITHUB))
+                .isTrue();
     }
 
     private long workspaceWithToken(String token) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("github-pat-" + UUID.randomUUID()));
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        ConnectionFixtures.confirmRoot(
+                connection,
+                new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITHUB, token);

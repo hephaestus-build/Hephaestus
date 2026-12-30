@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,6 +90,11 @@ public class SlackIngestService {
      * while Slack answers. Slack is asked only for a message that passes the gates.
      */
     public void ingestChannelMessage(String teamId, String channelId, ChannelMessage message, EventSteps attempt) {
+        ingestChannelMessage(teamId, channelId, message, attempt, ignored -> {});
+    }
+
+    public void ingestChannelMessage(
+            String teamId, String channelId, ChannelMessage message, EventSteps attempt, LongConsumer checkSync) {
         String ts = message.ts();
         String authorSlackUserId = message.authorSlackUserId();
         if (!conversationIngestEnabled) {
@@ -113,7 +119,7 @@ public class SlackIngestService {
         }
         String name = authorName;
         transactionTemplate.executeWithoutResult(
-                status -> store(workspaceId, teamId, channelId, message, name, attempt));
+                status -> store(workspaceId, teamId, channelId, message, name, attempt, checkSync));
     }
 
     private void store(
@@ -122,7 +128,8 @@ public class SlackIngestService {
             String channelId,
             ChannelMessage message,
             @Nullable String authorName,
-            EventSteps attempt) {
+            EventSteps attempt,
+            LongConsumer checkSync) {
         String ts = message.ts();
         String threadTs = message.threadTs();
         String authorSlackUserId = message.authorSlackUserId();
@@ -133,10 +140,10 @@ public class SlackIngestService {
             authorAccountId = identityResolver
                     .humanAccountId(workspaceId, teamId, authorSlackUserId, Objects.requireNonNull(authorName))
                     .orElse(null);
-            if (authorAccountId == null) {
-                return;
-            }
         }
+        // Admission can already have stored a membership. A lost job must roll that back even on an early return.
+        checkSync.accept(workspaceId);
+        if (authorSlackUserId != null && !authorSlackUserId.isBlank() && authorAccountId == null) return;
         // The channel comes after the person and the workspace, and before the stored event: a disconnect and a purge
         // lock the workspace before its channels, and a channel erasure locks its channel before it deletes its events.
         // Each can commit while this write waits, so the gates decide again under the lock.
@@ -152,7 +159,7 @@ public class SlackIngestService {
         if (inserted > 0) {
             // thread_ts := the reply's parent, or the message's own ts for a thread root.
             String aggregateThreadTs = (threadTs == null || threadTs.isBlank()) ? ts : threadTs;
-            threadRepository.upsertOnMessage(workspaceId, channelId, aggregateThreadTs, ts, authorAccountId);
+            threadRepository.upsertOnMessage(workspaceId, teamId, channelId, aggregateThreadTs, ts, authorAccountId);
             log.debug("Ingested Slack message workspace={} channel={} ts={}", workspaceId, channelId, ts);
         }
     }
@@ -231,18 +238,17 @@ public class SlackIngestService {
         workspaceLocks.holdForErasure(List.of(workspaceId));
         boolean monitored =
                 monitoredChannelRepository.holdForWrite(workspaceId, channelId).isPresent();
-        // After the channel, as in its erasure. A message that is handled now commits before this looks for its row, or
-        // not at all, and one that still waits is never stored.
-        if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (!monitored
                 || monitoredChannelRepository
-                        .findConsentAnnouncedAt(workspaceId, channelId)
+                        .findConsentAnnouncedAt(workspaceId, teamId, channelId)
                         .isEmpty()) {
             return;
         }
+        // Waiting messages share the channel key. Check its owning team before ending any of them.
+        if (attempt.claim("slack.message.end-waiting")) channelErasure.endWaiting(workspaceId, channelId, deletedTs);
         if (attempt.claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
-            logChange(workspaceId, channelId, deletedTs, MessageChange.DELETED);
+            logChange(workspaceId, teamId, channelId, deletedTs, MessageChange.DELETED);
         }
     }
 
@@ -250,8 +256,14 @@ public class SlackIngestService {
      * An erasure recovery manifest lists each edit and deletion after its recovery point, by the stored row: a restore
      * brings back the old words. Logged only after commit, by ids alone.
      */
-    private void logChange(long workspaceId, String channelId, String ts, MessageChange change) {
-        messageRepository.findIdOf(workspaceId, channelId, ts).ifPresent(id -> {
+    private void logChange(long workspaceId, String teamId, String channelId, String ts, MessageChange change) {
+        messageRepository.findIdOf(workspaceId, teamId, channelId, ts).ifPresent(id -> {
+            if (change == MessageChange.DELETED) {
+                threadRepository
+                        .lockForMessage(workspaceId, id)
+                        .ifPresent(thread -> threadRepository.recount(workspaceId, thread));
+            }
+            channelErasure.invalidateMessage(workspaceId, teamId, channelId, ts);
             journal.record(
                     PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                     Map.of("workspaceId", workspaceId, "messageId", id, "change", change));
@@ -294,6 +306,10 @@ public class SlackIngestService {
      * resurrected) or holds a later edit. Honors the channel-ingest kill switch, like ingest and tombstone.
      */
     public void editMessage(String teamId, String channelId, Edit edit, EventSteps attempt) {
+        editMessage(teamId, channelId, edit, attempt, ignored -> {});
+    }
+
+    public void editMessage(String teamId, String channelId, Edit edit, EventSteps attempt, LongConsumer checkSync) {
         String ts = edit.ts();
         String threadTs = edit.threadTs();
         String authorSlackUserId = edit.authorSlackUserId();
@@ -317,12 +333,13 @@ public class SlackIngestService {
         // genuinely-absent one (re-ingest).
         String step = "slack.message.edit";
         boolean absent = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-            boolean present =
-                    messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channelId, ts);
+            checkSync.accept(workspaceId);
+            boolean present = messageRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackTs(
+                    workspaceId, teamId, channelId, ts);
             if (present
                     && attempt.claim(step)
-                    && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
-                logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+                    && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0) {
+                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
             }
             return !present;
         }));
@@ -331,13 +348,16 @@ public class SlackIngestService {
         }
         // Edit raced ahead of a NAK-redelivered base insert. The full ingest asks Slack for the author's name with no
         // transaction open, then writes.
-        ingestChannelMessage(teamId, channelId, new ChannelMessage(ts, threadTs, authorSlackUserId, text), attempt);
+        ingestChannelMessage(
+                teamId, channelId, new ChannelMessage(ts, threadTs, authorSlackUserId, text), attempt, checkSync);
         // Stamp edited_at (insertIfAbsent does not): a row born from message_changed genuinely is an edited message,
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {
+            checkSync.accept(workspaceId);
             // A base insert that won the race stored the old words, which this edit replaces.
-            if (attempt.claim(step) && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
-                logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+            if (attempt.claim(step)
+                    && messageRepository.applyEdit(workspaceId, teamId, channelId, ts, text, editedAt) > 0)
+                logChange(workspaceId, teamId, channelId, ts, MessageChange.EDITED);
         });
     }
 
@@ -346,14 +366,20 @@ public class SlackIngestService {
      * unlike {@link #editMessage}, it never ingests, so it may run on history below the watermark.
      */
     @Transactional
-    public void refreshEdit(
-            long workspaceId, String channelId, String ts, String text, @Nullable String editedTs, EventSteps attempt) {
-        Instant editedAt = instantOf(editedTs);
+    public void refreshEdit(long workspaceId, String teamId, String channelId, Edit edit, EventSteps attempt) {
+        Instant editedAt = instantOf(edit.editedTs());
         if (conversationIngestEnabled
                 && editedAt != null
                 && attempt.claim("slack.message.refresh")
-                && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
-            logChange(workspaceId, channelId, ts, MessageChange.EDITED);
+                && messageRepository.applyEdit(
+                                workspaceId,
+                                teamId,
+                                channelId,
+                                edit.ts(),
+                                Objects.requireNonNullElse(edit.text(), ""),
+                                editedAt)
+                        > 0) {
+            logChange(workspaceId, teamId, channelId, edit.ts(), MessageChange.EDITED);
         }
     }
 

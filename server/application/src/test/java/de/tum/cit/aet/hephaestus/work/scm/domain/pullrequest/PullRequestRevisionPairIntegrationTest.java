@@ -48,12 +48,12 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    private record Fixture(long providerId, long authorId, long repositoryId, IdentityProviderType providerType) {}
+    private record Fixture(Repository repository, long authorId, IdentityProviderType providerType) {}
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRejectAWriteOutsideTheCallersTransaction() {
-        var fixture = new Fixture(1L, 2L, 3L, IdentityProviderType.GITHUB);
+        var fixture = new Fixture(new Repository(), 2L, IdentityProviderType.GITHUB);
         Instant now = Instant.now();
         var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", "main", "head", "base"));
 
@@ -191,11 +191,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://scm.example/owner/repo");
         repository.setDefaultBranch("main");
         repository = repositories.save(repository);
-        Fixture fixture = new Fixture(
-                Objects.requireNonNull(provider.getId()),
-                Objects.requireNonNull(author.getId()),
-                Objects.requireNonNull(repository.getId()),
-                providerType);
+        Fixture fixture = new Fixture(repository, Objects.requireNonNull(author.getId()), providerType);
         upsert(fixture, "old-head", "old-base");
         return fixture;
     }
@@ -216,7 +212,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     private PullRequestWriter.Snapshot change(
             Fixture fixture, long nativeId, Instant version, PullRequestWriter.Revision revision) {
         return new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(fixture.providerId(), nativeId, fixture.repositoryId(), 42),
+                new PullRequestWriter.Identity(fixture.repository(), nativeId, 42),
                 "Pull request",
                 "body",
                 Issue.State.OPEN,
@@ -241,7 +237,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         manager.flush();
         manager.clear();
         return pullRequests
-                .findByRepositoryIdAndNumber(fixture.repositoryId(), 42)
+                .findByRepositoryIdAndNumber(fixture.repository().getId(), 42)
                 .orElseThrow();
     }
 }

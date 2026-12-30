@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,14 +18,14 @@ class StoredGitHubTokenAccounts implements GitHubTokenAccounts {
 
     @Override
     @Transactional
-    public void recordAccount(long workspaceId, long accountId, String login) {
+    public void recordAccount(long workspaceId, long connectionId, long accountId, String login) {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, connectionId);
         if (connections
-                .findActive(workspaceId, IntegrationKind.GITHUB)
+                .findActive(ref)
                 .filter(active -> lacksAccount(active.config()))
                 .isEmpty()) return;
         settings.recordTokenOrganization(
-                workspaceId,
-                IntegrationKind.GITHUB,
+                ref,
                 accountId,
                 login,
                 current -> current instanceof GitHubPatConfig token && lacksAccount(token)

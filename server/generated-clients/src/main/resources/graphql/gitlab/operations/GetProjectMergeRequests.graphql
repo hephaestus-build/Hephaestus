@@ -51,6 +51,30 @@ query GetProjectMergeRequests($fullPath: ID!, $first: Int!, $after: String, $upd
                 headPipeline {
                     status
                     sha
+                    path
+                }
+                testPipeline: headPipeline {
+                    ...GitLabPipelineTests
+                }
+                workPipeline: headPipeline {
+                    sha
+                    status
+                    path
+                    jobs(first: 20, retried: false) {
+                        pageInfo {
+                            hasNextPage
+                        }
+                        nodes {
+                            name
+                            status
+                            stage {
+                                name
+                            }
+                            webPath
+                            startedAt
+                            finishedAt
+                        }
+                    }
                 }
                 author {
                     ...GitLabUserFields

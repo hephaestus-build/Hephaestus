@@ -7,7 +7,8 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { pageHead } from "@/lib/page-title";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
-import { ReviewDetailContent, reviewSearch } from "./-review-detail";
+import { reviewSearch } from "./-detail-address";
+import { ReviewDetailContent } from "./-review-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
 	head: pageHead("Review"),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -29,7 +30,16 @@ class ItemResultErasure implements ItemErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {
-        var work = ErasedWork.of(kind, sourceIds);
+        erase(workspaceId, ErasedWork.of(kind, sourceIds), reason);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason) {
+        erase(source.workspaceId(), ErasedWork.documents(source, sourceIds), reason);
+    }
+
+    private void erase(long workspaceId, ErasedWork work, Reason reason) {
         switch (reason) {
             case DELETED_AT_TOOL -> eraser.forgetCapturedWork(workspaceId, work);
             case REMOVED_HERE -> {

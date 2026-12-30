@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -123,9 +122,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private GitHubInstallationBinding binding;
@@ -205,10 +201,15 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         assertConnected(workspace, installation, account, landing);
         if ("Organization".equals(accountType)) {
-            assertThat(workspaces.findById(workspace.getId()))
-                    .as("the webhook links the organization that the disconnect unlinked")
-                    .map(WorkspaceTestFixtures::organizationOf)
-                    .isPresent();
+            var reconnected = reload(workspace);
+            var active = connections
+                    .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                    .orElseThrow();
+            assertThat(Objects.requireNonNull(active.getRoot()).nativeId()).isEqualTo(account.id());
+            assertThat(reconnected.getMembershipConnectionId())
+                    .as("connecting an installation to an existing workspace preserves the designated roster")
+                    .isEqualTo(workspace.getMembershipConnectionId());
+            assertThat(WorkspaceTestFixtures.organizationOf(reconnected)).isNull();
         }
     }
 
@@ -425,7 +426,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(reopened.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         assertThat(reopened.getClosingAt()).isNull();
         assertThat(reopened.getEraseAfter()).as("the erasure date goes").isNull();
-        assertThat(reopened.getAccountLogin()).isEqualTo(renamed.login());
+        assertThat(reopened.getAccountLogin()).isEqualTo(workspace.getAccountLogin());
         assertThat(installationOf(workspace)).isEqualTo(next);
         assertThat(status(next)).contains(GitHubInstallationStatus.ADOPTED);
         assertThat(workspaceIdsOf(account)).containsExactly(workspace.getId());
@@ -908,8 +909,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                                 ? listed
                                 : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
         // The start only logs a failure. It asks this after it reported the installation.
         for (long installation : installations) verify(appTokens).isInstallationSuspended(installation);
     }
@@ -941,7 +941,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 "github.?.?.installation",
                 delivery,
                 false,
-                ProviderEvents.details(),
+                ProviderEvents.from("https://github.com"),
                 payload)));
         return delivery;
     }

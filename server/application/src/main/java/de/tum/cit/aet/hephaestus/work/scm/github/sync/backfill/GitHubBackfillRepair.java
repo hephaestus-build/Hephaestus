@@ -4,8 +4,12 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionCl
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -16,12 +20,12 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 /** Checks provider counts before reopening a completed historical scan. */
@@ -36,7 +40,8 @@ public class GitHubBackfillRepair {
     private final GitHubSyncProperties properties;
     private final BackfillRestartProvider backfillState;
     private final ActivityLedgerRepair ledger;
-    private final WorkspaceActorSelector actors;
+    private final RepositorySources repositorySources;
+    private final SourceWrites sourceWrites;
     private final GitHubIssueCommentSyncService comments;
     // Tracks the cooldown for automatic provider probes. Manual repair bypasses it.
     private final Cache<Long, Boolean> inspections = Caffeine.newBuilder()
@@ -59,18 +64,18 @@ public class GitHubBackfillRepair {
             ledger.reconcileRepository(target.scopeId(), repo.getId());
         }
         if (!target.isPullRequestBackfillComplete()) return target;
-        if (!manual
-                && target.backfillLastRunAt() != null
-                && target.backfillLastRunAt().isAfter(Instant.now().minus(Duration.ofDays(1)))) return target;
+        if (!manual && recentlyScanned(target)) return target;
         if (!manual && !isSuspicious(target, repo)) return target;
         if (!manual && inspections.asMap().putIfAbsent(target.id(), true) != null) return target;
         try {
             var name = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
             if (name.isEmpty()) return target;
-            var response = ScmGraphQlRead.execute(clients.forScope(target.scopeId(), properties.graphqlTimeout())
-                    .documentName("GetRepositoryPullRequestLatestUpdate")
-                    .variable("owner", name.get().owner())
-                    .variable("name", name.get().name()));
+            var grant = sourceWrites.begin(target.scopeId(), IntegrationKind.GITHUB);
+            var response = ScmGraphQlRead.execute(
+                    clients.forConnection(target.scopeId(), grant.connection(), properties.graphqlTimeout())
+                            .documentName("GetRepositoryPullRequestLatestUpdate")
+                            .variable("owner", name.get().owner())
+                            .variable("name", name.get().name()));
             if (response == null || !response.isValid()) {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no valid response");
                 return target;
@@ -108,10 +113,26 @@ public class GitHubBackfillRepair {
         return target;
     }
 
+    private static boolean recentlyScanned(SyncTarget target) {
+        return target.backfillLastRunAt() != null
+                && target.backfillLastRunAt().isAfter(Instant.now().minus(Duration.ofDays(1)));
+    }
+
+    /** A complete row count can hide an interrupted discussion. Check it without a provider request. */
+    boolean needsDiscussionRepair(SyncTarget target) {
+        if (recentlyScanned(target) || inspections.getIfPresent(target.id()) != null) return false;
+        var repo = findRepository(target);
+        if (repo.isEmpty()) return false;
+        if (!pullRequests
+                .findPartialDiscussions(repo.get().getId(), Integer.MAX_VALUE, Limit.of(1))
+                .isEmpty()) return true;
+        if (!isSuspicious(target, repo.get())) inspections.put(target.id(), true);
+        return false;
+    }
+
     public Optional<Repository> findRepository(SyncTarget target) {
-        return actors.connectedProviderId(target.scopeId())
-                .flatMap(providerId ->
-                        repositories.findByNameWithOwnerAndProviderId(target.repositoryNameWithOwner(), providerId));
+        return ScmReadTarget.providerId(repositorySources, target.scopeId(), IntegrationKind.GITHUB)
+                .flatMap(providerId -> repositories.findByNativeIdAndProviderId(target.nativeId(), providerId));
     }
 
     private boolean isSuspicious(SyncTarget target, Repository repo) {

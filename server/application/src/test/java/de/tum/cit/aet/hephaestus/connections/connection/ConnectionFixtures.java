@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
@@ -36,6 +38,10 @@ public final class ConnectionFixtures {
     public static final MessageUse TOKEN_REFUSED = new MessageUse(null, true);
 
     private ConnectionFixtures() {}
+
+    public static void confirmRoot(Connection connection, Connection.Root root) {
+        connection.confirmRoot(root);
+    }
 
     /**
      * A connection of a tool whose settings this server does not have, as after a downgrade. No query that loads its
@@ -118,7 +124,10 @@ public final class ConnectionFixtures {
         String providerAccountId = connection.getProviderAccountId();
         if (providerAccountId == null) {
             var checked = new ReconnectSource(
-                    new BearerToken("checked", null), connection.getId(), "group", connection.getConfig());
+                    new BearerToken("checked", null),
+                    connection.getId(),
+                    new TokenCheck.Account("group", AccountType.ORG),
+                    connection.getConfig());
             return lifecycle.connect(connection, checked, null);
         }
         return lifecycle.connect(connection, new ConnectFinalization.Completed(providerAccountId, null, null), null);

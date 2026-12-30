@@ -25,7 +25,6 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -151,8 +150,8 @@ class GitHubMissedUninstallsTest extends BaseUnitTest {
                 .thenReturn(LongStream.range(0, settings.size()).boxed().toList());
         for (int i = 0; i < settings.size(); i++) {
             var token = new ConnectionFencingToken(i, IntegrationKind.GITHUB, 1, 1);
-            when(connections.findActive(i, IntegrationKind.GITHUB))
-                    .thenReturn(Optional.of(new StoredConnection(i, token, true, settings.get(i), false, null)));
+            when(connections.active(i, IntegrationKind.GITHUB))
+                    .thenReturn(List.of(new StoredConnection(i, token, true, settings.get(i), false, null)));
         }
     }
 

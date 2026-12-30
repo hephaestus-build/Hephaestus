@@ -248,6 +248,11 @@ public class ConversationTurnContexts {
             List<ConversationBasis.Source> named, Map<String, Set<Long>> items, boolean everySurface)
             implements ConversationContextRequest.Sources {
         @Override
+        public void documentItem(long itemId, String file) {
+            name(SourceKind.DOCUMENT_ITEM, itemId, file);
+        }
+
+        @Override
         public void outlineDocument(long documentId, String file) {
             name(SourceKind.OUTLINE_DOCUMENT, documentId, file);
         }

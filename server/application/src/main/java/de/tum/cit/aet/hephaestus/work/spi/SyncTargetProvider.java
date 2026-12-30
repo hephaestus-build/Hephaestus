@@ -29,21 +29,14 @@ public interface SyncTargetProvider
     /**
      * @return list of sync targets for the scope, never null (may be empty if scope not found)
      */
-    List<SyncTarget> getSyncTargetsForScope(Long scopeId);
+    List<SyncTarget> getSyncTargetsForScope(Long scopeId, IntegrationKind kind);
 
     /**
      * Checks if a scope is active and eligible for synchronization: not SUSPENDED or PURGED, and
      * its credential not refused by the provider. Check before initiating sync to avoid wasted API
      * calls for disabled scopes.
      */
-    boolean isScopeActiveForSync(Long scopeId);
-
-    /** A relationship sync must wait for metadata to confirm that an unavailable repository is back. */
-    default List<SyncTarget> getAvailableSyncTargetsForScope(Long scopeId) {
-        return getSyncTargetsForScope(scopeId).stream()
-                .filter(target -> !isRepositoryUnavailable(scopeId, target.id()))
-                .toList();
-    }
+    boolean isScopeActiveForSync(Long scopeId, IntegrationKind kind);
 
     void updateSyncTimestamp(Long syncTargetId, SyncType syncType, Instant syncedAt);
 
@@ -52,19 +45,19 @@ public interface SyncTargetProvider
 
     /**
      * Gets sync sessions for batch synchronization, scoped to a single provider kind.
-     * Each session contains all sync targets for a scope with its sync context.
+     * Each session contains the targets of one connection with its sync context.
      * <p>
      * The {@code kind} argument keeps this SPI vendor-neutral: the caller (a GitHub or GitLab
      * scheduler/backfill service) passes the provider it already drives, instead of the SPI
      * exposing a vendor-named method per provider. Implementations filter active scopes by the
-     * scope's configured provider kind.
+     * kind of each connection.
      */
     default List<SyncSession> getSyncSessions(IntegrationKind kind) {
         return List.of();
     }
 
     /**
-     * Gets the sync session of one scope, under the same eligibility as {@link #getSyncSessions}.
+     * Gets the session of the running job, or the unique connection of this kind outside a job.
      * Unlike the batch, a stored credential of this scope that cannot be read throws.
      */
     Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind);
@@ -75,15 +68,12 @@ public interface SyncTargetProvider
      * @param scopeId        unique scope identifier
      * @param slug           URL-safe scope identifier
      * @param displayName    human-readable scope name
-     * @param accountLogin   GitHub organization/user login
+     * @param accountLogin   confirmed login or group path of this connection
      * @param installationId GitHub App installation ID (null for PAT auth)
-     * @param serverUrl      per-workspace provider base URL (e.g. {@code https://gitlab.lrz.de}).
-     *                       GitLab sync paths use it to look up the matching git_provider row
-     *                       instead of stamping the global default, so identities on distinct
-     *                       self-hosted instances never fuse. Null for GitHub workspaces
-     *                       (always github.com).
+     * @param serverUrl      provider server of this connection
      * @param syncTargets    repositories to sync in this scope
      * @param syncContext    thread-local context for logging and scope isolation
+     * @param connectionId   source of all targets in this session
      */
     record SyncSession(
             Long scopeId,
@@ -93,7 +83,8 @@ public interface SyncTargetProvider
             @Nullable Long installationId,
             @Nullable String serverUrl,
             List<SyncTarget> syncTargets,
-            SyncContextProvider.SyncContext syncContext) {}
+            SyncContextProvider.SyncContext syncContext,
+            long connectionId) {}
 
     /**
      * Scope-level sync metadata for organization-wide features.

@@ -44,7 +44,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     public @Nullable String actor(MessageOwner.ThreadPlace target) {
         long workspaceId = target.workspaceId();
         try {
-            return actor(gitlab.ofWorkspace(workspaceId));
+            return actor(gitlab.ofWorkspace(workspaceId, target.connectionId()));
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -66,7 +66,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
                 ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "The GitLab rate limit holds the change");
         try {
             MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
-            var access = gitlab.ofWorkspace(workspaceId);
+            var access = gitlab.ofWorkspace(workspaceId, target.connectionId());
             // The account that wrote the note is the account that resolves it: the actor recorded before this write.
             long author = Long.parseLong(actor);
             GitLabNotesApi.Answer read = readDiscussion(access, mr, locator);
@@ -142,7 +142,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
         GitLabNotesApi.Answer read;
         String actor;
         try {
-            var access = gitlab.ofWorkspace(workspaceId);
+            var access = gitlab.ofWorkspace(workspaceId, target.connectionId());
             actor = actor(access);
             read = readDiscussion(access, GitLabMrResolver.parseSubjectExternalId(subject), locator);
         } catch (RuntimeException unavailable) {

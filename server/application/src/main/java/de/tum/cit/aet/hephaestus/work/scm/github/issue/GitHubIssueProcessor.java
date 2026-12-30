@@ -162,6 +162,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
 
         Repository repository = Objects.requireNonNull(context.repository(), "Issue processing requires a repository");
         Long providerId = Objects.requireNonNull(context.providerId(), "Issue processing requires a provider");
+        if (!providerId.equals(repository.getProviderId())) return null;
         if (namesPullRequest(dto, context)) {
             log.debug("Skipped issue processing: reason=pullRequest, issueNumber={}", dto.number());
             return null;
@@ -212,8 +213,7 @@ public class GitHubIssueProcessor extends BaseGitHubProcessor {
         Instant now = Instant.now();
         var write = issueWriter.writeStableNumber(new IssueWriter.Snapshot(
                 dbId,
-                providerId,
-                repository.getId(),
+                repository,
                 dto.number(),
                 Objects.requireNonNullElse(sanitize(dto.title()), ""),
                 sanitize(dto.body()),

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -175,10 +176,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderLookup origins;
 
+    private final Map<Long, RepositoryScopeProvider.Scope> connected = new HashMap<>();
     private final Map<Long, List<Long>> monitoredBy = new HashMap<>();
     private List<Long> monitoredByDefault = List.of();
     private final RepositoryScopeProvider scopes = (_, nativeIds) -> nativeIds.stream()
-            .collect(Collectors.toMap(Function.identity(), id -> monitoredBy.getOrDefault(id, monitoredByDefault)));
+            .collect(Collectors.toMap(
+                    Function.identity(),
+                    id -> monitoredBy.getOrDefault(id, monitoredByDefault).stream()
+                            .map(connected::get)
+                            .map(Objects::requireNonNull)
+                            .toList()));
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<ActiveConnection> askedConnections = new ArrayList<>();
 
@@ -201,6 +208,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActiveConnections sourceConnections;
+
+    @Autowired
+    private ConnectionStatus connectionStatus;
 
     @Autowired
     private ConnectionService connections;
@@ -247,6 +257,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var connection = connectionRows.saveAndFlush(new Connection(workspace.getId(), kind, config));
         ConnectionFixtures.connect(connectionLifecycle, connection);
         ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
+        connected.put(workspace.getId(), new RepositoryScopeProvider.Scope(workspace.getId(), connection.getId()));
     }
 
     static Stream<Arguments> providerReplies() {
@@ -289,6 +300,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     List.of(adapter),
                     scopes,
                     sourceConnections,
+                    connectionStatus,
                     meters);
             Instant before = Instant.now();
 
@@ -427,6 +439,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 mock(GitLabUserService.class),
                 removals,
                 sourceConnections,
+                connectionStatus,
                 pauses);
     }
 
@@ -830,14 +843,25 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(gitLabIdentities(gitlab, mock(Removals.class))),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
 
         assertThat(jdbc.queryForMap(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
-                .containsEntry("state", rotateOnRequest == 1 ? "NO_ACCOUNT" : "PENDING")
-                .containsEntry("attempts", rotateOnRequest == 1 ? 5 : 4);
+                .containsEntry("state", "PENDING")
+                .containsEntry("attempts", 4);
+        assertThat(calls).hasValue(rotateOnRequest);
+        assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
+
+        // Only a new batch can use the new credential.
+        run(50);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
+                .containsEntry("state", "NO_ACCOUNT")
+                .containsEntry("attempts", 5);
         assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
     }
 
@@ -1028,6 +1052,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1075,6 +1100,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1125,6 +1151,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1155,6 +1182,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1188,6 +1216,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
         Instant reset = Instant.now().plus(Duration.ofHours(1));
         provider = question -> throttle(reset);
@@ -1838,6 +1867,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 registry);
     }
 

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Document;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
-import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Document;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Node;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;

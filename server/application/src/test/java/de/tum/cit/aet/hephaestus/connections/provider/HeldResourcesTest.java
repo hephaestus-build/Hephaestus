@@ -30,7 +30,7 @@ class HeldResourcesTest extends BaseUnitTest {
     @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
     void shouldRefuseToStartWhenAKindHasNoAnswer(IntegrationKind missing) {
         List<HeldResources> others = HeldResourcesFixture.ofEachKind(URLS).stream()
-                .filter(answers -> answers.kind() != missing)
+                .filter(answers -> !answers.kind().equals(missing))
                 .toList();
 
         assertThatThrownBy(() -> ConnectionResourcesFixture.resources(others))

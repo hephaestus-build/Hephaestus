@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -78,9 +77,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private ActivityScmFacts scm;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
@@ -148,9 +144,12 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         jdbc.update(
-                "INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths) VALUES (?,?,?,?,'[]')",
+                "INSERT INTO"
+                        + " repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)"
+                        + " VALUES (?,?,?,?,?,'[]')",
                 testWorkspace.getId(),
                 connection.getId(),
+                testRepository.getProviderId(),
                 testRepository.getNameWithOwner(),
                 testRepository.getNativeId());
     }
@@ -760,7 +759,14 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             DatabaseFactory.getInstance()
                                     .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
                 var log = liquibase.getDatabaseChangeLog();
-                for (var change : log.getChangeSets()) change.execute(log, liquibase.getDatabase());
+                // This change set runs before the ledger key gains its connection column.
+                schemaOwner.execute(
+                        "CREATE UNIQUE INDEX replay_activity_key ON activity_event(workspace_id,event_key)");
+                try {
+                    for (var change : log.getChangeSets()) change.execute(log, liquibase.getDatabase());
+                } finally {
+                    schemaOwner.execute("DROP INDEX replay_activity_key");
+                }
             }
         }
     }
@@ -791,6 +797,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(event.getOccurredAt()).isEqualTo(occurredAt);
             assertThat(event.getActorId()).isEqualTo(testUser.getId());
             assertThat(event.getRepositoryId()).isEqualTo(testRepository.getId());
+            assertThat(event.getConnectionId()).isEqualTo(connection.getId());
             assertThat(event.getWorkspaceId()).isEqualTo(testWorkspace.getId());
             assertThat(event.getTargetType()).isEqualTo(ActivityTargetType.PULL_REQUEST.getValue());
             assertThat(event.getTargetId()).isEqualTo(100L);
@@ -885,21 +892,24 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldAddNoCloseToAnEntryRecordedBeforeSourceKeys() {
+            long issueId = issue("ISSUE", 301L, 12, testUser);
+            jdbc.update("UPDATE issue SET state='CLOSED', closed_at=? WHERE id=?", Timestamp.from(closedAt), issueId);
             // The entry an earlier release wrote for this close, with the key shape it wrote.
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(ignored -> activityEventRepository.insertIfAbsent(
                             UUID.randomUUID(),
-                            "issue.closed:301:" + closedAt.toEpochMilli(),
+                            "issue.closed:" + issueId + ":" + closedAt.toEpochMilli(),
                             "ISSUE_CLOSED",
                             closedAt,
                             testUser.getId(),
                             testWorkspace.getId(),
                             testRepository.getId(),
                             "issue",
-                            301L));
-            var listener = listener();
+                            issueId));
             var issue = new Issue();
-            issue.setId(301L);
+            issue.setId(issueId);
+            issue.setNativeId(301L);
+            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issue.setNumber(12);
             issue.setTitle("Closed issue");
             issue.setState(Issue.State.CLOSED);
@@ -917,15 +927,10 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     EventContext.forSync(testWorkspace.getId(), null, IdentityProviderType.GITLAB, Instant.now()));
             for (var event : List.of(byHook, bySync)) {
                 new TransactionTemplate(transactionManager)
-                        .executeWithoutResult(ignored -> listener.onIssueClosed(event));
+                        .executeWithoutResult(ignored -> publisher.publishEvent(event));
             }
 
-            assertThat(rows(ActivityEventType.ISSUE_CLOSED, 301L)).isEqualTo(1);
-        }
-
-        /** The real listener, called in this thread: what it records is what an event records in production. */
-        private ActivityEventListener listener() {
-            return new ActivityEventListener(activityEventService, scm);
+            assertThat(rows(ActivityEventType.ISSUE_CLOSED, issueId)).isEqualTo(1);
         }
 
         private EventContext webhook() {
@@ -968,6 +973,33 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Nested
     class EventKeyGeneration {
+
+        @Test
+        void anUnboundFactCannotBlockANewObservationOrAcquireItsConnection() {
+            Instant time = Instant.parse("2024-01-15T10:30:00Z");
+            var workspace = testWorkspace.getId();
+            String key = ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, 42L, time);
+            jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,event_key,event_type,occurred_at)
+                VALUES (gen_random_uuid(),?,?,'PULL_REQUEST_OPENED',?)
+                """, workspace, key, Timestamp.from(time));
+            for (int attempt = 0; attempt < 2; attempt++)
+                assertThat(record(
+                                workspace,
+                                ActivityEventType.PULL_REQUEST_OPENED,
+                                time,
+                                testUser.getId(),
+                                testRepository.getId(),
+                                ActivityTargetType.PULL_REQUEST,
+                                42L))
+                        .isEqualTo(attempt == 0);
+            assertThat(jdbc.queryForList(
+                            "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key=?",
+                            Long.class,
+                            workspace,
+                            key))
+                    .containsExactlyInAnyOrder(null, connection.getId());
+        }
 
         @Test
         void generatesCorrectEventKey() {

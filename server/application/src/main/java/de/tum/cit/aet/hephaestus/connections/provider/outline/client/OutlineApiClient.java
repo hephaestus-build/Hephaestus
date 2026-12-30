@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comparison;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Deletion;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
@@ -8,8 +10,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiExceptio
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineRevision;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineRevisionDetail;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
@@ -20,11 +25,13 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +62,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
 
     private static final int PAGE_LIMIT = 100;
 
-    private static final int MAX_PAGES = 1000;
+    static final int MAX_PAGES = 1000;
 
     // Envelope shapes, one per call. Explicit ParameterizedTypeReferences because the {data,pagination}
     // wrapper is generic — the generated models describe only the inner data payload.
@@ -142,7 +149,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             response = post(resolvedUrl, token, "/api/apiKeys.list", Map.of("limit", PAGE_LIMIT), API_KEY_LIST);
         } catch (OutlineApiException e) {
-            if (isForbidden(e)) {
+            if (OutlineRefusals.isForbidden(e)) {
                 log.debug("Outline apiKeys.list is not in this token's scope — token metadata unavailable");
                 return Optional.empty();
             }
@@ -183,7 +190,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         Map<String, OutlineCollectionModel> all = new LinkedHashMap<>();
         for (int page = 0; page < (picker ? 5 : MAX_PAGES); page++) {
             var body = read.apply(Map.of("offset", page * PAGE_LIMIT, "limit", PAGE_LIMIT));
-            var rows = requirePage(body, "collections.list");
+            var rows = OutlineResponse.requirePage(body, "collections.list");
             // An insertion before the offset can repeat a row. Keep its latest permission.
             for (var row : rows) {
                 String id = row == null ? null : row.getId();
@@ -205,7 +212,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<List<OutlineNavigationNode>> body = post(
                 resolvedUrl, token, "/api/collections.documents", Map.of("id", collectionId), COLLECTION_DOCUMENTS);
-        return requirePage(body, "collections.documents");
+        return OutlineResponse.requirePage(body, "collections.documents");
     }
 
     /**
@@ -230,7 +237,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "DESC");
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
-            List<OutlineDocumentModel> pageData = requirePage(body, "documents.list for collection " + collectionId);
+            List<OutlineDocumentModel> pageData =
+                    OutlineResponse.requirePage(body, "documents.list for collection " + collectionId);
             if (pageData.isEmpty()) {
                 return all;
             }
@@ -239,7 +247,96 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 return all;
             }
         }
-        throw pageCapExhausted("documents.list", collectionId, all.size());
+        throw OutlineResponse.pageCapExhausted("documents.list", collectionId, all.size());
+    }
+
+    List<OutlineComment> comments(String server, String token, String document, PageReader pages) {
+        return children(
+                server,
+                token,
+                document,
+                pages,
+                "comments.list",
+                OutlineComment::getId,
+                new ParameterizedTypeReference<>() {});
+    }
+
+    Optional<Comparison> compare(Access access, String token, String reader, String document, UUID from, UUID to) {
+        String url = resolveAndValidateServerUrl(access.serverUrl());
+        var auth = post(url, token, "/api/auth.info", Map.of(), AUTH_INFO);
+        if (auth == null
+                || auth.data() == null
+                || auth.data().getTeam() == null
+                || !access.teamId().equals(auth.data().getTeam().getId())) return Optional.empty();
+        var user = auth.data().getUser();
+        if (user == null
+                || !reader.equals(user.getId())
+                || user.getDeletedAt() != null
+                || !Boolean.FALSE.equals(user.getIsSuspended())) return Optional.empty();
+        return switch (user.getRole()) {
+            case ADMIN, MEMBER, VIEWER ->
+                revisionText(url, token, document, from)
+                        .flatMap(before ->
+                                revisionText(url, token, document, to).map(after -> new Comparison(before, after)));
+            case null, default -> Optional.empty();
+        };
+    }
+
+    private Optional<String> revisionText(String url, String token, String document, UUID id) {
+        OutlineResponse<OutlineRevisionDetail> response = post(
+                url, token, "/api/revisions.info", Map.of("id", id.toString()), new ParameterizedTypeReference<>() {});
+        if (response == null || response.data() == null) return Optional.empty();
+        var row = response.data();
+        if (!id.toString().equals(row.getId()) || !document.equals(row.getDocumentId()) || row.getDeletedAt() != null)
+            return Optional.empty();
+        return Optional.ofNullable(row.getText()).filter(text -> text.length() <= 1_048_576 && text.indexOf(0) < 0);
+    }
+
+    List<OutlineRevision> revisions(String server, String token, String document, PageReader pages) {
+        return children(
+                server,
+                token,
+                document,
+                pages,
+                "revisions.list",
+                OutlineRevision::getId,
+                new ParameterizedTypeReference<>() {});
+    }
+
+    /** Overlap by one. A shifted boundary or duplicate makes the list unsuitable for a deletion sweep. */
+    private <T> List<T> children(
+            String server,
+            String token,
+            String document,
+            PageReader pages,
+            String method,
+            Function<T, @Nullable String> id,
+            ParameterizedTypeReference<OutlineResponse<List<T>>> response) {
+        var url = resolveAndValidateServerUrl(server);
+        var rows = new LinkedHashMap<String, T>();
+        for (int page = 0; page < 5; page++) {
+            var params = new HashMap<String, Object>();
+            params.put("documentId", document);
+            params.put("offset", page * (PAGE_LIMIT - 1));
+            params.put("limit", PAGE_LIMIT);
+            params.put("sort", "createdAt");
+            params.put("direction", "DESC");
+            if (method.equals("comments.list")) params.put("includeAnchorText", true);
+            var part = OutlineResponse.requirePage(
+                    pages.read(() -> post(url, token, "/api/" + method, params, response)), method);
+            if (part.size() > PAGE_LIMIT
+                    || (page > 0
+                            && (part.isEmpty() || !rows.lastEntry().getValue().equals(part.getFirst()))))
+                throw new OutlineApiException("The Outline activity page changed during the read");
+            for (int i = page == 0 ? 0 : 1; i < part.size(); i++) {
+                var row = part.get(i);
+                var key = row == null ? null : id.apply(row);
+                if (row == null || key == null || key.isBlank() || rows.putIfAbsent(key, row) != null)
+                    throw new OutlineApiException("Invalid Outline activity identifier");
+            }
+            if (part.size() < PAGE_LIMIT) return List.copyOf(rows.values());
+        }
+        throw new OutlineApiException("Outline activity exceeded the page limit");
     }
 
     /**
@@ -252,7 +349,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             body = post(resolvedUrl, token, "/api/documents.info", Map.of("id", documentId), DOCUMENT_INFO);
         } catch (OutlineApiException e) {
-            if (isNotFound(e)) {
+            if (OutlineRefusals.isNotFound(e)) {
                 return Optional.empty();
             }
             throw e;
@@ -269,7 +366,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         try {
             return getDocumentInfo(serverUrl, token, documentId);
         } catch (OutlineApiException e) {
-            if (hides(e)) return Optional.empty();
+            if (OutlineRefusals.hides(e)) return Optional.empty();
             throw e;
         }
     }
@@ -283,8 +380,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             post(resolvedUrl, token, "/api/collections.info", Map.of("id", collectionId), COLLECTION_INFO);
             return Deletion.NO;
         } catch (OutlineApiException e) {
-            if (hides(e)) return Deletion.UNKNOWN;
-            if (isNotFound(e)) return Deletion.YES;
+            if (OutlineRefusals.hides(e)) return Deletion.UNKNOWN;
+            if (OutlineRefusals.isNotFound(e)) return Deletion.YES;
             throw e;
         }
     }
@@ -326,8 +423,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
             List<OutlineDocumentModel> pageData =
-                    requirePage(body, "documents.list[archived] for collection " + collectionId);
-            if (lastRead != null && (pageData.isEmpty() || !isNewer(pageData.getFirst(), lastRead))) {
+                    OutlineResponse.requirePage(body, "documents.list[archived] for collection " + collectionId);
+            if (lastRead != null && (pageData.isEmpty() || !OutlineResponse.isNewer(pageData.getFirst(), lastRead))) {
                 throw new OutlineApiException("The archived documents of collection "
                         + collectionId
                         + " changed while Hephaestus read them. The next sync reads them again.");
@@ -339,7 +436,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 return List.copyOf(all.values());
             }
             lastRead = pageData.getLast().getCreatedAt();
-            int newer = lastNewer(pageData, lastRead);
+            int newer = OutlineResponse.lastNewer(pageData, lastRead);
             // The next request would be the same one.
             if (newer < 1) {
                 throw new OutlineApiException("Collection "
@@ -348,31 +445,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
             start += newer;
         }
-        throw pageCapExhausted("documents.list[archived]", collectionId, all.size());
-    }
-
-    /** The place of the last document that is newer than {@code time}, or -1. */
-    private static int lastNewer(List<OutlineDocumentModel> pageData, @Nullable Instant time) {
-        for (int row = pageData.size() - 1; row >= 0; row--) {
-            if (time != null && isNewer(pageData.get(row), time)) return row;
-        }
-        return -1;
-    }
-
-    private static boolean isNewer(OutlineDocumentModel document, Instant time) {
-        return document.getCreatedAt() != null && document.getCreatedAt().isAfter(time);
-    }
-
-    /** A truncated list must stop the sweep. It cannot say which documents are gone. */
-    private static <T> List<T> requirePage(@Nullable OutlineResponse<List<T>> body, String call) {
-        if (body == null || body.data() == null) throw new OutlineApiException("Outline " + call + " returned no data");
-        return body.data();
-    }
-
-    private static OutlineApiException pageCapExhausted(String call, String collectionId, int collected) {
-        return new OutlineApiException(
-                "Outline %s exceeded the %d-page cap for collection %s after %d documents. Hephaestus does not sync a truncated list."
-                        .formatted(call, MAX_PAGES, collectionId, collected));
+        throw OutlineResponse.pageCapExhausted("documents.list[archived]", collectionId, all.size());
     }
 
     /**
@@ -390,7 +463,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "/api/webhookSubscriptions.list",
                     Map.of("offset", offset, "limit", PAGE_LIMIT),
                     WEBHOOK_SUBSCRIPTION_LIST);
-            var pageData = requirePage(body, "webhookSubscriptions.list");
+            var pageData = OutlineResponse.requirePage(body, "webhookSubscriptions.list");
             for (var row : pageData)
                 all.add(new Subscription(row.getId(), row.getName(), row.getUrl(), row.getEnabled()));
             if (pageData.size() < PAGE_LIMIT) {
@@ -398,43 +471,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
         }
         throw new OutlineApiException("Outline subscription listing exceeded its page limit");
-    }
-
-    /** Only Outline's own answer counts: a proxy can also answer 404, and an absence clears documents. */
-    private static boolean isNotFound(OutlineApiException e) {
-        return e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 404
-                && wire.getResponseBodyAsString().contains("\"not_found\"");
-    }
-
-    /**
-     * Outline answers 401 for a key that is revoked, expired or unknown, and 403 with {@code user_suspended} for each call
-     * of a suspended user. Any other 403 is about the one method or document.
-     */
-    private static boolean refusesKey(WebClientResponseException e) {
-        return switch (e.getStatusCode().value()) {
-            case 401 -> true;
-            case 403 -> e.getResponseBodyAsString().contains("\"user_suspended\"");
-            default -> false;
-        };
-    }
-
-    /** Outline answers 403 both for an out-of-scope token and for a call the key's user may not make. */
-    private static boolean isForbidden(OutlineApiException e) {
-        return (e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 403);
-    }
-
-    /**
-     * Outline's own 403 about the one document or collection, and not about the key or from a proxy. Older versions of
-     * Outline name it {@code permission_required}. From Outline 1.8, a key without the scope for the method also
-     * gets {@code authorization_error}, and only the message tells the two apart.
-     */
-    private static boolean hides(OutlineApiException e) {
-        if (!isForbidden(e) || !(e.getCause() instanceof WebClientResponseException wire)) return false;
-        String body = wire.getResponseBodyAsString();
-        return (body.contains("\"authorization_error\"") || body.contains("\"permission_required\""))
-                && !body.contains("does not have access to this resource");
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */
@@ -548,7 +584,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         } catch (WebClientResponseException e) {
             limits.refused(resolvedUrl, path, e);
             int status = e.getStatusCode().value();
-            if (refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
+            if (OutlineRefusals.refusesKey(e)) OutlineKeys.Attempt.observeKey(askedAt, true);
             log.atDebug()
                     .addKeyValue("event.name", "integration.request.failed")
                     .addKeyValue("integration.kind", "OUTLINE")

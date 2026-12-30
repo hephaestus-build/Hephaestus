@@ -97,7 +97,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         when(githubSyncStateProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         when(githubSyncStateProvider.resources(any(), anyLong())).thenReturn(List.of());
         when(githubSyncRunner.kind()).thenReturn(IntegrationKind.GITHUB);
-        doNothing().when(githubSyncRunner).reconcile(any(), any(), any());
+        doNothing().when(githubSyncRunner).reconcile(any(), any());
 
         User owner = persistUser("sync-owner-" + System.nanoTime());
         workspace = createWorkspace(
@@ -208,7 +208,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return null;
                 })
                 .when(githubSyncRunner)
-                .reconcile(any(), any(), any());
+                .reconcile(any(), any());
 
         AtomicReference<WebTestClient.ResponseSpec> firstResponse = new AtomicReference<>();
         Thread firstCaller = new Thread(() -> firstResponse.set(triggerRequest(adminToken)));
@@ -260,7 +260,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return null;
                 })
                 .when(githubSyncRunner)
-                .reconcile(any(), any(), any());
+                .reconcile(any(), any());
 
         AtomicReference<WebTestClient.ResponseSpec> firstResponse = new AtomicReference<>();
         Thread firstCaller = new Thread(() -> firstResponse.set(triggerRequest(adminToken))); // RECONCILIATION
@@ -353,7 +353,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return null;
                 })
                 .when(githubSyncRunner)
-                .reconcile(any(), any(), any());
+                .reconcile(any(), any());
 
         AtomicReference<WebTestClient.ResponseSpec> firstResponse = new AtomicReference<>();
         Thread firstCaller = new Thread(() -> firstResponse.set(triggerRequest(adminToken)));
@@ -454,9 +454,15 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
         assertThat(github.nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        assertThat(catalog).noneMatch(entry -> IntegrationKind.GITLAB.equals(entry.kind()));
         assertThat(github.managedAtProvider()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
+        assertThat(catalog)
+                .filteredOn(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
+                .singleElement()
+                .satisfies(gitlab -> {
+                    assertThat(gitlab.nextAction()).isEqualTo(IntegrationNextAction.CONNECT);
+                    assertThat(gitlab.connectionId()).isNull();
+                });
         // Outline is off unless the operator enables it, so this deployment cannot connect it.
         IntegrationCatalogEntryDTO outline = catalog.stream()
                 .filter(e -> IntegrationKind.OUTLINE.equals(e.kind()))

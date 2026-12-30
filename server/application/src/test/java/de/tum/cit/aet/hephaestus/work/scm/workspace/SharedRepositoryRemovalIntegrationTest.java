@@ -6,16 +6,22 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityRepositoryWithdrawal;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -28,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +46,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -68,6 +76,12 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmWorkspaceContentEraser eraser;
+
+    @Autowired
+    private WorkspaceMirrorSources sources;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -121,6 +135,143 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         RepositoryRemoval removal() {
             return new RepositoryRemoval(repository.getNativeId(), repository.getNameWithOwner());
         }
+    }
+
+    @Test
+    void sameRepositoryOnTwoConnectionsNeedsAnExplicitImport(
+            @Autowired ItemIndexService index, @Autowired ActivityRepositoryWithdrawal withdrawal) {
+        var repo = mirror();
+        long workspace = tenantMonitoring(repo).workspaceId();
+        long first = WorkspaceTestFixtures.sourceId(workspace);
+        long second = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+            SELECT workspace_id,kind,gen_random_uuid()::text,'ACTIVE','{"mode":"GITHUB_PAT"}',server_url,origin
+            FROM connection WHERE workspace_id=? AND id=? RETURNING id
+            """, Long.class, workspace, first));
+        importWithEvidence(workspace, first, repo.id());
+        assertThat(index.findSource(workspace, "scm.repository", repo.id())).isPresent();
+        importWithEvidence(workspace, second, repo.id());
+        assertThat(index.findSource(workspace, "scm.repository", repo.id())).isEmpty();
+
+        jdbc.update("""
+            INSERT INTO activity_event(id,workspace_id,connection_id,repository_id,event_key,event_type,occurred_at)
+            SELECT gen_random_uuid(),?,?,?,'first','ISSUE_CREATED',now()
+            UNION ALL SELECT gen_random_uuid(),?,?,?,'second','ISSUE_CREATED',now()
+            """, workspace, first, repo.id(), workspace, second, repo.id());
+        transactions.executeWithoutResult(status -> withdrawal.onWithdrawn(
+                new RepositoryWithdrawnFromWorkspaceEvent(workspace, first, List.of(repo.id()))));
+        assertThat(activity(workspace)).containsExactly("second");
+        transactions.executeWithoutResult(status ->
+                withdrawal.onWithdrawn(new RepositoryWithdrawnFromWorkspaceEvent(workspace, List.of(repo.id()))));
+        assertThat(activity(workspace)).isEmpty();
+    }
+
+    @Test
+    void erasureKeepsReusedNativeIdsAndStoppedProjectsOnTheirOwnConnection() {
+        var current = mirror();
+        var stopped = mirror();
+        long workspaceId = tenantMonitoring(current).workspaceId();
+        long active = WorkspaceTestFixtures.sourceId(workspaceId);
+        String url = "https://retired-" + UUID.randomUUID() + ".example.test";
+        var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url));
+        long ended = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+            VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
+            """, Long.class, workspaceId, url, url));
+        long retired = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
+                """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
+        jdbc.update(
+                """
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                VALUES (?,?,?,?,'before/rename','[]')
+                """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
+        long keptItem = importWithEvidence(workspaceId, active, stopped.id());
+        long oldItem = importWithEvidence(workspaceId, ended, retired);
+        long keptTeam = linkedTeam(workspaceId, active, current.repository().getProviderId());
+        long oldTeam = linkedTeam(workspaceId, ended, Objects.requireNonNull(provider.getId()));
+        jdbc.update("""
+            INSERT INTO activity_event(id,workspace_id,connection_id,repository_id,event_key,event_type,occurred_at)
+            SELECT gen_random_uuid(),?,c,r,k,'ISSUE_CREATED',now() FROM (VALUES
+                (?::bigint,?::bigint,'old'),(?,NULL,'old-gone'),(?,?,'kept'),(?,NULL,'kept-gone'),
+                (NULL,NULL,'unknown')) a(c,r,k)
+            """, workspaceId, ended, retired, ended, active, stopped.id(), active);
+
+        assertThat(sources.repositoryIds(workspaceId, ended)).containsExactly(retired);
+        assertThat(sources.repositoryIds(workspaceId, active)).containsExactlyInAnyOrder(current.id(), stopped.id());
+        assertThat(sources.repositoryIds(workspaceId, null))
+                .containsExactlyInAnyOrder(current.id(), stopped.id(), retired);
+
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, ended);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            transactions.executeWithoutResult(status -> {
+                assertThat(workspaceLocks.lock(workspaceId)).isPresent();
+                eraser.hold(ref);
+                context.exclude(List.of(workspaceId));
+                eraser.erase(ref);
+            });
+            assertThat(repositories.existsById(retired)).isFalse();
+            assertThat(sources.repositoryIds(workspaceId, null)).containsExactlyInAnyOrder(current.id(), stopped.id());
+            assertThat(activity(workspaceId)).containsExactlyInAnyOrder("kept", "kept-gone", "unknown");
+            assertThat(evidence(workspaceId, oldItem)).isEqualTo("ERASED");
+            assertThat(evidence(workspaceId, keptItem)).isEqualTo("true");
+            assertThat(teams(oldTeam, keptTeam)).containsExactly(keptTeam);
+        }
+
+        eraser.eraseWorkspaceScmMirror(workspaceId);
+
+        assertThat(activity(workspaceId)).isEmpty();
+        assertThat(evidence(workspaceId, keptItem)).isEqualTo("ERASED");
+        assertThat(teams(oldTeam, keptTeam)).isEmpty();
+        assertErased(current);
+        assertErased(stopped);
+    }
+
+    private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            WITH root AS (
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id)
+                VALUES (?,?,'GITHUB','scm.repository',?) RETURNING workspace_id,connection_id,id
+            ), imported AS (
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,parent_id,path)
+                SELECT workspace_id,connection_id,'GITHUB','scm.file',id,'file.txt' FROM root RETURNING workspace_id,id
+            )
+            INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
+            SELECT gen_random_uuid(),workspace_id,id,'scm.file.updated',now(),'SYNC','v1','{"copy":true}'
+            FROM imported RETURNING item_id
+            """, Long.class, workspaceId, connectionId, repositoryId));
+    }
+
+    private long linkedTeam(long workspaceId, long connectionId, long providerId) {
+        long organizationId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                    INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id
+                    """, Long.class, providerId, randomId(), "org-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc, workspaceId, bound -> bound.update("""
+                    INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                    """, workspaceId, connectionId, organizationId));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'dev',?) RETURNING id
+                """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
+    }
+
+    private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
+        return jdbc.queryForList("SELECT id FROM team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
+    }
+
+    private List<@Nullable String> activity(long workspaceId) {
+        return jdbc.queryForList(
+                "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, workspaceId);
+    }
+
+    private String evidence(long workspaceId, long itemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            SELECT coalesce(evidence->>'unretained',evidence->>'copy') FROM item_event WHERE workspace_id=? AND item_id=?
+            """, String.class, workspaceId, itemId));
     }
 
     @Test
@@ -203,8 +354,8 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldUnindexAMovedRepositoryInEachWayThatAMonitorIsRemoved(MonitorRemoval way) {
         Mirror mirror = mirror();
         Tenant tenant = tenantMonitoring(mirror);
-        transactions.executeWithoutResult(status ->
-                events.publishEvent(new RepositoryMonitoringChangedEvent(tenant.workspaceId(), List.of(mirror.id()))));
+        transactions.executeWithoutResult(status -> events.publishEvent(new RepositoryMonitoringChangedEvent(
+                tenant.workspaceId(), WorkspaceTestFixtures.sourceId(tenant.workspaceId()), List.of(mirror.id()))));
         assertThat(repositories.isIndexedByAnyWorkspace(mirror.id())).isTrue();
         var moved = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
                         tenant.workspaceId(),
@@ -416,9 +567,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         commit = commits.saveAndFlush(commit);
         // Its email waits for a connection that can ask about it.
         jdbc.update("""
-                INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
-                VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
-                """, repository.getId(), commit.getId());
+            INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
+            VALUES (?, ?, 'AUTHOR', 'PENDING', 0)
+            """, repository.getId(), commit.getId());
         return new Mirror(repository, Objects.requireNonNull(issue.getId()), Objects.requireNonNull(commit.getId()));
     }
 

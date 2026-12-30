@@ -672,6 +672,8 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldReturnNotFoundWhenWorkMemberOnlyBelongsToAnotherWorkspace() {
+            seedActivity(workspaceA, overlapUser, 1);
+            WorkspaceTestFixtures.everyMemberReads(jdbc, workspaceA.getId(), Set.of());
             expectDetailStatus("/activity/work?login={key}", "mentor").isOk().expectBody(Void.class);
             expectDetailStatus("/activity/work?login={key}", bobOnlyB.getLogin())
                     .isNotFound()
@@ -682,14 +684,18 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Nested
     @DisplayName("Teams")
     class Teams {
+        @BeforeEach
+        void connectTeamSource() {
+            connectActivitySource(workspaceA, ensureGitHubProvider());
+        }
 
         @Test
         @WithMentorUser
         void listIsScopedToWorkspaceProvider() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
-            seedTeam("own-team", 900_200L, own);
-            seedTeam("foreign-team", 900_201L, foreign);
+            Team ownTeam = seedTeam("own-team", 900_200L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_201L, foreign);
 
             webTestClient
                     .get()
@@ -699,10 +705,58 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.name=='own-team')]")
+                    .jsonPath("$[?(@.id == %d && @.reference.title=='own-team')]".formatted(ownTeam.getId()))
                     .exists()
-                    .jsonPath("$[?(@.name=='foreign-team')]")
+                    .jsonPath("$[?(@.id == %d || @.reference.title=='foreign-team')]".formatted(foreignTeam.getId()))
                     .doesNotExist();
+        }
+
+        @Test
+        @WithMentorUser
+        void shouldShowNeitherPlacesNorPeopleOfTheOtherWorkspace() {
+            connectActivitySource(workspaceB, ensureGitHubProvider());
+            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
+            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Team ownTeam = seedTeam("own-team", 900_600L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_601L, foreign);
+            teamMembershipRepository.save(new TeamMembership(foreignTeam, bobOnlyB, TeamMembership.Role.MEMBER));
+
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/places", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.places[?(@.key=='github.team." + ownTeam.getId() + "')]")
+                    .exists()
+                    .jsonPath("$.places.length()")
+                    .isEqualTo(2);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/people", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[?(@.key=='member." + accountId(overlapUser) + "')]")
+                    .exists()
+                    .jsonPath("$.content[?(@.key=='member." + accountId(bobOnlyB) + "')]")
+                    .doesNotExist();
+            expectDetailStatus("/people/{key}", "member." + accountId(overlapUser))
+                    .isOk()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people/{key}", "member." + accountId(bobOnlyB))
+                    .isNotFound()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people?place={key}", "github.team." + ownTeam.getId())
+                    .isOk()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people?place={key}", "gitlab.team." + foreignTeam.getId())
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
 
         @Test
@@ -723,9 +777,11 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.name=='own-team')]")
+                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.id == %d && @.reference.title=='own-team')]"
+                            .formatted(ownTeam.getId()))
                     .exists()
-                    .jsonPath("$..teams[?(@.name=='foreign-team')]")
+                    .jsonPath("$..teams[?(@.id == %d || @.reference.title=='foreign-team')]"
+                            .formatted(foreignTeam.getId()))
                     .doesNotExist();
         }
 
@@ -805,10 +861,15 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository = repositoryRepository.save(repository);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(ws.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(ws.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(ws.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
-        monitorRepository.save(monitor);
+        monitorRepository.saveAndFlush(monitor);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
+                        + " WHERE workspace_id=? AND id=?",
+                ws.getId(),
+                monitor.getId());
         for (int i = 0; i < count; i++) {
             UUID id = UUID.randomUUID();
             activityEventRepository.insertIfAbsent(

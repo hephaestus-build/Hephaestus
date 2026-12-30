@@ -62,19 +62,32 @@ async function startSync(
 	person: Person,
 	{ slug, connectionId }: Pick<TeamWorkspace, "slug" | "connectionId">,
 ) {
+	const sync = `/workspaces/${slug}/connections/${connectionId}/sync`;
+	let waitingForJob = false;
 	return eventually(
 		"the start of the sync",
 		async () => {
-			const { status, text } = await person.request(
-				"POST",
-				`/workspaces/${slug}/connections/${connectionId}/sync/jobs`,
-				{ type: "RECONCILIATION" },
-			);
-			assert.ok(
-				[200, 202, 503].includes(status),
-				`the start of the sync answered ${status}: ${text}`,
-			);
-			return status === 503 ? undefined : asRecord(parseJson(text), "sync");
+			if (waitingForJob) {
+				const state = asRecord(await person.json("GET", sync), "sync status");
+				if (state.activeJob != null) {
+					return;
+				}
+			}
+
+			const { status, text } = await person.request("POST", `${sync}/jobs`, {
+				type: "RECONCILIATION",
+			});
+			// A 200 returns an existing job. Only a 202 gives this test its own job.
+			waitingForJob =
+				status === 200 ||
+				(status === 409 &&
+					asRecord(parseJson(text), "sync conflict").detail ===
+						"Try again when the sync for new sources finishes.");
+			if (waitingForJob || status === 503) {
+				return;
+			}
+			assert.equal(status, 202, `the start of the sync answered ${status}: ${text}`);
+			return asRecord(parseJson(text), "sync");
 		},
 		{ pause: 8000 },
 	);
@@ -171,6 +184,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const board = await reviewedBoard(place, editor, boardPractice, texts);
 	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
 	const atProvider = await teamAtProvider(workspace, developer);
+	const directory = asRecord(await owner.json("GET", `${place}/people`), "people");
+	const person = asArray(directory.content, "people")
+		.map((row) => asRecord(row, "person"))
+		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
+	assert.ok(person, "the developer is in the workspace directory");
+	const places = asRecord(await owner.json("GET", `${place}/places`), "places");
+	const [visiblePlace] = asArray(places.places, "visible places");
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),
@@ -238,6 +258,8 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
+		personKey: asString(person.key, "person key"),
+		placeKey: asString(asRecord(visiblePlace, "place").key, "place key"),
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),

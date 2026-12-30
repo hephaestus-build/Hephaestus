@@ -57,7 +57,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(WORKSPACE)).thenReturn(access);
+        when(gitHub.ofWorkspace(WORKSPACE, 11L)).thenReturn(access);
         when(access.graphQl(any(), any())).thenReturn(client);
         return new Summary(
                 GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),

@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class PullRequestHeadChecksTest extends BaseUnitTest {
 
@@ -14,12 +16,39 @@ class PullRequestHeadChecksTest extends BaseUnitTest {
     private static final String NEXT_HEAD = "b".repeat(40);
 
     @Test
-    void shouldTakeTheFirstObservationOfAHeadAsGiven() {
+    void shouldWaitForTheRollupWhenTheFirstSuitePasses() {
         PullRequest pr = new PullRequest();
 
         assertThat(pr.observeHeadChecks(HEAD, CheckState.SUCCESS, false)).isTrue();
 
         assertThat(pr.getHeadCheckSha()).isEqualTo(HEAD);
+        assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.PENDING);
+    }
+
+    @Test
+    void shouldWaitForTheRollupWhenASuitePassesOnAnotherHead() {
+        PullRequest pr = new PullRequest();
+        pr.observeHeadChecks(HEAD, CheckState.SUCCESS, true);
+        pr.observeHeadChecks(NEXT_HEAD, CheckState.SUCCESS, false);
+        assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.PENDING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = CheckState.class,
+            names = {"NONE", "NO_PIPELINE", "SKIPPED"})
+    void shouldWaitForTheRollupWhenPreviouslyInactiveChecksStartPassing(CheckState previous) {
+        PullRequest pr = new PullRequest();
+        pr.observeHeadChecks(HEAD, previous, true);
+        pr.observeHeadChecks(HEAD, CheckState.SUCCESS, false);
+        assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.PENDING);
+    }
+
+    @Test
+    void shouldKeepAConfirmedSuccessWhenAnotherSuitePasses() {
+        PullRequest pr = new PullRequest();
+        pr.observeHeadChecks(HEAD, CheckState.SUCCESS, true);
+        assertThat(pr.observeHeadChecks(HEAD, CheckState.SUCCESS, false)).isFalse();
         assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
     }
 

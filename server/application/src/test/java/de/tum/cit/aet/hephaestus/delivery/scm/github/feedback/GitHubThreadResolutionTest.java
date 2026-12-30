@@ -61,7 +61,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     void setUp() {
         writer = new GitHubThreadResolutionWriter(gitHub, guard);
         var client = mock(HttpGraphQlClient.class);
-        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        lenient().when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
         lenient().when(access.graphQl(any())).thenReturn(client);
         lenient().when(access.graphQl(any(), any())).thenReturn(client);
         lenient().when(client.document(anyString())).thenAnswer(call -> {
@@ -146,7 +146,7 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
                             return Mono.error(new AssertionError("The write must stay here"));
                         },
                         "token")
-                .ofWorkspace(1L);
+                .ofWorkspace(1L, 10L);
         when(access.graphQl(any(), any()))
                 .thenAnswer(call -> silent.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
 

@@ -1,6 +1,5 @@
 import { Link, linkOptions, useLocation, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { z } from "zod";
 
 import { useQuery } from "@tanstack/react-query";
 import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
@@ -8,54 +7,16 @@ import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-pr
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
-import {
-	useDetailLink,
-	type DetailAddress,
-	type DetailView,
-} from "@/components/patterns/details/DetailBoundary";
+import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
 import { InlineLink } from "@/components/ui/inline-link";
 
 import { OwnObservationDetail } from "./-OwnObservationDetail";
 import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
 
-export const reviewSearch = z.object({ view: z.literal("workspace").optional() });
-
 interface ReviewTarget {
 	workspaceSlug: string;
 	reviewId: string;
 	view?: "workspace";
-}
-
-export function reviewDetail(
-	address: DetailAddress,
-	workspaceSlug: string,
-	isAdmin: boolean,
-): DetailView | undefined {
-	const prefix = `/w/${encodeURIComponent(workspaceSlug)}/reviews/`;
-	if (!address.pathname.startsWith(prefix)) {
-		return;
-	}
-	if (
-		address.hash !== "" &&
-		(!address.hash.startsWith("result-") || !z.guid().safeParse(address.hash.slice(7)).success)
-	) {
-		return;
-	}
-	const id = z.guid().safeParse(address.pathname.slice(prefix.length));
-	const search = reviewSearch.strict().safeParse(address.search);
-	if (!id.success || !search.success || (search.data.view === "workspace" && !isAdmin)) {
-		return;
-	}
-	return {
-		title: "Review",
-		content: (
-			<ReviewDetailContent
-				workspaceSlug={workspaceSlug}
-				reviewId={id.data}
-				view={search.data.view}
-			/>
-		),
-	};
 }
 
 export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTarget) {

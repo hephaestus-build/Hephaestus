@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermi
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -66,23 +67,26 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
-        return permitted(item, SourceReadAudience.PROCESSING);
+        return permitted(item, purpose, SourceReadAudience.PROCESSING);
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
-        return permitted(item, Objects.requireNonNull(audience));
+        return permitted(item, purpose, Objects.requireNonNull(audience));
     }
 
-    private boolean permitted(ItemRef item, SourceReadAudience audience) {
+    private boolean permitted(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
         if (!supports(item)) return false;
         Long sourceId = item.sourceId();
         if (sourceId == null || !owns(item, sourceId)) return false;
         // Processing keeps the check capture and context use; only the human read asks the typed one.
-        return audience == SourceReadAudience.PROCESSING
+        boolean allowed = audience == SourceReadAudience.PROCESSING
                 ? permission.permits(item.workspaceId(), sourceId)
                 : permission.permits(item.workspaceId(), sourceId, audience);
+        return allowed
+                && (purpose != SourceUsePurpose.CONVERSATIONAL_MENTORING
+                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId));
     }
 
     @Override
@@ -96,7 +100,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private boolean owns(ItemRef item, long sourceId) {
         return documents
                 .findAccess(item.workspaceId(), sourceId)
-                .filter(row -> Objects.equals(row.connectionId(), item.connectionId()))
+                .filter(row -> row.workspaceId() == item.workspaceId()
+                        && row.id() == sourceId
+                        && Objects.equals(row.connectionId(), item.connectionId()))
                 .isPresent();
     }
 
@@ -188,9 +194,13 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     private Optional<OutlineDocument> readable(ItemRef item, long documentId) {
         long workspaceId = item.workspaceId();
         return activeServers.active(workspaceId).stream()
-                .filter(source -> Objects.equals(item.connectionId(), source.connectionId()))
+                .filter(source -> source.active() && Objects.equals(item.connectionId(), source.connectionId()))
                 .flatMap(source ->
                         documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
+                .filter(doc -> doc.getWorkspaceId() == workspaceId
+                        && doc.getId() == documentId
+                        && Objects.equals(doc.getConnectionId(), item.connectionId())
+                        && !doc.getDocumentId().isBlank())
                 .findFirst();
     }
 
@@ -212,7 +222,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         String title = doc.getTitle();
         return new ItemSnapshot(
                 item,
-                DocumentEvents.version(title, hash, doc.getArchivedAt() != null, doc.getCreatedBySubject()),
+                OutlineDocumentSnapshot.of(doc).itemVersion(hash),
                 new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, item.workspaceId(), connection.teamId(), doc.getConnectionId()),
                 state(doc.getArchivedAt() != null),
@@ -261,6 +271,11 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
             if (!record.isObject())
                 throw new ItemCaptureException(
                         ItemCaptureCode.SOURCE_NOT_READY, "Captured document record must be an object");
+            if (!Long.toString(pinned.item().itemId()).equals(record.path("id").asString())
+                    || !Objects.requireNonNull(pinned.item().sourceId())
+                            .toString()
+                            .equals(record.path("sourceId").asString()))
+                throw new ItemCaptureException(ItemCaptureCode.STORED_RECORD_INVALID, "Wrong document record");
             return record;
         } catch (JacksonException failure) {
             throw new ItemCaptureException(
@@ -303,10 +318,15 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 .documentById(pinned.item().workspaceId(), sourceId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Document evidence is withheld"));
+        if (projected.mirrorId() != sourceId || !doc.getDocumentId().equals(projected.sourceId()))
+            return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
         var metadata = mapper.createObjectNode();
         metadata.put("id", Long.toString(pinned.item().itemId()));
         metadata.put("sourceId", doc.getId().toString());
         metadata.put("title", doc.getTitle());
+        metadata.put("documentId", doc.getDocumentId());
+        metadata.put("collectionId", doc.getCollectionId());
+        if (doc.getOutlineRevision() != null) metadata.put("revision", doc.getOutlineRevision());
         metadata.put("collection", projected.collectionName());
         metadata.put("collectionSlug", doc.getCollectionSlug());
         metadata.put("slug", doc.getSlug());

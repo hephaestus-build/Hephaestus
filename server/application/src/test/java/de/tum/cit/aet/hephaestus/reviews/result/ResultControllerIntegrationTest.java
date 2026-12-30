@@ -3,16 +3,21 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +43,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
+    RepositoryReadAccess access;
+
+    @Autowired
     ResultPresentation presentation;
 
     @Autowired
@@ -45,6 +53,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultFeedback resultFeedback;
+
+    @Autowired
+    ResultRepository results;
 
     Scenario scenario;
 
@@ -109,16 +120,95 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("MET");
     }
 
+    private Result capturedResult(ResultOutcome outcome, Instant at) {
+        return data.resultWithCustody(
+                scenario,
+                outcome,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
+                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+    }
+
+    private void reviewedPullRequest(MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        long workspaceId = scenario.workspace().getId();
+        long connectionId = Objects.requireNonNull(scenario.item().getConnectionId());
+        int updated = jdbc.sql("""
+                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = :ws AND connection_id = :connection
+                """.formatted(WITH_CURRENT_ACCESS))
+                .param("ws", workspaceId)
+                .param("connection", connectionId)
+                .update();
+        assertThat(updated).isOne();
+        assertThat(access.confirmedByConnection(workspaceId, scenarioAccountId)).containsOnlyKeys(connectionId);
+    }
+
+    @Test
+    void shouldShowOnlyTheRecordedComparisonWhileBothResultsAreUnmarked(
+            @Autowired MonitoredPullRequestData monitored, @Autowired ResultStore store) {
+        reviewedPullRequest(monitored);
+        long ws = scenario.workspace().getId();
+        var now = Instant.now();
+        var prior = capturedResult(ResultOutcome.NOT_MET, now.minusSeconds(30));
+        data.end(prior, now.minusSeconds(25));
+        var next = capturedResult(ResultOutcome.MET, now.minusSeconds(20));
+        var items = List.of(prior.getItemId());
+        assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items))
+                .containsExactly(next.getId());
+        var other = data.scenario();
+        assertThat(results.latestOwnActivityResults(other.workspace().getId(), scenarioAccountId, items))
+                .isEmpty();
+        assertThat(results.latestOwnActivityResults(
+                        ws, Objects.requireNonNull(other.account().getId()), items))
+                .isEmpty();
+        var path = "/practices/results/" + prior.getId();
+        get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
+        var problem = jdbc.sql("""
+            INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison, recorded_at)
+            SELECT gen_random_uuid(), workspace_id, :next, result_id, id, 'ABSENT', now()
+            FROM problem WHERE workspace_id=:ws AND result_id=:prior RETURNING prior_problem_id
+            """)
+                .param("ws", ws)
+                .param("prior", prior.getId())
+                .param("next", next.getId())
+                .query(UUID.class)
+                .single();
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.followUps[0].priorProblemId")
+                .isEqualTo(problem.toString())
+                .jsonPath("$.followUps[0].resultId")
+                .isEqualTo(next.getId().toString())
+                .jsonPath("$.followUps[0].comparison")
+                .isEqualTo("ABSENT")
+                .jsonPath("$.followUps[0].itemVersion")
+                .isEqualTo(Objects.requireNonNull(next.getItemVersion()))
+                .jsonPath("$.followUps[0].problemId")
+                .doesNotExist()
+                .jsonPath("$.followUps[0].reviewedHead")
+                .doesNotExist();
+        store.mark(ws, next.getId(), ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong comparison.");
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.followUps")
+                .isEmpty()
+                .jsonPath("$.summary")
+                .isEqualTo(Objects.requireNonNull(prior.getSummary()));
+    }
+
     @Test
     void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner(@Autowired MonitoredPullRequestData monitored) {
-        scenario = monitored.of(scenario);
-        jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                                + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
-                .param("ws", scenario.workspace().getId())
-                .update();
+        reviewedPullRequest(monitored);
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var result = capturedResult(ResultOutcome.NOT_MET, at);
         var feedback = UUID.randomUUID();
         var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         long ws = scenario.workspace().getId();

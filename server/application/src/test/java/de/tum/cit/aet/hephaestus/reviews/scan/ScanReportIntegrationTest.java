@@ -372,9 +372,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         data.result(scenario, scan);
         String sarif = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/"
                 + scan.getId() + "/report/sarif";
-        jdbc.sql("UPDATE repository SET visibility='PRIVATE', is_private=true"
-                        + " WHERE name_with_owner='course-org/scanned'")
-                .update();
+        assertThat(jdbc.sql("UPDATE repository SET visibility='PRIVATE', is_private=true WHERE id=:repository")
+                        .param(
+                                "repository",
+                                Objects.requireNonNull(scenario.repository().getSourceId()))
+                        .update())
+                .isOne();
 
         ownerGet(sarif).expectStatus().isForbidden().expectBody(Void.class);
     }

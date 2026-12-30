@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
@@ -73,6 +75,8 @@ public class RepositoryObservationStore implements Observations {
 
     private final RepositoryObservationQueries queries;
     private final PublicProofs publicProofs;
+    private final RepositorySources sources;
+    private final RepositorySourceLocks locks;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -83,10 +87,14 @@ public class RepositoryObservationStore implements Observations {
     RepositoryObservationStore(
             RepositoryObservationQueries queries,
             PublicProofs publicProofs,
+            RepositorySources sources,
+            RepositorySourceLocks locks,
             ObjectMapper mapper,
             ApplicationEventPublisher events) {
         this.queries = queries;
         this.publicProofs = publicProofs;
+        this.sources = sources;
+        this.locks = locks;
         this.mapper = mapper;
         this.events = events;
     }
@@ -116,34 +124,32 @@ public class RepositoryObservationStore implements Observations {
 
     @Override
     @Transactional(readOnly = true)
-    public RepositoryReads capture(long workspace, long provider, @Nullable Long monitor) {
-        var snapshots = queries.capture(workspace, provider, monitor);
-        if (snapshots.isEmpty()) return new RepositoryReads(workspace, provider, Instant.EPOCH, Map.of());
-        var first = snapshots.getFirst();
-        Long connection = first.getConnectionId();
-        var credential = connection == null
-                ? null
-                : new Credential(
-                        connection,
-                        first.getCredentialsGeneration(),
-                        first.getLifecycleGeneration(),
-                        first.getAccessGeneration());
+    public RepositoryReads capture(long workspace, long provider, long connectionId, @Nullable Long monitor) {
+        var capture = sources.capture(workspace, provider, connectionId);
+        if (!(capture instanceof RepositorySources.Access source)) {
+            var requestedAt =
+                    capture == RepositorySources.Missing.UNREGISTERED_PROVIDER ? Instant.EPOCH : databaseTime();
+            return new RepositoryReads(workspace, provider, requestedAt, Map.of());
+        }
+        var credential = new Credential(
+                source.connectionId(),
+                source.credentialGeneration(),
+                source.lifecycleGeneration(),
+                source.generation());
         var reads = new HashMap<Long, ReadersRead>();
-        for (var snapshot : snapshots) {
-            Long nativeId = snapshot.getNativeId();
-            if (snapshot.getMonitorId() == null || nativeId == null) continue;
-            reads.putIfAbsent(
-                    nativeId,
+        for (var snapshot : queries.capture(workspace, source.connectionId(), provider, monitor)) {
+            reads.put(
+                    snapshot.nativeId(),
                     new ReadersRead(
                             workspace,
-                            snapshot.getMonitorId(),
-                            nativeId,
+                            snapshot.monitorId(),
+                            snapshot.nativeId(),
                             provider,
-                            snapshot.getProofGeneration(),
-                            first.getObservedAt(),
+                            snapshot.proofGeneration(),
+                            source.observedAt(),
                             credential));
         }
-        return new RepositoryReads(workspace, provider, first.getObservedAt(), Map.copyOf(reads), credential);
+        return new RepositoryReads(workspace, provider, source.observedAt(), Map.copyOf(reads), credential);
     }
 
     @Override
@@ -190,8 +196,61 @@ public class RepositoryObservationStore implements Observations {
                         providerId, nativeId, () -> queries.restrictPublicAccess(providerId, repositoryId, checkedAt)));
     }
 
+    /**
+     * Stores who may open the issues, the merge requests and the files of a project. Null replaces a known level: a setting that
+     * can no longer be read may have changed.
+     *
+     * @param readAt the time before the provider was asked
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void featureAccess(
+            long repositoryId,
+            Repository.@Nullable FeatureAccess issues,
+            Repository.@Nullable FeatureAccess mergeRequests,
+            Repository.@Nullable FeatureAccess files,
+            Instant readAt) {
+        queries.storeFeatureAccess(
+                repositoryId,
+                issues == null ? null : issues.name(),
+                mergeRequests == null ? null : mergeRequests.name(),
+                files == null ? null : files.name(),
+                readAt);
+    }
+
     private Result apply(ReadersRead read, Observation observation) {
-        if (read.credential() == null && read.scopeId() != 0) return new Result(false, null);
+        if (observation.deleteMirror()) {
+            if (read.scopeId() != 0 || read.credential() != null || read.syncTargetId() != null) {
+                return new Result(false, null);
+            }
+            long deleted = endingPublicTurns(read.providerId(), read.repositoryNativeId(), () -> {
+                var id = queries.lockForDeletion(read.providerId(), read.repositoryNativeId(), read.requestedAt());
+                if (id.isEmpty()) return -1;
+                var entities = Objects.requireNonNull(entityManager);
+                entities.remove(entities.getReference(Repository.class, id.get()));
+                entities.flush();
+                return id.get();
+            });
+            return new Result(deleted > 0, null);
+        }
+        var credential = read.credential();
+        RepositorySources.Answer answer = null;
+        if (read.scopeId() != 0) {
+            if (credential == null) return new Result(false, null);
+            answer = locks.lockRepositoryAnswer(
+                            read.scopeId(),
+                            read.providerId(),
+                            credential.connectionId(),
+                            credential.generation(),
+                            credential.lifecycleGeneration())
+                    .orElse(null);
+            boolean restricts = observation.kind() == Kind.PRIVATE || observation.kind() == Kind.NOT_FOUND;
+            if (answer == null || (!restricts && answer.access().credentialRefused())) return new Result(false, null);
+        }
+        boolean current = answer != null
+                && credential != null
+                && Objects.equals(credential.accessGeneration(), answer.access().generation());
+        Instant changedAt = answer == null ? null : answer.access().changedAt();
+        boolean publicProvesAccess = answer != null && answer.publicRepositoryProvesAccess();
         var entities = Objects.requireNonNull(entityManager);
         entities.flush();
         LongSupplier write = () -> queries.applyObservation(
@@ -200,7 +259,8 @@ public class RepositoryObservationStore implements Observations {
                 observation.visibility() == null
                         ? null
                         : observation.visibility().name(),
-                observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()));
+                observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()),
+                new RepositoryObservationQueries.Access(current, changedAt, publicProvesAccess));
         long id = switch (observation.kind()) {
             case PRIVATE, NOT_FOUND -> endingPublicTurns(read.providerId(), read.repositoryNativeId(), write);
             case PUBLIC, METADATA -> write.getAsLong();
@@ -208,10 +268,7 @@ public class RepositoryObservationStore implements Observations {
         if (id <= 0) return new Result(id == 0, null);
         var repository = entities.find(Repository.class, id);
         // A caller may already have loaded this mirror in the same accumulation transaction.
-        if (repository != null) {
-            entities.refresh(repository);
-            if (observation.deleteMirror()) entities.remove(repository);
-        }
+        if (repository != null) entities.refresh(repository);
         return new Result(true, repository);
     }
 

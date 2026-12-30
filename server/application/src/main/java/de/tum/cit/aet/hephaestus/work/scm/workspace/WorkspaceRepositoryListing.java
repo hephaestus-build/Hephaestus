@@ -25,20 +25,19 @@ public class WorkspaceRepositoryListing {
     private final WorkspaceMemberships memberships;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<String> names(long workspaceId) {
+    public List<String> names(long workspaceId, long connectionId) {
         if (access.isAdmin()) {
             // Admins see monitors as soon as they exist, before their repositories are synced.
             return monitors.monitors(workspaceId).stream()
+                    .filter(monitor -> monitor.getConnectionId() == connectionId)
                     .map(RepositoryToMonitor::getNameWithOwner)
                     .sorted()
                     .toList();
         }
-        var monitored = repositories.findMonitoredRepositories(workspaceId);
-        Set<Long> readable = confirmedIds(
-                workspaceId,
-                monitored.stream().map(MonitoredRepositoryRow::getId).toList());
-        return monitored.stream()
-                .filter(row -> readable.contains(row.getId()))
+        Set<Long> readable = repositoryReadAccess.confirmedMonitors(
+                workspaceId, connectionId, () -> memberships.currentAccountIds(workspaceId));
+        return repositories.findMonitoredRepositories(workspaceId).stream()
+                .filter(row -> row.getConnectionId() == connectionId && readable.contains(row.getMonitorId()))
                 .map(MonitoredRepositoryRow::getNameWithOwner)
                 .sorted()
                 .toList();

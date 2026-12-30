@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.Collection;
+import java.util.Set;
 
 /** What the people behind copied words chose about AI, read now. */
 public interface PersonAiChoices {
@@ -11,6 +12,12 @@ public interface PersonAiChoices {
      * counts at every address of that team.
      */
     boolean anyRefusesAi(Collection<PersonCopyIdentity> people);
+
+    /**
+     * The writers whose words a new document read can use. The provider must exist. Unlinked writers have no
+     * account choice. A linked account must also be active or unclaimed. This never grants a reader access.
+     */
+    Set<PersonCopyIdentity> permittedWriters(Collection<PersonCopyIdentity> people);
 
     /** Holds the linked accounts until the caller finishes writing. A concurrent choice makes this call retry. */
     boolean anyRefusesAiHeld(Collection<PersonCopyIdentity> people);

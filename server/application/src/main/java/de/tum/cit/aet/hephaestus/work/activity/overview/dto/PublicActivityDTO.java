@@ -31,9 +31,11 @@ public record PublicActivityDTO(
             @Nullable IdentityProviderType providerType,
             boolean allowSearchEngines,
             ActivityPeopleDTO activity) {
-        var loginsById = activity.people().stream()
-                .collect(Collectors.toMap(
-                        row -> row.person().id(), row -> row.person().login()));
+        Map<Long, String> loginsById = activity.highlights().firstContributors().isEmpty()
+                ? Map.of()
+                : activity.people().stream()
+                        .collect(Collectors.toMap(
+                                row -> row.person().id(), row -> row.person().login()));
         return new PublicActivityDTO(
                 workspaceName,
                 providerType,
@@ -57,17 +59,15 @@ public record PublicActivityDTO(
 
     public record PublicActivityHighlightsDTO(@NonNull List<String> firstContributors) {}
 
-    /** Public keys use the published host and route names, including inside a work item's place. */
-    private static ProviderReference.Origin publicOrigin(ProviderReference.Origin origin) {
-        return new ProviderReference.Origin(
-                "public:" + origin.provider() + ":" + origin.host(), origin.provider(), origin.name(), origin.host());
+    private static boolean published(ProviderReference.Origin origin) {
+        return origin.host() != null && origin.sourceKey().matches("public:[0-9a-f]{64}");
     }
 
     static ProviderReference personReference(String login, ProviderReference reference) {
         if (!(reference instanceof ProviderReference.Visible person)
                 || !"AVAILABLE".equals(person.availability())
-                || person.origin().host() == null) return ProviderReference.UNAVAILABLE;
-        return publicOrigin(person.origin()).person(login, login, person.title(), person.avatarUrl(), person.url());
+                || !published(person.origin())) return ProviderReference.UNAVAILABLE;
+        return person.origin().person(login, login, person.title(), person.avatarUrl(), person.url());
     }
 
     public record PublicActivityRepositoryDTO(
@@ -75,13 +75,13 @@ public record PublicActivityDTO(
         public PublicActivityRepositoryDTO {
             if (reference instanceof ProviderReference.Visible repository
                     && "AVAILABLE".equals(repository.availability())
-                    && repository.origin().host() != null
+                    && published(repository.origin())
                     && key.equals(repository.path())) {
                 reference = new ProviderReference.Visible(
                         "AVAILABLE",
                         key,
                         repository.kind(),
-                        publicOrigin(repository.origin()),
+                        repository.origin(),
                         repository.noun(),
                         null,
                         repository.title(),

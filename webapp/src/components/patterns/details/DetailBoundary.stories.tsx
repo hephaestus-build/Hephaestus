@@ -1,8 +1,10 @@
 import { Link, linkOptions, useLocation } from "@tanstack/react-router";
+import { lazy } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
+import { deferred } from "@/test/async";
 import {
 	DetailBoundary,
 	type DetailAddress,
@@ -92,6 +94,23 @@ export const Open = meta.story({
 		}
 		item.getByRole("button", { name: "Close" });
 		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
+	},
+});
+const PendingContent = lazy(async () => deferred<{ default: () => null }>().promise);
+export const Loading = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && address.pathname === second ? { ...view, content: <PendingContent /> } : view;
+		},
+	},
+	play: async () => {
+		const item = await openItem();
+		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
+		const loading = within(await screen.findByRole("dialog", { name: "Update the tests" }));
+		await expect(loading.findByText("Loading details…")).resolves.toBeInTheDocument();
+		await userEvent.click(loading.getByRole("button", { name: "Back" }));
+		await screen.findByRole("dialog", { name: "Fix the login form" });
 	},
 });
 export const History = meta.story({

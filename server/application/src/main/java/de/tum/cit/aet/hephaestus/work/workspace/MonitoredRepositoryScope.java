@@ -20,7 +20,7 @@ import org.hibernate.type.StandardBasicTypes;
  *
  * A workspace without such a connection has no source provider, and its monitors cover nothing.
  *
- * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspaceId, monitor.connectionId, monitor.nativeId,
+ * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspaceId, monitor.connectionId, monitor.nativeId, monitor.providerId,
  * repository.nativeId, repository.providerId) = true}; native SQL appends {@link #NATIVE_RTM_R}.
  * A query that reads the work of a workspace also joins by name. The count of the monitors of a
  * repository and the set of a removal join by the native id instead, so a moved repository is found.
@@ -34,24 +34,25 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
 
     /**
      * The predicate over {@code ?1} monitor workspace id, {@code ?2} connection id, {@code ?3}
-     * monitor native id, {@code ?4} repository native id and {@code ?5} repository provider id.
+     * monitor native id, {@code ?4} monitor provider id, {@code ?5} repository native id and {@code ?6} repository provider id.
      */
-    static final String PATTERN = "(?3 = ?4 AND EXISTS (SELECT 1"
+    static final String PATTERN = "(?3 = ?5 AND ?4 = ?6 AND EXISTS (SELECT 1"
             + SOURCE_PROVIDER
-            + " monitor_source.workspace_id = ?1 AND monitor_source.connection_id = ?2 AND monitor_source.provider_id = ?5))";
+            + " monitor_source.workspace_id = ?1 AND monitor_source.connection_id = ?2 AND"
+            + " monitor_source.provider_id = ?6))";
 
     /** Counts and removal also cover a disconnected source. This predicate must never grant a read. */
-    public static final String RETAINED_RTM_R = "(rtm.native_id = r.native_id AND EXISTS (SELECT 1"
-            + " FROM repository_source_instance monitor_source WHERE"
-            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.connection_id = rtm.connection_id AND monitor_source.provider_id = r.provider_id))";
+    public static final String RETAINED_RTM_R = "(rtm.native_id = r.native_id AND rtm.provider_id = r.provider_id)";
 
     /**
      * {@link #PATTERN} for native SQL that aliases {@code repository_to_monitor} as {@code rtm} and
      * {@code repository} as {@code r}. A unit test keeps it equal to the pattern.
      */
-    public static final String NATIVE_RTM_R = "(rtm.native_id = r.native_id AND EXISTS (SELECT 1"
-            + SOURCE_PROVIDER
-            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.connection_id = rtm.connection_id AND monitor_source.provider_id = r.provider_id))";
+    public static final String NATIVE_RTM_R =
+            "(rtm.native_id = r.native_id AND rtm.provider_id = r.provider_id AND EXISTS (SELECT 1"
+                    + SOURCE_PROVIDER
+                    + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.connection_id ="
+                    + " rtm.connection_id AND monitor_source.provider_id = r.provider_id))";
 
     @Override
     public void contributeFunctions(FunctionContributions contributions) {

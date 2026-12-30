@@ -3,10 +3,9 @@
  * and Hephaestus stores exactly these bytes (CONTRACT § 3, `normalized_by: CLIENT`). The server indexes it into citable
  * elements itself and never accepts an index that a client made.
  *
- * Only the selected nodes and their children are read. Colour, authors, comments, plugin data and the file are never
- * read: of a fill, only whether it is an image. Of a position, only whether a note's centre lies in a table cell: a
- * note over a table names that cell, and a note on a cell edge, over two tables or off every cell names none. A note
- * that lies over a table and names no cell names that table instead, and the capture counts it as `NOT_PLACED`.
+ * The preview includes bounds, a solid sticky fill and the author label that the board shows. The capture never
+ * reads a hidden author, comments, plugin data or the file. A note names a table cell only if its centre identifies
+ * exactly one cell. A note over a table with no unique cell counts as NOT_PLACED.
  */
 
 interface Box {
@@ -77,7 +76,7 @@ export interface CaptureNode {
 		readonly width?: number;
 		readonly height?: number;
 	};
-	/** Where the node sits on the canvas, read only to place a note in a table cell. */
+	/** Bounds of the selected node in canvas coordinates. */
 	readonly absoluteBoundingBox?: Box | null;
 	/**
 	 * Where the node sits on the canvas, with the turns of its parents. A table node has no `rotation`.
@@ -86,12 +85,19 @@ export interface CaptureNode {
 	readonly absoluteTransform?: Matrix;
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
-	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
-	readonly fills?: readonly { readonly type: string }[] | symbol;
+	readonly authorVisible?: boolean;
+	readonly authorName?: string;
+	readonly fills?:
+		| readonly {
+				readonly type: string;
+				readonly visible?: boolean;
+				readonly color?: { readonly r: number; readonly g: number; readonly b: number };
+		  }[]
+		| symbol;
 }
 
 export type CapturedElement =
-	| { id: string; kind: "section"; parent: string | null; name: string }
+	| { id: string; kind: "section"; parent: string | null; name: string; bounds?: Box }
 	| {
 			id: string;
 			kind: "table";
@@ -105,6 +111,9 @@ export type CapturedElement =
 	| {
 			id: string;
 			kind: "sticky" | "shape" | "text";
+			bounds?: Box;
+			displayedAuthor?: string;
+			color?: string;
 			parent: string | null;
 			text: string;
 			/** The table cell under the note's centre. Written only when one cell holds it. */
@@ -421,6 +430,50 @@ function tableElements(
 	return { elements, excluded };
 }
 
+function boundsOf(node: CaptureNode): { bounds?: Box } {
+	const box = node.absoluteBoundingBox;
+	if (!box) {
+		return {};
+	}
+	const { x, y, width, height } = box;
+	if (
+		![x, y, width, height].every((value) => Number.isFinite(value) && Math.abs(value) <= 1e9) ||
+		width < 0 ||
+		height < 0
+	) {
+		return {};
+	}
+	return { bounds: { x, y, width, height } };
+}
+
+function stickyDetails(node: CaptureNode): { displayedAuthor?: string; color?: string } {
+	const name = node.authorVisible === true ? node.authorName?.trim() : undefined;
+	const displayedAuthor =
+		name !== undefined && name !== "" && name.length <= 256 && !/\p{Cc}/u.test(name)
+			? name
+			: undefined;
+	const { fills } = node;
+	const fill =
+		typeof fills === "symbol" ? undefined : fills?.find((paint) => paint.visible !== false);
+	const rgb = fill?.type === "SOLID" ? fill.color : undefined;
+	const channels = rgb ? [rgb.r, rgb.g, rgb.b] : [];
+	const color =
+		channels.length === 3 && channels.every((value) => value >= 0 && value <= 1)
+			? `#${channels
+					.map((value) =>
+						Math.round(value * 255)
+							.toString(16)
+							.padStart(2, "0"),
+					)
+					.join("")
+					.toUpperCase()}`
+			: undefined;
+	return {
+		...(displayedAuthor === undefined ? {} : { displayedAuthor }),
+		...(color === undefined ? {} : { color }),
+	};
+}
+
 /** A node with text and no children the capture reads, or nothing for a node it does not capture. */
 function leafElement(node: CaptureNode, parent: string | null): CapturedElement | undefined {
 	switch (node.type) {
@@ -440,12 +493,20 @@ function leafElement(node: CaptureNode, parent: string | null): CapturedElement 
 			return {
 				id: node.id,
 				kind: TEXT_KINDS[node.type],
+				...boundsOf(node),
+				...(node.type === "STICKY" ? stickyDetails(node) : {}),
 				parent,
 				text: normalizeText(node.text?.characters ?? ""),
 			};
 		}
 		case "TEXT": {
-			return { id: node.id, kind: "text", parent, text: normalizeText(node.characters ?? "") };
+			return {
+				id: node.id,
+				kind: "text",
+				parent,
+				...boundsOf(node),
+				text: normalizeText(node.characters ?? ""),
+			};
 		}
 		default: {
 			return undefined;
@@ -509,6 +570,7 @@ export function captureSelection(
 				elements.push({
 					id: node.id,
 					kind: "section",
+					...boundsOf(node),
 					parent,
 					name: normalizeText(node.name ?? ""),
 				});

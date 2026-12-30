@@ -294,7 +294,7 @@ export function FeedbackWorkTimeline({
 									/>
 									<span className="flex flex-col">
 										<TimelineTitle render={<span className="sr-only" />}>{name}</TimelineTitle>
-										<span className="max-w-48 text-xs [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center [&_button]:min-h-6">
+										<span className="max-w-48 text-xs [&_:is(a,button)]:inline-flex [&_:is(a,button)]:min-h-6 [&_:is(a,button)]:min-w-6 [&_:is(a,button)]:items-center">
 											{isNumbered(to) ? (
 												<ItemReference to={to} level="number" />
 											) : (

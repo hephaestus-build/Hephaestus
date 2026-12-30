@@ -42,8 +42,8 @@ public class FeedbackTargetResolver {
         var item = target.item();
         var version = target.version();
         return target.at(evidence.place(item.workspaceId(), item.itemId(), version.value(), version.baseVersion())
-                .filter(place ->
-                        place.provider().equals(target.integration().kind().name()))
+                .filter(place -> place.connectionId() == target.integration().connectionId()
+                        && place.provider().equals(target.integration().kind().name()))
                 .map(place -> new CommentTarget.Place(
                         place.serverUrl(), place.subject(), place.nativeId(), place.base(), place.head()))
                 .orElse(null));

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -123,6 +124,7 @@ class OpenEvidenceTest {
                 .put("quoteSha256", CanonicalDigest.sha256Hex("Text"))
                 .put("itemSha256", "a".repeat(64));
         when(result.getEvidence()).thenReturn(stored);
+        var shown = json.convertValue(stored.path("citations").path(0), EvidenceCitationDTO.class);
         var member = new AtomicBoolean(true);
         when(access.isMember(1, 7)).thenAnswer(call -> member.get());
         when(checked.authorize(any()))
@@ -147,7 +149,23 @@ class OpenEvidenceTest {
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(body);
         var quote = new EvidencePiece.Quote("QUOTE", "Text", List.of());
+        var other = new EvidenceCitationDTO(
+                shown.sourceKind(),
+                shown.sourcePath(),
+                shown.path(),
+                shown.side(),
+                shown.commit(),
+                shown.startLine(),
+                shown.endLine(),
+                "Different text",
+                shown.verification(),
+                null);
+        assertThat(guarded.inline(1, id, OpenEvidence.Piece.CITATION, 0, null, other))
+                .isEqualTo(EvidencePiece.UNAVAILABLE);
+        verifyNoInteractions(body);
         when(body.get()).thenReturn(quote);
+        assertThat(guarded.inline(1, id, OpenEvidence.Piece.CITATION, 0, null, shown))
+                .isEqualTo(quote);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
                 .isEqualTo(quote);
     }

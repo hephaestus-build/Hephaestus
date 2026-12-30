@@ -29,7 +29,9 @@ class CaseSource {
 
     /** {@code AVAILABLE} says nothing about the reader. {@link CaseAccess} decides that. */
     Access check(ItemRef item, long sourceId, CaseAccess.Dependencies deps) {
-        var suppression = suppressions.cause(item.workspaceId(), deps.kind(), sourceId);
+        var suppression = item.kind().isDocument()
+                ? suppressions.document(item)
+                : suppressions.cause(item.workspaceId(), deps.kind(), sourceId);
         if (suppression == SourceSuppression.PERSON_RESTRICTED) return Access.ENDED;
         // A paused connection can still lose a comment in the provider mirror.
         var present = discussions.stream()
@@ -57,9 +59,8 @@ class CaseSource {
     }
 
     private boolean permits(ItemRef item) {
-        var source = permissions.stream()
-                .filter(p -> p.kinds().contains(item.kind()))
-                .toList();
-        return source.size() == 1 && source.getFirst().permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
+        return ItemSourceAccess.owner(permissions, item)
+                .filter(source -> source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isPresent();
     }
 }

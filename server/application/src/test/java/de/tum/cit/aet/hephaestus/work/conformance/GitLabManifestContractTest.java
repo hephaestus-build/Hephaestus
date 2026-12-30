@@ -51,10 +51,12 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Override
     Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
+        var gitlab = mock(GitLabCalls.class);
         var graphQl = mock(GitLabCalls.Access.class);
+        when(gitlab.ofWorkspace(WORKSPACE, 11L)).thenReturn(graphQl);
         when(graphQl.graphQl(any(), any())).thenReturn(client);
         return new Summary(
-                ScriptedGitLabNotes.summaryWriter(graphQl, mock(OutboundEgressGuard.class), targets),
+                ScriptedGitLabNotes.summaryWriter(gitlab, mock(OutboundEgressGuard.class), targets),
                 new SummaryReceipt("gid://gitlab/Note/789", null));
     }
 }

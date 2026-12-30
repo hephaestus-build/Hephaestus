@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -59,6 +62,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private TeamRepository teamRepository;
+
+    @Autowired
+    private TeamService teams;
+
+    @Autowired
+    private OrganizationMembershipRepository organizationMemberships;
 
     @Autowired
     private OrganizationRepository organizationRepository;
@@ -183,6 +192,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         var member = persistUser("team-repository-list-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
+        repositoryRepository.saveAndFlush(repository);
         var restricted = createRepository(workspace.getAccountLogin() + "/restricted");
         var restrictedLabel = createLabel("restricted", restricted);
         var labelOnly = createRepository(workspace.getAccountLogin() + "/label-only");
@@ -215,7 +227,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         });
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/repositories", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/repositories?connectionId={source}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(asMember)
                 .exchange()
                 .expectStatus()
@@ -397,9 +412,37 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
+    void shouldOmitAHiddenContributorFromBothRostersWhenTheyNeverJoined() {
+        var hidden = persistUser("hidden-contributor");
+        var visible = persistUser("visible-contributor");
+        var objection = Membership.ofContributor(workspace, accountId(hidden));
+        objection.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(objection);
+        var organization = Objects.requireNonNull(team.getOrganization());
+        for (var user : List.of(hidden, visible)) {
+            organizationMemberships.upsertMembership(
+                    organization.getId(), user.getId(), OrganizationMemberRole.MEMBER, "MEMBER", null);
+            membershipRepository.save(new TeamMembership(team, user, TeamMembership.Role.MEMBER));
+        }
+        var root = teams.getRoots(workspace.getId()).getFirst();
+        assertThat(root.path()).isEqualTo(organization.getLogin());
+        assertThat(root.roster()).singleElement().satisfies(member -> {
+            assertThat(member.user().id()).isEqualTo(visible.getId());
+            assertThat(member.nativeRole()).isEqualTo("MEMBER");
+            assertThat(member.origin()).isNull();
+        });
+        assertThat(listedTeam().roster())
+                .extracting(member -> member.user().id())
+                .containsExactly(visible.getId());
+    }
+
+    @Test
+    @WithAdminUser
     void shouldListPrivateGitLabTeamsForMembersUntilHidden() {
         var provider = ensureGitLabProvider();
         Organization group = storeOrganization("course", Objects.requireNonNull(provider.getId()));
+        group.setNativeId(42L);
+        organizationRepository.saveAndFlush(group);
         workspace = createWorkspace("course", "Course", "course", AccountType.ORG, persistUser("course-owner"));
         workspaceRepository.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
@@ -415,11 +458,27 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         String token = "mock-jwt-member-" + accountId(member);
         assertThat(listedTeams(headers -> headers.setBearerAuth(token)))
-                .extracting(TeamInfoDTO::id)
-                .containsExactly(team.getId());
+                .singleElement()
+                .satisfies(node -> {
+                    assertThat(node.id()).isEqualTo(team.getId());
+                    assertThat(node.kind()).isEqualTo("GITLAB_SUBGROUP");
+                    assertThat(node.path()).isEqualTo("course/platform");
+                    assertThat(node.membershipUrl())
+                            .isEqualTo("https://gitlab.com/groups/course/platform/-/group_members");
+                });
 
         setTeamHidden(true);
         assertThat(listedTeams(headers -> headers.setBearerAuth(token))).isEmpty();
+
+        team.setNativeId(group.getNativeId());
+        teamRepository.saveAndFlush(team);
+        assertThat(teams.getRoots(workspace.getId())).isEmpty();
+        setTeamHidden(false);
+        assertThat(teams.getRoots(workspace.getId())).singleElement().satisfies(root -> {
+            assertThat(root.nativeId()).isEqualTo(group.getNativeId());
+            assertThat(root.path()).isEqualTo("course");
+        });
+        assertThat(listedTeam().kind()).isEqualTo("GITLAB_GROUP");
     }
 
     @Test
@@ -766,7 +825,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private void monitor(Workspace owner, Repository monitored) {
         RepositoryToMonitor created = new RepositoryToMonitor();
         created.setWorkspaceId(owner.getId());
-        created.setConnectionId(WorkspaceTestFixtures.sourceId(owner.getId()));
+        WorkspaceTestFixtures.bindMonitor(created, WorkspaceTestFixtures.sourceId(owner.getId()));
         created.setNameWithOwner(monitored.getNameWithOwner());
         created.setNativeId(monitored.getNativeId());
         monitorRepository.save(created);

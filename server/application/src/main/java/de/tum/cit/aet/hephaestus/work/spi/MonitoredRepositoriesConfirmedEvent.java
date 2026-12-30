@@ -9,7 +9,7 @@ import java.util.List;
  * <p>Every sync publishes it. It changes nothing that an agent may read, so a running Hephaestus turn goes on. A change
  * of the monitored repositories is a {@link RepositoryMonitoringChangedEvent}.
  */
-public record MonitoredRepositoriesConfirmedEvent(long workspaceId, List<Long> repositoryIds) {
+public record MonitoredRepositoriesConfirmedEvent(long workspaceId, long connectionId, List<Long> repositoryIds) {
     public MonitoredRepositoriesConfirmedEvent {
         repositoryIds = List.copyOf(repositoryIds);
     }

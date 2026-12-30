@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -54,8 +55,15 @@ class QuillroomDocumentsTest extends BaseUnitTest {
             assertThat(registry.findSource(unbound)).isEmpty();
             var labels = new RegisteredItemLabels(registry).modelLabels(7L, List.of(DRAFT, PEER, unbound));
             assertThat(labels).containsOnlyKeys(DRAFT.itemId());
-            assertThat(labels.get(DRAFT.itemId()).title()).isEqualTo("Plan");
+            assertThat(Objects.requireNonNull(labels.get(DRAFT.itemId())).title())
+                    .isEqualTo("Plan");
         }
+        var readers = List.<ItemSourceAccess>of(outline, source);
+        assertThat(ItemSourceAccess.owner(readers, WIKI)).contains(outline);
+        assertThat(ItemSourceAccess.owner(readers, DRAFT)).contains(source);
+        assertThat(ItemSourceAccess.owner(readers, unbound)).isEmpty();
+        assertThat(ItemSourceAccess.owner(List.of(outline), DRAFT)).isEmpty();
+        assertThat(ItemSourceAccess.owner(List.of(source, source), DRAFT)).isEmpty();
         verifyNoInteractions(documents);
 
         var withdrawn = new ItemSourceRegistry(List.of(outline));
@@ -71,11 +79,18 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         store.select(DRAFT);
         assertThat(source.handle(
                         new Event(
-                                "quillroom", "document", 8L, Instant.EPOCH, original.content(), original.connection()),
+                                "quillroom",
+                                "document",
+                                8L,
+                                Instant.EPOCH,
+                                original.content(),
+                                original.connection(),
+                                null),
                         steps))
                 .isInstanceOf(Answer.Skipped.class);
         assertThat(source.handle(
-                        new Event("quillroom", "document", 7L, Instant.EPOCH, "{}", original.connection()), steps))
+                        new Event("quillroom", "document", 7L, Instant.EPOCH, "{}", original.connection(), null),
+                        steps))
                 .isInstanceOf(Answer.Unreadable.class);
         verifyNoInteractions(steps);
         when(steps.claimEvent()).thenReturn(true, false);
@@ -147,6 +162,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
                 """
                 {"title":"%s","body":"Text"}
                 """.formatted(title),
-                new QuillroomDocuments.Delivery(item));
+                new QuillroomDocuments.Delivery(item),
+                null);
     }
 }

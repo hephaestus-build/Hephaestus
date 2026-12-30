@@ -36,10 +36,10 @@ class GitCredentialsTest extends BaseUnitTest {
     @Test
     void shouldAskOnlyTheProviderOfTheRepository() {
         var credential = GitCredentialFixtures.signIn("token");
-        when(github.find(1L, CLONE_URL)).thenReturn(new GitAccess.Granted(credential));
+        when(github.find(1L, 7L, CLONE_URL)).thenReturn(new GitAccess.Granted(credential));
 
-        assertThat(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).contains(credential);
-        assertThat(credentials.find(1L, IntegrationKind.GITLAB, CLONE_URL)).isEmpty();
+        assertThat(credentials.find(1L, 7L, IntegrationKind.GITHUB, CLONE_URL)).contains(credential);
+        assertThat(credentials.find(1L, 7L, IntegrationKind.GITLAB, CLONE_URL)).isEmpty();
         assertThat(credentials.reviewHead(IntegrationKind.GITHUB, 7)).contains("refs/pull/7/head");
         assertThat(credentials.reviewHead(IntegrationKind.GITLAB, 7)).isEmpty();
     }
@@ -47,10 +47,10 @@ class GitCredentialsTest extends BaseUnitTest {
     /** An empty answer would say that the workspace has no access. */
     @Test
     void shouldFailAsAFetchThatCanBeTriedAgainWhenTheProviderGivesNoTokenNow() {
-        when(github.find(1L, CLONE_URL))
+        when(github.find(1L, 7L, CLONE_URL))
                 .thenReturn(new GitAccess.Unavailable(new IllegalStateException(new SocketTimeoutException())));
 
-        assertThatThrownBy(() -> credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL))
+        assertThatThrownBy(() -> credentials.find(1L, 7L, IntegrationKind.GITHUB, CLONE_URL))
                 .isInstanceOf(RepositoryFetchException.class)
                 .satisfies(failure ->
                         assertThat(TransientFailures.isTransient(failure)).isTrue());
@@ -58,9 +58,9 @@ class GitCredentialsTest extends BaseUnitTest {
 
     @Test
     void shouldGiveNothingWhenTheWorkspaceHasNoAccess() {
-        when(github.find(1L, CLONE_URL)).thenReturn(new GitAccess.None());
+        when(github.find(1L, 7L, CLONE_URL)).thenReturn(new GitAccess.None());
 
-        assertThat(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).isEmpty();
+        assertThat(credentials.find(1L, 7L, IntegrationKind.GITHUB, CLONE_URL)).isEmpty();
     }
 
     @Test

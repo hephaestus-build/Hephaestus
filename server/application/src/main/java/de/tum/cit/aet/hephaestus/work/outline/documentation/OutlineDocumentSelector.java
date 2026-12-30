@@ -26,23 +26,28 @@ public class OutlineDocumentSelector {
 
     private final OutlineDocumentRepository documentRepository;
     private final Outline sources;
+    private final OutlineReaders readers;
 
-    public OutlineDocumentSelector(OutlineDocumentRepository documentRepository, Outline sources) {
+    public OutlineDocumentSelector(
+            OutlineDocumentRepository documentRepository, Outline sources, OutlineReaders readers) {
         this.documentRepository = documentRepository;
         this.sources = sources;
+        this.readers = readers;
     }
 
     /** Live documents ranked by relevance to {@code queryText}; empty for a blank query or non-positive limit. */
     @Transactional(readOnly = true)
-    public List<OutlineDocument> select(long workspaceId, @Nullable String queryText, int limit) {
+    public List<OutlineDocument> select(long workspaceId, long readerAccountId, @Nullable String queryText, int limit) {
         if (queryText == null || queryText.isBlank() || limit <= 0) {
             return List.of();
         }
         return sources.active(workspaceId).stream()
-                .flatMap(source ->
-                        documentRepository
-                                .searchByRelevance(workspaceId, source, queryText.trim(), Math.min(limit, MAX_LIMIT))
-                                .stream())
+                .flatMap(source -> readers.viewer(workspaceId, readerAccountId, source).stream()
+                        .flatMap(reader -> documentRepository
+                                .searchForReader(
+                                        workspaceId, source, reader, queryText.trim(), Math.min(limit, MAX_LIMIT))
+                                .stream()))
+                .limit(MAX_LIMIT)
                 .toList();
     }
 }

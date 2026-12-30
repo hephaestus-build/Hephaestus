@@ -1,0 +1,67 @@
+package de.tum.cit.aet.hephaestus.work.scm.context;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
+import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class ScmConversationWorkQueryTest extends BaseUnitTest {
+    private final GitProviderRegistry actors = mock(GitProviderRegistry.class);
+    private final RepositorySources sources = mock(RepositorySources.class);
+    private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
+    private final ConversationContextQueryRepository queries = mock(ConversationContextQueryRepository.class);
+    private final ScmConversationWorkQuery work = new ScmConversationWorkQuery(actors, sources, queries, access);
+
+    @Test
+    void shouldCountEachMirrorOnceAndExcludeGrantsFromEndedConnections() {
+        when(sources.providerIds(1L)).thenReturn(Map.of(11L, 5L, 12L, 5L, 13L, 6L));
+        when(actors.accountActors(2L))
+                .thenReturn(List.of(
+                        actor(21L, 5L, IntegrationKind.GITLAB),
+                        actor(22L, 6L, IntegrationKind.GITHUB),
+                        actor(23L, 7L, IntegrationKind.GITLAB)));
+        when(access.confirmedByConnection(1L, 2L))
+                .thenReturn(Map.of(11L, Set.of(31L), 12L, Set.of(31L, 32L), 13L, Set.of(33L), 14L, Set.of(34L)));
+        var now = Instant.parse("2026-01-15T00:00:00Z");
+        var weeks =
+                new ConversationContextQueryRepository.Weeks(now.minusSeconds(1209600), now.minusSeconds(604800), now);
+        when(queries.fetchUserCounts(1L, 5L, true, List.of(21L), Set.of(31L, 32L), weeks))
+                .thenReturn(new ConversationUserCounts(1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
+        when(queries.fetchUserCounts(1L, 6L, false, List.of(22L), Set.of(33L), weeks))
+                .thenReturn(new ConversationUserCounts(2L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
+
+        assertThat(work.fetchUserCounts(1L, 2L, weeks.twoWeeksAgo(), weeks.weekAgo(), now))
+                .contains(new ConversationUserCounts(3L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
+    }
+
+    @Test
+    void shouldKeepWorkUnknownWithoutALinkOnAnActiveProvider() {
+        assertThat(work.reach(1L, 2L)).isEqualTo(ConversationWorkQuery.Reach.NO_INSTANCE);
+        when(sources.providerIds(1L)).thenReturn(Map.of(11L, 5L, 12L, 5L));
+        when(actors.accountActors(2L)).thenReturn(List.of(actor(21L, 6L, IntegrationKind.GITLAB)));
+        assertThat(work.reach(1L, 2L)).isEqualTo(ConversationWorkQuery.Reach.NOT_LINKED);
+        assertThatThrownBy(() -> work.findAssignedOpenIssues(1L, 2L)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> work.findPendingReviewRequestPrs(1L, 2L)).isInstanceOf(NoSuchElementException.class);
+        verifyNoInteractions(queries, access);
+    }
+
+    private static GitProviderRegistry.ActorProfile actor(long id, long provider, IntegrationKind kind) {
+        return new GitProviderRegistry.ActorProfile(
+                id, provider, kind.name(), "https://code.example", "1", "actor", "Actor", true);
+    }
+}

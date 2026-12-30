@@ -296,7 +296,7 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     private void monitor(Workspace workspace) {
         var row = new RepositoryToMonitor();
         row.setWorkspaceId(workspace.getId());
-        row.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(row, WorkspaceTestFixtures.sourceId(workspace.getId()));
         row.setNativeId(REPOSITORY_NATIVE_ID);
         row.setNameWithOwner(REPOSITORY);
         monitors.save(row);

@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimeline;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
@@ -29,6 +31,7 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueEventHandler.class);
 
+    private final GitHubTimelineRecorder timelines;
     private final ProcessingContextFactory contextFactory;
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubSubIssueSyncService subIssueSyncService;
@@ -40,12 +43,14 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
             GitHubIssueProcessor issueProcessor,
             GitHubSubIssueSyncService subIssueSyncService,
             GitHubUserProcessor userProcessor,
-            GitHubWaitingEvents waitingEvents) {
+            GitHubWaitingEvents waitingEvents,
+            GitHubTimelineRecorder timelines) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.subIssueSyncService = subIssueSyncService;
         this.userProcessor = userProcessor;
         this.waitingEvents = waitingEvents;
+        this.timelines = timelines;
     }
 
     @Override
@@ -126,8 +131,16 @@ public class GitHubIssueEventHandler extends WorkEventHandling<GitHubIssueEventD
             case GitHubEventAction.Issue.TRANSFERRED -> issueProcessor.processTransferred(issueDto, context);
             // A child's close or reopen moves its parent's rollup, which this payload does not
             // carry.
-            case GitHubEventAction.Issue.CLOSED ->
-                invalidateParentCompletion(issueProcessor.processClosed(issueDto, context));
+            case GitHubEventAction.Issue.CLOSED -> {
+                Issue closed = issueProcessor.processClosed(issueDto, context);
+                invalidateParentCompletion(closed);
+                if (closed != null && issueDto.closedAt() != null) {
+                    timelines.record(
+                            closed,
+                            GitHubTimeline.of(new GitHubTimeline.Closed(event.sender(), issueDto.closedAt())),
+                            context);
+                }
+            }
             case GitHubEventAction.Issue.REOPENED ->
                 invalidateParentCompletion(issueProcessor.processReopened(issueDto, context));
             case GitHubEventAction.Issue.DELETED -> issueProcessor.processDeleted(issueDto, context);

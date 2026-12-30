@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,11 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     private final FeedbackThreadSteps steps;
     private final FeedbackTargetResolver targets;
     private final Evidence work;
+
+    @Override
+    public Optional<Long> connectionId(long workspaceId, UUID id) {
+        return steps.connectionId(workspaceId, id);
+    }
 
     @Override
     public MessageOwner.Permission mayGo(long workspaceId, UUID id, MessageOwner.ThreadPlace place, int generation) {
@@ -72,7 +78,9 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
     public MessageOwner.Destination current(MessageOwner.ThreadPlace pinned) {
         var location = work.place(pinned.workspaceId(), pinned.itemId(), pinned.version(), pinned.baseVersion())
                 .orElse(null);
-        if (location == null || !location.provider().equals(pinned.tool())) return MessageOwner.Missing.UNAVAILABLE;
+        if (location == null
+                || location.connectionId() != pinned.connectionId()
+                || !location.provider().equals(pinned.tool())) return MessageOwner.Missing.UNAVAILABLE;
         return new MessageOwner.ThreadPlace(
                 pinned.workspaceId(),
                 pinned.itemId(),

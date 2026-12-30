@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
@@ -239,7 +241,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
-        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
+        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         doAnswer(invocation -> {
                     Consumer<CommitDetails> consumer = invocation.getArgument(4);
                     consumer.accept(capturedCommit("fine"));
@@ -279,7 +281,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     void shouldFetchTheProjectWhenABranchIsPushed(String branch) {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
-        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
+        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
 
         onRoute(new GitLabPushEventDTO(
                 "push",
@@ -292,14 +294,14 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 1,
                 List.of(webhookCommit("after"))));
 
-        verify(repositoryFetch).fetch(new RepositoryKey(7L, 42L), "org/proj");
+        verify(repositoryFetch).fetch(new RepositoryKey(7L, 42L), "org/proj", 1L);
     }
 
     @Test
     void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
-        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
+        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("rolled back", "refused at the flush", "fine");
         when(persister.persist(any(), eq(repo), any(), any()))
                 .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
@@ -324,9 +326,10 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         activeLocalGitRepository(projectInfo);
         var failure = new GitOperationException("fixture git failure", new IOException());
         if (fetchFails) {
-            when(repositoryFetch.fetch(any(), any())).thenThrow(failure);
+            when(repositoryFetch.fetch(any(), any(), anyLong())).thenThrow(failure);
         } else {
-            when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
+            when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L))
+                    .thenReturn(DEFAULT_SERVER_URL);
             doThrow(failure).when(gitRepositoryManager).forEachCommitInRange(any(), any(), any(), any(), any());
         }
 
@@ -359,7 +362,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) {
         var project = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(project);
-        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
+        when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj", 1L)).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
         when(persister.persist(any(), eq(repo), any(), any())).thenAnswer(call -> {
             call.<EventSteps>getArgument(3).claim("capture");
@@ -449,7 +452,9 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     private Repository activeLocalGitRepository(GitLabPushEventDTO.ProjectInfo projectInfo) {
         Repository repo = TestEntities.repository(42L, "org/proj", "main");
         permitPush(projectInfo, repo);
-        lenient().when(syncTargetProvider.isScopeActiveForSync(7L)).thenReturn(true);
+        lenient()
+                .when(syncTargetProvider.isScopeActiveForSync(7L, IntegrationKind.GITLAB))
+                .thenReturn(true);
         lenient().when(gitRepositoryManager.isEnabled()).thenReturn(true);
         return repo;
     }

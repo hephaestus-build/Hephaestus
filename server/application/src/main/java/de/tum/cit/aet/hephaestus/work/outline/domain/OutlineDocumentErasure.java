@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
-import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure.Reason;
 import java.util.List;
@@ -19,8 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
     private final List<ItemErasure> modules;
+    private final OutlineActivityService activity;
 
-    public OutlineDocumentErasure(OutlineDocumentRepository documents, List<ItemErasure> modules) {
+    public OutlineDocumentErasure(
+            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityService activity) {
+        this.activity = activity;
         this.documents = documents;
         this.modules = modules;
     }
@@ -32,14 +36,16 @@ public class OutlineDocumentErasure {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void deletedInOutline(long workspaceId, long id) {
-        tellModules(workspaceId, List.of(id), Reason.DELETED_AT_TOOL);
+        documents
+                .findAccess(workspaceId, id)
+                .ifPresent(row -> tellModules(workspaceId, row.connectionId(), List.of(id), Reason.DELETED_AT_TOOL));
     }
 
     /** As {@link #deletedInOutline}, for every document of a collection. It also clears the rows. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void collectionDeletedInOutline(long workspaceId, long connectionId, String collectionId) {
         var ids = documents.tombstoneCollection(workspaceId, connectionId, collectionId);
-        if (!ids.isEmpty()) tellModules(workspaceId, ids, Reason.DELETED_AT_TOOL);
+        if (!ids.isEmpty()) tellModules(workspaceId, connectionId, ids, Reason.DELETED_AT_TOOL);
     }
 
     /** Erases one collection's documents and returns how many it deleted. */
@@ -47,14 +53,14 @@ public class OutlineDocumentErasure {
     public long eraseCollection(long workspaceId, long connectionId, String collectionId) {
         var lockedIds = documents.lockIdsOfCollection(workspaceId, connectionId, collectionId);
         if (lockedIds.isEmpty()) return 0;
-        tellModules(workspaceId, lockedIds, Reason.REMOVED_HERE);
+        tellModules(workspaceId, connectionId, lockedIds, Reason.REMOVED_HERE);
         return delete(workspaceId, lockedIds);
     }
 
-    /** Locks the workspace's documents, for a caller that takes the context fence before it erases them. */
+    /** Locks the connection's documents, for a caller that takes the context fence before it erases them. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lockWorkspace(long workspaceId) {
-        documents.lockIdsOfWorkspace(workspaceId);
+    public void lockConnection(long workspaceId, long connectionId) {
+        documents.lockIdsOfConnection(workspaceId, connectionId);
     }
 
     /**
@@ -62,8 +68,8 @@ public class OutlineDocumentErasure {
      * what they derived from them before, each as an owner of derived rows ({@code ConnectionDataErasure}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long eraseWorkspace(long workspaceId) {
-        var lockedIds = documents.lockIdsOfWorkspace(workspaceId);
+    public long eraseConnection(long workspaceId, long connectionId) {
+        var lockedIds = documents.lockIdsOfConnection(workspaceId, connectionId);
         return lockedIds.isEmpty() ? 0 : delete(workspaceId, lockedIds);
     }
 
@@ -71,7 +77,9 @@ public class OutlineDocumentErasure {
         return documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
     }
 
-    private void tellModules(long workspaceId, List<Long> ids, Reason reason) {
-        modules.forEach(module -> module.erase(workspaceId, DocumentEvents.DOCUMENT, ids, reason));
+    private void tellModules(long workspaceId, long connectionId, List<Long> ids, Reason reason) {
+        if (reason == Reason.DELETED_AT_TOOL) activity.withdraw(workspaceId, connectionId, ids);
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, null, connectionId);
+        modules.forEach(module -> module.eraseDocuments(source, ids, reason));
     }
 }

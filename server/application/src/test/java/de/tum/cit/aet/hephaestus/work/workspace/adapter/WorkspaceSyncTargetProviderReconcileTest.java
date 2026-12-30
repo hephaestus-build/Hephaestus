@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryMonitorEvents;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
@@ -87,11 +87,12 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 sources,
                 mock(RepositoryMonitorReplacement.class),
-                eventPublisher,
+                new RepositoryMonitorEvents(eventPublisher, mock(PrivacyJournal.class)),
                 new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
-        // The provider locks a monitor through the entity manager; it answers with what the repository stub holds.
+                mock(),
+                mock());
+        // The provider locks a monitor through the entity manager; it answers with what the repository
+        // stub holds.
         EntityManager entityManager = mock(EntityManager.class);
         @SuppressWarnings("unchecked")
         TypedQuery<RepositoryToMonitor> locking = mock(TypedQuery.class, RETURNS_SELF);
@@ -120,6 +121,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     private RepositoryToMonitor monitor(Long nativeId, String nameWithOwner) {
         RepositoryToMonitor rtm = new RepositoryToMonitor();
         rtm.setNativeId(nativeId);
+        rtm.setConnectionId(12L);
         rtm.setNameWithOwner(nameWithOwner);
         rtm.setWorkspaceId(workspace.getId());
         return rtm;
@@ -147,7 +149,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
 
-        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, List.of(9L)));
+        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, 12L, List.of(9L)));
     }
 
     @Test

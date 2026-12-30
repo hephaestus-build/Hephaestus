@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCal
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding.Reported;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
@@ -46,9 +45,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     @Mock
     private GitHubInstallationBinding binding;
 
-    @Mock
-    private AccountWorkspaces accountWorkspaces;
-
     @Test
     void shouldReleaseThePauseWhenTheInstallationIsActive() {
         reported(new Reported(false, 11L));
@@ -56,7 +52,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verify(accountWorkspaces).renameAccount(11L, "acme");
     }
 
     @Test
@@ -66,7 +61,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding).reportSuspension(5001L, false);
-        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -87,7 +81,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
-        verify(accountWorkspaces).renameAccount(11L, "acme");
     }
 
     @Test
@@ -96,7 +89,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         verify(binding).reportSuspension(5001L, true);
         verify(binding, never()).report(any());
-        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -115,7 +107,6 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         start("null");
 
         verify(binding, never()).reportSuspension(anyLong(), anyBoolean());
-        verifyNoInteractions(accountWorkspaces);
     }
 
     @Test
@@ -126,7 +117,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
         start("null", "null");
 
-        verify(accountWorkspaces).renameAccount(12L, "acme");
+        verify(binding).reportSuspension(5001L, false);
     }
 
     @Test
@@ -144,7 +135,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     void shouldChangeNothingWhenALaterPageFails() {
         start(github(installations(101), 2));
 
-        verifyNoInteractions(binding, accountWorkspaces);
+        verifyNoInteractions(binding);
     }
 
     private List<Long> boundInstallations() {
@@ -166,8 +157,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
     }
 
     private void start(ExchangeFilterFunction github) {
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
     }
 
     private static List<String> installations(int count) {

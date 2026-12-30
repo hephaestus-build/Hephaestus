@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -96,6 +97,9 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient()
+                .when(sourceWrites.begin(100L, IntegrationKind.GITHUB))
+                .thenReturn(new SourceGrant(100L, new ConnectionFencingToken(5L, IntegrationKind.GITHUB, 2L, 3L)));
         service = service(gitRepositoryManager, sourceWrites);
     }
 
@@ -142,7 +146,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 })
                 .when(localTransport)
                 .ensureRepository(eq(KEY), eq(CLONE_URL), any());
-        when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.findForSync(100L, 1L, IntegrationKind.GITHUB, CLONE_URL))
+                .thenReturn(Optional.of(CREDENTIAL));
         var localService = service(localTransport, SourceWritesFixture.over(new PassThroughTransactionTemplate()));
 
         assertThat(localService.backfillCommits(syncTarget(), createMockRepository(1L, "owner/repo", "main"), 100L))
@@ -184,7 +189,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
     private void stubWalkableRepository() {
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.findForSync(100L, 5L, IntegrationKind.GITHUB, CLONE_URL))
+                .thenReturn(Optional.of(CREDENTIAL));
     }
 
     private static SyncTarget syncTarget() {
@@ -371,7 +377,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldFailWithoutAFetchWhenTheWorkspaceHasNoAccess() {
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL))
+            when(credentials.findForSync(100L, 5L, IntegrationKind.GITHUB, CLONE_URL))
                     .thenReturn(Optional.empty());
 
             assertThatThrownBy(this::backfill)

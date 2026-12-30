@@ -13,6 +13,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @WorkspaceScopedController
 @TeamOnly
@@ -30,7 +31,8 @@ public class WorkspaceRepositoryListController {
             responseCode = "200",
             description = "Repository list",
             content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
-    public ResponseEntity<List<String>> getRepositoriesToMonitor(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(repositoryListing.names(workspaceContext.id()));
+    public ResponseEntity<List<String>> getRepositoriesToMonitor(
+            WorkspaceContext workspaceContext, @RequestParam long connectionId) {
+        return ResponseEntity.ok(repositoryListing.names(workspaceContext.id(), connectionId));
     }
 }

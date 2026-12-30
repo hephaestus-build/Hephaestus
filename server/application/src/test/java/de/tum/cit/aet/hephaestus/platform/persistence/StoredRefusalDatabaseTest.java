@@ -47,8 +47,8 @@ class StoredRefusalDatabaseTest {
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');
-            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,generated_paths,name_with_owner,native_id)
-            VALUES(978120,978001,978120,'[]','course/repo',978120);
+            INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+            VALUES(978120,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978120);
             """;
 
     private static final String CALL_POOL =
@@ -171,7 +171,7 @@ class StoredRefusalDatabaseTest {
                     MONITORED_REPOSITORY,
                     """
                     UPDATE repository_to_monitor
-                    SET visibility_class='WORKSPACE',proof_connection_id=1,proof_access_generation=1 WHERE id=978120""",
+                    SET visibility_class='WORKSPACE',proof_connection_id=978120,proof_access_generation=1 WHERE id=978120""",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(
                     "a repository with a collection's team access proof",
@@ -179,7 +179,7 @@ class StoredRefusalDatabaseTest {
                     """
                     UPDATE repository_to_monitor
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
-                        readers_synced_at=now(),proof_connection_id=1,proof_access_generation=1
+                        readers_synced_at=now(),proof_connection_id=978120,proof_access_generation=1
                     WHERE id=978120""",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(
@@ -218,8 +218,8 @@ class StoredRefusalDatabaseTest {
                     "a second monitor of one repository name in a workspace",
                     MONITORED_REPOSITORY,
                     """
-                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,generated_paths,name_with_owner,native_id)
-                    VALUES(978122,978001,978120,'[]','course/repo',978122)""",
+                    INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id)
+                    VALUES(978122,978001,978120,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/repo',978122)""",
                     "uk_monitor_path"),
             new Refusal(
                     "a frozen model route that names no catalog",

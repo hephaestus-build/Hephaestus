@@ -867,6 +867,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         SilentModeRows.turnOff(jdbc);
         var prepared = prepare(type, false);
         var item = prepared.item();
+        confirmSource(item);
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
@@ -5715,6 +5716,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepareWebhookCommand(type);
         var pull = commandPull(prepared);
         var provider = providers.findById(pull.getProviderId()).orElseThrow();
+        confirmSource(prepared.item());
         var commenter =
                 users.saveAndFlush(TestUserFactory.createUser(nativeId(), "unlinked-" + UUID.randomUUID(), provider));
         long noteId = nativeId();
@@ -5776,7 +5778,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 noteId,
                 at,
                 reason.equals("time") ? null : at,
-                new CommentRead(head, !reason.equals("visibility")));
+                new CommentRead(
+                        head,
+                        !reason.equals("visibility"),
+                        Objects.requireNonNull(prepared.item().connectionId())));
         assertThat(commandEvents(prepared, noteId)).isEmpty();
         assertThat(itemReviews(prepared)).isEmpty();
         assertThat(commandReplies(prepared)).isZero();
@@ -5791,7 +5796,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pull = commandPull(prepared);
         var author = commandAuthor(pull);
         var repository = repositories.findById(pull.requireRepository().getId()).orElseThrow();
-        var other = fixture(type).workspace();
+        var other = fixture(
+                        type,
+                        providers
+                                .findById(repository.getProviderId())
+                                .orElseThrow()
+                                .getServerUrl())
+                .workspace();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 other, repository.getNameWithOwner() + "-before-rename", repository.getNativeId()));
         other.suspend();
@@ -5837,7 +5848,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 thread, pull, author, pull.getProviderId(), null, null, workspaceId, true, author.getNativeId());
 
         assertThat(gitLabDiffComments.findOrCreateComment(
-                        note, comment, new CommentRead(pull.getHeadRefOid(), visible)))
+                        note,
+                        comment,
+                        new CommentRead(
+                                pull.getHeadRefOid(),
+                                visible,
+                                Objects.requireNonNull(prepared.item().connectionId()))))
                 .isNotNull();
         if (!visible) {
             assertThat(commandEvents(prepared, noteId)).isEmpty();
@@ -5849,7 +5865,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .singleElement()
                 .satisfies(review ->
                         assertThat(review.command().orElseThrow().commentId()).isEqualTo(noteId));
-        assertThat(gitLabDiffComments.findOrCreateComment(note, comment, new CommentRead(pull.getHeadRefOid(), true)))
+        assertThat(gitLabDiffComments.findOrCreateComment(
+                        note,
+                        comment,
+                        new CommentRead(
+                                pull.getHeadRefOid(),
+                                true,
+                                Objects.requireNonNull(prepared.item().connectionId()))))
                 .isNotNull();
         assertThat(commandEvents(prepared, noteId)).hasSize(1);
     }
@@ -5863,6 +5885,14 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .stream()
                 .filter(event -> event.commentId() == noteId)
                 .toList();
+    }
+
+    private void confirmSource(ItemRef item) {
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                item.workspaceId(),
+                item.connectionId());
     }
 
     private Prepared prepareWebhookCommand(IdentityProviderType type) {
@@ -5904,8 +5934,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .put("login", author.getLogin())
                     .put("type", "User");
             var event = mapper.treeToValue(payload, GitHubIssueCommentEventDTO.class);
-            return () -> transactions.executeWithoutResult(status -> handleIn(
-                    prepared.item().workspaceId(), context.getBean(GitHubIssueCommentEventHandler.class), event));
+            return () -> transactions.executeWithoutResult(status -> TestEventAttempt.handleIn(
+                    prepared.item().workspaceId(),
+                    prepared.item().connectionId(),
+                    context.getBean(GitHubIssueCommentEventHandler.class),
+                    event,
+                    TestEventAttempt.receivedAt(Instant.now())));
         }
 
         payload.putObject("project")
@@ -5943,8 +5977,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 workspace,
                 repository,
                 event,
-                () -> transactions.executeWithoutResult(
-                        status -> TestEventAttempt.handle(context.getBean(GitLabNoteEventHandler.class), event)));
+                () -> transactions.executeWithoutResult(status -> TestEventAttempt.handleIn(
+                        prepared.item().workspaceId(),
+                        prepared.item().connectionId(),
+                        context.getBean(GitLabNoteEventHandler.class),
+                        event,
+                        TestEventAttempt.receivedAt(Instant.now()))));
     }
 
     private void syncCommand(
@@ -5963,7 +6001,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 noteId,
                 createdAt,
                 updatedAt,
-                new CommentRead(pull.getHeadRefOid(), true));
+                new CommentRead(
+                        pull.getHeadRefOid(),
+                        true,
+                        Objects.requireNonNull(prepared.item().connectionId())));
     }
 
     private void syncCommand(

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import java.time.Instant;
 import java.util.List;
@@ -145,6 +147,11 @@ public class SlackChannelErasure {
     /** Deletes the stored events of the channel, also those that a server handles now. */
     void deleteEvents(long workspaceId, String channelId) {
         providerEvents.deleteResource(workspaceId, IntegrationKind.SLACK, channelId);
+    }
+
+    /** Retire any pinned excerpt while the edit or deletion still holds its message row. */
+    void invalidateMessage(long workspaceId, String team, String channel, String ts) {
+        events.publishEvent(new SourceErased(workspaceId, SlackDependencies.message(workspaceId, team, channel, ts)));
     }
 
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */

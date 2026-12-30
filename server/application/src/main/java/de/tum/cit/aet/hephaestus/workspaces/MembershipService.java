@@ -8,14 +8,13 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.PropertyReferenceException;
@@ -24,7 +23,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -34,8 +32,6 @@ public class MembershipService {
     private final MembershipRepository memberships;
     private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
-    private final WorkspaceRoots.Organizations links;
-    private final ConnectedProvider provider;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
     private final ProviderMembershipService providerMemberships;
@@ -161,10 +157,14 @@ public class MembershipService {
         return memberships.save(member);
     }
 
-    /** Share-locks the account's current membership until the caller's transaction ends, and says whether it has one. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdStandingMembership(long workspaceId, long accountId) {
-        return !memberships.lockStandingMembership(workspaceId, accountId).isEmpty();
+    @Transactional(readOnly = true)
+    public List<Long> directoryAccountIds(long workspaceId) {
+        return memberships.findDirectoryAccountIds(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> hiddenAccountIds(long workspaceId) {
+        return memberships.findHiddenAccountIds(workspaceId);
     }
 
     @Transactional(readOnly = true)
@@ -198,17 +198,7 @@ public class MembershipService {
                 })
                 .toList();
         var filter = new MembershipSearch.Filter(
-                workspaceId,
-                provider.findIdentityProviderId(workspaceId).orElse(null),
-                teamId == null
-                        ? null
-                        : workspaces
-                                .findById(workspaceId)
-                                .flatMap(links::organizationOf)
-                                .orElse(null),
-                query == null || query.isBlank() ? null : query.strip(),
-                teamId,
-                activeOnly);
+                workspaceId, query == null || query.isBlank() ? null : query.strip(), teamId, activeOnly);
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();
         if (ids.hasContent()) {

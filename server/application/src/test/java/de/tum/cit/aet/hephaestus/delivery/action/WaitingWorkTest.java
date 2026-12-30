@@ -895,13 +895,19 @@ class WaitingWorkTest extends BaseUnitTest {
         }
 
         @Override
-        public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
+        public Target read(
+                long workspaceId,
+                long connectionId,
+                ConnectionPurpose purpose,
+                String address,
+                String command,
+                String marker) {
             boolean posted = tool.holds.stream().anyMatch(key -> marker.equals(DeliveryKeys.replyMarker(key)));
             return new Target("pull request", null, !tool.refusesAlways(), posted ? "comment" : null);
         }
 
         @Override
-        public String reply(long workspaceId, Target target, String body) {
+        public String reply(long workspaceId, long connectionId, Target target, String body) {
             tool.write(DeliveryKeys.parseWorkMarkers(body).getFirst().key());
             return "comment";
         }

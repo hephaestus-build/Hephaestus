@@ -85,7 +85,8 @@ public class ConnectionTokenReplacement {
             if (!workspaces.holdActive(workspaceId)) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is suspended, resume it and try again.");
+                        "This workspace is no longer active, so Hephaestus kept the stored token. If the workspace is"
+                                + " suspended, resume it and try again.");
             }
             // The role was checked when the request came, and it can have changed while the provider answered.
             ConnectionAdminService.requireAdmin(memberLocks.holdAdmin(workspaceId, accountId));
@@ -152,7 +153,7 @@ public class ConnectionTokenReplacement {
     /** Repositories that are unavailable now do not count, because one that is gone would block every new token. */
     private List<Long> monitored(Connection connection) {
         if (connection.getKind().family() != IntegrationFamily.SCM) return List.of();
-        return List.copyOf(repositories.reachableIds(connection.getWorkspaceId()));
+        return List.copyOf(repositories.reachableIds(connection.getWorkspaceId(), connection.getId()));
     }
 
     /** The connection that the provider checks the new token for, and the credential that the write may replace. */

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.Collection;
 import java.util.List;
@@ -17,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipReviewSelectionService implements MembershipReviewSelection {
     private final MembershipRepository memberships;
-    private final WorkspaceActorSelector actors;
+    private final ConnectedProvider connections;
+    private final IdentityProviderLookup providers;
     private final Removals removals;
 
     @Override
@@ -46,12 +49,12 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
 
     private Set<Long> reviewable(
             long workspaceId, Collection<Long> accountIds, boolean allAccounts, boolean anyAiChoice) {
+        var sources = connections.activeSources(workspaceId);
+        var providerIds = sources.stream()
+                .flatMap(source -> providers.findId(source.kind().scmProviderType(), source.serverUrl()).stream())
+                .collect(Collectors.toSet());
         var found = memberships.findEligibleAccountIds(
-                workspaceId,
-                accountIds,
-                allAccounts,
-                anyAiChoice,
-                actors.connectedProviderId(workspaceId).orElse(null));
+                workspaceId, accountIds, allAccounts, anyAiChoice, sources.isEmpty(), providerIds);
         var suppressed = removals.removedAccounts(found);
         return found.stream().filter(id -> !suppressed.contains(id)).collect(Collectors.toUnmodifiableSet());
     }

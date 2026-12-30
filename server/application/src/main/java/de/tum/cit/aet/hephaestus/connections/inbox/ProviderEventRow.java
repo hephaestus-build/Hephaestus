@@ -49,6 +49,10 @@ public class ProviderEventRow {
     @Column(name = "workspace_id")
     private @Nullable Long workspaceId;
 
+    /** The recipient at receipt. Installation events and old deliveries may have no recipient. */
+    @Column(name = "connection_id")
+    private @Nullable Long connectionId;
+
     @Column(name = "provider", nullable = false, length = 16)
     @Convert(converter = ProviderEventKindConverter.class)
     private IntegrationKind provider;

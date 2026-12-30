@@ -26,7 +26,7 @@ import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { reviewDetail as resolveReview } from "@/routes/_authenticated/w/$workspaceSlug/-review-detail";
+import { reviewDetail as resolveReview } from "@/routes/_authenticated/w/$workspaceSlug/-workspace-details";
 import {
 	reviewHandlers,
 	feedbackCountHandlers,

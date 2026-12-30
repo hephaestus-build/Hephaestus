@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Initiat
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -27,9 +25,6 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
 
     @Mock
     private StoredConnectionQuery connections;
-
-    @Mock
-    private WorkspaceRoots workspaces;
 
     @Mock
     private ConfiguredGitLabInstance instance;
@@ -51,13 +46,6 @@ class GitLabConnectionStrategyTest extends BaseUnitTest {
         disconnected(row(7L, "HTTPS://GitLab.example.test:443/", 42L));
 
         assertThat(strategy.initiate(REQUEST).candidates()).containsExactly(new Disconnected(7L, question(42L)));
-    }
-
-    @Test
-    void shouldStoreThePresentPathOfTheGroupWithTheReconnect() {
-        strategy.reconnected(11L, "renamed-group");
-
-        verify(workspaces).renameAccount(11L, "renamed-group");
     }
 
     @Test

@@ -368,11 +368,14 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspace);
         channel.setSlackTeamId(team);
+        channel.setConnectionId(connection.getId());
         channel.setSlackChannelId("C1");
         channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
         channels.saveAndFlush(channel);
         long writer = human(scenario, provider(IdentityProviderType.SLACK, "https://slack.com"), team, "U1");
         var thread = new SlackThread();
+        thread.setSlackTeamId(team);
+        thread.setConnectionId(connection.getId());
         thread.setWorkspaceId(workspace);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs("1700000000.000000");
@@ -383,6 +386,7 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         var message = new SlackMessage();
         message.setWorkspaceId(workspace);
         message.setSlackTeamId(team);
+        message.setConnectionId(connection.getId());
         message.setSlackChannelId("C1");
         message.setSlackTs("1700000000.000000");
         message.setSlackThreadTs("1700000000.000000");
@@ -390,7 +394,8 @@ class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
         message.setAuthorAccountId(writer);
         message.setText(words ? "First turn" : null);
         messages.saveAndFlush(message);
-        var item = items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null, null));
+        var item = items.importRoot(
+                new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null, null), connection.getId());
         var written = new Written(scenario, item.itemId(), writer);
         arrange(given, written);
         return written;
