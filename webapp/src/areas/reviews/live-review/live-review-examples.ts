@@ -479,7 +479,7 @@ export function exampleReview({
 				? [
 						{
 							id: "n1",
-							text: "The arrival can be missing for a cancelled trip. See the note in the description.",
+							text: "The arrival can be missing for a canceled trip. See the note in the description.",
 							sentAt: new Date(time(48)),
 							readBy: "Default",
 						},
