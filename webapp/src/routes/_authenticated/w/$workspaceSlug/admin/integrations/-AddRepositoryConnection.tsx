@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import {
 	createConnectionMutation,
 	getIntegrationCatalogOptions,
@@ -17,10 +16,12 @@ import {
 	GitLabWizardSkeleton,
 	InstallActionSkeleton,
 } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
-import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
+import {
+	LevelHeader,
+	type LevelHeaderProps,
+} from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { DrawerBody } from "@/components/ui/drawer";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
@@ -30,31 +31,46 @@ import {
 	credentialConfirmation,
 	type useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
-import { GitLabWizard } from "@/routes/_authenticated/-GitLabWizard";
-import { MissingConnection } from "@/routes/_authenticated/-provider-resource-cleanup";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export function ScmConnectPage({
+import { MissingConnection } from "./-MissingConnection";
+
+// The steps of one tool load when its setup opens, so the setup of another tool does not carry them.
+const GitLabWizard = lazy(async () => {
+	const { GitLabWizard: Wizard } = await import("./-GitLabWizard");
+	return { default: Wizard };
+});
+
+export function AddRepositoryConnection({
 	workspaceSlug,
 	kind,
+	title,
 	draft,
+	header,
+	onConnected,
 }: {
 	workspaceSlug: string;
 	kind: ScmSettings["kind"];
+	/** What the level adds, as its button on the list says it. */
+	title: string;
 	draft: Parameters<typeof useCredentialDraft>[0];
+	header: Pick<LevelHeaderProps, "nested" | "path">;
+	/** Replaces this level by the new connection. */
+	onConnected: (connectionId: number) => void;
 }) {
 	const path = { workspaceSlug };
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
 	const queryClient = useQueryClient();
-	const navigate = useNavigate();
 	const catalogOptions = getIntegrationCatalogOptions({ path });
-	// The link can outlive an offer cached by the overview or the menu.
+	// The link can outlive an offer cached by the list or the menu.
 	const catalog = useQuery({ ...catalogOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
+	// A token is entered here. An app is installed at the provider.
+	const takesToken = kind === "GITLAB";
 	const providers = useQuery({
 		...getProvidersOptions(),
-		enabled: kind === "GITLAB",
+		enabled: takesToken,
 		refetchOnMount: "always",
 	});
 	const offer = selectedScmOffer(catalog.data, kind);
@@ -81,51 +97,45 @@ export function ScmConnectPage({
 			]);
 		},
 	});
-	const back = <PageBack parent={workspaceIntegrationsBackParent(workspaceSlug)} />;
-	const gitLab = kind === "GITLAB";
 	const setup = combinePanelStates(
-		gitLab ? [queryLoadState(catalog), queryLoadState(providers)] : [queryLoadState(catalog)],
+		takesToken ? [queryLoadState(catalog), queryLoadState(providers)] : [queryLoadState(catalog)],
 	);
-	const skeleton = gitLab ? <GitLabWizardSkeleton /> : <InstallActionSkeleton />;
-	const header = (
-		<PageHeader
-			headingId={headingId}
-			back={back}
-			title={gitLab ? "Connect GitLab" : "Connect GitHub"}
-		/>
-	);
+	const levelHeader = <LevelHeader {...header} current={title} />;
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||
 		(!offer && connect.isPending) ||
-		(gitLab && !providers.isFetchedAfterMount)
+		(takesToken && !providers.isFetchedAfterMount)
 	) {
 		return (
-			<PageLayout width="reading">
-				{header}
-				{setup.status === "error" ? (
-					<QueryErrorAlert
-						title="Couldn’t load the connection setup"
-						{...setup}
-						retryRef={retryRef}
-					/>
-				) : (
-					skeleton
-				)}
-			</PageLayout>
+			<>
+				{levelHeader}
+				<DrawerBody>
+					<h3 id={headingId} tabIndex={-1} className="sr-only">
+						{title}
+					</h3>
+					{setup.status === "error" && (
+						<QueryErrorAlert title="We could not load the setup" {...setup} retryRef={retryRef} />
+					)}
+					{setup.status !== "error" && takesToken && <GitLabWizardSkeleton />}
+					{setup.status !== "error" && !takesToken && <InstallActionSkeleton />}
+				</DrawerBody>
+			</>
 		);
 	}
+	const serverUrl = providers.data?.available.find((provider) => provider.kind === kind)?.setupUrl;
+	const missing = <MissingConnection workspaceSlug={workspaceSlug} header={header} />;
 	if (!offer) {
-		return <MissingConnection workspaceSlug={workspaceSlug} />;
+		return missing;
 	}
 
-	// The per-call callback runs only while this setup page is still open.
+	// The per-call callback runs only while this level is still open.
 	const onSuccess = ({ connection, nextAction }: CreateConnectionResult) => {
-		if (!gitLab) {
+		if (!takesToken) {
 			if (nextAction?.type === "REDIRECT") {
 				window.location.assign(nextAction.url);
 			} else {
-				toast.error("Couldn’t open GitHub. Try again.");
+				toast.error(`We could not open ${offer.displayName}. Try again.`);
 			}
 			return;
 		}
@@ -135,47 +145,54 @@ export function ScmConnectPage({
 			!Number.isSafeInteger(connection.id) ||
 			connection.id <= 0
 		) {
-			toast.error("Couldn’t confirm the GitLab connection");
+			toast.error(`We could not confirm the ${offer.displayName} connection`);
 			return;
 		}
-		toast.success("GitLab connected");
-		void navigate({
-			to: "/w/$workspaceSlug/admin/integrations/scm",
-			params: path,
-			search: { connectionId: connection.id },
-			replace: true,
-		});
+		toast.success(`${connection.displayName ?? offer.displayName} connected`);
+		onConnected(connection.id);
 	};
-	if (gitLab) {
-		const serverUrl = providers.data?.available.find(
-			(provider) => provider.kind === kind,
-		)?.setupUrl;
+	if (kind === "GITLAB") {
 		if (!hasText(serverUrl)) {
-			return <MissingConnection workspaceSlug={workspaceSlug} />;
+			return missing;
 		}
 		return (
-			<GitLabWizard
-				key={serverUrl}
-				serverUrl={serverUrl}
-				workspaceSlug={workspaceSlug}
-				headingId={headingId}
-				back={back}
-				draft={draft}
-				write={connect}
-				onConnect={(body) => connect.mutate({ path, body }, { onSuccess })}
-			/>
+			<Suspense
+				fallback={
+					<>
+						{levelHeader}
+						<DrawerBody>
+							<GitLabWizardSkeleton />
+						</DrawerBody>
+					</>
+				}
+			>
+				<GitLabWizard
+					key={serverUrl}
+					serverUrl={serverUrl}
+					title={title}
+					header={header}
+					draft={draft}
+					write={connect}
+					onConnect={(body) => connect.mutate({ path, body }, { onSuccess })}
+				/>
+			</Suspense>
 		);
 	}
 	return (
-		<PageLayout width="reading">
-			{header}
-			{credentialConfirmation(connect, headingId) ?? (
-				<WorkspaceGitHubInstall
-					workspaceSlug={workspaceSlug}
-					pending={connect.isPending}
-					onInstall={() => connect.mutate({ path, body: { kind } }, { onSuccess })}
-				/>
-			)}
-		</PageLayout>
+		<>
+			{levelHeader}
+			<DrawerBody className="flex flex-col gap-4">
+				<h3 id={headingId} tabIndex={-1} className="sr-only">
+					{title}
+				</h3>
+				{credentialConfirmation(connect, headingId) ?? (
+					<WorkspaceGitHubInstall
+						workspaceSlug={workspaceSlug}
+						pending={connect.isPending}
+						onInstall={() => connect.mutate({ path, body: { kind } }, { onSuccess })}
+					/>
+				)}
+			</DrawerBody>
+		</>
 	);
 }

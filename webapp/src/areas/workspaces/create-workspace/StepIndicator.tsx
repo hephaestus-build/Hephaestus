@@ -3,22 +3,23 @@ import { CheckIcon } from "lucide-react";
 import { cn } from "cn";
 import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 
-import type { WizardStep } from "./wizard-context";
+export interface StepIndicatorProps {
+	/** The names of the steps, in order. */
+	steps: readonly string[];
+	/** The step that is open, counted from 1. */
+	current: number;
+}
 
-const STEPS = [
-	{ number: 1, label: "Connect" },
-	{ number: 2, label: "Select group" },
-	{ number: 3, label: "Configure" },
-] as const satisfies readonly { number: WizardStep; label: string }[];
-
-export function WizardStepIndicator({ currentStep }: { currentStep: WizardStep }) {
+/** Where a person is in a sequence of steps. */
+export function StepIndicator({ steps, current: currentStep }: StepIndicatorProps) {
 	return (
 		<CurrentList
 			currentId={String(currentStep)}
 			kind="step"
-			render={<ol aria-label="Setup progress" className="flex items-center gap-2" />}
+			render={<ol aria-label="Steps" className="flex items-center gap-2" />}
 		>
-			{STEPS.map(({ number: stepNumber, label }, index) => {
+			{steps.map((label, index) => {
+				const stepNumber = index + 1;
 				const isCompleted = stepNumber < currentStep;
 
 				return (
@@ -57,7 +58,7 @@ export function WizardStepIndicator({ currentStep }: { currentStep: WizardStep }
 						>
 							{label}
 						</span>
-						{index < STEPS.length - 1 && (
+						{index < steps.length - 1 && (
 							<span
 								className={cn(
 									"h-px w-6 sm:w-8",

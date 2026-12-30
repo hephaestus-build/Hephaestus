@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -28,16 +29,28 @@ import org.springframework.stereotype.Component;
 public class WorkReadAccess {
     private final ProductItemQuery items;
     private final RepositoryReadAccess repositories;
+    private final ItemDescriptorRegistry descriptors;
+
+    /** The review whose evidence a reader opens, or no review where only the work is named. */
+    public record Reviewed(@Nullable UUID reviewId, long itemId) {
+        public static Reviewed of(Review review) {
+            return new Reviewed(review.getId(), review.getItemId());
+        }
+    }
 
     /** Check the work again when an external client opens a finding, including each source of feedback. */
-    public void requireReadable(long workspaceId, Set<Long> itemIds, long accountId) {
-        if (itemIds.isEmpty() || !readable(workspaceId, itemIds, accountId).containsAll(itemIds))
+    public void requireReadable(long workspaceId, Set<Reviewed> requested, long accountId) {
+        if (requested.isEmpty() || !readable(workspaceId, requested, accountId).containsAll(requested))
             throw new EntityNotFoundException("Review work", "unavailable");
     }
 
     /** Resolve each level in one read. Missing work and broken parent chains cannot prove repository access. */
-    public Set<Long> readable(long workspaceId, Set<Long> itemIds, long accountId) {
-        return readable(workspaceId, itemIds, accountId, true);
+    public Set<Reviewed> readable(long workspaceId, Set<Reviewed> requested, long accountId) {
+        var items = requested.stream().map(Reviewed::itemId).collect(Collectors.toSet());
+        var allowed = readable(workspaceId, items, accountId, true);
+        return requested.stream()
+                .filter(review -> allowed.contains(review.itemId()))
+                .collect(Collectors.toSet());
     }
 
     /** The attempt list names the item and its status without quoting a review's evidence. */
@@ -80,12 +93,12 @@ public class WorkReadAccess {
     /** A trial quotes the work it read. A saved trial stays on the routes of its case. */
     public boolean permitsInHistory(Review review, long accountId) {
         if (review.isSavedTrial()) return false;
-        return !review.isTrialOfAnother(accountId) || permits(review.getWorkspaceId(), review.getItemId(), accountId);
+        return !review.isTrialOfAnother(accountId) || permits(review.getWorkspaceId(), Reviewed.of(review), accountId);
     }
 
     /** Work that no repository holds, such as a board, has no reader list that could confirm the account. */
-    public boolean permits(long workspaceId, long itemId, long accountId) {
-        var item = items.findAlsoRemoved(workspaceId, itemId).orElse(null);
+    public boolean permits(long workspaceId, Reviewed request, long accountId) {
+        var item = items.findAlsoRemoved(workspaceId, request.itemId()).orElse(null);
         if (item == null) return false;
         var owner =
                 repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
@@ -107,28 +120,20 @@ public class WorkReadAccess {
         return null;
     }
 
-    private static boolean permits(
-            ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
+    /**
+     * A result names the reviewed item but can also quote linked issues, so a reader of it needs the issues too.
+     */
+    private boolean permits(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
         var connection = owner.connectionId();
         var repository = owner.sourceId();
-        return connection != null
-                && repository != null
-                && covers(
-                        work.kind(),
-                        grants.getOrDefault(new Source(connection, repository), Set.of()),
-                        includesEvidence);
-    }
-
-    /** A result names the reviewed item but can also quote linked issues. Only saved cases record those links. */
-    static boolean covers(ItemKind kind, Set<Feature> granted, boolean includesIssues) {
-        return switch (kind.value()) {
-            case "scm.issue" -> granted.contains(Feature.ISSUES);
-            case "scm.pull_request", "scm.pull_request_review" ->
-                granted.contains(Feature.CHANGES)
-                        && granted.contains(Feature.FILES)
-                        && (!includesIssues || granted.contains(Feature.ISSUES));
-            case "scm.repository" -> granted.contains(Feature.FILES);
-            default -> false;
-        };
+        var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
+        if (connection == null || descriptor == null) return false;
+        var required = descriptor.repositoryFeatures();
+        var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
+        return !required.isEmpty()
+                && granted.containsAll(required)
+                && (!includesEvidence
+                        || granted.contains(Feature.ISSUES)
+                        || descriptor.evidence().linkedIssueSources().isEmpty());
     }
 }

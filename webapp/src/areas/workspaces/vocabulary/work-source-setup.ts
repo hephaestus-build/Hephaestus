@@ -6,15 +6,6 @@ import {
 	isVisibleReference,
 	type ProviderReference,
 } from "@/lib/item-reference";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
-
-const detailRoutes = new Map(Object.entries(DETAIL_ROUTE));
-
-export function integrationRoute(reference?: ProviderReference) {
-	return reference === undefined || !isVisibleReference(reference)
-		? undefined
-		: detailRoutes.get(reference.origin.provider);
-}
 
 export function workSourceSetup(
 	source?: WorkSource,
@@ -25,7 +16,7 @@ export function workSourceSetup(
 	summary: string;
 } {
 	if (source === undefined) {
-		return { status: "to-do", summary: "Connect a source of work in Integrations." };
+		return { status: "to-do", summary: "Connect a tool in Integrations." };
 	}
 	const { reference } = source;
 	if (!isVisibleReference(reference)) {
