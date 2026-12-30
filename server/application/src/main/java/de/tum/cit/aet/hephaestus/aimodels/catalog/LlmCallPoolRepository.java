@@ -80,12 +80,14 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     @Modifying
     @Query(value = """
         WITH renewed AS (
-          UPDATE llm_call_permit SET renewed_at=clock_timestamp()
+          UPDATE llm_call_permit
+          SET acquired_at=CASE WHEN renewed_at<=statement_timestamp()-interval '8 seconds'
+            THEN statement_timestamp() ELSE acquired_at END, renewed_at=statement_timestamp()
           WHERE pool_id=:pool AND worker_id='runtime' AND workspace_id=:workspace AND source_id=:run
             AND state='WAITING' RETURNING id
         )
         INSERT INTO llm_call_permit (id,pool_id,worker_id,band,workspace_id,source_id,attempt,acquired_at,renewed_at)
-        SELECT gen_random_uuid(),:pool,'runtime','BATCH',:workspace,:run,1,clock_timestamp(),clock_timestamp()
+        SELECT gen_random_uuid(),:pool,'runtime','BATCH',:workspace,:run,1,statement_timestamp(),statement_timestamp()
         WHERE NOT EXISTS (SELECT FROM renewed)
         """, nativeQuery = true)
     void waitForTurn(long pool, long workspace, UUID run);
@@ -100,7 +102,7 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     @Modifying
     @Query(value = """
         DELETE FROM llm_call_permit WHERE worker_id='runtime' AND state='WAITING'
-          AND renewed_at<statement_timestamp()-interval '8 seconds'
+          AND renewed_at<=statement_timestamp()-interval '8 seconds'
         """, nativeQuery = true)
     void expireWaiters();
 
