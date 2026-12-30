@@ -15,14 +15,19 @@ import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
-/** A document in a list, on a card or in a sentence: its title, its collection, and who edited it last. */
+/** A document in a list or in a sentence, with its title, collection and last editor. */
 export function SourceSummary(props: SourceSummaryProps) {
 	const { listed, reference, activity, size, link, hidePlace, aside } = props;
 	const links = workListLinks(listed, props);
 	const now = useNow();
 	const { place, state } = reference;
 	const title = describeRef(reference, "named", emptyScope).label;
-	const mark = <Document size={iconSize.metadata} className="shrink-0" />;
+	const mark = (
+		<Document
+			size={size === "row" ? iconSize.disclosure : iconSize.metadata}
+			className="shrink-0"
+		/>
+	);
 	if (size === "reference") {
 		return (
 			<InlineLink
