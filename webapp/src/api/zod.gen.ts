@@ -93,7 +93,7 @@ export const zActivityKind = z.enum([
 ]);
 
 /**
- * How often one kind of activity happened on a piece of work
+ * How often one kind of activity happened
  */
 export const zActivityAction = z.object({
 	count: z
@@ -101,6 +101,41 @@ export const zActivityAction = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: zActivityKind,
+});
+
+export const zActivityActionBucket = z.object({
+	actions: z.array(zActivityAction),
+	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.
+ */
+export const zActivityActionSeries = z.object({
+	days: z.array(zActivityActionBucket),
+	weeks: z.array(zActivityActionBucket),
+});
+
+export const zActivityOccurrence = z.object({
+	actorId: z.int(),
+	kind: zActivityKind,
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * Counts by outcome code in this review, at the time of its last result.
+ */
+export const zActivityOutcome = z.object({
+	counts: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultIds: z.array(z.uuid()),
+	reviewId: z.uuid(),
 });
 
 export const zActivitySparklineWeek = z.object({
@@ -4577,6 +4612,19 @@ export const zResultExample = z.object({
 	note: z.string(),
 });
 
+/**
+ * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
+ */
+export const zResultFollowUp = z.object({
+	comparison: zProblemBaselineState,
+	itemVersion: z.string(),
+	priorProblemId: z.uuid(),
+	problemId: z.uuid().optional(),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultId: z.uuid(),
+	reviewedHead: z.string().optional(),
+});
+
 export const zResultMarkKind = z.enum(["INCORRECT", "ACCEPTED"]);
 
 export const zCreateResultMarkRequest = z.object({
@@ -5513,26 +5561,6 @@ export const zSavePersonalGoal = z.object({
 	workspaceSlug: z.string().min(0).max(64).optional(),
 });
 
-export const zSavedCase = z.object({
-	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	caseRef: z.uuid(),
-	expected: zExpectedAnswer.nullable(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	itemId: z.string(),
-	itemVersion: z.string(),
-	limitations: z.array(z.string()),
-	note: z.string().optional(),
-	noteEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoSavedCase = z.object({
-	content: z.array(zSavedCase),
-	nextCursor: z.string().optional(),
-});
-
 export const zScanAvailability = z.object({
 	expired: z.boolean(),
 	expiredProofPairs: z
@@ -6370,16 +6398,6 @@ export const zComparisonTest = z.object({
 });
 
 /**
- * One test of each version on the same saved work, in the order of the request.
- */
-export const zPracticeComparison = z.object({
-	comparisonId: z.uuid(),
-	saved: zSavedCase,
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	tests: z.array(zComparisonTest),
-});
-
-/**
  * A trial of one practice version on one item (ADR 0118 decision 8).
  */
 export const zTrial = z.object({
@@ -6884,6 +6902,22 @@ export const zVisibleReference = z.object({
 	title: z.string().optional(),
 	traits: z.array(zProviderFact).optional(),
 	url: z.string().optional(),
+});
+
+export const zAdmittedWorkItem = z.object({
+	id: z.string(),
+	kind: z.string(),
+	lastActivityAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastActivityKind: z.string().optional(),
+	reference: zVisibleReference,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoAdmittedWorkItem = z.object({
+	content: z.array(zAdmittedWorkItem),
+	nextCursor: z.string().optional(),
 });
 
 export const zProviderReference = z.intersection(
@@ -8306,6 +8340,37 @@ export const zReviewTrace = z.object({
 	status: zReviewStatus,
 });
 
+export const zSavedCase = z.object({
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	caseRef: z.uuid(),
+	expected: zExpectedAnswer.nullable(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	itemId: z.string(),
+	itemVersion: z.string(),
+	limitations: z.array(z.string()),
+	note: z.string().optional(),
+	noteEditedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	reference: zProviderReference,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSavedCase = z.object({
+	content: z.array(zSavedCase),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * One test of each version on the same saved work, in the order of the request.
+ */
+export const zPracticeComparison = z.object({
+	comparisonId: z.uuid(),
+	saved: zSavedCase,
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tests: z.array(zComparisonTest),
+});
+
 export const zScanReport = z.object({
 	availability: zScanAvailability,
 	baselineScanId: z.uuid().nullable(),
@@ -8413,6 +8478,7 @@ export const zUserInfo = z.object({
 });
 
 export const zActivityPersonDetail = z.object({
+	actionSeries: zActivityActionSeries,
 	breakdown: zActivityBreakdown,
 	counts: zActivityCounts,
 	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8634,6 +8700,11 @@ export const zCursorPageDtoScanReportItem = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkAttachment = z.object({
+	bytes: z.int(),
+	type: z.string(),
+});
+
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
@@ -8668,6 +8739,7 @@ export const zActivityPerson = z.object({
 });
 
 export const zActivityPeople = z.object({
+	actionSeries: zActivityActionSeries,
 	automation: z.array(zActivityPerson),
 	coverage: zActivityCoverage,
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8704,6 +8776,37 @@ export const zCursorPageDtoPublicActivityWork = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkMessageDetails = z.object({
+	files: z.array(zWorkAttachment),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reactions: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+});
+
+export const zWorkMessage = z.object({
+	author: z.string(),
+	details: zWorkMessageDetails.optional(),
+	edited: z.boolean(),
+	reply: z.boolean(),
+	sentAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	text: z.string(),
+	ts: z.string(),
+});
+
+/**
+ * The permitted part of the current thread. It is not evidence for a past review.
+ */
+export const zWorkDiscussion = z.object({
+	messages: z.array(zWorkMessage),
+	partial: z.boolean(),
+	threadTs: z.string(),
+});
+
 export const zWorkNoun = z.object({
 	many: z.string(),
 	one: z.string(),
@@ -8724,6 +8827,22 @@ export const zWorkOption = z.object({
 
 export const zWorkOptions = z.object({
 	kinds: z.array(zWorkOption),
+});
+
+export const zWorkRelationKind = z.enum(["PARENT", "CHILD", "CLOSES", "CLOSED_BY"]);
+
+export const zWorkRelation = z.object({
+	item: zAdmittedWorkItem,
+	kind: zWorkRelationKind,
+});
+
+export const zAdmittedWorkDetail = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	discussion: zWorkDiscussion.optional(),
+	item: zAdmittedWorkItem,
+	outcome: zActivityOutcome.optional(),
+	relations: z.array(zWorkRelation),
+	revision: z.string().optional(),
 });
 
 export const zWorkSource = z.object({
@@ -9469,6 +9588,7 @@ export const zWorkspace = z.object({
  */
 export const zWorkspaceListItem = z.object({
 	accountLogin: z.string().optional(),
+	activitySources: z.array(zProviderReference),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -9575,6 +9695,7 @@ export const zResultDetail = z.object({
 	explanation: z.string().nullable(),
 	facts: zWorkflowFacts.nullable(),
 	feedback: z.array(zOwnFeedbackRef),
+	followUps: z.array(zResultFollowUp),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -9597,6 +9718,7 @@ export const zResultDetail = z.object({
 	problems: z.array(zProblem),
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	reviewId: z.uuid(),
+	reviewedHead: z.string().nullable(),
 	severity: zSeverity.nullable(),
 	summary: z.string().nullable(),
 	unverifiableReason: zUnverifiableReason.nullable(),
@@ -9727,8 +9849,12 @@ export const zFeedbackCard = z.discriminatedUnion("copyState", [
  */
 export const zActivityWork = z.object({
 	actions: z.array(zActivityAction),
+	hasLinkedWork: z.boolean(),
 	id: z.string(),
+	itemId: z.string().optional(),
 	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	occurrences: z.array(zActivityOccurrence),
+	outcome: zActivityOutcome.optional(),
 	people: z.array(zUserInfo),
 	work: z.lazy((): any => zWorkItem).optional(),
 });
