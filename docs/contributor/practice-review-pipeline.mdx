@@ -48,6 +48,7 @@ Work can commit several events of one version together, such as a push and the e
 The first event that Reviews handles also opens the occasions of the others, so one window decides them.
 The event keeps the version and the evidence.
 The listener stores the due time in the same row as the decision.
+
 Every 10 seconds, `ReviewOccasionPass` checks for expired and due occasions.
 The listener and the pass both claim the row before the worker reads the source.
 If the server stops after it stores the due time, another server can claim the occasion.

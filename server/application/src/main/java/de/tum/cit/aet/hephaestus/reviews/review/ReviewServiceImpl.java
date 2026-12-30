@@ -233,8 +233,11 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     private void requireClaim(ReviewRequest request) {
+        if (occasion(request) == null) return;
         var claim = request.claim();
-        if (claim == null) return;
+        if (claim == null)
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The review occasion has no claim.");
         if (claim.observation()
                 || (!claim.id().equals(request.eventId())
                         && !request.coalesced().contains(claim.id()))

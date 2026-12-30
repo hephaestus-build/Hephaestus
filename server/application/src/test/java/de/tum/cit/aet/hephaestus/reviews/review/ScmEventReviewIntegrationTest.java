@@ -1523,6 +1523,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
+                .claim(claim(prepared, occasion))
                 .practiceIds(List.of())
                 .build();
 
@@ -1778,6 +1779,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
+                .claim(claim(prepared, occasion))
                 .practiceIds(List.of())
                 .build();
         assertThatCode(() -> service.request(request))
@@ -2334,6 +2336,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
+                .claim(claim(prepared, occasion))
                 .practiceIds(List.of())
                 .occasions(Set.of(prepared.name()))
                 .build());
@@ -2531,7 +2534,31 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(settled.getReason()).isEqualTo(expected.reason());
     }
 
-    private static ReviewRequest eventRequest(Prepared prepared, OccasionHistory occasion, Set<UUID> coalesced) {
+    private ReviewRequest.OccasionClaim claim(Prepared prepared, OccasionHistory occasion) {
+        var item = prepared.item();
+        var now = clock.instant();
+        var token = UUID.randomUUID();
+        transactions.executeWithoutResult(ignored -> {
+            occasionOwners.ofWorkspaceJob(item.workspaceId());
+            jdbc.update(
+                    "UPDATE review_occasion SET retry_at=? WHERE workspace_id=? AND id=?",
+                    Timestamp.from(now.minusSeconds(1)),
+                    item.workspaceId(),
+                    occasion.getId());
+            assertThat(occasions.claim(
+                            item.workspaceId(),
+                            item.itemId(),
+                            occasion.getId(),
+                            token,
+                            now,
+                            now.plusSeconds(600),
+                            true))
+                    .isOne();
+        });
+        return new ReviewRequest.OccasionClaim(occasion.getId(), token, false);
+    }
+
+    private ReviewRequest eventRequest(Prepared prepared, OccasionHistory occasion, Set<UUID> coalesced) {
         return ReviewRequest.builder()
                 .workspaceId(prepared.item().workspaceId())
                 .itemId(prepared.item().itemId())
@@ -2539,10 +2566,33 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .version(new ItemVersion(Objects.requireNonNull(occasion.getItemVersion()), null))
                 .origin(ReviewOrigin.EVENT)
                 .eventId(occasion.getId())
+                .claim(claim(prepared, occasion))
                 .practiceIds(List.of())
                 .occasions(Set.of(prepared.name()))
                 .coalesced(coalesced)
                 .build();
+    }
+
+    @Test
+    void shouldRejectTheFormerOwnerWhenAReplicaTakesOverDuringCapture() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var occasion = waitingOccasion(prepared);
+        var previous = eventRequest(prepared, occasion, Set.of());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_occasion SET claim_until=? WHERE id=?",
+                        Timestamp.from(clock.instant().minusSeconds(1)),
+                        occasion.getId());
+        var current = eventRequest(prepared, occasion, Set.of());
+
+        assertThatThrownBy(() -> service.request(previous))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal ->
+                                assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.PRACTICES_CHANGED));
+        assertThat(itemReviews(prepared)).isEmpty();
+        var accepted = service.request(current);
+        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(accepted);
     }
 
     @Test
@@ -2852,7 +2902,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var item = prepared.item();
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE review_occasion SET retry_at=? WHERE id=? AND retry_at IS NOT NULL",
+                        "UPDATE review_occasion SET retry_at=? WHERE id=? AND state IN ('RECORDED','WAITING')",
                         Timestamp.from(clock.instant().minusSeconds(1)),
                         occasion.getId());
         driver.run(item.workspaceId(), item.itemId(), occasion.getId(), clock.instant(), true, Instant.EPOCH);
