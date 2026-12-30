@@ -133,7 +133,7 @@ export function SlackPreferencesSection({
 			title={SETTINGS.slack.label}
 			description={
 				rows.length > 0 &&
-				"Hephaestus reviews what you write in monitored channels, and uses it in reviews and answers for you and for people who can read the thread in Hephaestus. A workspace admin must have access to the thread to try a practice on it and read the quoted messages."
+				"Hephaestus reviews what you write in monitored channels. It uses your messages in reviews and answers for you and for people who can read the thread in Hephaestus. A workspace admin must have access to the thread to try a practice on it and read the quoted messages."
 			}
 			aria-busy={state.status === "loading"}
 			notice={

@@ -192,6 +192,53 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
+    void shouldAskOnceToPostTheReadersNoticeInTheNamedActiveChannels() {
+        ensureAdminMembership(workspace);
+        seedChannel(workspace.getId(), "C1", ConsentState.ACTIVE, Instant.now());
+        seedChannel(workspace.getId(), "C2", ConsentState.ACTIVE, Instant.now());
+        seedChannel(workspace.getId(), "C3", ConsentState.PAUSED, Instant.now());
+
+        for (int i = 0; i < 2; i++)
+            assertThat(postReadersNotice(List.of("C1", "C3"))
+                            .expectStatus()
+                            .isOk()
+                            .expectBodyList(SlackMonitoredChannelDTO.class)
+                            .returnResult()
+                            .getResponseBody())
+                    .extracting(SlackMonitoredChannelDTO::readersNotice)
+                    .containsExactly(
+                            SlackMonitoredChannelDTO.ReadersNotice.POSTING,
+                            SlackMonitoredChannelDTO.ReadersNotice.NOT_POSTED);
+        postReadersNotice(List.of("C2", "C-UNKNOWN")).expectStatus().isNotFound();
+        postReadersNotice(List.of()).expectStatus().isBadRequest();
+
+        assertThat(jdbc.queryForList(
+                        "SELECT payload->>'channelId' FROM agent_action WHERE workspace_id=? AND kind='SLACK_CONSENT'",
+                        String.class,
+                        workspace.getId()))
+                .containsExactly("C1");
+        assertThat(currentState("C1")).isEqualTo(ConsentState.ACTIVE);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldNotLetAMemberPostTheReadersNotice() {
+        ensureMembership(workspace, persistUser("mentor"), WorkspaceRole.MEMBER);
+
+        postReadersNotice(List.of("C1")).expectStatus().isForbidden();
+    }
+
+    private WebTestClient.ResponseSpec postReadersNotice(List<String> channels) {
+        return webTestClient
+                .post()
+                .uri("/workspaces/{slug}/slack/channels/readers-notice", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(new PostSlackReadersNoticeRequestDTO(channels))
+                .exchange();
+    }
+
+    @Test
+    @WithAdminUser
     void shouldNameThePeopleOfTheWorkspaceWhoOptedOut() {
         ensureAdminMembership(workspace);
         long slack = slackProvider();
@@ -356,7 +403,11 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         "T1",
                         "C1",
                         ConsentState.ACTIVE,
+                        null,
+                        false,
                         announced,
+                        SlackMonitoredChannelDTO.ReadersNotice.NOT_POSTED,
+                        null,
                         stored.getCreatedAt(),
                         ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
                                 .channel("C1", "team-one")));
@@ -469,6 +520,10 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         "T1",
                         channelId,
                         ConsentState.PENDING,
+                        null,
+                        false,
+                        null,
+                        SlackMonitoredChannelDTO.ReadersNotice.NOT_POSTED,
                         null,
                         stored.getCreatedAt(),
                         ProviderReference.Origin.connection(connectionId, IntegrationKind.SLACK, null)
