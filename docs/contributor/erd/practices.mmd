@@ -104,6 +104,16 @@ erDiagram
         TIMESTAMPTZ used_at "NOT NULL"
     }
 
+    WorkflowDecision {
+        BIGINT workspace_id PK,FK
+        VARCHAR(64) workflow_key PK,FK
+        BIGINT revision PK
+        TIMESTAMPTZ changed_at "NOT NULL"
+        BIGINT admin_id FK
+        JSONB setting "NOT NULL"
+        JSONB adoption
+    }
+
     WorkflowHead {
         BIGINT workspace_id PK,FK
         VARCHAR(64) workflow_key PK,FK
@@ -113,6 +123,7 @@ erDiagram
         VARCHAR(32) draft_blocked_reason
         JSONB conversion_refusals "NOT NULL"
         BIGINT setting_revision "NOT NULL"
+        BIGINT draft_revision "NOT NULL"
     }
 
     WorkflowVersion {
@@ -151,6 +162,8 @@ erDiagram
     Workspace ||--o{ PracticeVersionPublication : has
     PracticeVersion ||--o{ PracticeVersionUse : has
     Workspace ||--o{ PracticeVersionUse : has
+    Account ||--o{ WorkflowDecision : references
+    WorkflowHead ||--o{ WorkflowDecision : references
     Workspace ||--o{ WorkflowHead : has
     Workspace ||--o{ WorkflowVersion : has
 

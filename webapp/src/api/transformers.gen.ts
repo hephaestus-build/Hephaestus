@@ -41,6 +41,10 @@ import type {
 	AllowMyProductFeedbackPublicResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
+	CalibrationAdoptResponse,
+	CalibrationEditResponse,
+	CalibrationSettingResponse,
+	CalibrationWorkflowResponse,
 	CancelErasureResponse,
 	CancelReviewResponse,
 	CheckResearchRemovalsResponse,
@@ -151,6 +155,7 @@ import type {
 	ListMyProductFeedbackResponse,
 	ListMyReviewCallsResponse,
 	ListMyReviewsResponse,
+	ListMyRunEventsResponse,
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
 	ListOwnItemReviewsResponse,
@@ -177,7 +182,8 @@ import type {
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
-	ListSessionsResponse,
+	ListRunEventsResponse,
+	ListRunsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
@@ -1214,19 +1220,6 @@ export const dismissRestoreNoticeResponseTransformer = async (
 	return data;
 };
 
-const sessionViewSchemaResponseTransformer = (data: any) => {
-	data.expiresAt = new Date(data.expiresAt);
-	if (data.issuedAt) {
-		data.issuedAt = new Date(data.issuedAt);
-	}
-	return data;
-};
-
-export const listSessionsResponseTransformer = async (data: any): Promise<ListSessionsResponse> => {
-	data = data.map((item: any) => sessionViewSchemaResponseTransformer(item));
-	return data;
-};
-
 const slackPersonalContextSchemaResponseTransformer = (data: any) => {
 	if (data.grantedAt) {
 		data.grantedAt = new Date(data.grantedAt);
@@ -1713,6 +1706,50 @@ export const getMentoringPlanVersionResponseTransformer = async (
 	data: any,
 ): Promise<GetMentoringPlanVersionResponse> => {
 	data = mentoringPlanVersionSchemaResponseTransformer(data);
+	return data;
+};
+
+const adoptionSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const versionSchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const workflowViewSchemaResponseTransformer = (data: any) => {
+	data.history = data.history.map((item: any) => adoptionSchemaResponseTransformer(item));
+	data.versions = data.versions.map((item: any) => versionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const calibrationAdoptResponseTransformer = async (
+	data: any,
+): Promise<CalibrationAdoptResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationEditResponseTransformer = async (
+	data: any,
+): Promise<CalibrationEditResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationSettingResponseTransformer = async (
+	data: any,
+): Promise<CalibrationSettingResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const calibrationWorkflowResponseTransformer = async (
+	data: any,
+): Promise<CalibrationWorkflowResponse> => {
+	data = workflowViewSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2398,6 +2435,40 @@ export const getMyReviewCallResponseTransformer = async (
 	data: any,
 ): Promise<GetMyReviewCallResponse> => {
 	data = reviewCallDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const runAttemptSchemaResponseTransformer = (data: any) => {
+	if (data.dispatchedAt) {
+		data.dispatchedAt = new Date(data.dispatchedAt);
+	}
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const runEventSchemaResponseTransformer = (data: any) => {
+	if (data.at) {
+		data.at = new Date(data.at);
+	}
+	data.attempts = data.attempts.map((item: any) => runAttemptSchemaResponseTransformer(item));
+	if (data.until) {
+		data.until = new Date(data.until);
+	}
+	return data;
+};
+
+const cursorPageDtoRunEventSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => runEventSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listMyRunEventsResponseTransformer = async (
+	data: any,
+): Promise<ListMyRunEventsResponse> => {
+	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -3810,6 +3881,18 @@ export const getReviewTimingResponseTransformer = async (
 	return data;
 };
 
+const runSummarySchemaResponseTransformer = (data: any) => {
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.lastProgressAt = new Date(data.lastProgressAt);
+	data.queuedAt = new Date(data.queuedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
 const reviewJobSchemaResponseTransformer = (data: any) => {
 	data.availableAt = new Date(data.availableAt);
 	if (data.completedAt) {
@@ -3836,6 +3919,7 @@ const reviewDetailSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.orderedAt = new Date(data.orderedAt);
+	data.runs = data.runs.map((item: any) => runSummarySchemaResponseTransformer(item));
 	if (data.runtime) {
 		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
 	}
@@ -4254,6 +4338,23 @@ export const submitWorkspaceProductFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<SubmitWorkspaceProductFeedbackResponse> => {
 	data = feedbackReceiptSchemaResponseTransformer(data);
+	return data;
+};
+
+const offsetPageDtoRunSummarySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => runSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+export const listRunsResponseTransformer = async (data: any): Promise<ListRunsResponse> => {
+	data = offsetPageDtoRunSummarySchemaResponseTransformer(data);
+	return data;
+};
+
+export const listRunEventsResponseTransformer = async (
+	data: any,
+): Promise<ListRunEventsResponse> => {
+	data = cursorPageDtoRunEventSchemaResponseTransformer(data);
 	return data;
 };
 

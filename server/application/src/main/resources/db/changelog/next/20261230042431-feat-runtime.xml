@@ -842,4 +842,113 @@ $$;
             <stop>Restore the database backup taken before changing the review queue. An old worker cannot resume a claim.</stop>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-3" author="hephaestus">
+  <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+ALTER TABLE public.workflow_head ADD COLUMN draft_revision bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.calibration_capture ADD COLUMN runtime_case jsonb CONSTRAINT ck_calibration_capture_runtime_case CHECK (jsonb_typeof(runtime_case) = 'object');
+CREATE TABLE public.workflow_decision (
+    workspace_id bigint NOT NULL,
+    workflow_key varchar(64) NOT NULL,
+    revision bigint NOT NULL,
+    changed_at timestamptz NOT NULL,
+    admin_id bigint CONSTRAINT sfk_workflow_decision_admin REFERENCES public.account(id) ON DELETE SET NULL,
+    setting jsonb NOT NULL CONSTRAINT ck_workflow_decision_setting CHECK (jsonb_typeof(setting) = 'object'),
+    adoption jsonb CONSTRAINT ck_workflow_decision_adoption CHECK (jsonb_typeof(adoption) = 'object'),
+    PRIMARY KEY (workspace_id,workflow_key,revision),
+    CONSTRAINT sfk_workflow_decision_head FOREIGN KEY (workspace_id,workflow_key) REFERENCES public.workflow_head(workspace_id,workflow_key) ON DELETE CASCADE
+);
+ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app
+ USING(workspace_id=public.current_owner_workspace()) WITH CHECK(workspace_id=public.current_owner_workspace());
+CREATE TABLE public.calibration_session (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL CONSTRAINT sfk_calibration_session_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    account_id bigint NOT NULL CONSTRAINT sfk_calibration_session_account REFERENCES public.account(id) ON DELETE CASCADE,
+    workflow_key varchar(64) NOT NULL,
+    case_id uuid,
+    source_run uuid,
+    created_at timestamptz NOT NULL,
+    stopped boolean NOT NULL,
+    CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_calibration_session_owner ON public.calibration_session(workspace_id,account_id,case_id);
+ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
+CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
+ USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());
+GRANT UPDATE (runtime_case) ON public.calibration_capture TO hephaestus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.calibration_session TO hephaestus_app;
+REVOKE UPDATE ON public.workflow_decision FROM hephaestus_app;
+REVOKE DELETE ON public.workflow_decision FROM hephaestus_app;
+GRANT SELECT, INSERT ON public.workflow_decision TO hephaestus_app;
+CREATE POLICY workflow_decision_actor_read ON public.workflow_decision FOR SELECT TO hephaestus_app USING (admin_id=public.current_owner_account());
+CREATE FUNCTION public.erase_person_workflow_decisions() RETURNS bigint
+    LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        UPDATE public.workflow_decision SET admin_id = NULL
+        WHERE admin_id = public.current_owner_account() RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_workflow_decisions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_workflow_decisions() TO hephaestus_app;
+
+CREATE OR REPLACE FUNCTION public.calibration_owners()
+RETURNS TABLE(workspace_id bigint, account_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+    UNION SELECT s.workspace_id,s.account_id FROM public.calibration_session s
+    ORDER BY 1,2
+$$;
+  ]]></sql>
+  <rollback><sql splitStatements="false">
+DROP FUNCTION public.erase_person_workflow_decisions();
+CREATE OR REPLACE FUNCTION public.calibration_owners()
+RETURNS TABLE(workspace_id bigint, account_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT c.workspace_id,c.account_id FROM public.calibration_capture c ORDER BY 1,2
+$$;
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state &lt;&gt; 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+DROP TABLE public.calibration_session;
+DROP TABLE public.workflow_decision;
+ALTER TABLE public.calibration_capture DROP COLUMN runtime_case;
+ALTER TABLE public.workflow_head DROP COLUMN draft_revision;
+  </sql></rollback>
+</changeSet>
+    <changeSet id="1798604671463-4" author="hephaestus">
+        <sql>
+            CREATE TABLE public.mentor_profile (
+                account_id bigint PRIMARY KEY CONSTRAINT sfk_mentor_profile_account REFERENCES public.account(id) ON DELETE CASCADE,
+                record_id uuid NOT NULL UNIQUE,
+                revision bigint NOT NULL,
+                development_areas jsonb NOT NULL CONSTRAINT ck_mentor_profile_development_areas CHECK (jsonb_typeof(development_areas) = 'array'),
+                work_preferences jsonb NOT NULL CONSTRAINT ck_mentor_profile_work_preferences CHECK (jsonb_typeof(work_preferences) = 'array')
+            );
+            ALTER TABLE public.mentor_profile ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY mentor_profile_owner ON public.mentor_profile TO hephaestus_app
+              USING (account_id = public.current_owner_account()) WITH CHECK (account_id = public.current_owner_account());
+            GRANT SELECT, INSERT, UPDATE, DELETE ON public.mentor_profile TO hephaestus_app;
+        </sql>
+        <rollback><sql>DROP TABLE public.mentor_profile</sql></rollback>
+    </changeSet>
 </databaseChangeLog>

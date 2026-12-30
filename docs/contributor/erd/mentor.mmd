@@ -293,6 +293,14 @@ erDiagram
         BIGINT board_id FK "NOT NULL"
     }
 
+    MentorProfile {
+        BIGINT account_id PK,FK
+        UUID record_id UK "NOT NULL"
+        BIGINT revision "NOT NULL"
+        JSONB development_areas "NOT NULL"
+        JSONB work_preferences "NOT NULL"
+    }
+
     MentorRequest {
         UUID id PK,UK
         INTEGER version "NOT NULL"
@@ -511,6 +519,7 @@ erDiagram
     MentorAttempt ||--|| MentorAttemptBasi : references
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
+    Account ||--|| MentorProfile : has
     MentoringPlanVersion ||--|| MentoringPlan : has
     Account ||--|| PersonalGoal : has
 

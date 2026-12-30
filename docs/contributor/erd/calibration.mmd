@@ -1,0 +1,41 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    CalibrationSession {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        VARCHAR(64) workflow_key "NOT NULL"
+        UUID case_id FK
+        UUID source_run
+        TIMESTAMPTZ created_at "NOT NULL"
+        BOOLEAN stopped "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    CalibrationCapture["CalibrationCapture · Reviews"]
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-Many relationships
+    Account ||--o{ CalibrationSession : has
+    CalibrationCapture ||--o{ CalibrationSession : references
+    Workspace ||--o{ CalibrationSession : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class CalibrationCapture referenceEntity
+    class Workspace referenceEntity

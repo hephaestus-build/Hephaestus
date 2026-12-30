@@ -407,6 +407,27 @@ export type AdminWorkspaceView = {
 	workspaceSlug: string;
 };
 
+export type Adopt = {
+	expectedActive?: string;
+	expectedSetting?: number;
+	practices: {
+		[key: string]: string;
+	};
+	runs: Array<string>;
+	version: string;
+	workflow: string;
+};
+
+export type Adoption = {
+	actor: string;
+	at: Date;
+	from?: string;
+	limits: Array<string>;
+	runs: Array<string>;
+	setting: Setting;
+	to: string;
+};
+
 export type AgentFacts = {
 	asked?: number;
 	failed?: number;
@@ -764,6 +785,11 @@ export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 export type CardProblem = {
 	label: string;
 	problemId: string;
+};
+
+export type Case = {
+	expectationVersion: string;
+	id: string;
 };
 
 /**
@@ -1249,6 +1275,12 @@ export type ConnectOutlineRequest = {
  */
 export type ConnectSlackRequest = {
 	kind: "SLACK";
+};
+
+export type ConnectedTool = {
+	capabilities: Array<string>;
+	connection: string;
+	provider: string;
 };
 
 /**
@@ -2384,6 +2416,17 @@ export type CursorPageDtoGitLabProject = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoMentorActivity = {
+	content: Array<MentorActivity>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoMyReview = {
 	content: Array<MyReview>;
 	/**
@@ -2408,6 +2451,17 @@ export type CursorPageDtoPublicActivityWork = {
  */
 export type CursorPageDtoRestoreSend = {
 	content: Array<RestoreSend>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoRunEvent = {
+	content: Array<RunEvent>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2547,6 +2601,23 @@ export type DutyBasis = Omit<ClaimBasis, "type"> & {
 	type: "duty";
 };
 
+export type Edit = {
+	draftRevision: number;
+	expectedVersion?: string;
+	files?: {
+		[key: string]: string;
+	};
+	find?: string;
+	op: string;
+	path?: string;
+	practices: {
+		[key: string]: string;
+	};
+	replacement?: string;
+	version?: string;
+	workflow: string;
+};
+
 export type EditProductFeedbackDraft = {
 	description: string;
 	title: string;
@@ -2643,6 +2714,7 @@ export type EvidencePlace = {
 };
 
 export type ExpectedAnswer = {
+	expectationVersion: string;
 	outcome: ResultOutcome;
 	setAt: Date;
 	setByAccountId: null | number;
@@ -4859,6 +4931,138 @@ export type MembershipRoleSource = "PROVIDER" | "PERSON";
 
 export type MembershipWorkspaceRole = "OWNER" | "ADMIN" | "MEMBER";
 
+export type MentorActivity = {
+	automation?: MentorAutomation;
+	cause: MentorCause;
+	conversation: string;
+	copy?: string;
+	decision?: string;
+	kind: string;
+	position: number;
+	reason?: string;
+	review?: string;
+	run?: string;
+	state: string;
+	task?: MentorTask;
+};
+
+export type MentorAutomation = {
+	conversation: string;
+	id: string;
+	instruction: string;
+	state: string;
+	stop: MentorStop;
+	trigger: MentorTrigger;
+	version: number;
+};
+
+export type MentorCause = {
+	at: string;
+	id: string;
+	source: string;
+};
+
+export type MentorInstruction = {
+	message: string;
+	text: string;
+};
+
+export type MentorMatch = {
+	at: string;
+	conversation: MentorRoom;
+	entryId?: string;
+	nativeId: string;
+	parentEntryId?: string;
+	revision: string;
+	roomId?: string;
+};
+
+export type MentorNote = {
+	id: string;
+	revision: string;
+	text: string;
+};
+
+export type MentorNoteChange = {
+	expectedRevision?: string;
+	text: string;
+};
+
+export type MentorPosition = {
+	position: number;
+};
+
+export type MentorProfile = {
+	developmentAreas: Array<string>;
+	revision: string;
+	workPreferences: Array<string>;
+};
+
+export type MentorRepeat = {
+	rule: string;
+	zone: string;
+};
+
+export type MentorRoom = {
+	archived: boolean;
+	id: string;
+	kind: string;
+};
+
+export type MentorRoomChange = {
+	archived: boolean;
+};
+
+export type MentorSearch = {
+	coverage: string;
+	cursor?: string;
+	matches: Array<MentorMatch>;
+	omitted: Array<string>;
+	position: number;
+	scope: Array<string>;
+};
+
+export type MentorStop = {
+	at?: string;
+	kind: string;
+};
+
+export type MentorTask = {
+	cause: MentorCause;
+	conversation: string;
+	generation: number;
+	latestInstruction: MentorInstruction;
+	reason?: string;
+	revision: string;
+	source: string;
+	state: string;
+	summary?: string;
+	task: string;
+};
+
+export type MentorTaskChange = {
+	cancel: boolean;
+	conversation: string;
+	generation: number;
+	requestId: string;
+	text: string;
+};
+
+export type MentorTaskStart = {
+	conversation: string;
+	requestId: string;
+	revision: string;
+	source: string;
+	text: string;
+};
+
+export type MentorTrigger = {
+	at?: string;
+	event?: string;
+	repeat?: MentorRepeat;
+	work?: string;
+};
+
 /**
  * A Mentoring Plan as the admins of its workspace see it.
  */
@@ -4970,6 +5174,15 @@ export type MentoringPlanVersionSummary = {
 	 * When this version was published for the first time
 	 */
 	publishedAt: Date;
+};
+
+export type Message = {
+	newRun?: string;
+	position: number;
+	role: string;
+	state: string;
+	stoppedRun?: string;
+	text: string;
 };
 
 /**
@@ -5436,6 +5649,29 @@ export type OffsetPageDtoReviewSummary = {
 /**
  * One numbered page of a list
  */
+export type OffsetPageDtoRunSummary = {
+	content: Array<RunSummary>;
+	/**
+	 * This page's number, from 0
+	 */
+	page: number;
+	/**
+	 * The most rows a page holds
+	 */
+	size: number;
+	/**
+	 * Rows in the whole list
+	 */
+	totalElements: number;
+	/**
+	 * Pages in the whole list
+	 */
+	totalPages: number;
+};
+
+/**
+ * One numbered page of a list
+ */
 export type OffsetPageDtoSyncJob = {
 	content: Array<SyncJob>;
 	/**
@@ -5477,6 +5713,13 @@ export type OffsetPageDtoWorkspaceMembership = {
 	 * Pages in the whole list
 	 */
 	totalPages: number;
+};
+
+export type Open = {
+	caseId?: string;
+	requestKey: string;
+	sourceRun?: string;
+	workflow: string;
 };
 
 export type OpenQuestion = {
@@ -5754,6 +5997,14 @@ export type PackageRef = {
 	key: string;
 	practiceKey: string;
 	version: null | number;
+};
+
+export type Pair = {
+	after?: string;
+	afterSummary?: string;
+	before?: string;
+	beforeSummary?: string;
+	target: string;
 };
 
 export type Part = {
@@ -7715,6 +7966,11 @@ export type ReplaceConnectionTokenRequest = {
 	token: string;
 };
 
+export type Report = {
+	path?: string;
+	run: string;
+};
+
 /**
  * Information about a git repository
  */
@@ -8367,6 +8623,7 @@ export type ReviewDetail = {
 	model: string | null;
 	orderedAt: Date;
 	origin: ReviewOrigin;
+	outcomes: Array<RunOutcome>;
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
@@ -8377,6 +8634,7 @@ export type ReviewDetail = {
 	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
+	runs: Array<RunSummary>;
 	/**
 	 * The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired
 	 */
@@ -8534,6 +8792,7 @@ export type ReviewHealth = {
 };
 
 export type ReviewHealthCode =
+	| "RUN_STALLED"
 	| "QUEUE_STALLED"
 	| "QUEUE_HELD_FOR_BUDGET"
 	| "REVIEWS_OFF"
@@ -8546,6 +8805,7 @@ export type ReviewHealthCode =
 	| "NOTHING_IN_SCOPE";
 
 export type ReviewHealthEvidence =
+	| RunStallEvidence
 	| QueueStallEvidence
 	| QueueBudgetEvidence
 	| StoppedPracticesEvidence
@@ -9449,6 +9709,85 @@ export type RevokeSessionsResult = {
 	revoked: number;
 };
 
+export type RunAttempt = {
+	attempt: number;
+	call: string;
+	costUsd?: number;
+	dispatchedAt?: Date;
+	end?: string;
+	endedAt?: Date;
+	id: string;
+	inputTokens: number;
+	model?: string;
+	outputTokens: number;
+	startedAt: Date;
+};
+
+/**
+ * The original stored text, or the reason it can no longer be opened.
+ */
+export type RunDetail = {
+	state: string;
+	value?: string;
+};
+
+export type RunEvent = {
+	at?: Date;
+	attempt?: number;
+	attempts: Array<RunAttempt>;
+	childRun?: string;
+	counts?: {
+		[key: string]: number;
+	};
+	detailId?: string;
+	ids: Array<string>;
+	kind: string;
+	node?: string;
+	operation?: string;
+	path: Array<string>;
+	position: number;
+	reason?: string;
+	sourcePath: Array<string>;
+	sourceRun?: string;
+	state?: string;
+	until?: Date;
+};
+
+export type RunOutcome = {
+	practiceId: number;
+	practiceVersionId: number;
+	reason?: string;
+	resultId?: string;
+	run: string;
+	state: string;
+	target: string;
+	verdict?: string;
+};
+
+export type RunStallEvidence = {
+	stalledRuns: number;
+};
+
+/**
+ * Operational metadata only. Session calls do not identify a person or a conversation.
+ */
+export type RunSummary = {
+	attempts?: number;
+	costUsd?: number;
+	endedAt?: Date;
+	kind: string;
+	lastProgressAt: Date;
+	position?: number;
+	queuedAt: Date;
+	reason?: string;
+	reviewId?: string;
+	run: string;
+	startedAt?: Date;
+	state: string;
+	version?: string;
+	workflow?: string;
+};
+
 /**
  * Deployment-reported identity: the values the verified lock env handed this process, not an
  * observation of the container. <code>commit</code> and <code>image</code> are absent outside a lock-driven
@@ -9542,6 +9881,7 @@ export type SavePracticeDraftRequest = {
 	 * The workflow package that checks the practice instead of the instructions
 	 */
 	workflow?: WorkflowChoice;
+	workflowBase?: WorkflowBase;
 };
 
 export type SavedCase = {
@@ -9676,33 +10016,18 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
-export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
+export type Session = {
+	sessionId: string;
+};
 
 export type SessionView = {
-	/**
-	 * what signed in
-	 */
-	client: SessionClient;
-	current: boolean;
-	/**
-	 * what the person calls an editor-host install; absent for the other clients
-	 */
-	deviceLabel?: string;
-	/**
-	 * when the token expires; for an installed client, the session's own deadline
-	 */
-	expiresAt: Date;
-	ip?: string;
-	issuedAt?: Date;
-	/**
-	 * what an editor-host session may do, fixed by its kind; empty for the other clients
-	 */
-	scopes: Array<string>;
-	/**
-	 * the session, unchanged while its tokens rotate; signing out takes it
-	 */
+	caseId?: string;
+	messages: Array<Message>;
+	position: number;
 	sessionId: string;
-	userAgent?: string;
+	sourceRun?: string;
+	state: string;
+	workflow: string;
 };
 
 export type SetCatalogStatusRequest = {
@@ -9763,6 +10088,15 @@ export type SetPracticeStateRequest = {
 
 export type SetReviewScheduleEnabledRequest = {
 	enabled?: boolean;
+};
+
+export type Setting = {
+	cases: Array<Case>;
+	maxCostUsd?: number;
+	mode: string;
+	requireRepair: boolean;
+	revision: number;
+	workflow: string;
 };
 
 export type Severity = "CRITICAL" | "MAJOR" | "MINOR" | "TRIVIAL";
@@ -9990,6 +10324,19 @@ export type StateDimension = {
 	label: string;
 	name: string;
 	values: Array<Value>;
+};
+
+export type Steer = {
+	requestKey: string;
+	sessionId: string;
+	text: string;
+};
+
+export type Step = {
+	attempt: number;
+	detail?: string;
+	path: string;
+	state: string;
 };
 
 export type StopRestoreChecksRequest = {
@@ -10445,6 +10792,26 @@ export type TrialProblem = {
 	summary: string;
 };
 
+export type TrialView = {
+	caseId: string;
+	costUsd?: number;
+	expected?: string;
+	finding: string;
+	gains: Array<string>;
+	limits: Array<string>;
+	mode: string;
+	outcomes: Array<string>;
+	pairs: Array<Pair>;
+	practiceVersion: string;
+	regressions: Array<string>;
+	review: string;
+	run: string;
+	sourceRun?: string;
+	state: string;
+	steps: Array<Step>;
+	version: string;
+};
+
 /**
  * Manual sync trigger request body
  */
@@ -10453,6 +10820,19 @@ export type TriggerSyncJobRequest = {
 	 * Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.
 	 */
 	type: "INITIAL" | "RECONCILIATION" | "BACKFILL";
+};
+
+export type TryVersion = {
+	caseId: string;
+	mode: string;
+	path?: string;
+	practiceVersion: string;
+	requestKey: string;
+	sessionId?: string;
+	source?: string;
+	sourceRun?: string;
+	version: string;
+	workflow: string;
 };
 
 /**
@@ -11085,6 +11465,14 @@ export type VerifyPasskeyRequest = {
 	credentialJson: string;
 };
 
+export type Version = {
+	createdAt: Date;
+	digest: string;
+	id: string;
+	runnable: boolean;
+	version: number;
+};
+
 /**
  * What checks the work for one practice version
  */
@@ -11335,9 +11723,16 @@ export type WorkSource = {
 };
 
 export type Workflow = {
-	meta: WorkflowMeta;
-	name: string;
-	practiceSlugs: Array<string>;
+	version?: string;
+	workflow: string;
+};
+
+export type WorkflowBase = {
+	draftRevision: number;
+	expectedVersion?: string;
+	practices: {
+		[key: string]: string;
+	};
 };
 
 /**
@@ -11399,6 +11794,41 @@ export type WorkflowPackage = {
 	 * Absent before the workspace accepts a catalog package
 	 */
 	workflowVersionId?: string;
+};
+
+export type WorkflowSummary = {
+	active?: string;
+	draft?: string;
+	key: string;
+	name: string;
+};
+
+export type WorkflowView = {
+	active?: string;
+	draft?: string;
+	draftRevision: number;
+	files: {
+		[key: string]: string;
+	};
+	graph?:
+		| string
+		| number
+		| boolean
+		| {
+				[key: string]: unknown;
+		  }
+		| Array<unknown>
+		| null;
+	history: Array<Adoption>;
+	paused?: string;
+	practices: {
+		[key: string]: string;
+	};
+	setting: Setting;
+	state: string;
+	version?: string;
+	versions: Array<Version>;
+	workflow: string;
 };
 
 /**
@@ -18039,6 +18469,97 @@ export type UnlinkIdentityResponses = {
 
 export type UnlinkIdentityResponse = UnlinkIdentityResponses[keyof UnlinkIdentityResponses];
 
+export type ClearMentorProfileData = {
+	body?: never;
+	path?: never;
+	query: {
+		revision: string;
+	};
+	url: "/user/mentor-profile";
+};
+
+export type ClearMentorProfileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearMentorProfileError = ClearMentorProfileErrors[keyof ClearMentorProfileErrors];
+
+export type ClearMentorProfileResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type ClearMentorProfileResponse =
+	ClearMentorProfileResponses[keyof ClearMentorProfileResponses];
+
+export type GetMentorProfileData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/mentor-profile";
+};
+
+export type GetMentorProfileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentorProfileError = GetMentorProfileErrors[keyof GetMentorProfileErrors];
+
+export type GetMentorProfileResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type GetMentorProfileResponse = GetMentorProfileResponses[keyof GetMentorProfileResponses];
+
+export type UpdateMentorProfileData = {
+	body: MentorProfile;
+	path?: never;
+	query?: never;
+	url: "/user/mentor-profile";
+};
+
+export type UpdateMentorProfileErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateMentorProfileError = UpdateMentorProfileErrors[keyof UpdateMentorProfileErrors];
+
+export type UpdateMentorProfileResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type UpdateMentorProfileResponse =
+	UpdateMentorProfileResponses[keyof UpdateMentorProfileResponses];
+
 export type GetNotificationPreferencesData = {
 	body?: never;
 	path?: never;
@@ -20987,6 +21508,460 @@ export type PreviewReviewScopeResponses = {
 export type PreviewReviewScopeResponse =
 	PreviewReviewScopeResponses[keyof PreviewReviewScopeResponses];
 
+export type CalibrationAdoptData = {
+	body: Adopt;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/adopt";
+};
+
+export type CalibrationAdoptErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationAdoptError = CalibrationAdoptErrors[keyof CalibrationAdoptErrors];
+
+export type CalibrationAdoptResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowView;
+};
+
+export type CalibrationAdoptResponse = CalibrationAdoptResponses[keyof CalibrationAdoptResponses];
+
+export type ListCalibrationReportsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseId: string;
+	};
+	query: {
+		practiceVersion: string;
+	};
+	url: "/workspaces/{workspaceSlug}/calibration/cases/{caseId}/reports";
+};
+
+export type ListCalibrationReportsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListCalibrationReportsError =
+	ListCalibrationReportsErrors[keyof ListCalibrationReportsErrors];
+
+export type ListCalibrationReportsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<TrialView>;
+};
+
+export type ListCalibrationReportsResponse =
+	ListCalibrationReportsResponses[keyof ListCalibrationReportsResponses];
+
+export type CalibrationEditData = {
+	body: Edit;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/edit";
+};
+
+export type CalibrationEditErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationEditError = CalibrationEditErrors[keyof CalibrationEditErrors];
+
+export type CalibrationEditResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowView;
+};
+
+export type CalibrationEditResponse = CalibrationEditResponses[keyof CalibrationEditResponses];
+
+export type CalibrationOpenData = {
+	body: Open;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/open";
+};
+
+export type CalibrationOpenErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationOpenError = CalibrationOpenErrors[keyof CalibrationOpenErrors];
+
+export type CalibrationOpenResponses = {
+	/**
+	 * OK
+	 */
+	200: SessionView;
+};
+
+export type CalibrationOpenResponse = CalibrationOpenResponses[keyof CalibrationOpenResponses];
+
+export type CalibrationReportData = {
+	body: Report;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/report";
+};
+
+export type CalibrationReportErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationReportError = CalibrationReportErrors[keyof CalibrationReportErrors];
+
+export type CalibrationReportResponses = {
+	/**
+	 * OK
+	 */
+	200: TrialView;
+};
+
+export type CalibrationReportResponse =
+	CalibrationReportResponses[keyof CalibrationReportResponses];
+
+export type CalibrationResumeData = {
+	body: Session;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/resume";
+};
+
+export type CalibrationResumeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationResumeError = CalibrationResumeErrors[keyof CalibrationResumeErrors];
+
+export type CalibrationResumeResponses = {
+	/**
+	 * OK
+	 */
+	200: SessionView;
+};
+
+export type CalibrationResumeResponse =
+	CalibrationResumeResponses[keyof CalibrationResumeResponses];
+
+export type CalibrationSessionData = {
+	body: Session;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/session";
+};
+
+export type CalibrationSessionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationSessionError = CalibrationSessionErrors[keyof CalibrationSessionErrors];
+
+export type CalibrationSessionResponses = {
+	/**
+	 * OK
+	 */
+	200: SessionView;
+};
+
+export type CalibrationSessionResponse =
+	CalibrationSessionResponses[keyof CalibrationSessionResponses];
+
+export type CalibrationSettingData = {
+	body: Setting;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/setting";
+};
+
+export type CalibrationSettingErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationSettingError = CalibrationSettingErrors[keyof CalibrationSettingErrors];
+
+export type CalibrationSettingResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowView;
+};
+
+export type CalibrationSettingResponse =
+	CalibrationSettingResponses[keyof CalibrationSettingResponses];
+
+export type CalibrationSteerData = {
+	body: Steer;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/steer";
+};
+
+export type CalibrationSteerErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationSteerError = CalibrationSteerErrors[keyof CalibrationSteerErrors];
+
+export type CalibrationSteerResponses = {
+	/**
+	 * OK
+	 */
+	200: SessionView;
+};
+
+export type CalibrationSteerResponse = CalibrationSteerResponses[keyof CalibrationSteerResponses];
+
+export type CalibrationStopData = {
+	body: Session;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/stop";
+};
+
+export type CalibrationStopErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationStopError = CalibrationStopErrors[keyof CalibrationStopErrors];
+
+export type CalibrationStopResponses = {
+	/**
+	 * OK
+	 */
+	200: SessionView;
+};
+
+export type CalibrationStopResponse = CalibrationStopResponses[keyof CalibrationStopResponses];
+
+export type CalibrationTryVersionData = {
+	body: TryVersion;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/tryVersion";
+};
+
+export type CalibrationTryVersionErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationTryVersionError =
+	CalibrationTryVersionErrors[keyof CalibrationTryVersionErrors];
+
+export type CalibrationTryVersionResponses = {
+	/**
+	 * OK
+	 */
+	200: TrialView;
+};
+
+export type CalibrationTryVersionResponse =
+	CalibrationTryVersionResponses[keyof CalibrationTryVersionResponses];
+
+export type CalibrationWorkflowData = {
+	body: Workflow;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/workflow";
+};
+
+export type CalibrationWorkflowErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type CalibrationWorkflowError = CalibrationWorkflowErrors[keyof CalibrationWorkflowErrors];
+
+export type CalibrationWorkflowResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkflowView;
+};
+
+export type CalibrationWorkflowResponse =
+	CalibrationWorkflowResponses[keyof CalibrationWorkflowResponses];
+
+export type ListWorkflowsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/calibration/workflows";
+};
+
+export type ListWorkflowsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkflowsError = ListWorkflowsErrors[keyof ListWorkflowsErrors];
+
+export type ListWorkflowsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkflowSummary>;
+};
+
+export type ListWorkflowsResponse = ListWorkflowsResponses[keyof ListWorkflowsResponses];
+
 export type ListWorkspaceConfigAuditEventsData = {
 	body?: never;
 	path: {
@@ -21805,7 +22780,9 @@ export type DeleteConversationData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		conversation?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/conversation";
 };
 
@@ -21824,13 +22801,10 @@ export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConve
 
 export type DeleteConversationResponses = {
 	/**
-	 * The conversation is deleted
+	 * OK
 	 */
-	204: void;
+	200: unknown;
 };
-
-export type DeleteConversationResponse =
-	DeleteConversationResponses[keyof DeleteConversationResponses];
 
 export type GetConversationData = {
 	body?: never;
@@ -21840,7 +22814,9 @@ export type GetConversationData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		conversation?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/conversation";
 };
 
@@ -21859,7 +22835,7 @@ export type GetConversationError = GetConversationErrors[keyof GetConversationEr
 
 export type GetConversationResponses = {
 	/**
-	 * The conversation
+	 * OK
 	 */
 	200: Conversation;
 };
@@ -21875,6 +22851,7 @@ export type ListConversationEntriesData = {
 		workspaceSlug: string;
 	};
 	query?: {
+		conversation?: string;
 		cursor?: string;
 		size?: number;
 	};
@@ -21897,7 +22874,7 @@ export type ListConversationEntriesError =
 
 export type ListConversationEntriesResponses = {
 	/**
-	 * The page
+	 * OK
 	 */
 	200: CursorPageDtoConversationEntry;
 };
@@ -21920,10 +22897,6 @@ export type DeleteConversationEntryData = {
 
 export type DeleteConversationEntryErrors = {
 	/**
-	 * Only the developer's own questions can be deleted
-	 */
-	409: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21938,13 +22911,10 @@ export type DeleteConversationEntryError =
 
 export type DeleteConversationEntryResponses = {
 	/**
-	 * The message is deleted
+	 * OK
 	 */
-	204: void;
+	200: unknown;
 };
-
-export type DeleteConversationEntryResponse =
-	DeleteConversationEntryResponses[keyof DeleteConversationEntryResponses];
 
 export type GetConversationThreadData = {
 	body?: never;
@@ -21964,10 +22934,6 @@ export type GetConversationThreadData = {
 
 export type GetConversationThreadErrors = {
 	/**
-	 * No top-level message of the developer has this id
-	 */
-	404: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21982,7 +22948,7 @@ export type GetConversationThreadError =
 
 export type GetConversationThreadResponses = {
 	/**
-	 * The thread; a message without replies has no conversation
+	 * OK
 	 */
 	200: ConversationThread;
 };
@@ -22042,10 +23008,6 @@ export type SetConversationVoteData = {
 
 export type SetConversationVoteErrors = {
 	/**
-	 * The message is not one of Hephaestus's
-	 */
-	409: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22059,7 +23021,7 @@ export type SetConversationVoteError = SetConversationVoteErrors[keyof SetConver
 
 export type SetConversationVoteResponses = {
 	/**
-	 * The message with its vote
+	 * OK
 	 */
 	200: ConversationEntry;
 };
@@ -22075,7 +23037,9 @@ export type MarkConversationReadData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		conversation?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/conversation/read";
 };
 
@@ -22095,7 +23059,7 @@ export type MarkConversationReadError =
 
 export type MarkConversationReadResponses = {
 	/**
-	 * The marker after the request: this time or a later one
+	 * OK
 	 */
 	200: ConversationRead;
 };
@@ -22111,19 +23075,13 @@ export type SubmitConversationTurnData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		conversation?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/conversation/turns";
 };
 
 export type SubmitConversationTurnErrors = {
-	/**
-	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. A field that breaks a rule is named in errors.
-	 */
-	400: ProblemDetail;
-	/**
-	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for a message with other text or attachments, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
-	 */
-	409: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -22139,7 +23097,7 @@ export type SubmitConversationTurnError =
 
 export type SubmitConversationTurnResponses = {
 	/**
-	 * The stored question and its turn
+	 * OK
 	 */
 	200: ConversationSubmission;
 };
@@ -22183,6 +23141,150 @@ export type UpdateConversationTurnStatusResponses = {
 
 export type UpdateConversationTurnStatusResponse =
 	UpdateConversationTurnStatusResponses[keyof UpdateConversationTurnStatusResponses];
+
+export type ListConversationsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversations";
+};
+
+export type ListConversationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConversationsError = ListConversationsErrors[keyof ListConversationsErrors];
+
+export type ListConversationsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<MentorRoom>;
+};
+
+export type ListConversationsResponse =
+	ListConversationsResponses[keyof ListConversationsResponses];
+
+export type OpenConversationData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		requestId: string;
+	};
+	url: "/workspaces/{workspaceSlug}/conversations";
+};
+
+export type OpenConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type OpenConversationError = OpenConversationErrors[keyof OpenConversationErrors];
+
+export type OpenConversationResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorRoom;
+};
+
+export type OpenConversationResponse = OpenConversationResponses[keyof OpenConversationResponses];
+
+export type SearchMessagesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		query: string;
+		conversation?: string;
+		cursor?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/conversations/search";
+};
+
+export type SearchMessagesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SearchMessagesError = SearchMessagesErrors[keyof SearchMessagesErrors];
+
+export type SearchMessagesResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorSearch;
+};
+
+export type SearchMessagesResponse = SearchMessagesResponses[keyof SearchMessagesResponses];
+
+export type ArchiveOrReopenData = {
+	body: MentorRoomChange;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversations/{id}";
+};
+
+export type ArchiveOrReopenErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ArchiveOrReopenError = ArchiveOrReopenErrors[keyof ArchiveOrReopenErrors];
+
+export type ArchiveOrReopenResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type ArchiveOrReopenResponse = ArchiveOrReopenResponses[keyof ArchiveOrReopenResponses];
 
 export type ListFailedEventsData = {
 	body?: never;
@@ -23776,6 +24878,326 @@ export type FollowProviderRoleResponses = {
 export type FollowProviderRoleResponse =
 	FollowProviderRoleResponses[keyof FollowProviderRoleResponses];
 
+export type GetMentorActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		after?: number;
+		cursor?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/mentor/activity";
+};
+
+export type GetMentorActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMentorActivityError = GetMentorActivityErrors[keyof GetMentorActivityErrors];
+
+export type GetMentorActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoMentorActivity;
+};
+
+export type GetMentorActivityResponse =
+	GetMentorActivityResponses[keyof GetMentorActivityResponses];
+
+export type ListAutomationsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/automations";
+};
+
+export type ListAutomationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAutomationsError = ListAutomationsErrors[keyof ListAutomationsErrors];
+
+export type ListAutomationsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<MentorAutomation>;
+};
+
+export type ListAutomationsResponse = ListAutomationsResponses[keyof ListAutomationsResponses];
+
+export type SaveOrChangeAutomationData = {
+	body: MentorAutomation;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/automations/{id}";
+};
+
+export type SaveOrChangeAutomationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveOrChangeAutomationError =
+	SaveOrChangeAutomationErrors[keyof SaveOrChangeAutomationErrors];
+
+export type SaveOrChangeAutomationResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type SaveOrChangeAutomationResponse =
+	SaveOrChangeAutomationResponses[keyof SaveOrChangeAutomationResponses];
+
+export type ListNotesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/notes";
+};
+
+export type ListNotesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListNotesError = ListNotesErrors[keyof ListNotesErrors];
+
+export type ListNotesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<MentorNote>;
+};
+
+export type ListNotesResponse = ListNotesResponses[keyof ListNotesResponses];
+
+export type RemoveNoteData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query: {
+		expectedRevision: string;
+	};
+	url: "/workspaces/{workspaceSlug}/mentor/notes/{id}";
+};
+
+export type RemoveNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RemoveNoteError = RemoveNoteErrors[keyof RemoveNoteErrors];
+
+export type RemoveNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type RemoveNoteResponse = RemoveNoteResponses[keyof RemoveNoteResponses];
+
+export type SaveNoteData = {
+	body: MentorNoteChange;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/notes/{id}";
+};
+
+export type SaveNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveNoteError = SaveNoteErrors[keyof SaveNoteErrors];
+
+export type SaveNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type SaveNoteResponse = SaveNoteResponses[keyof SaveNoteResponses];
+
+export type StartTaskData = {
+	body: MentorTaskStart;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/tasks";
+};
+
+export type StartTaskErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type StartTaskError = StartTaskErrors[keyof StartTaskErrors];
+
+export type StartTaskResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type StartTaskResponse = StartTaskResponses[keyof StartTaskResponses];
+
+export type SteerOrCancelTaskData = {
+	body: MentorTaskChange;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/tasks/{id}";
+};
+
+export type SteerOrCancelTaskErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SteerOrCancelTaskError = SteerOrCancelTaskErrors[keyof SteerOrCancelTaskErrors];
+
+export type SteerOrCancelTaskResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorPosition;
+};
+
+export type SteerOrCancelTaskResponse =
+	SteerOrCancelTaskResponses[keyof SteerOrCancelTaskResponses];
+
+export type ListConnectedToolsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/mentor/tools";
+};
+
+export type ListConnectedToolsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectedToolsError = ListConnectedToolsErrors[keyof ListConnectedToolsErrors];
+
+export type ListConnectedToolsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ConnectedTool>;
+};
+
+export type ListConnectedToolsResponse =
+	ListConnectedToolsResponses[keyof ListConnectedToolsResponses];
+
 export type ListOwnMentoringPlansData = {
 	body?: never;
 	path: {
@@ -24164,6 +25586,82 @@ export type GetMyReviewCallResponses = {
 };
 
 export type GetMyReviewCallResponse = GetMyReviewCallResponses[keyof GetMyReviewCallResponses];
+
+export type ListMyRunEventsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		review: string;
+		run: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/events";
+};
+
+export type ListMyRunEventsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListMyRunEventsError = ListMyRunEventsErrors[keyof ListMyRunEventsErrors];
+
+export type ListMyRunEventsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoRunEvent;
+};
+
+export type ListMyRunEventsResponse = ListMyRunEventsResponses[keyof ListMyRunEventsResponses];
+
+export type GetMyRunStepData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		review: string;
+		run: string;
+		path: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/my-reviews/{review}/runs/{run}/steps/{path}";
+};
+
+export type GetMyRunStepErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyRunStepError = GetMyRunStepErrors[keyof GetMyRunStepErrors];
+
+export type GetMyRunStepResponses = {
+	/**
+	 * OK
+	 */
+	200: RunDetail;
+};
+
+export type GetMyRunStepResponse = GetMyRunStepResponses[keyof GetMyRunStepResponses];
 
 export type ListWorkspaceNoticesData = {
 	body?: never;
@@ -30011,6 +31509,154 @@ export type RemoveStoppedGitLabProjectResponses = {
 
 export type RemoveStoppedGitLabProjectResponse =
 	RemoveStoppedGitLabProjectResponses[keyof RemoveStoppedGitLabProjectResponses];
+
+export type ListRunsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		reviewId?: string;
+		page?: number;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/runs";
+};
+
+export type ListRunsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListRunsError = ListRunsErrors[keyof ListRunsErrors];
+
+export type ListRunsResponses = {
+	/**
+	 * OK
+	 */
+	200: OffsetPageDtoRunSummary;
+};
+
+export type ListRunsResponse = ListRunsResponses[keyof ListRunsResponses];
+
+export type ListRunEventsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		run: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/runs/{run}/events";
+};
+
+export type ListRunEventsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListRunEventsError = ListRunEventsErrors[keyof ListRunEventsErrors];
+
+export type ListRunEventsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoRunEvent;
+};
+
+export type ListRunEventsResponse = ListRunEventsResponses[keyof ListRunEventsResponses];
+
+export type GetEvidenceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		run: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/runs/{run}/evidence/{id}";
+};
+
+export type GetEvidenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetEvidenceError = GetEvidenceErrors[keyof GetEvidenceErrors];
+
+export type GetEvidenceResponses = {
+	/**
+	 * OK
+	 */
+	200: RunDetail;
+};
+
+export type GetEvidenceResponse = GetEvidenceResponses[keyof GetEvidenceResponses];
+
+export type GetStepData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		run: string;
+		path: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/runs/{run}/steps/{path}";
+};
+
+export type GetStepErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetStepError = GetStepErrors[keyof GetStepErrors];
+
+export type GetStepResponses = {
+	/**
+	 * OK
+	 */
+	200: RunDetail;
+};
+
+export type GetStepResponse = GetStepResponses[keyof GetStepResponses];
 
 export type GetWorkspaceSetupData = {
 	body?: never;
