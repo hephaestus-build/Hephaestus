@@ -13,7 +13,7 @@ import { URL } from "node:url";
 import { Client } from "pg";
 import { z } from "zod";
 
-import { packageDigest } from "#src/converter/conversion.ts";
+import { packageDigest, shipped } from "#src/converter/conversion.ts";
 import { checksum, transfer } from "#src/mentor/import.ts";
 import { control } from "#src/session/wire.ts";
 
@@ -181,15 +181,23 @@ async function scenario(
 type Scenario = Awaited<ReturnType<typeof scenario>>;
 const quoted = (value: unknown) =>
 	`'${(typeof value === "string" ? value : JSON.stringify(value)).replaceAll("'", "''")}'`;
-// Three practices of one workspace: a shipped workflow, an admin's own workflow, and none, so the default applies.
-function workflows() {
-	const shipped = readFileSync(
+const stored = (key: string) =>
+	readFileSync(
 		path.join(
 			import.meta.dirname,
-			"../../../../server/application/src/main/resources/workflows/bundled/merges-only-after-approval/workflow.ts",
+			`../../../../server/application/src/main/resources/workflows/bundled/${key}/workflow.ts`,
 		),
 		"utf8",
 	);
+// Five practices of one workspace. Two are copies from the catalog with the shipped workflow, and one of them is stopped.
+// One has no workflow, so the default applies. The last two have a workflow that an admin wrote, and one of these is a
+// copy from the catalog too.
+function workflows() {
+	const [changed, stopped, own] = [
+		"merges-only-after-approval",
+		"links-the-change-to-its-issue",
+		"asks-answerable-questions",
+	] as const;
 	const definition = {
 		name: "Invented",
 		criteria: "Explain the purpose of the change.",
@@ -208,19 +216,145 @@ function workflows() {
 		lineNotes: false,
 		appliesWhen: null,
 	};
-	const stored = [
-		{ id: 9841, key: "merges-only-after-approval", text: shipped },
+	const base = (key: string) =>
+		quoted({
+			kind: "scm.pull_request",
+			groupSlug: null,
+			definition,
+			workflow: { key, practiceKey: key, files: { "workflow.ts": stored(key) } },
+		});
+	const versions = [
+		{ id: 9841, key: changed, text: stored(changed) },
 		{ id: 9842, key: "our-own-check", text: "export default 'invented';\n" },
+		{ id: 9843, key: stopped, text: stored(stopped) },
 	].map(({ id, key, text }) => {
 		const files = { "workflow.ts": text };
 		return `(${id}, 9801, '${key}', 1, '${packageDigest(files)}', ${quoted(files)}, now())`;
 	});
-	return `INSERT INTO workflow_version (id, workspace_id, workflow_key, version, digest, files, created_at) VALUES ${stored.join(",")};
-		INSERT INTO practice (id, workspace_id, slug, kind, current_version_id) VALUES
-			(9851, 9801, 'shipped', 'scm.pull_request', 9861), (9852, 9801, 'own', 'scm.pull_request', 9862), (9853, 9801, 'default', 'scm.pull_request', 9863);
+	return `INSERT INTO workflow_version (id, workspace_id, workflow_key, version, digest, files, created_at) VALUES ${versions.join(",")};
+		INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state, stopped_at, feedback_mode, catalog_slug, catalog_base) VALUES
+			(9851, 9801, 'shipped', 'scm.pull_request', 9861, 'ACTIVE', NULL, 'ON_REQUEST', '${changed}', ${base(changed)}),
+			(9852, 9801, 'own', 'scm.pull_request', 9862, 'ACTIVE', NULL, NULL, NULL, NULL),
+			(9853, 9801, 'default', 'scm.pull_request', 9863, 'ACTIVE', NULL, NULL, NULL, NULL),
+			(9854, 9801, 'stopped', 'scm.pull_request', 9864, 'STOPPED', now(), NULL, '${stopped}', ${base(stopped)}),
+			(9855, 9801, 'changed', 'scm.pull_request', 9865, 'ACTIVE', NULL, NULL, '${own}', ${base(own)});
+		INSERT INTO catalog_entry (entry_type, slug, kind, definition, base) VALUES
+			('PRACTICE', '${own}', 'scm.pull_request', ${base(own)}::jsonb - 'kind', ${base(own)});
 		INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key) VALUES
-			(9861, 9801, 9851, 1, ${quoted(definition)}, 9841, 'shipped'), (9862, 9801, 9852, 1, ${quoted(definition)}, 9842, 'own'),
-			(9863, 9801, 9853, 1, ${quoted(definition)}, NULL, NULL);`;
+			(9861, 9801, 9851, 1, ${quoted(definition)}, 9841, '${changed}'), (9862, 9801, 9852, 1, ${quoted(definition)}, 9842, 'own'),
+			(9863, 9801, 9853, 1, ${quoted(definition)}, NULL, NULL), (9864, 9801, 9854, 1, ${quoted(definition)}, 9843, '${stopped}'),
+			(9865, 9801, 9855, 1, ${quoted(definition)}, 9842, 'our-own-check');`;
+}
+// The step that moves the unchanged copies of shipped practices writes only these tables.
+const moved = [
+	"practice",
+	"practice_version",
+	"practice_version_publication",
+	"practice_version_use",
+	"config_audit_event",
+	"catalog_entry",
+];
+// A checksum of each other table, without the two columns that the drop removes. An unchanged table gives an equal one.
+async function untouched(run: Scenario) {
+	const names =
+		await run.query(`SELECT relname AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')
+		AND relname <> ALL (${quoted(`{${[...moved, ...dropped, "databasechangelog", "databasechangeloglock"].join(",")}}`)}) ORDER BY 1`);
+	const sums = names.map(({ name }) => {
+		const table = z.string().parse(name);
+		return `SELECT '${table}' AS name, count(*)::int AS rows, md5(string_agg(h, ',' ORDER BY h)) AS sum
+			FROM (SELECT md5((to_jsonb(t) - 'conversation_entry_id' - 'conversation_turn_id')::text) AS h FROM public."${table}" t) hashed`;
+	});
+	assert.ok(sums.length > 100);
+	return run.query(sums.join(" UNION ALL "));
+}
+const convertWorkflows = async (run: Scenario) => {
+	const { report } = await run.convert("--inspect");
+	const { digest } = z.object({ digest: z.string() }).parse(report);
+	assert.equal(await run.code("--apply", digest), 0);
+};
+const applied = async (run: Scenario) => {
+	const [row] = await run.query(
+		"SELECT count(*)::int AS applied FROM databasechangelog WHERE id = 'g-4'",
+	);
+	return row?.applied;
+};
+async function practicesMoved(run: Scenario) {
+	const practices = () =>
+		run.query(`SELECT p.id::int, to_jsonb(p) - 'current_version_id' - 'catalog_base' AS kept, v.number, v.definition,
+				v.meaning_key::text AS meaning, w.workflow_key AS workflow, w.runtime_package IS NOT NULL AS converted,
+				p.catalog_base #- '{workflow,files}' AS base, p.catalog_base #> '{workflow,files}' = w.files AS same_as_base
+			FROM practice p JOIN practice_version v ON v.id = p.current_version_id
+			LEFT JOIN workflow_version w ON w.id = v.workflow_version_id ORDER BY p.id`);
+	const versions = () =>
+		run.query("SELECT * FROM practice_version WHERE id BETWEEN 9861 AND 9865 ORDER BY id");
+	const all = async () => ({
+		others: await untouched(run),
+		tables: await Promise.all(
+			moved.map((table) => run.query(`SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY 1`)),
+		),
+	});
+	const before = {
+		practices: await practices(),
+		versions: await versions(),
+		others: await untouched(run),
+	};
+	assert.equal(await applied(run), 0);
+	await run.migrate();
+	assert.equal(await applied(run), 1);
+
+	// Only the version, its package and the files of the base differ, and only for the two unchanged copies.
+	assert.deepEqual(
+		await practices(),
+		before.practices.map((row) =>
+			row["id"] === 9851 || row["id"] === 9854 ? { ...row, number: 2, converted: true } : row,
+		),
+	);
+	assert.deepEqual(
+		before.practices.map((row) => [row["id"], row["same_as_base"]]),
+		[
+			[9851, true],
+			[9852, null],
+			[9853, null],
+			[9854, true],
+			[9855, false],
+		],
+	);
+	assert.deepEqual(await versions(), before.versions);
+	// So no review, no occasion, no feedback and no setting came into being, ended or changed.
+	assert.deepEqual(await untouched(run), before.others);
+	assert.deepEqual(
+		await run.query(`SELECT q.practice_id::int, q.compared_version_id::int AS compared, q.channel, q.test_state, q.expectation,
+				(SELECT count(*)::int FROM practice_version_use u WHERE u.practice_version_id = q.practice_version_id) AS uses,
+				(SELECT array_agg(a.changed_keys::text) FROM config_audit_event a WHERE a.entity_id = q.practice_id::text) AS audit
+			FROM practice_version_publication q ORDER BY 1`),
+		[
+			[9851, 9861],
+			[9854, 9864],
+		].map(([practice_id, compared]) => ({
+			practice_id,
+			compared,
+			channel: "UPGRADE",
+			test_state: "NOT_NEEDED",
+			expectation: null,
+			uses: 1,
+			audit: ["{versionId,catalogBaseDigest}"],
+		})),
+	);
+	// The entry has a shipped package that no workspace stores.
+	const { files } =
+		shipped.get("asks-answerable-questions") ?? assert.fail("The release lacks a workflow.");
+	assert.deepEqual(
+		await run.query(
+			"SELECT definition #> '{workflow,files}' AS definition, base #> '{workflow,files}' AS base FROM catalog_entry",
+		),
+		[{ definition: files, base: files }],
+	);
+
+	const done = await all();
+	await run.query("DELETE FROM databasechangelog WHERE id = 'g-4'");
+	await run.migrate();
+	assert.equal(await applied(run), 1);
+	assert.deepEqual(await all(), done);
 }
 const told = readFileSync(new URL("told.seed.sql", import.meta.url), "utf8");
 const results = readFileSync(new URL("results.seed.sql", import.meta.url), "utf8");
@@ -574,9 +708,9 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					{
 						digest: "",
 						pending: 1,
-						originals: 2,
-						successors: 2,
-						pins: 3,
+						originals: 3,
+						successors: 3,
+						pins: 5,
 						refusals: { NO_EQUIVALENT: 1 },
 					},
 				);
@@ -590,6 +724,12 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				const converted = await run.query(heads);
 				assert.deepEqual(converted, [
 					{ workflow_key: "default", active: true, reason: null, refusals: {} },
+					{
+						workflow_key: "links-the-change-to-its-issue",
+						active: true,
+						reason: null,
+						refusals: {},
+					},
 					{ workflow_key: "merges-only-after-approval", active: true, reason: null, refusals: {} },
 					{
 						workflow_key: "our-own-check",
@@ -599,6 +739,13 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					},
 				]);
 				assert.equal(await run.code("--apply", summary.digest), 0);
+				assert.deepEqual(await run.query(heads), converted);
+				assert.deepEqual(await run.query(originals), before);
+				// The practices wait for the drop, because the check compares them with the count.
+				await run.migrate();
+				assert.equal(await applied(run), 0);
+				assert.deepEqual(await run.problems(), []);
+				await practicesMoved(run);
 				assert.deepEqual(await run.query(heads), converted);
 				assert.deepEqual(await run.query(originals), before);
 				assert.deepEqual(await run.problems(), []);
@@ -1045,8 +1192,15 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				await run.query(
 					"TRUNCATE conversation, personal_goal, mentor_check_in, agent_run, review_job CASCADE",
 				);
+				await run.query(workflows());
 				await run.migrate();
 				assert.deepEqual(await kept(run), { kept: false, applied: 1 });
+				// Its workflows still wait for the converter, and no role starts before the practices moved.
+				assert.equal(await applied(run), 0);
+				assert.deepEqual(await run.problems(), ["PENDING:workflows"]);
+				await convertWorkflows(run);
+				await run.migrate();
+				assert.equal(await applied(run), 1);
 				assert.deepEqual(await run.convert("--transfer-conversations"), {
 					code: 0,
 					report: { owners: 0, records: 0 },
