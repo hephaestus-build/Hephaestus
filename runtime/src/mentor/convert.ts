@@ -23,7 +23,7 @@ const queries = [
 	`SELECT 'turn' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
 	basis_id AS basis, status, run_id AS run, started_at AS started, finished_at AS finished, error,
  jsonb_build_object('attempt',attempt,'admission',admission,'page',page_context,'failedCall',failed_call,'status',failed_call_status,
- 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,'anchors',anchors) AS details FROM conversation_turn`,
+ 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,'withFile',with_file,'recordedBasis',recorded_basis_id) AS details FROM conversation_turn`,
 ];
 export async function convert(client: Client, url: string, token: string) {
 	const { rows } = await client.query(

@@ -98,7 +98,10 @@ export async function restore(
 		if (row.type === "room") {
 			const id = row.parent ? "thread:" + row.fork : "main";
 			if (journal.room(id)) throw new Error("Duplicate room");
+			journal.timeline.open(id, row.id);
 			journal.ensure({ kind: "app", id });
+			if (row.parent) kv.put("parent:" + id, "main");
+			else kv.put("epoch", Number(row.epoch));
 			kv.put(roomKey, id);
 			kv.put("metadata:" + id, row);
 			if (row.read) kv.put("read:" + id, row.read);
@@ -108,6 +111,12 @@ export async function restore(
 			if (row.type === "entry" && (row.kind === "USER" || row.kind === "ANSWER")) {
 				const { words, payload, ...metadata } = row;
 				const message = {
+					id: row.id,
+					imported: true,
+					turnId: row.turn ?? undefined,
+					surface: row.surface,
+					edited: row.edited ?? undefined,
+					request: row.request ?? undefined,
 					position,
 					conversation: { kind: "app", id },
 					sender: row.kind === "ANSWER" ? "mentor" : row.person,

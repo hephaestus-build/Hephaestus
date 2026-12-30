@@ -78,7 +78,16 @@ export class Mentor extends DurableObject<Env> {
 	private get journal() {
 		return new Journal(this.ctx.storage.kv);
 	}
+	private closing?: Promise<void>;
+	// Pi shutdown waits for outstanding work. Holding the durable object input gate here
+	// would also block the completion that lets Pi shut down.
 	private async reset() {
+		if (!this.ctx.storage.kv.get("reset")) return;
+		await (this.closing ??= this.closeSession().finally(() => {
+			this.closing = undefined;
+		}));
+	}
+	private async closeSession() {
 		const { storage } = this.ctx;
 		if (!storage.kv.get("reset")) return;
 		if (this.session) await (await this.session).harness.close(cx);
@@ -126,9 +135,9 @@ export class Mentor extends DurableObject<Env> {
 					: entry,
 			),
 		);
-		return this.ctx.blockConcurrencyWhile(async () => {
+		await this.reset();
+		const result = await this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
-			await this.reset();
 			if (storage.kv.get("revoked")) return refused("gone");
 			if (storage.kv.get<{ closed: boolean }>("import")?.closed === false)
 				return refused("conflict");
@@ -152,13 +161,14 @@ export class Mentor extends DurableObject<Env> {
 					storage.kv.put(index, { digest, position });
 					return position;
 				});
-				await this.reset();
 				return acknowledged(position);
 			} catch (error) {
 				if (error instanceof Rejected) return refused("conflict");
 				throw error;
 			}
 		});
+		await this.reset();
+		return result;
 	}
 	async inspect(query: Inspection) {
 		if (this.ctx.storage.kv.get("revoked")) return refused("gone");
@@ -191,19 +201,19 @@ export class Mentor extends DurableObject<Env> {
 		);
 	}
 	async control(op: string, cursor?: string) {
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const { storage } = this.ctx;
-			if (op === "erase" || op === "revoke" || op === "stop") {
+		const { storage } = this.ctx;
+		if (op === "erase" || op === "revoke" || op === "stop") {
+			storage.kv.put("revoked", true);
+			await storage.deleteAlarm();
+			this.journal.reset();
+			await this.reset();
+			if (op === "erase") {
+				await storage.deleteAll();
 				storage.kv.put("revoked", true);
-				await storage.deleteAlarm();
-				if (this.session) await (await this.session).harness.close(cx);
-				this.session = undefined;
-				if (op === "erase") {
-					await storage.deleteAll();
-					storage.kv.put("revoked", true);
-				}
-				return success({ state: "canceled" });
 			}
+			return success({ state: "canceled" });
+		}
+		return this.ctx.blockConcurrencyWhile(async () => {
 			if (op === "export") {
 				const page = Array.from(storage.kv.list({ startAfter: cursor, limit: 50 }));
 				const rows = page.filter(([key]) =>
@@ -275,10 +285,12 @@ export class Mentor extends DurableObject<Env> {
 		if (this.active.has(turn.position)) return;
 		this.active.add(turn.position);
 		try {
+			if (this.closing) return;
 			if (!journal.current(turn)) {
 				journal.finish(turn, { state: "refused", reason: "Superseded" });
 				return;
 			}
+			journal.timeline.progress(turn, journal.next(), "THINKING");
 			const context = await access
 				.forBoard(turn.board ? turn.review : undefined, turn.result)
 				.context(turn);
@@ -310,6 +322,7 @@ export class Mentor extends DurableObject<Env> {
 					requestId: String(turn.position),
 					content: JSON.stringify({
 						input: turn.input,
+						pageContext: turn.pageContext,
 						cause: turn.cause,
 						destination: turn.room,
 						earlier,
@@ -325,7 +338,8 @@ export class Mentor extends DurableObject<Env> {
 				reason: "The turn ended without a reply or a quiet decision.",
 			});
 		} catch {
-			journal.finish(turn, { state: "failed", reason: "The turn could not finish." });
+			if (!this.closing)
+				journal.finish(turn, { state: "failed", reason: "The turn could not finish." });
 		} finally {
 			this.active.delete(turn.position);
 		}
@@ -367,7 +381,7 @@ export class Mentor extends DurableObject<Env> {
 					this.run(turn, harness, access).then(() => storage.setAlarm(Date.now() + 1)),
 				);
 		}
-		if (!first.size && !harness.wake().active) {
+		if (!first.size && !harness.wake().active && !journal.pending().length) {
 			if (Number.isFinite(next)) await storage.setAlarm(next);
 			else await storage.deleteAlarm();
 		}

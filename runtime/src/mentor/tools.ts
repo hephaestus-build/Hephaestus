@@ -196,6 +196,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						const turn = await placed(api);
 						if (turn.board || turn.room.kind === "shared") return report({ state: "unavailable" });
 						const page = journal.history(history.parse(JSON.parse(a.request)), turn.room);
+						journal.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
 						if (page.op === "messages") journal.observe(turn, page.messages);
 						return report(page);
 					},
@@ -209,7 +210,15 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					execute: async (a, api) => {
 						const turn = await placed(api);
 						if (turn.board || turn.room.kind === "shared") return report({ state: "unavailable" });
-						const data = await access.inspect(a.work, a.revision ?? null, JSON.parse(a.request));
+						journal.timeline.progress(turn, journal.next(), "TOOL", "investigate");
+						const data = await access
+							.inspect(a.work, a.revision ?? null, JSON.parse(a.request))
+							.catch(() => {
+								journal.timeline.used(turn, "FILES", false);
+								return undefined;
+							});
+						if (!data) return report({ state: "unavailable" });
+						journal.timeline.used(turn, "FILES", data.pages.length > 0);
 						if (!journal.current(turn)) return report({ state: "superseded" }, true);
 						if (data.receipt.scope === "discussion" && data.receipt.status === "complete")
 							storage.kv.put("pi:discussion:" + turn.position, data.receipt.pin);
@@ -251,6 +260,13 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						);
 						if (a.workComment && (!turn.result || !discussion))
 							return report({ state: "refused", reason: "Read the latest discussion first." });
+						journal.timeline.progress(
+							turn,
+							journal.next(),
+							"WRITING",
+							undefined,
+							turn.room.kind === "app" && !turn.result ? text : undefined,
+						);
 						const status = await deliver(turn, {
 							replyTo: turn.replyTo,
 							threadDigest: storage.kv.get<string>("pi:thread:" + turn.position),

@@ -443,3 +443,115 @@ for (let i = 0; i < 80; i++) {
 }
 assert.match(JSON.stringify(await quietPage()), /"state":"quiet"/u);
 assert.doesNotMatch(JSON.stringify(await inspect("19")), /score|evidence/u);
+
+quiet = false;
+const side = { kind: "app", id: randomUUID() };
+const timeline = async (section: string, options: object = {}) => {
+	const response = await post(
+		"inspect",
+		"timeline",
+		{ owner, query: { op: "timeline", section, ...options } },
+		"20",
+	);
+	return z.object({ value: z.object({ page: z.object({ value: z.unknown() }) }) }).parse(response)
+		.value.page.value;
+};
+const submit = async (id: string, data: object) => {
+	const ack = await post(
+		"event",
+		id,
+		{ to: owner, cause: { source: "app", id, at }, event: data },
+		"20",
+	);
+	assert.ok(z.object({ ok: z.literal(true) }).safeParse(ack).success);
+};
+await submit(side.id, { kind: "conversation", op: "open", conversation: side });
+const request = randomUUID();
+const message = {
+	...question.event.message,
+	conversation: side,
+	nativeId: request,
+	pageContext: "Invented page",
+};
+await submit(request, { kind: "message", message });
+await submit(request, { kind: "message", message });
+const sideTurn = z
+	.object({ turn: z.object({ id: z.uuid() }), question: z.object({ id: z.uuid() }) })
+	.parse(await timeline("submission", { id: request }));
+const answers = z.object({
+	scopeEpoch: z.number(),
+	content: z.array(
+		z.object({
+			id: z.uuid(),
+			nativeId: z.string(),
+			kind: z.string(),
+			used: z.object({ askedFromPage: z.boolean() }).optional(),
+		}),
+	),
+});
+const list = async () => answers.parse(await timeline("page", { conversation: side.id }));
+for (let i = 0; i < 80 && (await list()).content.length < 2; i++) await delay(50);
+const page = await list();
+assert.equal(page.content.length, 2);
+assert.equal(page.content[0]?.id, sideTurn.question.id);
+assert.equal(page.content[1]?.used?.askedFromPage, true);
+assert.equal(answers.parse(await timeline("page")).content.length, 0);
+const answer = page.content[1];
+assert.ok(answer);
+const view = z.object({
+	lastAnswerAt: z.string(),
+	lastReadAt: z.string().optional(),
+	scopeEpoch: z.number(),
+});
+const initial = view.parse(await timeline("snapshot", { conversation: side.id }));
+await submit(randomUUID(), {
+	kind: "mark",
+	conversation: side.id,
+	message: "at:" + initial.lastAnswerAt,
+	op: "read",
+});
+assert.equal(
+	view.parse(await timeline("snapshot", { conversation: side.id })).lastReadAt,
+	initial.lastAnswerAt,
+);
+await submit(randomUUID(), {
+	kind: "mark",
+	conversation: side.id,
+	message: answer.nativeId,
+	op: "up",
+});
+assert.ok(
+	z
+		.object({ vote: z.literal("HELPFUL"), room: z.literal(side.id) })
+		.safeParse(await timeline("entry", { id: answer.id })).success,
+);
+const reply = randomUUID();
+await submit(reply, {
+	kind: "message",
+	message: {
+		...message,
+		conversation: { kind: "app", id: "thread:" + answer.id },
+		replyTo: answer.id,
+		nativeId: reply,
+	},
+});
+assert.ok(
+	z
+		.object({
+			parent: z.object({ id: z.literal(answer.id) }),
+			replies: z.object({
+				content: z.array(z.object({ parentEntryId: z.literal(answer.id) })).min(1),
+			}),
+		})
+		.safeParse(await timeline("thread", { id: answer.id })).success,
+);
+assert.ok(
+	z
+		.object({ room: z.literal(side.id), status: z.literal("DONE") })
+		.safeParse(await timeline("turn", { id: sideTurn.turn.id })).success,
+);
+await submit(randomUUID(), { kind: "mark", conversation: side.id, message: request, op: "erase" });
+const erased = await list();
+assert.equal(erased.scopeEpoch, page.scopeEpoch + 1);
+assert.equal(answers.parse(await timeline("page")).scopeEpoch, erased.scopeEpoch);
+assert.doesNotMatch(JSON.stringify(erased), /retry|score/u);

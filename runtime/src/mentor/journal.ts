@@ -11,6 +11,7 @@ import type {
 	TaskResult,
 } from "#src/contract/mentor.ts";
 import { equal } from "#src/schema.ts";
+import { Timeline, type Posted } from "./timeline.ts";
 import type { Inspection, Notice } from "./wire.ts";
 
 type HistoricTurn = {
@@ -21,11 +22,13 @@ type HistoricTurn = {
 	conversation: string;
 };
 type Room = Conversation & { archived: boolean };
-type Posted = Message & { position: number; vote?: "up" | "down" };
+
 type Note = { id: string; revision: string; text: string };
 type Rule = Automation & { next?: number; since: string };
 type Job = (Instruction & { state: "running" }) | TaskResult;
 export type Turn = {
+	id: string;
+	pageContext?: string;
 	position: number;
 	cause: Cause;
 	room: Conversation;
@@ -60,8 +63,10 @@ function nextDate(time: number, repeat: { rule: string; zone: string }) {
 // All writes run inside one storage.transactionSync. Each message and occurrence has its own row.
 export class Journal {
 	private kv: SyncKvStorage;
+	timeline: Timeline;
 	constructor(kv: SyncKvStorage) {
 		this.kv = kv;
+		this.timeline = new Timeline(kv);
 	}
 	get position() {
 		return this.kv.get<number>("sequence") ?? 0;
@@ -89,6 +94,7 @@ export class Journal {
 		} else {
 			requireState(!this.kv.get("erased:" + route.id));
 			this.kv.put("room:" + route.id, { ...route, archived: false });
+			this.timeline.open(route.id);
 		}
 	}
 	log(activity: Activity | HistoricTurn) {
@@ -99,11 +105,14 @@ export class Journal {
 		cause: Cause,
 		room: Conversation,
 		input: string,
-		extra: Partial<Pick<Turn, "review" | "result" | "rule" | "task" | "board" | "replyTo">> = {},
+		extra: Partial<
+			Pick<Turn, "review" | "result" | "rule" | "task" | "board" | "replyTo" | "pageContext">
+		> = {},
 	) {
 		if (!extra.board) this.ensure(room);
 		const position = this.next();
-		const turn: Turn = { position, cause, room, input, ...extra };
+		const turn: Turn = { id: crypto.randomUUID(), position, cause, room, input, ...extra };
+		this.timeline.start(turn);
 		this.kv.put(key("pending:", position), turn);
 		return turn;
 	}
@@ -147,12 +156,19 @@ export class Journal {
 		text?: string,
 	) {
 		if (!this.kv.delete(key("pending:", turn.position))) return;
+		this.timeline.end(
+			turn,
+			this.next(),
+			status.state,
+			"reason" in status ? status.reason : undefined,
+		);
 		const decision = String(turn.position);
 		const common = {
 			cause: turn.cause,
 			conversation: turn.room.id,
 			decision,
 			...(turn.run ? { run: turn.run } : {}),
+			...(turn.review ? { review: turn.review } : {}),
 		};
 		if (
 			status.state === "quiet" ||
@@ -181,6 +197,7 @@ export class Journal {
 					attachments: [],
 				},
 				this.kv.get<number[]>("pi:uses:" + turn.position),
+				turn,
 			);
 		}
 		if (status.state === "confirmed" || status.state === "pending" || status.state === "uncertain")
@@ -194,9 +211,15 @@ export class Journal {
 		}
 		this.kv.put(name, [...uses]);
 	}
-	post(message: Message, uses?: number[]) {
+	post(message: Message, uses?: number[], turn?: Turn) {
 		const position = this.next();
-		this.kv.put(key("message:", position), { ...message, position });
+		this.kv.put(key("message:", position), {
+			...message,
+			position,
+			id: crypto.randomUUID(),
+			turnId: turn?.id,
+			result: turn?.result,
+		});
 		if (uses) this.kv.put(key("uses:", position), uses);
 	}
 	history(query: History, room?: Conversation): HistoryPage {
@@ -251,6 +274,8 @@ export class Journal {
 	}
 	inspect(q: Inspection) {
 		switch (q.op) {
+			case "timeline":
+				return this.timeline.inspect(q, this.position);
 			case "room":
 				return {
 					id: q.conversation,
@@ -368,8 +393,17 @@ export class Journal {
 					break;
 				}
 				const saved = this.room(room.id);
+				if (!saved && event.op === "erase") break;
 				requireState(saved?.kind === "app");
 				if (event.op === "erase") {
+					for (const child of this.rooms())
+						if (
+							this.kv.get("parent:" + child.id) === room.id ||
+							(room.id === main.id && child.kind === "dm")
+						) {
+							this.redact(child.id);
+							this.kv.delete("room:" + child.id);
+						}
 					this.redact(room.id);
 					this.kv.delete("room:" + room.id);
 					if (room.id !== main.id) this.kv.put("erased:" + room.id, true);
@@ -377,16 +411,23 @@ export class Journal {
 				break;
 			}
 			case "mark": {
+				if (event.op === "read" && event.message.startsWith("at:")) {
+					this.timeline.mark(event.message.slice(3), event.conversation);
+					break;
+				}
 				const msg = this.rows<Posted>("message:").findLast(
 					(m) => m.conversation.id === event.conversation && m.nativeId === event.message,
 				);
 				requireState(msg);
 				if (event.op !== "read" && event.op !== "erase") requireState(msg.sender === "mentor");
-				if (event.op === "erase") this.redact(event.conversation, event.message);
-				else if (event.op === "read") this.kv.put("read:" + event.conversation, msg.at);
+				if (event.op === "erase") {
+					requireState(msg.sender === to.person);
+					this.redact(event.conversation, event.message);
+				} else if (event.op === "read") this.kv.put("read:" + event.conversation, msg.at);
 				else
 					this.kv.put(key("message:", msg.position), {
 						...msg,
+						change: this.next(),
 						vote: event.op === "clearVote" ? undefined : event.op,
 					});
 				break;
@@ -441,14 +482,27 @@ export class Journal {
 				const msg = event.message,
 					room = msg.conversation;
 				requireState(msg.sender === to.person);
+				if (event.kind === "stop" && "turn" in event.target) {
+					const id = event.target.turn;
+					const state = this.timeline.state(id);
+					if (state && state.conversation === room.id) {
+						if (!state.finishedAt) {
+							const turn = this.pending().find((t) => t.id === id);
+							requireState(turn);
+							this.finish(turn, { state: "refused", reason: "Stopped by owner" });
+						}
+						break;
+					}
+				}
 				if (room.kind === "app" && room.id !== main.id && !this.room(room.id)) {
-					requireState(
-						msg.replyTo &&
-							room.id === "thread:" + msg.replyTo &&
-							this.rows<Posted>("message:").some(
-								(m) => m.nativeId === msg.replyTo && m.conversation.id === main.id,
-							),
+					const parent = this.rows<Posted>("message:").find(
+						(m) =>
+							m.id === msg.replyTo &&
+							m.conversation.kind === "app" &&
+							!m.conversation.id.startsWith("thread:"),
 					);
+					requireState(parent && room.id === "thread:" + msg.replyTo);
+					this.kv.put("parent:" + room.id, parent.conversation.id);
 				}
 				this.ensure(room);
 				if (event.kind !== "message") {
@@ -485,7 +539,7 @@ export class Journal {
 						break;
 					}
 					const turn = this.pending().find(
-						(t) => t.cause.id === target.turn && t.room.id === room.id,
+						(t) => (t.id === target.turn || t.cause.id === target.turn) && t.room.id === room.id,
 					);
 					requireState(turn);
 					this.finish(turn, {
@@ -494,8 +548,11 @@ export class Journal {
 					});
 					if (event.kind === "stop") break;
 				}
-				this.post(msg);
-				this.enqueue(cause, room, msg.text, { replyTo: msg.replyTo });
+				const pending = this.enqueue(cause, room, msg.text, {
+					replyTo: msg.replyTo,
+					pageContext: msg.pageContext,
+				});
+				this.post(msg, undefined, pending);
 				break;
 			}
 			case "result":
@@ -534,6 +591,7 @@ export class Journal {
 		this.kv.put("reset", true);
 	}
 	redact(room: string, message?: string) {
+		this.kv.put("epoch", this.timeline.epoch + 1);
 		const removed = new Set<number>();
 		const ids = new Set<string>();
 
@@ -545,12 +603,25 @@ export class Journal {
 
 			removed.add(row.position);
 			ids.add(row.nativeId);
-			this.kv.delete(key("message:", row.position));
+			if (row.turnId) this.kv.delete("status:" + row.turnId);
+			if (message !== undefined && direct && row.sender !== "mentor")
+				this.kv.put(key("message:", row.position), {
+					...row,
+					text: "",
+					pageContext: undefined,
+					deleted: true,
+					attachments: [],
+					change: this.next(),
+				});
+			else this.kv.delete(key("message:", row.position));
 			this.kv.delete(key("uses:", row.position));
 			this.kv.delete("basis:" + row.nativeId);
 		}
 		if (message === undefined) {
+			this.timeline.forget(room);
 			this.kv.delete("read:" + room);
+			this.kv.delete("conversation:" + room);
+			this.kv.delete("parent:" + room);
 			const metadata = this.kv.get<{ id: string }>("metadata:" + room);
 			if (metadata) this.kv.delete("original:" + metadata.id);
 			this.kv.delete("metadata:" + room);
@@ -584,9 +655,12 @@ export class Journal {
 		for (const turn of this.pending()) {
 			if (
 				erased(turn.room.id, turn.cause.id) ||
+				(turn.room.id === room && message !== undefined && turn.cause.id.endsWith(":" + message)) ||
 				this.kv.get<number[]>("pi:uses:" + turn.position)?.some((pos) => removed.has(pos))
-			)
+			) {
 				this.kv.delete(key("pending:", turn.position));
+				this.kv.delete("status:" + turn.id);
+			}
 		}
 		this.reset();
 	}

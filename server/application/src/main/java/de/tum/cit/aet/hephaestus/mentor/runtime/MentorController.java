@@ -88,6 +88,7 @@ public class MentorController {
             String state,
             @Nullable String reason,
             @Nullable String run,
+            @Nullable String review,
             MentorCauseDTO cause,
             @Nullable MentorTaskDTO task,
             @Nullable MentorAutomationDTO automation,
@@ -178,8 +179,10 @@ public class MentorController {
     public CursorPageDTO<MentorActivityDTO> getMentorActivity(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "0") long after,
-            @RequestParam @Nullable Long cursor) {
-        var rows = operations.inspect(workspace.id(), query("activity").put("after", cursor == null ? after : cursor));
+            @RequestParam @Nullable String cursor) {
+        var rows = operations.inspect(
+                workspace.id(),
+                query("activity").put("after", cursor == null ? after : MentorOperations.position(cursor)));
         var entries = StreamSupport.stream(rows.spliterator(), false)
                 .limit(50)
                 .map(row -> {

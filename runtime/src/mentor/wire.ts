@@ -25,6 +25,7 @@ const message = z.strictObject({
 	revision: id,
 	at,
 	replyTo: id.optional(),
+	pageContext: z.string().max(500).optional(),
 	text,
 	attachments: z.array(z.strictObject({ id, digest: id })).max(32),
 });
@@ -135,6 +136,15 @@ export const history = z.union([
 export const inspect = z.strictObject({
 	owner,
 	query: z.union([
+		z.strictObject({
+			op: z.literal("timeline"),
+			section: z.enum(["snapshot", "changes", "page", "entry", "thread", "turn", "submission"]),
+			conversation: id.optional(),
+			id: z.uuid().optional(),
+			size: z.int().min(1).max(100).optional(),
+			before: z.int().positive().optional(),
+			after: z.int().nonnegative().optional(),
+		}),
 		history,
 		z.strictObject({
 			op: z.literal("entries"),

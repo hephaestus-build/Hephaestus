@@ -31,7 +31,17 @@ public class MentorOperations {
     private final Clock clock;
     private final ObjectMapper json;
 
-    static long account() {
+    public static long position(String cursor) {
+        try {
+            long value = Long.parseLong(cursor);
+            if (value > 0 && Long.toString(value).equals(cursor)) return value;
+        } catch (NumberFormatException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
+    public static long account() {
         return PersonAct.fromPrincipal().requireSelf();
     }
 
@@ -45,13 +55,13 @@ public class MentorOperations {
         });
     }
 
-    static ObjectNode owner(long account, String field) {
+    public static ObjectNode owner(long account, String field) {
         var node = JsonNodeFactory.instance.objectNode();
         node.putObject(field).put("kind", "mentor").put("person", Long.toString(account));
         return node;
     }
 
-    JsonNode inspect(long workspace, ObjectNode query) {
+    public JsonNode inspect(long workspace, ObjectNode query) {
         long account = account();
         return request(
                         workspace,
@@ -63,7 +73,7 @@ public class MentorOperations {
                 .required("value");
     }
 
-    JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
+    public JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
         check(workspace, account);
         var response = runtime.post(op, workspace, "mentor:" + account, "account:" + account, 1, "PERSONAL", key, body);
         check(workspace, account);
@@ -79,14 +89,14 @@ public class MentorOperations {
         return response.required("value");
     }
 
-    ObjectNode cause(String id) {
+    public ObjectNode cause(String id) {
         return json.createObjectNode()
                 .put("source", "app")
                 .put("id", id)
                 .put("at", clock.instant().toString());
     }
 
-    ObjectNode message(ObjectNode cause, String conversation, String text) {
+    public ObjectNode message(ObjectNode cause, String conversation, String text) {
         var msg = json.createObjectNode()
                 .put("sender", Long.toString(account()))
                 .put("revision", "1")
@@ -100,11 +110,11 @@ public class MentorOperations {
 
     public record MentorPositionDTO(long position) {}
 
-    MentorPositionDTO change(long workspace, ObjectNode event) {
+    public MentorPositionDTO change(long workspace, ObjectNode event) {
         return change(workspace, cause(UUID.randomUUID().toString()), event);
     }
 
-    MentorPositionDTO change(long workspace, ObjectNode cause, ObjectNode event) {
+    public MentorPositionDTO change(long workspace, ObjectNode cause, ObjectNode event) {
         return submit(workspace, account(), cause, event);
     }
 
