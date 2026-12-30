@@ -4,6 +4,7 @@ import { useState, type ReactElement } from "react";
 import {
 	cancelReviewMutation,
 	getMyReviewQueryKey,
+	getEvidenceOptions,
 	getMyRunStepOptions,
 	getOwnResultOptions,
 	getReviewQueryKey,
@@ -15,6 +16,8 @@ import type { RunEvent } from "@/api/types.gen";
 import { SheetHistory } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
 import { resultHistory } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
+import { readCoverage } from "@/areas/reviews/admin/workflows/run-evidence";
+import { RunEvidence } from "@/areas/reviews/admin/workflows/RunEvidence";
 import { RunStep, useStepRecords } from "@/areas/reviews/admin/workflows/RunStep";
 import { findStep, stepName, workflowGraph } from "@/areas/reviews/admin/workflows/workflow-graph";
 import { useLiveReview, type LiveReviewAddress } from "@/areas/reviews/hooks/use-live-review";
@@ -38,12 +41,7 @@ import { practiceLevel } from "@/components/practice-vocabulary/practice-profile
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { additionalEvidence } from "@/integrations/citations/CitationEvidence";
-
-/** The open run, check, step or part, as the address holds it. */
-export interface ReviewPlace {
-	step?: string;
-	part?: string;
-}
+import type { ReviewPlace } from "./-review-search";
 
 interface LiveReviewContentProps extends LiveReviewAddress {
 	/** Shown for a review without a workflow run that the reader may see. */
@@ -182,6 +180,14 @@ export function LiveReviewContent({
 								resultId={target.resultId}
 							/>
 						)}
+						{!own && check && current.target !== undefined && (
+							<ReadRecord
+								key={check.id}
+								workspaceSlug={workspaceSlug}
+								run={current.run}
+								target={current.target}
+							/>
+						)}
 						<StoredRecord
 							key={JSON.stringify(selected)}
 							workspaceSlug={workspaceSlug}
@@ -271,6 +277,37 @@ function Delivery({
 				<SheetHistory events={resultHistory(result)} />
 			)}
 		</div>
+	);
+}
+
+/** What the open check read and searched. */
+function ReadRecord({
+	workspaceSlug,
+	run,
+	target,
+}: {
+	workspaceSlug: string;
+	run: string;
+	target: string;
+}) {
+	const evidence = useQuery({
+		...getEvidenceOptions({ path: { workspaceSlug, run, id: target } }),
+		gcTime: 0,
+		staleTime: 0,
+		retry: false,
+	});
+	if (evidence.isPending) {
+		return <p role="status">Loading evidence…</p>;
+	}
+	const detail = evidence.data;
+	return (
+		<RunEvidence
+			coverage={
+				detail?.state === "available" && detail.value !== undefined
+					? readCoverage(detail.value, run, target)
+					: undefined
+			}
+		/>
 	);
 }
 

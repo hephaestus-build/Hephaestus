@@ -2,37 +2,9 @@ import { expect, it } from "vitest";
 import type { RunEvent } from "@/api/types.gen";
 import { readCoverage, stepRecord } from "./run-evidence";
 import { runHistory, runReason } from "./run-history";
-import { interval, practiceState, workflowGraph, comparePractices } from "./workflow-graph";
+import { practiceState, workflowGraph } from "./workflow-graph";
 import { comparison } from "./WorkflowPage";
 
-it("orders failures, current work and unmet practices before the rest", () => {
-	const rows = [
-		{ name: "n/a", id: "5", outcome: "DOES_NOT_APPLY" },
-		{ name: "yes", id: "4", outcome: "MET" },
-		{ name: "no", id: "3", outcome: "NOT_MET" },
-		{ id: "2", name: "active", span: { start: 10, state: "running" } },
-		{ id: "1", name: "lost", span: { start: 0, state: "failed" } },
-	] as const;
-	expect([...rows].sort(comparePractices).map((item) => item.id)).toStrictEqual([
-		"1",
-		"2",
-		"3",
-		"4",
-		"5",
-	]);
-});
-it("places parallel work on one axis and refuses reversed dates", () => {
-	const axis = { start: 5, end: 25 };
-	expect(interval({ start: 10, end: 15, state: "finished" }, axis)).toStrictEqual({
-		left: "25%",
-		width: "25%",
-	});
-	expect(interval({ start: 10, state: "running" }, axis)).toStrictEqual({
-		left: "25%",
-		width: "75%",
-	});
-	expect(interval({ start: 15, end: 10, state: "finished" }, axis)).toBeUndefined();
-});
 it("reads coverage when the request path identifies the run and practice", () => {
 	const read = [{ source: "scripts/check.ts", from: 1, to: 24, revision: "abc" }];
 	const coverage = [{ read, receipts: [] }];

@@ -8,8 +8,8 @@ import { pageHead } from "@/lib/page-title";
 import { useSearchPatch } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
-import type { ReviewPlace } from "./-LiveReviewContent";
-import { ReviewDetailContent, reviewSearch } from "./-review-detail";
+import { ReviewDetailContent } from "./-review-detail";
+import { reviewSearch, type ReviewPlace } from "./-review-search";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
 	head: pageHead("Review"),

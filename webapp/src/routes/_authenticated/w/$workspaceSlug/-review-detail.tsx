@@ -12,16 +12,9 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 
-import { LiveReviewContent, type ReviewPlace } from "./-LiveReviewContent";
+import { LiveReviewContent } from "./-LiveReviewContent";
+import { reviewSearch, type ReviewPlace } from "./-review-search";
 import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
-
-export const reviewSearch = z.object({
-	view: z.literal("workspace").optional(),
-	/** The open workflow run, check or step of the review. */
-	step: z.string().optional(),
-	/** The open part of the reviewed work. */
-	part: z.string().optional(),
-});
 
 interface ReviewTarget {
 	workspaceSlug: string;

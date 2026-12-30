@@ -124,30 +124,3 @@ export function practiceState(closure: string, span?: WorkSpan) {
 	}
 	return span?.state;
 }
-export function practiceOrder(practice: PracticeRun) {
-	const state = practice.state ?? practice.span?.state;
-	if (state === "failed") {
-		return 0;
-	}
-	if (state === "running" || state === "waiting") {
-		return 1;
-	}
-	if (practice.outcome === "NOT_MET") {
-		return 2;
-	}
-	return practice.outcome === "DOES_NOT_APPLY" ? 4 : 3;
-}
-export function comparePractices(a: PracticeRun, b: PracticeRun) {
-	return practiceOrder(a) - practiceOrder(b);
-}
-export function interval(span: WorkSpan, axis: { start: number; end: number }) {
-	const duration = axis.end - axis.start;
-	const end = span.end ?? axis.end;
-	if (duration <= 0 || end < span.start || span.start < axis.start || end > axis.end) {
-		return;
-	}
-	return {
-		left: `${((span.start - axis.start) * 100) / duration}%`,
-		width: `${((end - span.start) * 100) / duration}%`,
-	};
-}

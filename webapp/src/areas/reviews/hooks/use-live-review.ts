@@ -37,7 +37,12 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 	const shown =
 		review === undefined || ("audience" in review && review.audience !== "OPERATIONAL")
 			? []
-			: review.runs.filter((row) => run === undefined || run === row.run);
+			: review.runs.filter(
+					(row) =>
+						(run === undefined || run === row.run) &&
+						// The steps of a conversation are private. An operational reader never reads them.
+						(own || row.kind === "review" || row.kind === "test"),
+				);
 
 	const pages = useQueries({
 		queries: shown.map((row) => ({
