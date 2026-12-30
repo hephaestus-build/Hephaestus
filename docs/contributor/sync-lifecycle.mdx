@@ -202,7 +202,12 @@ GitHub can refuse a token during a separate read of conversation comments on an 
 The server then stores the comments it already read.
 
 If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
-After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+After the last page, GitHub backfill reads partial discussions again, in order of decreasing pull request number.
+The pull request cursor holds `local:discussions` during this step. The checkpoint gives the next pull request number.
+Each batch reads at most `backfill.batch-size` pull requests with their reviews, review threads and conversation comments.
+
+If GitHub reports that the pull request is missing or forbidden, backfill logs the refusal and continues.
+The [repair guide](../admin/activity-history-repair.mdx#run-the-repair) explains how to check these discussions.
 
 The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
 If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.

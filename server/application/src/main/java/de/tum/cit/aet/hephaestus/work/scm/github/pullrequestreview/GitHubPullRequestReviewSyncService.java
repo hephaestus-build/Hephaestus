@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
@@ -182,6 +183,7 @@ public class GitHubPullRequestReviewSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
+                if (startCursor == null && isPullRequestRefused(response)) return SyncResult.abortedError(totalSynced);
                 if (response == null || !response.isValid()) {
                     // Check if this is a NOT_FOUND error (PR deleted from GitHub)
                     if (isNotFoundError(response, "repository.pullRequest")) {
@@ -189,7 +191,7 @@ public class GitHubPullRequestReviewSyncService {
                                 "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                                 safeNameWithOwner,
                                 pullRequest.getNumber());
-                        return SyncResult.completed(totalSynced);
+                        return SyncResult.completedWithWarnings(totalSynced);
                     }
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
                     if (classification != null) {
@@ -279,7 +281,7 @@ public class GitHubPullRequestReviewSyncService {
                             "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                             safeNameWithOwner,
                             pullRequest.getNumber());
-                    return SyncResult.completed(totalSynced);
+                    return SyncResult.completedWithWarnings(totalSynced);
                 }
                 log.error(
                         "Failed to sync reviews: repoName={}, prNumber={}",

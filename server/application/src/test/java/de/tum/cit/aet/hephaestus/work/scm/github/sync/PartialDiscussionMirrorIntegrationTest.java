@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
@@ -61,9 +62,11 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
@@ -190,6 +193,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private GitHubPullRequestSyncService sync;
     private GitHubPullRequestReviewCommentSyncService reviewComments;
     private GitHubHistoricalBackfillService backfill;
+    private final SyncTargetProvider targets = mock(SyncTargetProvider.class);
     private final AtomicBoolean critical = new AtomicBoolean();
     // Whether a transaction was open each time GitHub was asked for the rest of a list.
     private final List<Boolean> askedInTransaction = new ArrayList<>();
@@ -301,10 +305,14 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,
                 coordinator);
+        var scheduler = mock(SyncSchedulerProperties.class);
+        lenient()
+                .when(scheduler.backfill())
+                .thenReturn(new SyncSchedulerProperties.BackfillProperties(true, 1, 100, 60));
         backfill = new GitHubHistoricalBackfillService(
-                context.getBean(SyncTargetProvider.class),
+                targets,
                 context.getBean(BackfillStateProvider.class),
-                context.getBean(SyncSchedulerProperties.class),
+                scheduler,
                 properties,
                 clients,
                 classifier,
@@ -944,6 +952,134 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         Boolean.class,
                         repositoryId))
                 .containsExactly(true, false);
+    }
+
+    @Test
+    void shouldFinishHistoryOnlyAfterTheNextBatchStoresTheMissingReview() {
+        var pull = pullRequest();
+        pull.getReviewThreads().setNodes(List.of());
+        pull.getReviewThreads().setTotalCount(0);
+        pull.getReviewThreads().setPageInfo(page(false, null));
+        pull.getReviews().setTotalCount(1);
+        pull.getReviews().setPageInfo(page(true, "review"));
+        stubPage("GetRepositoryPullRequestsHistorical", pull);
+        stubNoIssues();
+        var reviews = reviewRequest();
+        var unavailable = mock(ClientGraphQlResponse.class);
+        var response = reviewPage();
+        when(reviews.execute()).thenReturn(Mono.just(unavailable)).thenReturn(Mono.just(response));
+
+        runStoredBatch();
+
+        assertThat(storedTarget().isBackfillComplete()).isFalse();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        stubTheSixthThread();
+        stubTheConversation(Mono.just(conversationPage(base + 200, false)));
+        runStoredBatch();
+
+        assertRepaired();
+        verify(client, times(1)).documentName("GetRepositoryPullRequestsHistorical");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT_FOUND", "FORBIDDEN"})
+    void shouldLeaveAnUnavailablePullRequestPartialWithoutBlockingHistory(String type) {
+        seedCompletedHistory();
+        var response = GitHubGraphQlTestResponses.decode("""
+                {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"%s","path":["repository","pullRequest"],"message":"Unavailable"}]}
+                """.formatted(type));
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+
+        runScheduledBatch();
+
+        verify(client).documentName("GetPullRequestReviews");
+        assertThat(storedTarget().isBackfillComplete()).isTrue();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+    }
+
+    @Test
+    void shouldReadPartialDiscussionsOnTheScheduledCheckOfCompletedHistory() {
+        seedCompletedHistory();
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        stubTheConversation(Mono.just(conversationPage(base + 200, false)));
+
+        runScheduledBatch();
+
+        assertRepaired();
+    }
+
+    private void seedCompletedHistory() {
+        pullRequests.recordDiscussionRead(openedPullRequest().getId(), false);
+        var monitor = monitors.findById(monitorId).orElseThrow();
+        monitor.setIssueBackfillHighWaterMark(0);
+        monitor.setIssueBackfillCheckpoint(0);
+        monitor.setPullRequestBackfillHighWaterMark(1);
+        monitor.setPullRequestBackfillCheckpoint(0);
+        monitor.setIssuesSyncedAt(AT.toInstant());
+        monitor.setPullRequestsSyncedAt(AT.toInstant());
+        monitor.setBackfillLastRunAt(AT.toInstant());
+        monitors.saveAndFlush(monitor);
+    }
+
+    private void runScheduledBatch() {
+        var session = mock(SyncTargetProvider.SyncSession.class);
+        when(session.scopeId()).thenReturn(workspaceId);
+        var target = storedTarget();
+        when(session.syncTargets()).thenReturn(List.of(target));
+        when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
+        assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isOne();
+    }
+
+    private SyncTargetProvider.SyncTarget storedTarget() {
+        return context.getBean(SyncTargetProvider.class)
+                .getSyncTargetsForScope(workspaceId)
+                .getFirst();
+    }
+
+    private void runStoredBatch() {
+        assertThat(backfill.runBackfillBatch(storedTarget(), 1, BackfillPageObserver.NOOP))
+                .isTrue();
+    }
+
+    private PullRequest storedPull() {
+        return pullRequests.findByRepositoryIdAndNumber(repositoryId, NUMBER).orElseThrow();
+    }
+
+    private RequestSpec reviewRequest() {
+        var spec = mock(RequestSpec.class);
+        when(client.documentName("GetPullRequestReviews")).thenReturn(spec);
+        when(spec.variable(anyString(), any())).thenReturn(spec);
+        return spec;
+    }
+
+    private ClientGraphQlResponse reviewPage() {
+        var review = new GHPullRequestReview();
+        review.setId("R_" + base);
+        review.setFullDatabaseId(BigInteger.valueOf(base + 500));
+        review.setState(GHPullRequestReviewState.APPROVED);
+        review.setSubmittedAt(AT);
+        review.setCreatedAt(AT);
+        review.setUpdatedAt(AT);
+        review.setBody("Approved");
+        var page = new GHPullRequestReviewConnection();
+        page.setNodes(List.of(review));
+        page.setTotalCount(1);
+        page.setPageInfo(page(false, null));
+        return valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, page);
+    }
+
+    private void assertRepaired() {
+        var pull = storedPull();
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, pull.getId()))
+                .containsExactly("Approved");
+        assertThat(threads.findRecentIdsByPullRequestId(pull.getId(), Pageable.unpaged()))
+                .hasSize(1);
+        assertThat(issueComments(base + 200)).isOne();
+        assertThat(pull.getDiscussionReadWhole()).isTrue();
+        assertThat(storedTarget().isBackfillComplete()).isTrue();
     }
 
     private void stubNoIssues() {

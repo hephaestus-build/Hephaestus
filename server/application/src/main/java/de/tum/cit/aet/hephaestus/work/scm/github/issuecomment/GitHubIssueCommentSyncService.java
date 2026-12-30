@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -147,7 +149,7 @@ public class GitHubIssueCommentSyncService {
      * @param startCursor the pagination cursor to start from (from embedded comments)
      * @return number of additional comments synced
      */
-    public SyncResult syncRemainingComments(Long scopeId, Issue issue, String startCursor) {
+    public SyncResult syncRemainingComments(Long scopeId, Issue issue, @Nullable String startCursor) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
                     "Skipped remaining comment sync: reason=issueOrRepositoryNull, issueId={}",
@@ -219,6 +221,8 @@ public class GitHubIssueCommentSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
+                if (isPullRequest && startCursor == null && isPullRequestRefused(response))
+                    return SyncResult.abortedError(0);
                 if (response == null || !response.isValid()) {
                     if (isNotFoundError(response, parentPath)) {
                         log.debug(
@@ -340,7 +344,7 @@ public class GitHubIssueCommentSyncService {
                 safeNameWithOwner,
                 issue.getNumber(),
                 totalSynced);
-        if (deletedFromGitHub) {
+        if (deletedFromGitHub && !isPullRequest) {
             return SyncResult.completed(totalSynced);
         }
         return SyncResult.ofListRead(hasMore, rateLimited, totalSynced);

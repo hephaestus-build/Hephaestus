@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
@@ -601,7 +602,7 @@ public class GitHubPullRequestReviewCommentSyncService {
      * @param startCursor the pagination cursor to start from (from embedded threads)
      * @return number of additional comments synced
      */
-    public SyncResult syncRemainingThreads(Long scopeId, PullRequest pullRequest, String startCursor) {
+    public SyncResult syncRemainingThreads(Long scopeId, PullRequest pullRequest, @Nullable String startCursor) {
         if (pullRequest == null) {
             log.warn("Skipped remaining thread sync: reason=prIsNull");
             return SyncResult.completed(0);
@@ -672,6 +673,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
+                if (startCursor == null && isPullRequestRefused(graphQlResponse)) return SyncResult.abortedError(0);
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(
                             "Received invalid GraphQL response: repoName={}, prNumber={}, errors={}",
@@ -725,7 +727,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                         "Skipped remaining thread sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                         safeNameWithOwner,
                         pullRequest.getNumber());
-                read = SyncResult.completed(0);
+                read = SyncResult.completedWithWarnings(0);
             } else {
                 log.error(
                         "Failed to sync remaining threads: repoName={}, prNumber={}",

@@ -76,6 +76,16 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             "SELECT COUNT(p) > 0 FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL AND (p.discussionReadWhole = FALSE OR p.discussionReadWhole IS NULL)")
     boolean existsUnfinishedDiscussionRead(@Param("repositoryId") long repositoryId);
 
+    @WorkspaceAgnostic("GitHub backfill reads shared discussions of the monitored repository")
+    @Query("""
+            SELECT p FROM PullRequest p JOIN FETCH p.repository
+            WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+                AND p.discussionReadWhole = FALSE AND p.number <= :checkpoint
+            ORDER BY p.number DESC
+            """)
+    List<PullRequest> findPartialDiscussions(
+            @Param("repositoryId") long repositoryId, @Param("checkpoint") int checkpoint, Limit limit);
+
     /** The same, among work this workspace monitors that a sync wrote since {@code since}. */
     @Query("""
             SELECT COUNT(p) > 0 FROM PullRequest p
