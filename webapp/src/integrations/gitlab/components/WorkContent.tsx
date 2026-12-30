@@ -6,6 +6,7 @@ import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffSta
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
 import { asDate, durationBetween } from "@/lib/dates";
+import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
@@ -22,8 +23,9 @@ export interface WorkContentProps {
 }
 
 export function WorkContent({ detail, level }: WorkContentProps) {
-	const { checks, reviewDecision, pipelineUrl, commitUrl } = detail.work;
-	const { checkRuns, changedFiles, additions, deletions } = detail;
+	const { checks, reviewDecision } = detail.work;
+	const { checkRuns, changedFiles, additions, deletions, pipelineUrl, headSha, commitUrl } = detail;
+	const showHead = hasText(headSha) && headSha !== checkRuns?.sha;
 	const hasChanges =
 		changedFiles !== undefined || additions !== undefined || deletions !== undefined;
 	let pipeline = checks && adapter.state("scm.check_rollup", checks);
@@ -38,8 +40,13 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 		<ScmContent
 			detail={detail}
 			level={level}
-			renderAuthor={({ id, login, title }) => (
-				<GitLabIdentity register="compact" actor={{ id, name: title ?? login, handle: login }} />
+			renderAuthor={({ id, login, title, avatarUrl, url }) => (
+				<ProviderLink href={url}>
+					<GitLabIdentity
+						register="compact"
+						actor={{ id, name: title ?? login, handle: login, avatarUrl: address(avatarUrl)?.href }}
+					/>
+				</ProviderLink>
 			)}
 			renderBranch={(name) => (
 				<GitLabReference value={{ kind: "branch", name }} register="compact" />
@@ -54,7 +61,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			}
 			review={decision && <Badge value={decision} register="native" />}
 		>
-			{detail.work.type === "PULL_REQUEST" && (hasChanges || checkRuns) ? (
+			{detail.work.type === "PULL_REQUEST" && (hasChanges || checkRuns || showHead) ? (
 				<div className={cn(css.base, css.stack)}>
 					{hasChanges && (
 						<div className={css.row}>
@@ -67,7 +74,23 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 							<GitLabDiffStat additions={additions} deletions={deletions} />
 						</div>
 					)}
-					{checkRuns && <PipelineJobs checkRuns={checkRuns} commitUrl={commitUrl} />}
+					{showHead && (
+						<div className={css.row}>
+							<b>Latest commit</b>
+							<ProviderLink href={commitUrl}>
+								<GitLabReference
+									value={{ kind: "commit", sha: headSha.slice(0, 8) }}
+									register="compact"
+								/>
+							</ProviderLink>
+						</div>
+					)}
+					{checkRuns && (
+						<PipelineJobs
+							checkRuns={checkRuns}
+							commitUrl={headSha === checkRuns.sha ? commitUrl : undefined}
+						/>
+					)}
 				</div>
 			) : null}
 		</ScmContent>
@@ -114,7 +137,7 @@ function PipelineJobs({
 								<Badge value={status} register="compact" />
 								<span className={cn(css.grow, css.row)}>
 									{hasText(job.group) && <bdi className={css.subtle}>{job.group}</bdi>}
-									<ProviderLink href={job.href}>
+									<ProviderLink href={job.url}>
 										<bdi>{job.name}</bdi>
 									</ProviderLink>
 								</span>

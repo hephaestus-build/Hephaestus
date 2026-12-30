@@ -57,7 +57,7 @@ const checkRuns = {
 			finished: true,
 			startedAt: minutesBefore(9),
 			finishedAt: minutesBefore(6),
-			href: "https://code.example.org/atlas/web/-/jobs/817",
+			url: "https://code.example.org/atlas/web/-/jobs/817",
 		},
 		{ name: "map routes", group: "test", state: "failed", finished: true },
 		{
@@ -73,10 +73,14 @@ const latest = {
 	...detail,
 	work: {
 		...detail.work,
-		commitUrl:
-			"https://code.example.org/atlas/web/-/commit/a1b2c3d4e5f6789012345678901234567890abcd",
-		pipelineUrl: "https://code.example.org/atlas/web/-/pipelines/492",
+		author: {
+			...work.author,
+			reference: { ...work.author.reference, url: "https://code.example.org/sam-l" },
+		},
 	},
+	headSha: checkRuns.sha,
+	commitUrl: "https://code.example.org/atlas/web/-/commit/a1b2c3d4e5f6789012345678901234567890abcd",
+	pipelineUrl: "https://code.example.org/atlas/web/-/pipelines/492",
 	additions: 64,
 	deletions: 0,
 	changedFiles: 3,
@@ -98,16 +102,20 @@ export const MergeRequest = meta.story({
 export const PipelineJobs = meta.story({
 	args: { detail: latest },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Sam Lee/u })).toHaveAttribute(
+			"href",
+			latest.work.author.reference.url,
+		);
 		await expect(canvas.getByText("3 files")).toBeVisible();
 		await expect(canvas.getByText("+64")).toBeVisible();
 		await expect(canvas.getByText("−0")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^Pipeline running/u })).toHaveAttribute(
 			"href",
-			latest.work.pipelineUrl,
+			latest.pipelineUrl,
 		);
 		await expect(canvas.getByRole("link", { name: /^a1b2c3d4/u })).toHaveAttribute(
 			"href",
-			latest.work.commitUrl,
+			latest.commitUrl,
 		);
 		await expect(canvas.getByRole("link", { name: /^compile/u })).toHaveAttribute(
 			"href",
@@ -118,6 +126,22 @@ export const PipelineJobs = meta.story({
 		await expect(canvas.getByText("Running")).toBeVisible();
 		await expect(canvas.getAllByText("map routes")).toHaveLength(2);
 		await expect(canvas.queryByRole("link", { name: /^map routes/u })).toBeNull();
+	},
+});
+export const EarlierJobs = meta.story({
+	args: {
+		detail: {
+			...latest,
+			checkRuns: { ...checkRuns, sha: "eff06210e5f6789012345678901234567890abcd" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^a1b2c3d4/u })).toHaveAttribute(
+			"href",
+			latest.commitUrl,
+		);
+		await expect(canvas.getByText("eff06210")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /^eff06210/u })).toBeNull();
 	},
 });
 export const IncompleteJobs = meta.story({
