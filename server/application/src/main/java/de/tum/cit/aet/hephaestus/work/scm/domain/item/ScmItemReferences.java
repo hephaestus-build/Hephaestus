@@ -39,6 +39,10 @@ class ScmItemReferences implements ItemReferenceSource {
                 .filter(item -> item.workspaceId() == workspaceId && ScmItemEvents.ALL.contains(item.kind()))
                 .map(ItemRef::itemId)
                 .toList();
+        return readIds(workspaceId, accountId, ids, currentOnly);
+    }
+
+    Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
         if (ids.isEmpty()) return Map.of();
         var rows = queries.references(workspaceId, ids, ScmItemAccess.KINDS);
         if (rows.isEmpty()) return Map.of();

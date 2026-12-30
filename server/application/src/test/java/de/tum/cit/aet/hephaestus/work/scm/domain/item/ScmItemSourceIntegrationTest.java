@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
+import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -375,6 +376,49 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(large.cost().statements()).isEqualTo(small.cost().statements());
         jdbc.update("UPDATE repository_to_monitor SET unavailable_since=now() WHERE workspace_id=?", workspace);
         assertThat(references.references(workspace, 73L, files)).isEmpty();
+    }
+
+    @Autowired
+    private ScmLinkedWork linked;
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRequireBothImportsForTheClosingLinkAndTheActivityFlag(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pull = recordedPullRequest(fixture);
+        long workspace = pull.workspaceId();
+        long pullId = Objects.requireNonNull(pull.sourceId());
+        var issue = progressIssue(fixture, 74, null);
+        long issueId = Objects.requireNonNull(issue.getId());
+        var target =
+                writer.upsert(new ItemRegistration(workspace, ScmItemEvents.ISSUE, issueId, pull.parentId(), null));
+        confirmPublic(workspace);
+        var names = references.references(workspace, 73L, List.of(pull, target));
+        var change = (ProviderReference.Visible) Objects.requireNonNull(names.get(pull.itemId()));
+        var task = (ProviderReference.Visible) Objects.requireNonNull(names.get(target.itemId()));
+        Map<Long, ProviderReference> requested = Map.of(pullId, change, issueId, task);
+        assertThat(linked.resolve(workspace, 73L, requested))
+                .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false));
+        jdbc.update("INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)", pullId, issueId);
+        var both = linked.resolve(workspace, 73L, requested);
+        assertThat(both)
+                .containsEntry(pullId, new ScmLinkedWork.Resolved(pull.itemId(), true))
+                .containsEntry(issueId, new ScmLinkedWork.Resolved(target.itemId(), true));
+        var edges = linked.related(pull, 73L, change, "e".repeat(40), 10);
+        assertThat(edges).singleElement().satisfies(edge -> {
+            assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSES);
+            assertThat(edge.item().id()).isEqualTo(Long.toString(target.itemId()));
+        });
+        assertThat(linked.related(target, 73L, task, null, 10))
+                .singleElement()
+                .satisfies(edge -> assertThat(edge.kind()).isEqualTo(WorkRelationKind.CLOSED_BY));
+        assertThat(linked.related(pull, 73L, change, "d".repeat(40), 10)).isEmpty();
+        assertThat(writer.remove(workspace, target.itemId(), Instant.now())).isTrue();
+        assertThat(linked.related(pull, 73L, change, "e".repeat(40), 10)).isEmpty();
+        assertThat(linked.resolve(workspace, 73L, requested))
+                .containsExactlyEntriesOf(Map.of(pullId, new ScmLinkedWork.Resolved(pull.itemId(), false)));
     }
 
     @Test

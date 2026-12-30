@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -137,6 +138,30 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             @Param("ids") List<Long> ids,
             @Param("kinds") KindNames kinds,
             @Param("providers") List<String> providers);
+
+    record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
+
+    /** A stored edge names two mirror rows. Each must still have its own active import on this connection. */
+    @NativeQuery("""
+        SELECT root.id AS item_id,root.source_id,peer.id AS peer_id
+        FROM item root
+        LEFT JOIN LATERAL (
+            SELECT link.issue_id AS target, :issue AS kind
+            FROM pull_request_closing_issue link
+            WHERE root.kind=:pull AND link.pull_request_id=root.source_id
+            UNION ALL
+            SELECT link.pull_request_id, :pull
+            FROM pull_request_closing_issue link
+            WHERE root.kind=:issue AND link.issue_id=root.source_id
+        ) edge ON true
+        LEFT JOIN item peer ON peer.workspace_id=root.workspace_id AND peer.connection_id=root.connection_id
+            AND peer.source_tool=root.source_tool AND peer.kind=edge.kind AND peer.source_id=edge.target
+            AND peer.removed_at IS NULL
+        WHERE root.workspace_id=:workspaceId AND root.source_id=ANY(CAST(:ids AS bigint[]))
+            AND root.kind IN (:pull,:issue) AND root.removed_at IS NULL AND root.connection_id IS NOT NULL
+        ORDER BY root.id,peer.id DESC
+        """)
+    List<ClosingLink> closingLinks(long workspaceId, Long[] ids, String pull, String issue);
 
     /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
     @Query(value = """
