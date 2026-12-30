@@ -1,11 +1,11 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
-import { Mark } from "@/integrations/github/components/Mark";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
 import { people } from "./people";
-import { pullRequest, repository, team } from "./vocabulary";
+import { tool } from "./tool";
 
 export const adapter = {
+	...tool,
 	people,
 	reviewSections: {
 		requests: "Review requested",
@@ -48,18 +48,8 @@ export const adapter = {
 			],
 		},
 	],
-	provider: "GITHUB",
-	publicHost: "github.com",
 	scopeKind: "scm.repository",
 	places: "Repositories",
-	name: "GitHub",
-	mark: Mark,
-	nouns: new Map([
-		["scm.team", team],
-		["scm.pull_request", pullRequest],
-		["scm.repository", repository],
-	]),
-	order: 0,
 	artwork: async (): Promise<Artwork> => {
 		const { adapter: artwork } = await import("./artwork");
 		return artwork;

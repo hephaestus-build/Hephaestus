@@ -1,3 +1,3 @@
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
-export const membership = `${adapter.name} group`;
+export const membership = `${tool.name} group`;

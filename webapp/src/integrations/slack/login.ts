@@ -1,11 +1,11 @@
 import type { LoginSettings } from "@/integrations/login";
 import { openIdScopes } from "@/integrations/openid-scopes";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const login = {
 	type: "SLACK",
-	name: adapter.name,
-	mark: adapter.mark,
+	name: tool.name,
+	mark: tool.mark,
 	choice: { order: 3, label: "Slack (connect only)" },
 	workspaceId: true,
 	slackSettings: true,
