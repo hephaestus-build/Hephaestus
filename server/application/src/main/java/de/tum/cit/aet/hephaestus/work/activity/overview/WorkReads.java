@@ -194,6 +194,9 @@ public class WorkReads {
                 start(earlier == null ? query : earlier),
                 end(query));
         var start = query.day("from");
+        var asking = persons(accountId, query);
+        // Of a person whom this reader cannot see, not even that there is no work is told.
+        boolean named = asking == null || !found.rows().isEmpty() || seen(workspaceId, accountId, asking);
         boolean dated = by.contains("day") || by.contains("week");
         // Without a number, a group that only the period before has says nothing.
         var all = WorkActivity.groups(found.rows(), by, start, query.day("to"), earlier != null).stream()
@@ -247,7 +250,7 @@ public class WorkReads {
                 now,
                 start,
                 query.day("to"),
-                one && knows.test(query.all("type").getFirst())
+                one && named && knows.test(query.all("type").getFirst())
                         ? new WorkCountDTO(
                                 WorkActivity.items(Objects.requireNonNull(split.get(false))),
                                 query.text(),
@@ -350,7 +353,8 @@ public class WorkReads {
                                             ? null
                                             : group.latest().getFirst().at(),
                                     null,
-                                    group.oldest(),
+                                    // How long the work of one person waits is no number to show (ADR 0202 rule 3).
+                                    query.has("person") ? null : group.oldest(),
                                     latest(
                                             shown,
                                             group.latest(),

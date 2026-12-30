@@ -411,7 +411,7 @@ class WorkItemRowRepository {
             var users = new HashSet<Long>();
             for (var row : rows) if (row[person] != null) users.add(Long.valueOf((String) row[person]));
             accounts = people(reader, users);
-            personKeys = keysOf(reader.workspaceId(), accounts);
+            personKeys = keysOf(reader, accounts);
         }
         // Two accounts of one member make one group.
         var groups = new LinkedHashMap<Map<String, String>, Group>();
@@ -595,8 +595,8 @@ class WorkItemRowRepository {
             Objects.requireNonNull(users.get(Objects.requireNonNull(connections.get(number(row[0])))))
                     .add(number(row[2]));
         }
-        var peopleByConnection = accounts.accounts(workspaceId, users);
-        var personKeys = keysOf(workspaceId, anyConnection(peopleByConnection));
+        var peopleByConnection = accounts.accounts(workspaceId, reader.accountId(), users);
+        var personKeys = keysOf(reader, anyConnection(peopleByConnection));
         var previews = references.preview(workspaceId, reader.accountId(), refs);
         var result = new ArrayList<WorkItemRowDTO>();
         for (var row : rows) {
@@ -655,7 +655,7 @@ class WorkItemRowRepository {
         var proposed = new HashSet<>(accounts.linked(reader.workspaceId(), numbers(MEMBER, asked)));
         proposed.addAll(numbers(ACCOUNT, asked));
         var users = new HashSet<Long>();
-        keysOf(reader.workspaceId(), people(reader, proposed)).forEach((user, key) -> {
+        keysOf(reader, people(reader, proposed)).forEach((user, key) -> {
             if (asked.contains(key)) users.add(user);
         });
         return filter.with(users);
@@ -673,6 +673,7 @@ class WorkItemRowRepository {
     private Map<Long, Person> people(Admitted reader, Set<Long> users) {
         return anyConnection(accounts.accounts(
                 reader.workspaceId(),
+                reader.accountId(),
                 reader.grants().keySet().stream()
                         .map(Source::connectionId)
                         .distinct()
@@ -685,8 +686,8 @@ class WorkItemRowRepository {
         return result;
     }
 
-    private Map<Long, String> keysOf(long workspaceId, Map<Long, Person> people) {
-        var standing = keys.standing(workspaceId, people.values());
+    private Map<Long, String> keysOf(Admitted reader, Map<Long, Person> people) {
+        var standing = keys.standing(reader.workspaceId(), people.values(), reader.accountId());
         var result = new HashMap<Long, String>();
         people.forEach((user, account) -> {
             var key = standing.key(account);
