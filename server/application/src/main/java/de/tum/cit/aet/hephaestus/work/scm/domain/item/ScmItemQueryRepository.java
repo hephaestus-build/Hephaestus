@@ -140,38 +140,58 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
     @Query(value = """
-            SELECT i.id, i.kind, i.source_id, root.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
-                CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
-                w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
-                CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
-                w.deleted_at IS NOT NULL AS deleted
-            FROM item i
-            LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL
-            LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
-                AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
-            LEFT JOIN issue w ON w.id=CASE WHEN i.kind=:#{#kinds.review()} THEN review.pull_request_id
-                WHEN i.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN i.source_id END
-            JOIN item root ON root.workspace_id=i.workspace_id AND root.kind=:#{#kinds.repository()}
-                AND root.parent_id IS NULL AND root.removed_at IS NULL
-                AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
-                    WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
-                AND root.connection_id=i.connection_id
-            JOIN repository r ON r.id=root.source_id
-            JOIN
-            """ + ACTIVE_MONITORS + """
-            monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
-                AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id
-            WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
-                AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
-                  OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
-                    (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
-                    OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
-                    OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
-                        AND review.provider_id=w.provider_id))))
-            """, nativeQuery = true)
+        SELECT i.id, i.kind, i.source_id, root.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
+            CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
+            w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
+            CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
+            w.deleted_at IS NOT NULL AS deleted,
+            coalesce(w.authored_text_erased,false) OR coalesce(review.authored_text_erased,false) AS erased,
+            CASE i.kind WHEN :#{#kinds.repository()} THEN coalesce(r.updated_at,r.created_at)
+                WHEN :#{#kinds.review()} THEN review.submitted_at
+                ELSE coalesce(w.updated_at,w.created_at) END AS activity_at,
+            CASE i.kind WHEN :#{#kinds.review()} THEN 'SUBMITTED'
+                WHEN :#{#kinds.repository()} THEN CASE WHEN r.updated_at IS NULL THEN 'CREATED' ELSE 'UPDATED' END
+                ELSE CASE WHEN w.updated_at IS NULL THEN 'CREATED' ELSE 'UPDATED' END END AS activity_kind,
+            CASE i.kind WHEN :#{#kinds.review()} THEN review.commit_id
+                WHEN :#{#kinds.pullRequest()} THEN w.head_ref_oid END AS revision
+        FROM item i
+        LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL
+        LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
+            AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
+            AND parent.connection_id=i.connection_id
+        LEFT JOIN issue w ON w.id=CASE WHEN i.kind=:#{#kinds.review()} THEN review.pull_request_id
+            WHEN i.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN i.source_id END
+        JOIN item root ON root.workspace_id=i.workspace_id AND root.kind=:#{#kinds.repository()}
+            AND root.parent_id IS NULL AND root.removed_at IS NULL
+            AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
+                WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
+            AND root.connection_id=i.connection_id
+        JOIN repository r ON r.id=root.source_id
+        JOIN
+        """ + ACTIVE_MONITORS + """
+        monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
+            AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id
+        WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
+            AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
+              OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
+                (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
+                OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
+                OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
+                    AND review.provider_id=w.provider_id))))
+        """, nativeQuery = true)
     List<ReferenceRow> references(long workspaceId, List<Long> ids, KindNames kinds);
 
     interface ReferenceRow {
+        @Nullable
+        Instant getActivityAt();
+
+        String getActivityKind();
+
+        @Nullable
+        String getRevision();
+
+        boolean getErased();
+
         long getConnectionId();
 
         long getId();

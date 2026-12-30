@@ -2741,7 +2741,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         pull.setHtmlUrl(fixture.repository().getHtmlUrl()
                 + (type == IdentityProviderType.GITHUB ? "/pull/21" : "/-/merge_requests/21"));
         pull.setCreatedAt(Instant.now());
-        pull.setUpdatedAt(Instant.now());
+        pull.setUpdatedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         pull.setHeadRefOid("a".repeat(40));
         pull.setBaseRefOid("b".repeat(40));
         pull.setHeadRefName("topic");
@@ -2753,6 +2753,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
 
         confirmPublic(workspaceId);
+        var preview = Objects.requireNonNull(
+                references.preview(workspaceId, 73L, List.of(item)).get(item.itemId()));
+        assertThat(preview.revision()).isEqualTo(pull.getHeadRefOid());
+        assertThat(preview.lastActivityAt()).isEqualTo(pull.getUpdatedAt());
         var reader =
                 Jwt.withTokenValue("member").header("alg", "none").subject("73").build();
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(reader));
