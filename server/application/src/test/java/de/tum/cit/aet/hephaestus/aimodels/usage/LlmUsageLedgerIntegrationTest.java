@@ -1018,6 +1018,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new BigDecimal("4.44")));
             LlmUsageEvent after = reload(original.getId());
             var spent = budgets.read(workspace.getId()).instance().spent();
+            var decision = budgetService.decide(workspace.getId());
 
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(worklist).extracting(UnpricedLedgerRow::id).doesNotContain(original.getId());
@@ -1041,10 +1042,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 softly.assertThat(after.getFundingSource()).isEqualTo(UsageFundingSource.INSTANCE);
                 softly.assertThat(after.getOccurredAt()).isEqualTo(original.getOccurredAt());
                 softly.assertThat(spent).isEqualByComparingTo(priced ? "3.00" : "0");
-                softly.assertThat(headroom.instanceHasUnpricedSpend()).isEqualTo(!priced);
-                softly.assertThat(headroom.decide().instanceFunded())
+                softly.assertThat(decision.instanceFunded())
                         .isEqualTo(priced ? LlmBudgetBlockReason.NONE : LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
-                softly.assertThat(headroom.decide().workspaceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
+                softly.assertThat(decision.workspaceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
             });
         }
 
