@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -11,13 +10,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -25,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class MentorHistory implements MentorContent, MentorAccountErasure, WorkspacePurgeContributor {
     private final MentorAbsorption absorption;
-    private final ObjectProvider<RuntimeClient> clients;
+    private final MentorRuntime runtime;
     private final WorkspaceMemberships memberships;
     private final MembershipPageQuery people;
     private final ApplicationEventPublisher events;
@@ -36,7 +32,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
         for (long workspace : memberships.workspaceIds(accountId)) {
             if (!people.isCurrentMember(workspace, accountId)) continue;
             absorption.check(workspace, accountId);
-            var client = requireClient();
+            var client = runtime.requireClient();
             String cursor = null;
             do {
                 var body = MentorOperations.owner(accountId, "owner")
@@ -89,17 +85,11 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
             events.publishEvent(new EraseHistory(workspaceId, account));
     }
 
-    private RuntimeClient requireClient() {
-        var client = clients.getIfAvailable();
-        if (client == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-        return client;
-    }
-
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void erase(EraseHistory event) {
         long account = event.accountId();
         var body = MentorOperations.owner(account, "owner").put("op", "erase").put("generation", 1);
-        var reply = requireClient()
+        var reply = runtime.requireClient()
                 .post("control", event.workspaceId(), "mentor:" + account, "system", 1, "PERSONAL", "erase", body);
         if (!reply.required("ok").asBoolean()
                 || !"canceled".equals(reply.required("value").required("state").asString()))

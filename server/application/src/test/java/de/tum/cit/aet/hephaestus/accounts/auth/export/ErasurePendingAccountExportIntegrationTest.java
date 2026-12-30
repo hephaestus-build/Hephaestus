@@ -45,7 +45,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -59,8 +58,8 @@ import tools.jackson.databind.ObjectMapper;
  * <p>The teammate's feedback comes from a review whose evidence copied the erased developer's data, as the erasure
  * selects it. The teammate's other feedback names no one else.
  */
-@Import(EmptyMentorHistory.class)
-class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements EmptyMentorHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
     private static final String PIECE = "Posted on the merge request.";

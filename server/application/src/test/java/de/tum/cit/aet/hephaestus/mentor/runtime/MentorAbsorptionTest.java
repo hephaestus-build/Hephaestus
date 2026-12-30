@@ -31,7 +31,7 @@ class MentorAbsorptionTest {
         when(memberships.workspaceIds(7)).thenReturn(List.of(11L));
         var events = new ArrayList<>();
         var publications = mock(EventPublicationStore.class);
-        var listener = new MentorAbsorption(clients, memberships, events::add, publications);
+        var listener = new MentorAbsorption(new MentorRuntime(clients), memberships, events::add, publications);
         listener.absorb(7, 9);
         var transfer = new MentorAbsorption.Transfer(11, 9, 7);
         assertThat(events).containsExactly(transfer);
@@ -44,7 +44,7 @@ class MentorAbsorptionTest {
         assertThatThrownBy(() -> listener.check(11, 7)).isInstanceOf(ResponseStatusException.class);
         var people = mock(MembershipPageQuery.class);
         when(people.isCurrentMember(11, 7)).thenReturn(true);
-        var history = new MentorHistory(listener, clients, memberships, people, events::add);
+        var history = new MentorHistory(listener, new MentorRuntime(clients), memberships, people, events::add);
         assertThatThrownBy(() -> history.sections(7, new JsonMapper())).isInstanceOf(ResponseStatusException.class);
         history.eraseAccount(7);
         assertThat(events).containsExactly(transfer, new MentorHistory.EraseHistory(11, 7));
@@ -56,7 +56,7 @@ class MentorAbsorptionTest {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("runtime", runtime);
         var listener = new MentorAbsorption(
-                beans.getBeanProvider(RuntimeClient.class),
+                new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
                 mock(WorkspaceMemberships.class),
                 mock(ApplicationEventPublisher.class),
                 mock(EventPublicationStore.class));

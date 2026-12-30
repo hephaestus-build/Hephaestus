@@ -77,7 +77,6 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -118,8 +117,7 @@ import tools.jackson.databind.json.JsonMapper;
  * administrators may call it.
  */
 @Tag("integration")
-@Import(EmptyMentorHistory.class)
-class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
+class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     private static final String BOARD = "BOARDCANARY7Q2X";
     private static final String TWIN = "TWINCANARY4K9W";
     /** What the twin's observations and problems say. It holds {@link #TWIN}; the feedback's own words hold only that. */

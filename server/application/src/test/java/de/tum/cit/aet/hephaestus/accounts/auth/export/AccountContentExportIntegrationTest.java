@@ -38,15 +38,13 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import(EmptyMentorHistory.class)
-class AccountContentExportIntegrationTest extends BaseIntegrationTest {
+class AccountContentExportIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String CARD_WORDS = "Name each test after the behaviour it checks.";
 

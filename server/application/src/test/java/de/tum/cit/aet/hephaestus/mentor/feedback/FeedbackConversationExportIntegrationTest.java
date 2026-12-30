@@ -18,7 +18,6 @@ import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -27,8 +26,7 @@ import tools.jackson.databind.JsonNode;
  * the account, not from the receipt. So a redaction of the answer, or of its show_feedback result, leaves none in a
  * later export, and expires the ready export that holds them.
  */
-@Import(EmptyMentorHistory.class)
-class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest {
+class FeedbackConversationExportIntegrationTest extends AbstractFeedbackIntegrationTest implements EmptyMentorHistory {
     @Autowired
     AccountExportService exports;
 

@@ -53,7 +53,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,8 +64,7 @@ import tools.jackson.databind.ObjectMapper;
  * to an answer that used their data, expires a ready export and never lets an export in flight publish the erased
  * words, whichever transaction takes the export row first.
  */
-@Import(EmptyMentorHistory.class)
-class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
+class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
 
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String ERASED = "Alex reviewed the API.";

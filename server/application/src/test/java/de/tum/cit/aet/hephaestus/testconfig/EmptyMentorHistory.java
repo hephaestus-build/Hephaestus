@@ -5,21 +5,28 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** These export fixtures store data in PostgreSQL and have no workerd objects. */
-@TestConfiguration(proxyBeanMethods = false)
-public class EmptyMentorHistory {
-    @Bean
-    RuntimeClient exportRuntime(ObjectMapper mapper, MembershipPageQuery people) {
+public interface EmptyMentorHistory {
+    @BeforeEach
+    default void emptyMentorHistory(
+            @Autowired MentorRuntime runtime,
+            @Autowired ObjectProvider<RuntimeClient> clients,
+            @Autowired ObjectMapper mapper,
+            @Autowired MembershipPageQuery people) {
+        if (clients.getIfAvailable() != null) return;
         var client = mock(RuntimeClient.class);
         when(client.post(
                         eq("control"),
@@ -43,6 +50,6 @@ public class EmptyMentorHistory {
                     {"ok":true,"value":{"state":"finished","rows":[]}}
                     """);
                 });
-        return client;
+        doReturn(client).when(runtime).requireClient();
     }
 }

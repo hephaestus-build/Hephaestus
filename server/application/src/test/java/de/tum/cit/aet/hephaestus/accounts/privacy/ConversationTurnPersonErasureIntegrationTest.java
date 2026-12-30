@@ -70,7 +70,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -87,8 +86,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * A person erasure and the Hephaestus turns of another member that run while it fails and resumes: what {@code fetch_context}
  * copied of the person before the last step must not stay.
  */
-@Import(EmptyMentorHistory.class)
-class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
+class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 

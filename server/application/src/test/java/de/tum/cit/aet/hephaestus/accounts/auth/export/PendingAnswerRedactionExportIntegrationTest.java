@@ -36,7 +36,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,8 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  * redacts every answer after a tool result that can copy anyone's data. The teammate's feedback from that review is
  * frozen; the teammate's other feedback is not.
  */
-@Import(EmptyMentorHistory.class)
-class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceIntegrationTest
+        implements EmptyMentorHistory {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
     private static final String OWN = "Name each test after the behaviour it checks.";

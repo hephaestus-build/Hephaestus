@@ -37,7 +37,6 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -48,8 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import(EmptyMentorHistory.class)
-class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
+class PersonalGoalIntegrationTest extends RealAuthIntegrationTest implements EmptyMentorHistory {
     private static final String GOAL = "/user/personal-goal";
     private static final String WORDS = "Give more specific review feedback.";
     private static final String EDIT = "Explain the reason for one review comment.";

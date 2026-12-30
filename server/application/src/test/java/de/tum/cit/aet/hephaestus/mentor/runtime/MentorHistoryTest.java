@@ -26,7 +26,8 @@ class MentorHistoryTest {
         var memberships = mock(WorkspaceMemberships.class);
         var people = mock(MembershipPageQuery.class);
         var events = new ArrayList<>();
-        var history = new MentorHistory(mock(MentorAbsorption.class), clients, memberships, people, events::add);
+        var history = new MentorHistory(
+                mock(MentorAbsorption.class), new MentorRuntime(clients), memberships, people, events::add);
         when(memberships.workspaceIds(7)).thenReturn(List.of(11L, 12L));
         when(people.isCurrentMember(11, 7)).thenReturn(true);
         when(people.accountIdsEverJoined(12)).thenReturn(List.of(7L, 8L));
@@ -55,7 +56,8 @@ class MentorHistoryTest {
         var memberships = mock(WorkspaceMemberships.class);
         var people = mock(MembershipPageQuery.class);
         var events = new ArrayList<>();
-        var history = new MentorHistory(mock(MentorAbsorption.class), clients, memberships, people, events::add);
+        var history = new MentorHistory(
+                mock(MentorAbsorption.class), new MentorRuntime(clients), memberships, people, events::add);
         when(memberships.workspaceIds(7)).thenReturn(List.of(11L, 12L));
         when(people.isCurrentMember(11, 7)).thenReturn(true);
         var mapper = new JsonMapper();

@@ -51,7 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -60,8 +59,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What staff and the reviewed person read of the steps of a review, on work that Hephaestus may really read. */
-@Import(EmptyMentorHistory.class)
-class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
+class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements EmptyMentorHistory {
     private static final String WORDS = "SENTINEL_WORDS_OF_THE_WORK";
 
     @Autowired

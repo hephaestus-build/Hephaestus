@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -24,7 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class MentorAbsorption implements AccountAbsorptionContributor {
-    private final ObjectProvider<RuntimeClient> clients;
+    private final MentorRuntime runtime;
     private final WorkspaceMemberships memberships;
     private final ApplicationEventPublisher events;
     private final EventPublicationStore publications;
@@ -47,8 +45,7 @@ public class MentorAbsorption implements AccountAbsorptionContributor {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void transfer(Transfer transfer) {
-        var client = clients.getIfAvailable();
-        if (client == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        var client = runtime.requireClient();
         String source = Long.toString(transfer.source());
         var body = MentorOperations.owner(transfer.target(), "owner")
                 .put("op", "absorb")
