@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
@@ -49,6 +50,7 @@ class SlackChannelReaders implements ChannelReaders {
     private final SlackThreadRepository threads;
     private final GitProviderRegistry providers;
     private final AccountIdentityQuery identities;
+    private final AccountMembershipQuery memberships;
     private final SlackParticipantConsentGate consent;
     private final SlackMessageService slack;
     private final TransactionOperations transactions;
@@ -149,7 +151,11 @@ class SlackChannelReaders implements ChannelReaders {
     private @Nullable Reader candidate(long workspaceId, long account, long threadId) {
         var thread = threads.findConsentedCandidateRow(workspaceId, threadId).orElse(null);
         Long source = thread == null ? null : thread.getConnectionId();
-        if (thread == null || source == null) return null;
+        if (thread == null
+                || source == null
+                || thread.getConsentId() == null
+                || thread.getIngestAfter() == null
+                || !memberships.isActiveMember(workspaceId, account)) return null;
         var team = teams.findUse(workspaceId, source).allowed().orElse(null);
         if (team == null
                 || team.workspaceId() != workspaceId

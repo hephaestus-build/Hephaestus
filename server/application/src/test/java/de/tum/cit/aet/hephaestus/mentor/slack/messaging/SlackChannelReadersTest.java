@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.IdentityView;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
@@ -25,13 +26,16 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ChannelAccess;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
 class SlackChannelReadersTest extends BaseUnitTest {
+    private static final UUID EPOCH = UUID.randomUUID();
     private static final MessageGrant GRANT = new MessageGrant(7, 42, "T1", 1, ConnectionPurpose.WORK, "BOT");
     private static final MessageTeam TEAM =
             new MessageTeam(7, "T1", "BOT", new ConnectionFencingToken(42, IntegrationKind.SLACK, 1, 2), null);
@@ -40,6 +44,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
+    private final AccountMembershipQuery memberships = mock(AccountMembershipQuery.class);
     private final SlackParticipantConsentGate consent = mock(SlackParticipantConsentGate.class);
     private final SlackMessageService slack = mock(SlackMessageService.class);
     private final SlackChannelReaders readers = new SlackChannelReaders(
@@ -48,6 +53,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
             threads,
             providers,
             identities,
+            memberships,
             consent,
             slack,
             TransactionOperations.withoutTransaction());
@@ -55,6 +61,9 @@ class SlackChannelReadersTest extends BaseUnitTest {
     @BeforeEach
     void prepareThread() {
         var row = mock(SettledCandidateRow.class);
+        lenient().when(row.getConsentId()).thenReturn(EPOCH);
+        lenient().when(row.getIngestAfter()).thenReturn(Instant.EPOCH);
+        lenient().when(memberships.isActiveMember(7L, 9L)).thenReturn(true);
         lenient().when(row.getWorkspaceId()).thenReturn(7L);
         lenient().when(row.getSlackChannelId()).thenReturn("C1");
         lenient().when(row.getThreadId()).thenReturn(8L);
@@ -75,6 +84,8 @@ class SlackChannelReadersTest extends BaseUnitTest {
     @Test
     void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
         var row = mock(SettledCandidateRow.class);
+        when(row.getConsentId()).thenReturn(EPOCH);
+        when(row.getIngestAfter()).thenReturn(Instant.EPOCH);
         when(row.getWorkspaceId()).thenReturn(7L);
         when(row.getSlackChannelId()).thenReturn("C1");
         when(row.getThreadId()).thenReturn(10L);
@@ -90,6 +101,16 @@ class SlackChannelReadersTest extends BaseUnitTest {
         when(row.getParticipantAccountIds()).thenReturn(new long[] {});
         assertThat(page.get(10L).permits(9, TEAM, "C1")).isFalse();
         assertThat(page.get(8L).permits(9, TEAM, "C1")).isTrue();
+    }
+
+    @Test
+    void shouldWithholdWhenTheReaderLeavesTheWorkspaceDuringTheSlackCall() {
+        when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PUBLIC);
+        var proof = readers.check(7, 9, 8).orElseThrow();
+        when(memberships.isActiveMember(7L, 9L)).thenReturn(false);
+        assertThat(proof.permits(9, TEAM, "C1")).isFalse();
+        assertThat(readers.check(7, 9, 8)).isEmpty();
+        verify(slack).channelAccess(GRANT, "C1", "U1");
     }
 
     @Test
