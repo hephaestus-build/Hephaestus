@@ -129,6 +129,29 @@ export const Drawer = meta.story({
 	},
 });
 
+/** A panel beside the page is wide enough for the side column, whatever its density. */
+export const Panel = meta.story({
+	args: { level: 3, density: "level", open: undefined },
+	globals: { viewport: { value: "desktop" } },
+	decorators: [
+		(Story) => (
+			<div className="w-[1080px]">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const description = await canvas.findByRole("heading", { name: "How to check" });
+		const reviewers = canvas.getByRole("heading", { name: "Reviewers", level: 3 });
+		await expect(reviewers.getBoundingClientRect().left).toBeGreaterThan(
+			description.getBoundingClientRect().right,
+		);
+		await expect(reviewers.getBoundingClientRect().top).toBeLessThan(
+			canvas.getByRole("region", { name: "Practice feedback" }).getBoundingClientRect().bottom,
+		);
+	},
+});
+
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
 export const Draft = meta.story({
