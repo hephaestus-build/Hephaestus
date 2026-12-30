@@ -1,6 +1,6 @@
 import { millisecondsInDay } from "date-fns/constants";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, use, useId, useState } from "react";
+import { use, useId, useState } from "react";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
@@ -136,7 +136,14 @@ export function ActionTrends({
 	return (
 		<div className="space-y-5">
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<p className="text-xs text-muted-foreground">{capitalise(unit)}s use UTC.</p>
+				<p className="flex items-center gap-1 text-xs text-muted-foreground">
+					{capitalise(unit)}s use UTC.
+					{!personal && (
+						<InfoTip label="How contributions are counted">
+							{contributionsNote(requestNoun(grammar))}
+						</InfoTip>
+					)}
+				</p>
 				<SegmentedControl<Interval>
 					aria-label="Group activity by"
 					value={interval}
@@ -216,7 +223,6 @@ function TrendGroup({
 	personal?: { tally: ActivityTally; previous?: PreviousPeriod };
 }) {
 	const source = use(ActivityDetailSource);
-	const grammar = useActivityGrammar();
 	const summaryId = useId();
 	const unit = interval.toLowerCase();
 	const Icon = def.icon;
@@ -259,13 +265,6 @@ function TrendGroup({
 					<GroupFigure
 						term={capitalise(def.headline.noun.many)}
 						value={formatNumber(chart.total)}
-						info={
-							!personal && (
-								<InfoTip label="How contributions are counted" nameContext={def.headline.noun.many}>
-									{contributionsNote(requestNoun(grammar))}
-								</InfoTip>
-							)
-						}
 					/>
 					<GroupFigure
 						term={`Average per ${unit}`}
@@ -332,23 +331,12 @@ function TrendGroup({
 }
 
 /** One figure of a group's heading line: what it is, muted, then its value, strong. */
-function GroupFigure({
-	term,
-	value,
-	note,
-	info,
-}: {
-	term: string;
-	value: string;
-	note?: string;
-	info?: ReactNode;
-}) {
+function GroupFigure({ term, value, note }: { term: string; value: string; note?: string }) {
 	return (
 		<div className="flex items-baseline gap-1.5">
 			<dt>{term}</dt>
 			<dd className="font-semibold text-foreground tabular-nums">
 				{value}
-				{info}
 				{note !== undefined && (
 					<span className="ml-1.5 font-normal text-muted-foreground">
 						<span className="sr-only"> in </span>
