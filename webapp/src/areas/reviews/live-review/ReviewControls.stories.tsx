@@ -28,7 +28,9 @@ export const Running = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Run again" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Cancel review" }));
 		await expect(args.cancel.run).not.toHaveBeenCalled();
-		await userEvent.click(await screen.findByRole("button", { name: "Cancel review" }));
+		// The button that opened the confirmation has the same name, so the press is scoped to it.
+		const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+		await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
 		await expect(args.cancel.run).toHaveBeenCalledOnce();
 	},
 });
