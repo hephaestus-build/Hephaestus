@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
+import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +30,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores(
@@ -39,6 +42,8 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
     private final ObjectMapper mapper;
     private final ArtifactRecords records;
     private final Workspaces spaces;
+    private final OwnerScope owners;
+    private final EntityManager entities;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -136,8 +141,13 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
     public void erased(SourceErased event) {
         // A board sender removes a submission from an account transaction. Require both the source and the person.
         Long account = jdbc.getJdbcOperations().queryForObject("SELECT public.current_owner_account()", Long.class);
-        if (account == null) records.retire(event.workspaceId(), event.dependency(), null);
-        else
+        if (account == null) {
+            entities.flush();
+            owners.inWorkspaceJob(event.workspaceId(), () -> {
+                records.retire(event.workspaceId(), event.dependency(), null);
+                entities.flush();
+            });
+        } else
             records.inWorkspace(
                     event.workspaceId(), () -> records.retire(event.workspaceId(), event.dependency(), account));
     }

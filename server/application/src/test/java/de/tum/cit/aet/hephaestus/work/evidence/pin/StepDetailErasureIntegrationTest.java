@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
@@ -44,6 +46,9 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataCopyFence fence;
+
+    @Autowired
+    private ConversationContextLocks context;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -116,6 +121,26 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(objects.recover(workspace, detail)).isEmpty();
         assertThat(records.due(workspace, 20)).isEmpty();
         assertUntouched(other);
+    }
+
+    @Test
+    void shouldEndTheCopiesOfAnItemInTwoWorkspacesTogetherWithItsDeletion() {
+        transactions.executeWithoutResult(deletion -> {
+            erase();
+            deletion.setRollbackOnly();
+        });
+        for (long id : List.of(workspace, other)) assertUntouched(id);
+
+        transactions.executeWithoutResult(_ -> erase());
+        for (long id : List.of(workspace, other)) assertRetired(id);
+    }
+
+    private void erase() {
+        for (long id : List.of(workspace, other)) {
+            // The deletion holds each workspace's context until it ends.
+            context.exclude(List.of(id));
+            erasure.erased(new SourceErased(id, "origin/item"));
+        }
     }
 
     @Test

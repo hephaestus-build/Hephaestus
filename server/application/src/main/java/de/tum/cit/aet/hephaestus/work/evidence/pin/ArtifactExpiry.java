@@ -43,7 +43,7 @@ class ArtifactExpiry {
 
     /** The workspaces take turns, so a large purge in one of them does not hold up an erasure in another. */
     @Scheduled(fixedDelay = 60000)
-    @SchedulerLock(name = "artifact-expiry", lockAtMostFor = "PT8M")
+    @SchedulerLock(name = "artifact-expiry", lockAtMostFor = "PT8M", lockAtLeastFor = "PT1S")
     public void sweep() {
         long start = System.nanoTime();
         int deleted = 0;

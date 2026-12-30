@@ -218,7 +218,7 @@ class ArtifactRecords implements ArtifactIndex {
                 reason == Reason.EXPIRED ? "expired" : "deleted");
     }
 
-    int retire(long workspaceId, String dependency, @Nullable Long account) {
+    public int retire(long workspaceId, String dependency, @Nullable Long account) {
         bind(workspaceId);
         return retire(
                 workspaceId,
@@ -236,7 +236,7 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.WITHDRAWN);
     }
 
-    int retirePerson(long workspaceId, @Nullable Long account, List<String> writers, List<UUID> frozen) {
+    public int retirePerson(long workspaceId, @Nullable Long account, List<String> writers, List<UUID> frozen) {
         bind(workspaceId);
         return retire(
                 workspaceId,
@@ -257,7 +257,7 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.WITHDRAWN);
     }
 
-    void purge(long workspaceId) {
+    public void purge(long workspaceId) {
         bind(workspaceId);
         retire(
                 workspaceId,
@@ -298,7 +298,7 @@ class ArtifactRecords implements ArtifactIndex {
      * Invalidate before any network call, including after a crash between PUT and publication.
      * The run repeats the write of a detail until it is published, so a pending detail waits for its expiry.
      */
-    List<Address> due(long workspaceId, int limit) {
+    public List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         var candidates = jdbc.query("""
                   SELECT id,request_key,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
@@ -311,7 +311,7 @@ class ArtifactRecords implements ArtifactIndex {
         return candidates.stream().map(c -> new Address(workspaceId, c.id())).toList();
     }
 
-    void removed(Address address) {
+    public void removed(Address address) {
         bind(address.workspaceId());
         jdbc.update("""
                 UPDATE artifact SET erased_at=now()
