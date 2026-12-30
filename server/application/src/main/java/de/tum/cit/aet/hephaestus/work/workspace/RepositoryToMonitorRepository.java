@@ -288,7 +288,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
         boolean getConfirmedPublic();
 
-        boolean getGitLab();
+        boolean getFeatureLevelsRequired();
 
         long getConnectionId();
 
@@ -305,7 +305,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(
             value =
                     "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", m.connection_id AS \"connectionId\","
-                            + " p.type = 'GITLAB' AS \"gitLab\", m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
+                            + " COALESCE(p.type NOT IN (:#{scmRules.repositoryWideTools}),true) AS \"featureLevelsRequired\", m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
                             + " m.readers_synced_at AS \"readersAt\", coalesce(("
                             + PublicRepositoryVisibility.MONITOR
                             + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"

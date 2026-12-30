@@ -22,16 +22,18 @@ import {
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import {
-	CHAT_SUMMARY,
-	CHAT_YEAR,
 	NO_CODE_SUMMARY,
 	NO_CODE_YEAR,
 	noCodeSources,
 	overviewOf,
+	TOOL_NAMES,
+	toolCardNames,
+	worldSources,
 } from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
+import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { periodLabel } from "@/areas/work/activity/activity-period";
@@ -62,6 +64,15 @@ const readyTimeline = (items = WORK_LOG) => ({
 });
 
 /** The standard workspace page width (`PageLayout`), shared with Workspace activity. */
+// Yours draws the counts of each tool and its calendar. The other blocks of the overview need
+// reads that Yours does not make. The story world counts no single reader, so these are the
+// counts of its workspace.
+const WORLD_OVERVIEW = worldOverview(overviewWorld());
+const FIVE_TOOLS = {
+	period: WORLD_OVERVIEW.period,
+	measures: WORLD_OVERVIEW.measures,
+	years: WORLD_OVERVIEW.years,
+};
 const STANDARD_PAGE_WIDTH = "1152px";
 
 function pageMaxWidth(heading: HTMLElement): string | undefined {
@@ -484,30 +495,46 @@ export const FailedTools = meta.story({
 	},
 });
 
-/** The page at its own address: the charts, then the open work by type with what waits for the reader first. */
+/**
+ * The page at its own address in a workspace with all five tools: what waits for the reader as a
+ * list of its own, each row as its tool draws it, then one card per tool in the order of the
+ * registry, then the rest of the open work by type.
+ */
 export const Overview = meta.story({
 	args: {
 		view: "overview",
-		charts: overviewOf({ summary: CHAT_SUMMARY, year: CHAT_YEAR }),
+		period: { kind: "preset", preset: "30d" },
+		toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
+		charts: FIVE_TOOLS,
 		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
 	},
-	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Overview" })).toAppearBefore(
+	play: async ({ canvas, canvasElement }) => {
+		const waiting = canvas.getByRole("region", { name: "Needs your attention" });
+		await expect(waiting).toAppearBefore(canvas.getByRole("region", { name: "Overview" }));
+		await expect(canvas.getByRole("region", { name: "Overview" })).toAppearBefore(
 			canvas.getByRole("table", { name: "Work" }),
 		);
+		// A list of the tools' own rows, not a table. Each row says why it waits, in the words of its tool.
+		await expect(within(waiting).queryByRole("table")).toBeNull();
+		await expect(within(waiting).getAllByRole("listitem")).toHaveLength(4);
+		// The row of a tool loads with the tool.
+		const [reason] = await within(waiting).findAllByText("Review requested");
+		await expect(reason).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+		const cards = toolCardNames(canvasElement);
+		await expect(cards.length).toBeGreaterThan(3);
+		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
+		// The table holds the rest, one group per type in the words of the tool.
 		const table = within(canvas.getByRole("table", { name: "Work" }));
-		await expect(table.getByRole("columnheader", { name: "Type" })).toBeVisible();
-		// What waits for the reader is first, then one group per type in the words of the tool.
+		await expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+			"Type",
+			"Last activity",
+		]);
 		await expect(
 			table
-				.getAllByRole("button", { name: /^(?:Needs your attention|Pull requests|Issues)$/u })
+				.getAllByRole("button", { expanded: false })
 				.map((group) => group.getAttribute("aria-label")),
-		).toEqual(["Needs your attention", "Pull requests", "Issues"]);
-		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
-		await userEvent.click(table.getByRole("button", { name: "Needs your attention" }));
-		// Each row says why it waits, in the words of its tool.
-		const [reason] = await table.findAllByText("Review requested");
-		await expect(reason).toBeVisible();
+		).toEqual(["Pull requests", "Issues"]);
 	},
 });
 
@@ -532,7 +559,7 @@ export const OverviewWithoutCode = meta.story({
 	},
 });
 
-/** Open work and none of it waits for the reader: the page says so, and the types follow. */
+/** Open work and none of it waits for the reader: the page says so over the charts, and the types follow them. */
 export const OverviewNothingWaits = meta.story({
 	args: {
 		view: "overview",
@@ -540,6 +567,7 @@ export const OverviewNothingWaits = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Needs your attention" })).toBeNull();
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
 	},
 });
@@ -559,7 +587,8 @@ export const OverviewNoOpenWork = meta.story({
 export const OverviewLoading = meta.story({
 	args: { view: "overview", overview: { status: "loading" }, table: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading work…");
+		// The list names its loading region one frame after it draws.
+		await expect(await canvas.findByText("Loading work…")).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 	},
 });
@@ -609,6 +638,7 @@ export const OverviewPhone = meta.story({
 	args: Overview.input.args,
 	globals: { viewport: { value: "phone390", isRotated: false } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Needs your attention" })).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
 		await expectNoPageOverflow();
 	},

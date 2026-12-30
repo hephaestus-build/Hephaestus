@@ -3,23 +3,16 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.integrations.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubUserAuthorizationException;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -54,9 +47,7 @@ public class GitHubInstallationClaimService {
     private final Workspaces workspaces;
     private final WorkspaceMemberships memberships;
     private final AccountWorkspaces accountWorkspaces;
-    private final WorkspaceSummaryQuery summaries;
-    private final ConnectionCompletion completion;
-    private final GitHubAppTokenService app;
+    private final GitHubInstallationConnect existing;
     private final TransactionTemplate transactions;
 
     GitHubInstallationClaimService(
@@ -70,9 +61,7 @@ public class GitHubInstallationClaimService {
             Workspaces workspaces,
             WorkspaceMemberships memberships,
             AccountWorkspaces accountWorkspaces,
-            WorkspaceSummaryQuery summaries,
-            ConnectionCompletion completion,
-            GitHubAppTokenService app,
+            GitHubInstallationConnect existing,
             PlatformTransactionManager transactionManager) {
         this.userAuthorization = userAuthorization;
         this.identities = identities;
@@ -84,9 +73,7 @@ public class GitHubInstallationClaimService {
         this.workspaces = workspaces;
         this.memberships = memberships;
         this.accountWorkspaces = accountWorkspaces;
-        this.summaries = summaries;
-        this.completion = completion;
-        this.app = app;
+        this.existing = existing;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -98,7 +85,7 @@ public class GitHubInstallationClaimService {
                     "GitHub sign-in for the app is not set up on this instance. Ask your instance operator to set it up.");
         }
         // Before the code is used, so that a refusal leaves it for another try.
-        ConnectAttempt attempt = workspaceSlug == null ? null : attempt(workspaceSlug, callerAccountId);
+        ConnectAttempt attempt = workspaceSlug == null ? null : existing.begin(workspaceSlug, callerAccountId);
         UserInstallation.Account owned = null;
         long githubUserId;
         try {
@@ -142,7 +129,7 @@ public class GitHubInstallationClaimService {
                         HttpStatus.FORBIDDEN,
                         "GitHub could not confirm your access to this installation. Install the app again.");
             }
-            connect(attempt, live);
+            existing.connect(attempt, live);
             return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.READY, workspaceSlug);
         }
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -196,40 +183,5 @@ public class GitHubInstallationClaimService {
             }
             return new GitHubInstallationClaimDTO(outcome, null);
         }));
-    }
-
-    /** One answer for a workspace that does not exist and one that the caller does not administer. */
-    private ConnectAttempt attempt(String workspaceSlug, long callerAccountId) {
-        return summaries
-                .findActiveIdBySlug(workspaceSlug)
-                .filter(id ->
-                        workspaces.find(id).filter(facts -> !facts.personal()).isPresent())
-                .map(id -> begin(id, callerAccountId))
-                .orElseThrow(GitHubInstallationClaimService::notAdmin);
-    }
-
-    private ConnectAttempt begin(long workspaceId, long callerAccountId) {
-        try {
-            return completion.begin(workspaceId, IntegrationKind.GITHUB, callerAccountId);
-        } catch (AccessForbiddenException | EntityNotFoundException refused) {
-            throw notAdmin();
-        }
-    }
-
-    private static ResponseStatusException notAdmin() {
-        return new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "You can connect GitHub only to a workspace that you administer.");
-    }
-
-    /** The completion holds the workspace and asks for the role again. */
-    private void connect(ConnectAttempt attempt, GitHubInstallationReader.Installation live) {
-        try {
-            completion.completeFirstConnection(attempt, new VerifiedInstallation(live.data()).completed(app.appId()));
-        } catch (ConnectRefusedException | ConnectionCompletion.InstanceConnectedElsewhereException refused) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, refused.getMessage(), refused);
-        } catch (IllegalStateException changed) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "The workspace changed while you connected GitHub. Try again.", changed);
-        }
     }
 }

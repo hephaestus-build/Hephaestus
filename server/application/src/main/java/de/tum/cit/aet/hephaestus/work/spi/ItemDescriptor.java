@@ -41,6 +41,11 @@ public interface ItemDescriptor {
 
     Set<ItemKind> memberKinds();
 
+    /** Repository work declares the permissions for the item itself, before any linked evidence. */
+    interface RepositoryWork {
+        Set<RepositoryReadAccess.Feature> repositoryFeatures();
+    }
+
     ItemEvidence evidence();
 
     ReviewCapabilities reviewCapabilities();

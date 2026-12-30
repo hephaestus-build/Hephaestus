@@ -86,6 +86,14 @@ describe("what the activity read answers of a work query", () => {
 		).toBeUndefined();
 	});
 
+	it("is nothing for all connections under a team, which the read cannot combine", () => {
+		const organizations = sites([site("GITHUB", "gh-a"), site("GITHUB", "gh-b")]);
+		expect(answered({ tool: ["github"], team: ["core"] }, organizations)).toBeUndefined();
+		expect(answered({ team: ["core"] }, code)).toBeUndefined();
+		// One connection has its own teams.
+		expect(answered({ team: ["core"] }, sites([site("GITHUB", "gh")]))?.team).toBe("core");
+	});
+
 	it("is nothing for a tool that holds no code work, and for a workspace without code", () => {
 		const mixed = sites([site("GITHUB", "gh")], [site("SLACK", "sl")]);
 		expect(answered({ tool: ["slack"] }, mixed)).toBeUndefined();

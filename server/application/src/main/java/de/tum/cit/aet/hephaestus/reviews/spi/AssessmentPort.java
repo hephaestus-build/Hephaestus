@@ -7,12 +7,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** Reads assessment records about one account in one workspace for conversational use. */
 public interface AssessmentPort {
+    /** Return the repository items whose attempt status the developer may read. */
+    Set<Long> readableAttempts(long workspaceId, Set<Long> itemIds, long accountId);
+
     ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit);
 
     Optional<AssessmentRecord> assessment(long workspaceId, long accountId, AssessmentKind kind, UUID id);

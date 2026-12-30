@@ -58,6 +58,7 @@ function serveGitLab() {
 		}),
 		scope: { one: "project", many: "projects" },
 		displayName: "GitLab",
+		severalConnections: true,
 		nextAction: "SYNC",
 		managedAtProvider: false,
 		credentialsStored: true,
@@ -199,7 +200,7 @@ describe("disconnect", () => {
 		};
 
 		const reportsOnce = () =>
-			expect(failed).toHaveBeenCalledExactlyOnceWith("We could not disconnect GitLab", {
+			expect(failed).toHaveBeenCalledExactlyOnceWith("Couldn’t disconnect GitLab", {
 				description: "The connection changed.",
 			});
 

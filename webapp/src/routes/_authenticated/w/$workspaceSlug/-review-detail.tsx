@@ -13,7 +13,7 @@ import { usePracticeProfileReviews } from "@/areas/reviews/hooks/use-practice-pr
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/ReviewPracticeTable";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
+import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 

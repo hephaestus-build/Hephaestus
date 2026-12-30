@@ -1,4 +1,9 @@
-import type { ActivityPeople, ActivitySourcePeople, SourceActivitySummary } from "@/api/types.gen";
+import type {
+	ActivityPeople,
+	ActivitySourcePeople,
+	ProviderReference,
+	SourceActivitySummary,
+} from "@/api/types.gen";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
@@ -25,13 +30,17 @@ export interface OverviewReads {
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
 	/**
-	 * The read of the people of each code tool, `getActivityBySourceOptions`, or the one read of
-	 * the tool that the page is narrowed to. Its days give the requests opened and merged.
+	 * The read of each code tool by connection, `getActivityBySourceOptions` or the reader's own
+	 * `getOwnActivityBySourceOptions`, or the one read of the tool that the page is narrowed to.
+	 * Its days give the requests opened and merged.
 	 */
-	sources?: readonly { provider: string; people: ActivityPeople }[];
+	sources?: readonly {
+		provider: string;
+		people: Pick<ActivityPeople, "from" | "to" | "actionSeries">;
+	}[];
 	/** The requests of a code tool in its own word: "Pull requests", "Merge requests". */
 	requestLabel?: (provider: string) => string | undefined;
-	/** The open requests of each code tool by lane, as `openWorkFromLanes` gives them from the counts of work. */
+	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
 	openWork?: readonly OverviewOpenWork[];
 }
 
@@ -58,6 +67,20 @@ export function countsOfSources(
 		current: ofSources(summary.current),
 		previous: summary.previous && ofSources(summary.previous),
 	};
+}
+
+/**
+ * The answers by source of the sources that the selection reads now, as `countsOfSources` keeps
+ * the counts. A source that the reader may not see has no key, so it has no part.
+ */
+export function groupsOfSources<T extends { source: ProviderReference }>(
+	groups: readonly T[],
+	sources: readonly string[],
+): T[] {
+	const read = new Set(sources);
+	return groups.filter(
+		({ source }) => isVisibleReference(source) && read.has(source.origin.sourceKey),
+	);
 }
 
 /** What the numbers rest on, where the people read says that the history is not complete. */

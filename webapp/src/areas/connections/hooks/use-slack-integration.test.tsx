@@ -18,6 +18,7 @@ const activeSlack = {
 	reference: exampleReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	scope: { one: "channel", many: "channels" },
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "SYNC",
 	managedAtProvider: false,
 	credentialsStored: true,
@@ -181,7 +182,7 @@ describe("after the server refuses a disconnect of a changed connection", () => 
 	it("adds no second error when the read fails too", async () => {
 		const { refused, sent } = await refuseOnce(() => HttpResponse.json({}, { status: 503 }));
 		expect(sent).toHaveLength(1);
-		expect(refused).toHaveBeenCalledExactlyOnceWith("We could not disconnect Slack", {
+		expect(refused).toHaveBeenCalledExactlyOnceWith("Couldn’t disconnect Slack", {
 			description: "The connection changed.",
 		});
 	});

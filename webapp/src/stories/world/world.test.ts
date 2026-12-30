@@ -212,10 +212,15 @@ const inOneToolOnly = (world: World) =>
 		world.people,
 		(person) => person.kind === "PERSON" && Object.keys(person.handles).length === 1,
 	);
-const crossesTools = (world: World) =>
-	count(world.items, (item) =>
-		item.links.some((link) => selectItem(world, link.itemId).item.tool !== item.tool),
+const crossesTools = (world: World) => {
+	const toolOf = new Map(world.items.map((item) => [item.id, item.tool]));
+	return count(world.items, (item) =>
+		item.links.some((link) => {
+			const tool = toolOf.get(link.itemId);
+			return tool !== undefined && tool !== item.tool;
+		}),
 	);
+};
 const hostsOf = (world: World) => {
 	const text = JSON.stringify(
 		toWire([

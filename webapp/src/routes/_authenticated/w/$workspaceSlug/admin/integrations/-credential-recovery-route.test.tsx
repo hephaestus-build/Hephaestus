@@ -93,6 +93,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({
 			provider: kind,
 			kind: "tool",
@@ -122,6 +123,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		id: 7,
 		kind,
 		family: "SCM",
+		nextAction: "SYNC",
+		credentialsStored: entry.credentialsStored,
+		managedAtProvider: entry.managedAtProvider,
 		state: "ACTIVE",
 		createdAt: listed.createdAt.toISOString(),
 		updatedAt: listed.createdAt.toISOString(),
@@ -282,6 +286,7 @@ function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
 	return {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
 		nextAction: "CONNECT",
 		credentialsStored: false,
@@ -636,7 +641,7 @@ describe("GitLab", () => {
 		};
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		// Before the first answer nothing says which tool the connection belongs to.
-		await screen.findByText("We could not load integrations", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load integrations", undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
 		try {
 			expect(statusReads).toStrictEqual([]);
@@ -650,7 +655,7 @@ describe("GitLab", () => {
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
-			await screen.findByText("We could not load the GitLab connection");
+			await screen.findByText("Couldn’t load the GitLab connection");
 			screen.getByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
 			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "acme/web");
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft");
@@ -663,7 +668,7 @@ describe("GitLab", () => {
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
-			await screen.findByText(/^We could not load the .+ connection$/u);
+			await screen.findByText(/^Couldn’t load the .+ connection$/u);
 			showsNothingToManage();
 
 			catalog.answer([entry]);
@@ -761,7 +766,7 @@ describe("GitLab", () => {
 		await screen.findByRole("alertdialog");
 		stop();
 		await press(user, "Remove synced work");
-		await screen.findByText("We could not remove the synced work");
+		await screen.findByText("Couldn’t remove the synced work");
 		await confirmationCloses();
 		const removed = "DELETE /workspaces/acme/repositories/stopped/9001 7";
 		expect(writes).toStrictEqual([stopped, `${removed} ${stopReceipt(2)}`]);
@@ -919,7 +924,7 @@ describe("GitLab", () => {
 
 		await press(user, "Disconnect GitLab…");
 		await press(user, "Disconnect GitLab");
-		await screen.findByText("We could not disconnect GitLab");
+		await screen.findByText("Couldn’t disconnect GitLab");
 		await screen.findByRole("button", { name: "Disconnecting…" });
 		changedRead.resolve();
 		await press(user, "Disconnect GitLab…");
@@ -1271,7 +1276,7 @@ describe("a sync", () => {
 		const row = await screen.findByRole("link", { name: /acme-org/u }, ROUTE_RENDER_WAIT);
 		state.statusFailure = 403;
 		await refreshSync(queryClient);
-		await within(row).findByText("We could not load the sync state");
+		await within(row).findByText("Couldn’t load sync status");
 
 		state.statusFailure = undefined;
 		const stopping = { ...runningJob, cancelRequested: true };
@@ -1465,7 +1470,7 @@ describe("Slack", () => {
 			showsNoChannel();
 			channels.fail(503);
 			await reread(queryClient, channelsKey);
-			await screen.findByText("We could not load the monitored channels");
+			await screen.findByText("Couldn’t load the monitored channels");
 			showsNoChannel();
 
 			channels.answer([standupChannel, designChannel]);
@@ -1495,12 +1500,12 @@ describe("Slack", () => {
 
 		catalog.fail(403);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("You do not have access to Slack");
+		await screen.findByText("You do not have access to the Slack connection");
 		showsNoChannel();
 		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
 		catalog.fail(503);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("We could not load Slack");
+		await screen.findByText("Couldn’t load the Slack connection");
 		showsNoChannel();
 
 		catalog.answer([entry]);

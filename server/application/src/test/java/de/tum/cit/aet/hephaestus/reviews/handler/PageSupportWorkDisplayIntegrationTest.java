@@ -106,6 +106,8 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         var original =
                 issues.findById(Objects.requireNonNull(current.sourceId())).orElseThrow();
         var repository = Objects.requireNonNull(original.getRepository());
+        if (provider == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
         var earlier = new PullRequest();
         earlier.setProviderId(original.getProviderId());
         earlier.setRepository(repository);

@@ -47,7 +47,7 @@ export const Failed = meta.story({
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the list of excluded senders")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the list of excluded senders")).toBeVisible();
 		await expect(canvas.queryByText("No one is on this list.")).toBeNull();
 	},
 });

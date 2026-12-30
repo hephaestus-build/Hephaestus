@@ -20,6 +20,7 @@ const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,
@@ -127,7 +128,7 @@ describe("Slack removed in Slack", () => {
 			await user.click(await screen.findByRole("button", { name: "Erase Slack data" }));
 			await waitFor(() => expect(requests).toStrictEqual(sent));
 		}
-		expect(refused).toHaveBeenCalledWith("We could not erase the Slack data", {
+		expect(refused).toHaveBeenCalledWith("Couldn’t erase the Slack data", {
 			description: "The connection changed.",
 		});
 	});

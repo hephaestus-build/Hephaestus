@@ -1,8 +1,9 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { HeldCopy } from "@/stories/held-copy";
 
 import { ActivityTiles } from "./ActivityTiles";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -156,8 +157,19 @@ export const NoOtherItems = meta.story({
 			copy,
 		},
 	},
+	render: (args) => (
+		<HeldCopy copy={copy}>
+			{(held) => (
+				<PersonActivitySections
+					{...args}
+					workLog={args.workLog.status === "ready" ? { ...args.workLog, copy: held } : args.workLog}
+				/>
+			)}
+		</HeldCopy>
+	),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await expect(await screen.findByRole("dialog", { name: "Copy as text" })).toBeVisible();
 	},
 });

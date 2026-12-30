@@ -45,6 +45,10 @@ class SharedRepositories {
 
     @Transactional(readOnly = true)
     public List<SharedRepository> list(long workspaceId) {
+        return shared(workspaceId);
+    }
+
+    private List<SharedRepository> shared(long workspaceId) {
         return monitors.findShared(workspaceId).stream()
                 .collect(Collectors.groupingBy(SharedRow::getRepositoryId, LinkedHashMap::new, Collectors.toList()))
                 .values()
@@ -80,7 +84,7 @@ class SharedRepositories {
     }
 
     private SharedRepository find(long workspaceId, long repositoryId) {
-        return list(workspaceId).stream()
+        return shared(workspaceId).stream()
                 .filter(repository -> repository.repositoryId() == repositoryId)
                 .findFirst()
                 .orElseThrow(() -> new EntityNotFoundException("Shared repository", repositoryId));

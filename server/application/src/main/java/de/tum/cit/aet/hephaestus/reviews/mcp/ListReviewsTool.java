@@ -106,7 +106,8 @@ class ListReviewsTool implements McpTool {
                         + " get_review for each practice. To investigate weak reviews, set signal to DISAGREE,"
                         + " UNHELPFUL, INCORRECT or NO_RESULT. Open feedbackId with get_review_feedback and resultId"
                         + " with get_review_result. Use daily=true for counts with the same filters. Signal searches"
-                        + " exclude trials and personal reviews. Narrow large searches with from and to."
+                        + " exclude trials and personal reviews. Attempts and daily counts include only work and evidence"
+                        + " you can read. Narrow large searches with from and to."
                         + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);

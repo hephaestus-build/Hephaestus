@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +46,12 @@ public class PracticeAssessments implements AssessmentPort {
     private final ReviewAssignmentQuery assignments;
     private final RegisteredItemLabels labels;
     private final DeveloperPracticeStandings standings;
+    private final WorkReadAccess access;
+
+    @Override
+    public Set<Long> readableAttempts(long workspaceId, Set<Long> itemIds, long accountId) {
+        return access.readableAttempts(workspaceId, itemIds, accountId);
+    }
 
     @Override
     public ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit) {

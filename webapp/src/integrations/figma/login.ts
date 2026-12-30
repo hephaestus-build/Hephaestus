@@ -1,10 +1,10 @@
 import type { LoginSettings } from "@/integrations/login";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const login = {
 	type: "FIGMA",
-	name: adapter.name,
-	mark: adapter.mark,
+	name: tool.name,
+	mark: tool.mark,
 	choice: { order: 4 },
 	managed: true,
 	pairingPriority: 1,

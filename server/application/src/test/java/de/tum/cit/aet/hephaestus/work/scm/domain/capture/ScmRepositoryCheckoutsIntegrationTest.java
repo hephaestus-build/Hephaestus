@@ -444,7 +444,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        var saved = repositories.save(repository);
+        var saved = repositories.saveAndFlush(repository);
+        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, saved.getId());
         // The reader may read every repository here, so only the workspace decides what a load can name.
         listed(saved, RepositoryCollaborator.Permission.WRITE);
         return saved;

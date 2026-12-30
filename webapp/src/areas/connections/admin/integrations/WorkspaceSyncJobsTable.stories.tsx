@@ -290,7 +290,7 @@ export const RefreshFailed = meta.story({
 		canvas.getByText("The sync history may be out of date");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		canvas.getByRole("button", { name: "Show error for sync 30" });
-		await expect(canvas.queryByText("We could not load the sync history")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the sync history")).not.toBeInTheDocument();
 	},
 });
 

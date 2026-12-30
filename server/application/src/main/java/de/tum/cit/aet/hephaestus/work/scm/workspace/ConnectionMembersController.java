@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
@@ -34,9 +36,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
         responseCode = "404",
         description = "The workspace has no such connection to a code host",
         content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 class ConnectionMembersController {
     private final ConnectionMembers members;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping
     @Operation(
             summary = "Read whether people from a connection can join, and how many would",
@@ -46,6 +53,7 @@ class ConnectionMembersController {
         return members.read(workspace.id(), connectionId);
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PatchMapping
     @Operation(
             summary = "Choose whether people from a connection can join",
@@ -53,6 +61,10 @@ class ConnectionMembersController {
             description =
                     "Turning it on starts a sync, which lets the people join. Turning it off ends the memberships that only this connection gives.")
     @ApiResponse(responseCode = "200", description = "The stored choice and its effect")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The body has no choice",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
             description =

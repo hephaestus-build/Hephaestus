@@ -19,6 +19,7 @@ function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 		kind,
 		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		nextAction: "NONE",
 		noActionReason: "ERASING",
 		managedAtProvider: false,
@@ -67,7 +68,7 @@ describe("an ended connection whose data is not erased yet", () => {
 		serve(() => erasing("OUTLINE", "Outline"));
 		renderRouteAt(PAGES);
 
-		await screen.findByText("Removing data", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Deleting data", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
 		expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
 	});

@@ -1372,6 +1372,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         User owner = persistUser("sync-owner");
         Workspace workspace = createWorkspace("sync-space", "Sync Space", "syncorg", AccountType.ORG, owner);
+        ProviderSyncs.designate(workspace);
 
         User hiddenUser = persistUser("hidden-user");
         workspaceMembershipService.createMembership(workspace, accountId(hiddenUser), WorkspaceRole.MEMBER);

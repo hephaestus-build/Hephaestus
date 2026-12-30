@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
+import java.sql.Array;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -261,7 +262,10 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Map<String, @Nullable Object> row(long id) {
-        return jdbc.queryForMap("SELECT * FROM workspace WHERE id = ?", id);
+        var row = jdbc.queryForMap("SELECT * FROM workspace WHERE id = ?", id);
+        // Two reads of one array are never equal, but their texts are.
+        row.replaceAll((column, value) -> value instanceof Array array ? array.toString() : value);
+        return row;
     }
 
     /** The workspaces of this installation or its account: a replacement for the purged one would be among them. */

@@ -1014,7 +1014,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "status",
                         "accountLogin",
                         "kind",
-                        "providerType",
                         "serverUrl",
                         "createdAt",
                         "updatedAt",

@@ -63,6 +63,42 @@ export type AccountStatus = string;
 export type ActionKind = string;
 
 /**
+ * The sync of a connection that waits or runs
+ */
+export type ActiveSync = {
+	/**
+	 * One sentence that says what the job does
+	 */
+	currentStep?: string;
+	/**
+	 * Job ID
+	 */
+	id: number;
+	itemsProcessed?: number;
+	/**
+	 * Absent while the total is not known
+	 */
+	itemsTotal?: number;
+	/**
+	 * When the job first started
+	 */
+	startedAt?: Date;
+	/**
+	 * PENDING while the job waits for a server
+	 */
+	status: ActiveSyncStatus;
+	/**
+	 * What the job reads
+	 */
+	type: ConnectionProgressWork;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ActiveSyncStatus = string;
+
+/**
  * How often one kind of activity happened
  */
 export type ActivityAction = {
@@ -480,7 +516,6 @@ export type AdminWorkspaceView = {
 	 */
 	memberCount: number;
 	ownerLogin?: string;
-	providerType?: IdentityProviderType;
 	status: WorkspaceStatus;
 	workspaceSlug: string;
 };
@@ -1236,6 +1271,8 @@ export type ConfigAuditEntityType =
 	| "TEAM_WORK_RETENTION"
 	| "TEAM_PROJECT_WORK_END"
 	| "PROJECT_SELECTION"
+	| "MEMBER_CONNECTION"
+	| "REPOSITORY_CONNECTION"
 	| "STOPPED_PROJECT_WORK"
 	| "WORKSPACE_STATUS"
 	| "WORKSPACE_TOKEN"
@@ -1355,11 +1392,23 @@ export type ConnectSlackRequest = {
 };
 
 /**
- * A connection, with what is known about its token and what is wrong with it
+ * A connection, how far Hephaestus has read it, what is wrong with it and what an admin can do
  */
 export type ConnectionDetail = {
 	createdAt: Date;
+	/**
+	 * Whether a credential is stored for this connection. A connection that the provider manages has none
+	 */
+	credentialsStored: boolean;
+	/**
+	 * What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance cannot disconnect it
+	 */
+	disconnectEffects?: DisconnectEffects;
 	displayName?: string;
+	/**
+	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
+	 */
+	eraseAfter?: Date;
 	/**
 	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
 	 */
@@ -1368,9 +1417,29 @@ export type ConnectionDetail = {
 	id: number;
 	kind: IntegrationKind;
 	/**
+	 * Whether the provider manages the access of this connection, so an admin changes it there
+	 */
+	managedAtProvider: boolean;
+	/**
+	 * Whether people from this connection can join the workspace; absent unless it is an active connection to a code host
+	 */
+	membersJoin?: boolean;
+	/**
+	 * What an admin of the workspace can do next with this connection
+	 */
+	nextAction: IntegrationNextAction;
+	/**
+	 * Why nextAction is NONE; absent with every other action
+	 */
+	noActionReason?: IntegrationNoActionReason;
+	/**
 	 * The problem that an admin acts on first; absent when nothing is wrong
 	 */
 	problem?: ConnectionProblem;
+	/**
+	 * How far Hephaestus has read this connection; absent unless the connection is active
+	 */
+	progress?: ConnectionProgress;
 	reference: ProviderReference;
 	state: ConnectionState;
 	tokenExpiresAt?: Date;
@@ -1379,6 +1448,32 @@ export type ConnectionDetail = {
 };
 
 export type ConnectionHealth = "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
+
+/**
+ * Whether people from a connection can join the workspace, and what that does
+ */
+export type ConnectionMembers = {
+	/**
+	 * Whether people from this connection can join the workspace
+	 */
+	enabled: boolean;
+	/**
+	 * How many of the listed people are not a member and would join; absent when Hephaestus does not know it
+	 */
+	joining?: number;
+	/**
+	 * How many people the connection lists; absent when Hephaestus does not know it
+	 */
+	listed?: number;
+	/**
+	 * How many current members leave when people from this connection can no longer join or the connection ends
+	 */
+	onlyThroughThis: number;
+	/**
+	 * Whether an admin at the provider becomes an admin of the workspace. Every other connection makes only members
+	 */
+	setsRoles: boolean;
+};
 
 /**
  * What an admin must do before the integration is connected
@@ -1431,12 +1526,32 @@ export type ConnectionProblemAction = string;
 export type ConnectionProblemType = string;
 
 /**
+ * How far Hephaestus has read the places of a connection
+ */
+export type ConnectionProgress = {
+	/**
+	 * The sync that waits or runs now
+	 */
+	activeJob?: ActiveSync;
+	included: IncludedProgress;
+	/**
+	 * When the last successful sync finished; absent before the first one
+	 */
+	lastSuccessfulSyncAt?: Date;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionProgressWork = string;
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConnectionState = string;
 
 /**
- * A connection between a workspace and an integration
+ * A connection that just became active
  */
 export type ConnectionSummary = {
 	createdAt: Date;
@@ -3722,6 +3837,10 @@ export type GitHubInstallationClaimRequest = {
 	 * The code that GitHub returned to the setup page; it is used once and never stored
 	 */
 	code: string;
+	/**
+	 * The workspace that gets the connection. The caller must be an admin of it and an owner of the GitHub account. Absent to let the installation have its own workspace
+	 */
+	workspaceSlug?: string;
 };
 
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
@@ -4260,11 +4379,6 @@ export type Identity = {
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type IdentityProviderType = string;
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export type IdentityProviderUse = string;
 
 /**
@@ -4309,6 +4423,25 @@ export type InapplicabilityWarrant = {
 	hits?: string;
 	prerequisite?: string;
 	ruledOutBy?: string;
+};
+
+/**
+ * What this connection reads: repositories, channels or collections. One of them can count in several numbers, so they do not add up to the total
+ */
+export type IncludedProgress = {
+	/**
+	 * Those whose last sync reported an error
+	 */
+	errored: number;
+	/**
+	 * Those that no sync has completed yet
+	 */
+	pending: number;
+	/**
+	 * Those whose last sync is older than twice the scheduled interval; 0 without a regular schedule
+	 */
+	stale: number;
+	total: number;
 };
 
 /**
@@ -4411,6 +4544,10 @@ export type IntegrationCatalogEntry = {
 	problem?: ConnectionProblem;
 	reference: ProviderReference;
 	scope?: ScopeWords;
+	/**
+	 * Whether the workspace can have more than one connection of this integration
+	 */
+	severalConnections: boolean;
 };
 
 /**
@@ -4423,9 +4560,15 @@ export type IntegrationFamily = string;
  */
 export type IntegrationKind = string;
 
-export type IntegrationNextAction = "CONNECT" | "RECONNECT" | "SYNC" | "NONE";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IntegrationNextAction = string;
 
-export type IntegrationNoActionReason = "ERASING" | "NOT_ENABLED" | "PROBLEM";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IntegrationNoActionReason = string;
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -10476,6 +10619,29 @@ export type StartTrialRequest = {
 	practiceVersionId?: string;
 };
 
+/**
+ * A connection that an admin started at the provider and nobody finished
+ */
+export type StartedSetup = {
+	/**
+	 * When Hephaestus forgets this setup
+	 */
+	expiresAt: Date;
+	/**
+	 * Names this setup to continue or discard it. It gives no access at the provider
+	 */
+	id: string;
+	startedAt: Date;
+	/**
+	 * Whether the caller started it, and not another admin
+	 */
+	startedByMe: boolean;
+	/**
+	 * The tool, as in the list of tools
+	 */
+	tool: string;
+};
+
 export type StateBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
 	type: "state";
@@ -10991,6 +11157,13 @@ export type UpdateAccountStatusRequest = {
 };
 
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
+
+/**
+ * Choose whether people from a connection can join the workspace
+ */
+export type UpdateConnectionMembersRequest = {
+	enabled: boolean;
+};
 
 /**
  * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
@@ -11844,20 +12017,47 @@ export type WorkCountBefore = {
 
 export type WorkCountGroup = {
 	/**
+	 * The latest activity of the group, in the period before if the asked one has none. For stored work: the latest recorded change. The groups of activity are in this order, latest first. The groups of people begin with the reader and are never in the order of their number
+	 */
+	at?: Date;
+	/**
+	 * True if the person of the group is an automated account; otherwise absent
+	 */
+	automated?: boolean;
+	/**
+	 * The same group in the period of equal length before
+	 */
+	before?: WorkCountBefore;
+	/**
 	 * The value of each key in `by`. A key is absent where the item has no value for it
 	 */
 	by: {
 		[key: string]: string;
 	};
-	count: WorkCount;
 	/**
-	 * When the latest item of the group was opened
+	 * Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full
 	 */
-	latest?: Date;
+	count?: number;
 	/**
-	 * When the oldest item of the group was opened
+	 * At most three items, latest first
+	 */
+	latest: Array<WorkLatest>;
+	/**
+	 * When the oldest item of the group was opened; absent for activity and for a person
 	 */
 	oldest?: Date;
+	/**
+	 * Pass unchanged to the list of work items to get the items of this group
+	 */
+	query: string;
+	/**
+	 * True if you are the person of the group; otherwise absent
+	 */
+	viewer?: boolean;
+	/**
+	 * For activity: the items of each week of the period, from Monday, the first week first. The first and the last week can be shorter. An item that was active in two weeks is in both, so the sum can be more than `count`. Absent where `count` is absent and in groups by day or week
+	 */
+	weeks?: Array<number>;
 };
 
 /**
@@ -11877,11 +12077,23 @@ export type WorkCounts = {
 	 */
 	groups: Array<WorkCountGroup>;
 	/**
+	 * How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known
+	 */
+	groupsLeftOut?: number;
+	/**
+	 * Keys of the connections that did not answer in full, so work of them can be missing here
+	 */
+	incomplete: Array<string>;
+	/**
+	 * True if there are more groups than the 500 given: a missing group is then not zero
+	 */
+	moreGroups: boolean;
+	/**
 	 * The UTC day after the last day of the period
 	 */
 	to?: Date;
 	/**
-	 * Absent if you can read no project with this kind of work, which is not the same as zero
+	 * Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero
 	 */
 	total?: WorkCount;
 };
@@ -12069,65 +12281,49 @@ export type WorkItemList = {
  * One item of work with the facts its tool shows in a list
  */
 export type WorkItemRow = {
-	closedAt?: Date;
-	/**
-	 * Absent if the tool did not report a count
-	 */
-	commentCount?: number;
-	/**
-	 * Absent for an issue
-	 */
-	draft?: boolean;
 	id: string;
 	/**
-	 * The stored kind of the item
-	 */
-	kind: string;
-	labels: Array<WorkLabel>;
-	/**
-	 * When the tool last recorded a change of the item
+	 * When the tool last recorded a change. For activity, when the latest event of the query was
 	 */
 	lastEventAt?: Date;
 	/**
 	 * What that change was, where the tool told it
 	 */
 	lastEventKind?: string;
-	mergedAt?: Date;
-	/**
-	 * Title of the milestone
-	 */
-	milestone?: string;
 	openedAt?: Date;
 	/**
 	 * The author, assignees and requested reviewers. A person you cannot see is left out
 	 */
 	people: Array<WorkPerson>;
-	/**
-	 * Key of the place that holds the item, as the list of places gives it
-	 */
-	place?: string;
 	reference: VisibleReference;
 	/**
-	 * The earliest open review request with a stored time; absent if none is open or no time is stored
+	 * The one status of the item, as its tool lists it; absent if its type has none
 	 */
-	reviewRequestedAt?: Date;
-	sourceBranch?: string;
+	status?: string;
 	/**
-	 * The tool's own state code in lower case; absent for a thread, document or board
+	 * The type of the work: its tool and the tool's name, such as `github.pull_request`
 	 */
-	state?: string;
-	targetBranch?: string;
+	type: string;
 	/**
-	 * The tool that holds the item
+	 * Since when the item waits for the reader; absent if it does not, or if that is not known. In GitHub and GitLab: when the reader's own review was requested, while it is open. That it waits for somebody else is only in the item
 	 */
-	tool: string;
+	waitingSince?: Date;
 };
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
-export type WorkLabel = {
-	color?: string;
-	name: string;
+export type WorkLatest = {
+	at: Date;
+	/**
+	 * The tool's activity code, for activity
+	 */
+	event?: string;
+	id: string;
+	reference: VisibleReference;
+	/**
+	 * The type of the work, such as `github.pull_request`
+	 */
+	type: string;
 };
 
 export type WorkMessage = {
@@ -12416,10 +12612,6 @@ export type Workspace = {
 	 */
 	practicesEnabled: boolean;
 	/**
-	 * High-level git provider type for the workspace's SCM connection (null if none bound)
-	 */
-	providerType?: IdentityProviderType;
-	/**
 	 * Server URL of the workspace's SCM connection (null if none bound)
 	 */
 	serverUrl?: string;
@@ -12497,7 +12689,6 @@ export type WorkspaceGroupSplit = {
 };
 
 export type WorkspaceJoinLink = {
-	available: boolean;
 	expiresAt?: Date;
 	token?: string;
 };
@@ -12917,7 +13108,6 @@ export type WorkspaceOnboardingLink = {
 	connectionId: number;
 	displayName: string;
 	linked: boolean;
-	providerType: string;
 	reference: ProviderReference;
 	registrationId?: string;
 	required: boolean;
@@ -17621,11 +17811,11 @@ export type ClaimGitHubInstallationErrors = {
 	 */
 	400: ProblemDetail;
 	/**
-	 * GitHub does not confirm that this person can access the installation
+	 * GitHub does not confirm that this person can access the installation, or for a named workspace that they own its account, or the caller is not an admin of that workspace
 	 */
 	403: ProblemDetail;
 	/**
-	 * The installation cannot become a workspace. The answer says why.
+	 * The installation cannot become a workspace, or another workspace than the named one has it. The answer says why.
 	 */
 	409: ProblemDetail;
 	/**
@@ -22089,9 +22279,9 @@ export type ListError = ListErrors[keyof ListErrors];
 
 export type ListResponses = {
 	/**
-	 * Each connection of the workspace
+	 * Each connection of the workspace, with its state, progress and problem
 	 */
-	200: Array<ConnectionSummary>;
+	200: Array<ConnectionDetail>;
 };
 
 export type ListResponse = ListResponses[keyof ListResponses];
@@ -22249,6 +22439,232 @@ export type GetOutlineApiKeyStatusResponses = {
 
 export type GetOutlineApiKeyStatusResponse =
 	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
+
+export type ListStartedSetupsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/setups";
+};
+
+export type ListStartedSetupsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListStartedSetupsError = ListStartedSetupsErrors[keyof ListStartedSetupsErrors];
+
+export type ListStartedSetupsResponses = {
+	/**
+	 * The started setups
+	 */
+	200: Array<StartedSetup>;
+};
+
+export type ListStartedSetupsResponse =
+	ListStartedSetupsResponses[keyof ListStartedSetupsResponses];
+
+export type DiscardStartedSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		setupId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}";
+};
+
+export type DiscardStartedSetupErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The setup was finished, continued or discarded, or it expired
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DiscardStartedSetupError = DiscardStartedSetupErrors[keyof DiscardStartedSetupErrors];
+
+export type DiscardStartedSetupResponses = {
+	/**
+	 * The setup is gone, and its page at the provider connects nothing
+	 */
+	204: void;
+};
+
+export type DiscardStartedSetupResponse =
+	DiscardStartedSetupResponses[keyof DiscardStartedSetupResponses];
+
+export type ContinueStartedSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		setupId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}/continue";
+};
+
+export type ContinueStartedSetupErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The setup was finished, continued or discarded, or it expired
+	 */
+	404: ProblemDetail;
+	/**
+	 * The integration is turned off on this instance
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ContinueStartedSetupError =
+	ContinueStartedSetupErrors[keyof ContinueStartedSetupErrors];
+
+export type ContinueStartedSetupResponses = {
+	/**
+	 * The answer has `nextAction`
+	 */
+	200: CreateConnectionResult;
+};
+
+export type ContinueStartedSetupResponse =
+	ContinueStartedSetupResponses[keyof ContinueStartedSetupResponses];
+
+export type GetConnectionMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members";
+};
+
+export type GetConnectionMembersErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no such connection to a code host
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionMembersError =
+	GetConnectionMembersErrors[keyof GetConnectionMembersErrors];
+
+export type GetConnectionMembersResponses = {
+	/**
+	 * The choice and its effect now
+	 */
+	200: ConnectionMembers;
+};
+
+export type GetConnectionMembersResponse =
+	GetConnectionMembersResponses[keyof GetConnectionMembersResponses];
+
+export type UpdateConnectionMembersData = {
+	body: UpdateConnectionMembersRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members";
+};
+
+export type UpdateConnectionMembersErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no such connection to a code host
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or another request changes one of the members. Nothing changed
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionMembersError =
+	UpdateConnectionMembersErrors[keyof UpdateConnectionMembersErrors];
+
+export type UpdateConnectionMembersResponses = {
+	/**
+	 * The stored choice and its effect
+	 */
+	200: ConnectionMembers;
+};
+
+export type UpdateConnectionMembersResponse =
+	UpdateConnectionMembersResponses[keyof UpdateConnectionMembersResponses];
 
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
@@ -32323,13 +32739,30 @@ export type GetWorkCountsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
 		 */
-		place?: string;
+		of?: "items" | "activity";
 		/**
-		 * Key of a person, or `me`
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		person?: string;
+		tool?: Array<string>;
+		/**
+		 * Types of work: the tool and its name, such as `github.pull_request`
+		 */
+		type?: Array<string>;
+		/**
+		 * Each item has exactly one. `open` is open work that waits for nothing known
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 */
 		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
@@ -32339,42 +32772,13 @@ export type GetWorkCountsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
-		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
 		/**
 		 * Only items that have this step
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of person, place, tool, kind, state, stage, lane, day, week
+		 * One or two of type, status, person, stage, day, week. Activity has no status and no stage
 		 */
 		by?: Array<string>;
 	};
@@ -32413,14 +32817,16 @@ export type GetWorkDurationsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		place?: string;
+		tool?: Array<string>;
 		/**
-		 * Key of a person, or `me`
+		 * Types of work: the tool and its name, such as `github.pull_request`
 		 */
-		person?: string;
-		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		type?: Array<string>;
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
 		/**
 		 * First UTC day of the period
 		 */
@@ -32429,42 +32835,13 @@ export type GetWorkDurationsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
 		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
-		/**
-		 * Only items that have this step
+		 * The step to measure. The request must name one
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of place, tool, kind
+		 * Only type
 		 */
 		by?: Array<string>;
 	};
@@ -32503,13 +32880,30 @@ export type ListWorkItemsData = {
 	};
 	query?: {
 		/**
-		 * Key of a place; includes the places inside it
+		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
 		 */
-		place?: string;
+		of?: "items" | "activity";
 		/**
-		 * Key of a person, or `me`
+		 * Tools, such as `github`: the work of all their connections
 		 */
-		person?: string;
+		tool?: Array<string>;
+		/**
+		 * Types of work: the tool and its name, such as `github.pull_request`
+		 */
+		type?: Array<string>;
+		/**
+		 * Each item has exactly one. `open` is open work that waits for nothing known
+		 */
+		status?: Array<
+			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
+		>;
+		/**
+		 * Keys of people, or `me`
+		 */
+		person?: Array<string>;
+		/**
+		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
+		 */
 		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
@@ -32519,36 +32913,7 @@ export type ListWorkItemsData = {
 		 * The UTC day after the last day of the period
 		 */
 		to?: string;
-		/**
-		 * Key of a tool, as the list of tools gives it
-		 */
-		tool?: string;
-		/**
-		 * A kind of work, as the list of tools gives it
-		 */
-		kind?: string;
-		/**
-		 * The tool's own state code in lower case
-		 */
-		state?: string;
 		stage?: "opened" | "review" | "merged";
-		waits?: "review" | "author" | "checks";
-		/**
-		 * Key of the person whose review is requested, with waits=review
-		 */
-		waitsFor?: string;
-		/**
-		 * An ISO 8601 duration such as P7D, with waits=review
-		 */
-		olderThan?: string;
-		/**
-		 * The one thing an open pull or merge request waits for; `open` is every open one
-		 */
-		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
-		/**
-		 * The address of the item in its tool
-		 */
-		url?: string;
 		/**
 		 * Only items that have this step
 		 */

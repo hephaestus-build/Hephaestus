@@ -2,7 +2,7 @@ import { expect, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { RefGroup } from "./ItemReference";
+import { RefGroup } from "./RefGroup";
 import { articleRef, merge, people, pull, related } from "./token-examples";
 
 const meta = preview.meta({

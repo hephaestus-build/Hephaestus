@@ -75,17 +75,18 @@ class MemberConnectionsService implements MemberConnections {
             throw new InsufficientWorkspacePermissionsException(
                     workspace.getWorkspaceSlug(), "Only a workspace admin can choose whose people can join.");
         boolean before = workspace.membersJoinFrom(connectionId);
-        if (before == enabled) return false;
-        if (!enabled) end(workspace, connectionId);
-        workspace.letMembersJoinFrom(connectionId, enabled);
-        workspaces.save(workspace);
+        if (before != enabled) {
+            if (!enabled) end(workspace, connectionId);
+            workspace.letMembersJoinFrom(connectionId, enabled);
+            workspaces.save(workspace);
+        }
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.MEMBER_CONNECTION,
                 connectionId,
                 workspaceId,
                 new MemberConnectionSnapshot(before),
                 new MemberConnectionSnapshot(enabled)));
-        return true;
+        return before != enabled;
     }
 
     @Override

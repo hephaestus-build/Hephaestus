@@ -139,6 +139,51 @@ export const ActionKindSchema = {
 	],
 } as const;
 
+export const ActiveSyncSchema = {
+	type: "object",
+	description: "The sync of a connection that waits or runs",
+	properties: {
+		currentStep: {
+			type: "string",
+			description: "One sentence that says what the job does",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+			description: "Job ID",
+		},
+		itemsProcessed: {
+			type: "integer",
+			format: "int32",
+		},
+		itemsTotal: {
+			type: "integer",
+			format: "int32",
+			description: "Absent while the total is not known",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the job first started",
+		},
+		status: {
+			$ref: "#/components/schemas/ActiveSyncStatus",
+			description: "PENDING while the job waits for a server",
+		},
+		type: {
+			$ref: "#/components/schemas/ConnectionProgressWork",
+			description: "What the job reads",
+		},
+	},
+	required: ["id", "status", "type"],
+} as const;
+
+export const ActiveSyncStatusSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["PENDING", "RUNNING"],
+} as const;
+
 export const ActivityActionSchema = {
 	type: "object",
 	description: "How often one kind of activity happened",
@@ -1023,9 +1068,6 @@ export const AdminWorkspaceViewSchema = {
 		},
 		ownerLogin: {
 			type: "string",
-		},
-		providerType: {
-			$ref: "#/components/schemas/IdentityProviderType",
 		},
 		status: {
 			$ref: "#/components/schemas/WorkspaceStatus",
@@ -2770,6 +2812,8 @@ export const ConfigAuditEntityTypeSchema = {
 		"TEAM_WORK_RETENTION",
 		"TEAM_PROJECT_WORK_END",
 		"PROJECT_SELECTION",
+		"MEMBER_CONNECTION",
+		"REPOSITORY_CONNECTION",
 		"STOPPED_PROJECT_WORK",
 		"WORKSPACE_STATUS",
 		"WORKSPACE_TOKEN",
@@ -2994,14 +3038,31 @@ export const ConnectSlackRequestSchema = {
 
 export const ConnectionDetailSchema = {
 	type: "object",
-	description: "A connection, with what is known about its token and what is wrong with it",
+	description:
+		"A connection, how far Hephaestus has read it, what is wrong with it and what an admin can do",
 	properties: {
 		createdAt: {
 			type: "string",
 			format: "date-time",
 		},
+		credentialsStored: {
+			type: "boolean",
+			description:
+				"Whether a credential is stored for this connection. A connection that the provider manages has none",
+		},
+		disconnectEffects: {
+			$ref: "#/components/schemas/DisconnectEffects",
+			description:
+				"What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance cannot disconnect it",
+		},
 		displayName: {
 			type: "string",
+		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure",
 		},
 		etag: {
 			type: "string",
@@ -3018,9 +3079,32 @@ export const ConnectionDetailSchema = {
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
 		},
+		managedAtProvider: {
+			type: "boolean",
+			description:
+				"Whether the provider manages the access of this connection, so an admin changes it there",
+		},
+		membersJoin: {
+			type: "boolean",
+			description:
+				"Whether people from this connection can join the workspace; absent unless it is an active connection to a code host",
+		},
+		nextAction: {
+			$ref: "#/components/schemas/IntegrationNextAction",
+			description: "What an admin of the workspace can do next with this connection",
+		},
+		noActionReason: {
+			$ref: "#/components/schemas/IntegrationNoActionReason",
+			description: "Why nextAction is NONE; absent with every other action",
+		},
 		problem: {
 			$ref: "#/components/schemas/ConnectionProblem",
 			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
+		progress: {
+			$ref: "#/components/schemas/ConnectionProgress",
+			description:
+				"How far Hephaestus has read this connection; absent unless the connection is active",
 		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
@@ -3041,12 +3125,58 @@ export const ConnectionDetailSchema = {
 			format: "date-time",
 		},
 	},
-	required: ["createdAt", "etag", "family", "id", "kind", "reference", "state", "updatedAt"],
+	required: [
+		"createdAt",
+		"credentialsStored",
+		"etag",
+		"family",
+		"id",
+		"kind",
+		"managedAtProvider",
+		"nextAction",
+		"reference",
+		"state",
+		"updatedAt",
+	],
 } as const;
 
 export const ConnectionHealthSchema = {
 	type: "string",
 	enum: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+} as const;
+
+export const ConnectionMembersSchema = {
+	type: "object",
+	description: "Whether people from a connection can join the workspace, and what that does",
+	properties: {
+		enabled: {
+			type: "boolean",
+			description: "Whether people from this connection can join the workspace",
+		},
+		joining: {
+			type: "integer",
+			format: "int64",
+			description:
+				"How many of the listed people are not a member and would join; absent when Hephaestus does not know it",
+		},
+		listed: {
+			type: "integer",
+			format: "int64",
+			description: "How many people the connection lists; absent when Hephaestus does not know it",
+		},
+		onlyThroughThis: {
+			type: "integer",
+			format: "int64",
+			description:
+				"How many current members leave when people from this connection can no longer join or the connection ends",
+		},
+		setsRoles: {
+			type: "boolean",
+			description:
+				"Whether an admin at the provider becomes an admin of the workspace. Every other connection makes only members",
+		},
+	},
+	required: ["enabled", "onlyThroughThis", "setsRoles"],
 } as const;
 
 export const ConnectionNextActionSchema = {
@@ -3136,6 +3266,32 @@ export const ConnectionProblemTypeSchema = {
 	],
 } as const;
 
+export const ConnectionProgressSchema = {
+	type: "object",
+	description: "How far Hephaestus has read the places of a connection",
+	properties: {
+		activeJob: {
+			$ref: "#/components/schemas/ActiveSync",
+			description: "The sync that waits or runs now",
+		},
+		included: {
+			$ref: "#/components/schemas/IncludedProgress",
+		},
+		lastSuccessfulSyncAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the last successful sync finished; absent before the first one",
+		},
+	},
+	required: ["included"],
+} as const;
+
+export const ConnectionProgressWorkSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["INITIAL", "RECONCILIATION", "BACKFILL"],
+} as const;
+
 export const ConnectionStateSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -3144,7 +3300,7 @@ export const ConnectionStateSchema = {
 
 export const ConnectionSummarySchema = {
 	type: "object",
-	description: "A connection between a workspace and an integration",
+	description: "A connection that just became active",
 	properties: {
 		createdAt: {
 			type: "string",
@@ -7622,6 +7778,13 @@ export const GitHubInstallationClaimRequestSchema = {
 			maxLength: 255,
 			minLength: 0,
 		},
+		workspaceSlug: {
+			type: "string",
+			description:
+				"The workspace that gets the connection. The caller must be an admin of it and an owner of the GitHub account. Absent to let the installation have its own workspace",
+			maxLength: 64,
+			minLength: 0,
+		},
 	},
 	required: ["code"],
 } as const;
@@ -8595,12 +8758,6 @@ export const IdentitySchema = {
 	required: ["providerId", "subject"],
 } as const;
 
-export const IdentityProviderTypeSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
-} as const;
-
 export const IdentityProviderUseSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -8698,6 +8855,35 @@ export const InapplicabilityWarrantSchema = {
 			type: "string",
 		},
 	},
+} as const;
+
+export const IncludedProgressSchema = {
+	type: "object",
+	description:
+		"What this connection reads: repositories, channels or collections. One of them can count in several numbers, so they do not add up to the total",
+	properties: {
+		errored: {
+			type: "integer",
+			format: "int64",
+			description: "Those whose last sync reported an error",
+		},
+		pending: {
+			type: "integer",
+			format: "int64",
+			description: "Those that no sync has completed yet",
+		},
+		stale: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Those whose last sync is older than twice the scheduled interval; 0 without a regular schedule",
+		},
+		total: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["errored", "pending", "stale", "total"],
 } as const;
 
 export const InstallationUsageSchema = {
@@ -8824,6 +9010,10 @@ export const IntegrationCatalogEntrySchema = {
 		scope: {
 			$ref: "#/components/schemas/ScopeWords",
 		},
+		severalConnections: {
+			type: "boolean",
+			description: "Whether the workspace can have more than one connection of this integration",
+		},
 	},
 	required: [
 		"credentialsStored",
@@ -8832,6 +9022,7 @@ export const IntegrationCatalogEntrySchema = {
 		"managedAtProvider",
 		"nextAction",
 		"reference",
+		"severalConnections",
 	],
 } as const;
 
@@ -8849,12 +9040,14 @@ export const IntegrationKindSchema = {
 
 export const IntegrationNextActionSchema = {
 	type: "string",
-	enum: ["CONNECT", "RECONNECT", "SYNC", "NONE"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["CONNECT", "RECONNECT", "SYNC", "NONE"],
 } as const;
 
 export const IntegrationNoActionReasonSchema = {
 	type: "string",
-	enum: ["ERASING", "NOT_ENABLED", "PROBLEM"],
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["ERASING", "OTHER_CONNECTED", "NOT_ENABLED", "PROBLEM"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -23627,6 +23820,35 @@ export const StartTrialRequestSchema = {
 	required: ["practiceSlug"],
 } as const;
 
+export const StartedSetupSchema = {
+	type: "object",
+	description: "A connection that an admin started at the provider and nobody finished",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus forgets this setup",
+		},
+		id: {
+			type: "string",
+			description: "Names this setup to continue or discard it. It gives no access at the provider",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		startedByMe: {
+			type: "boolean",
+			description: "Whether the caller started it, and not another admin",
+		},
+		tool: {
+			type: "string",
+			description: "The tool, as in the list of tools",
+		},
+	},
+	required: ["expiresAt", "id", "startedAt", "startedByMe", "tool"],
+} as const;
+
 export const StateBasisSchema = {
 	allOf: [
 		{
@@ -24545,6 +24767,17 @@ export const UpdateAccountStatusRequestSchema = {
 export const UpdateAccountStatusRequestTargetStatusSchema = {
 	type: "string",
 	enum: ["ACTIVE", "BLOCKED"],
+} as const;
+
+export const UpdateConnectionMembersRequestSchema = {
+	type: "object",
+	description: "Choose whether people from a connection can join the workspace",
+	properties: {
+		enabled: {
+			type: "boolean",
+		},
+	},
+	required: ["enabled"],
 } as const;
 
 export const UpdateFeedbackSettingsRequestSchema = {
@@ -26050,6 +26283,20 @@ export const WorkCountBeforeSchema = {
 export const WorkCountGroupSchema = {
 	type: "object",
 	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The latest activity of the group, in the period before if the asked one has none. For stored work: the latest recorded change. The groups of activity are in this order, latest first. The groups of people begin with the reader and are never in the order of their number",
+		},
+		automated: {
+			type: "boolean",
+			description: "True if the person of the group is an automated account; otherwise absent",
+		},
+		before: {
+			$ref: "#/components/schemas/WorkCountBefore",
+			description: "The same group in the period of equal length before",
+		},
 		by: {
 			type: "object",
 			additionalProperties: {
@@ -26059,20 +26306,43 @@ export const WorkCountGroupSchema = {
 				"The value of each key in `by`. A key is absent where the item has no value for it",
 		},
 		count: {
-			$ref: "#/components/schemas/WorkCount",
+			type: "integer",
+			format: "int32",
+			description:
+				"Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full",
 		},
 		latest: {
-			type: "string",
-			format: "date-time",
-			description: "When the latest item of the group was opened",
+			type: "array",
+			description: "At most three items, latest first",
+			items: {
+				$ref: "#/components/schemas/WorkLatest",
+			},
 		},
 		oldest: {
 			type: "string",
 			format: "date-time",
-			description: "When the oldest item of the group was opened",
+			description:
+				"When the oldest item of the group was opened; absent for activity and for a person",
+		},
+		query: {
+			type: "string",
+			description: "Pass unchanged to the list of work items to get the items of this group",
+		},
+		viewer: {
+			type: "boolean",
+			description: "True if you are the person of the group; otherwise absent",
+		},
+		weeks: {
+			type: "array",
+			description:
+				"For activity: the items of each week of the period, from Monday, the first week first. The first and the last week can be shorter. An item that was active in two weeks is in both, so the sum can be more than `count`. Absent where `count` is absent and in groups by day or week",
+			items: {
+				type: "integer",
+				format: "int32",
+			},
 		},
 	},
-	required: ["by", "count"],
+	required: ["by", "latest", "query"],
 } as const;
 
 export const WorkCountsSchema = {
@@ -26096,6 +26366,25 @@ export const WorkCountsSchema = {
 				$ref: "#/components/schemas/WorkCountGroup",
 			},
 		},
+		groupsLeftOut: {
+			type: "integer",
+			format: "int32",
+			description:
+				"How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known",
+		},
+		incomplete: {
+			type: "array",
+			description:
+				"Keys of the connections that did not answer in full, so work of them can be missing here",
+			items: {
+				type: "string",
+			},
+		},
+		moreGroups: {
+			type: "boolean",
+			description:
+				"True if there are more groups than the 500 given: a missing group is then not zero",
+		},
 		to: {
 			type: "string",
 			format: "date",
@@ -26104,10 +26393,10 @@ export const WorkCountsSchema = {
 		total: {
 			$ref: "#/components/schemas/WorkCount",
 			description:
-				"Absent if you can read no project with this kind of work, which is not the same as zero",
+				"Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero",
 		},
 	},
-	required: ["asOf", "groups"],
+	required: ["asOf", "groups", "incomplete", "moreGroups"],
 } as const;
 
 export const WorkDiscussionSchema = {
@@ -26407,48 +26696,18 @@ export const WorkItemRowSchema = {
 	type: "object",
 	description: "One item of work with the facts its tool shows in a list",
 	properties: {
-		closedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		commentCount: {
-			type: "integer",
-			format: "int32",
-			description: "Absent if the tool did not report a count",
-		},
-		draft: {
-			type: "boolean",
-			description: "Absent for an issue",
-		},
 		id: {
 			type: "string",
-		},
-		kind: {
-			type: "string",
-			description: "The stored kind of the item",
-		},
-		labels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkLabel",
-			},
 		},
 		lastEventAt: {
 			type: "string",
 			format: "date-time",
-			description: "When the tool last recorded a change of the item",
+			description:
+				"When the tool last recorded a change. For activity, when the latest event of the query was",
 		},
 		lastEventKind: {
 			type: "string",
 			description: "What that change was, where the tool told it",
-		},
-		mergedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		milestone: {
-			type: "string",
-			description: "Title of the milestone",
 		},
 		openedAt: {
 			type: "string",
@@ -26462,36 +26721,26 @@ export const WorkItemRowSchema = {
 				$ref: "#/components/schemas/WorkPerson",
 			},
 		},
-		place: {
-			type: "string",
-			description: "Key of the place that holds the item, as the list of places gives it",
-		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
-		reviewRequestedAt: {
+		status: {
+			type: "string",
+			description: "The one status of the item, as its tool lists it; absent if its type has none",
+		},
+		type: {
+			type: "string",
+			description:
+				"The type of the work: its tool and the tool's name, such as `github.pull_request`",
+		},
+		waitingSince: {
 			type: "string",
 			format: "date-time",
 			description:
-				"The earliest open review request with a stored time; absent if none is open or no time is stored",
-		},
-		sourceBranch: {
-			type: "string",
-		},
-		state: {
-			type: "string",
-			description:
-				"The tool's own state code in lower case; absent for a thread, document or board",
-		},
-		targetBranch: {
-			type: "string",
-		},
-		tool: {
-			type: "string",
-			description: "The tool that holds the item",
+				"Since when the item waits for the reader; absent if it does not, or if that is not known. In GitHub and GitLab: when the reader's own review was requested, while it is open. That it waits for somebody else is only in the item",
 		},
 	},
-	required: ["id", "kind", "labels", "people", "reference", "tool"],
+	required: ["id", "people", "reference", "type"],
 } as const;
 
 export const WorkItemTypeSchema = {
@@ -26499,17 +26748,29 @@ export const WorkItemTypeSchema = {
 	enum: ["PULL_REQUEST", "ISSUE"],
 } as const;
 
-export const WorkLabelSchema = {
+export const WorkLatestSchema = {
 	type: "object",
 	properties: {
-		color: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		event: {
+			type: "string",
+			description: "The tool's activity code, for activity",
+		},
+		id: {
 			type: "string",
 		},
-		name: {
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		type: {
 			type: "string",
+			description: "The type of the work, such as `github.pull_request`",
 		},
 	},
-	required: ["name"],
+	required: ["at", "id", "reference", "type"],
 } as const;
 
 export const WorkMessageSchema = {
@@ -27160,11 +27421,6 @@ export const WorkspaceSchema = {
 			type: "boolean",
 			description: "Whether practice reviews are on",
 		},
-		providerType: {
-			$ref: "#/components/schemas/IdentityProviderType",
-			description:
-				"High-level git provider type for the workspace's SCM connection (null if none bound)",
-		},
 		serverUrl: {
 			type: "string",
 			description: "Server URL of the workspace's SCM connection (null if none bound)",
@@ -27325,9 +27581,6 @@ export const WorkspaceGroupSplitSchema = {
 export const WorkspaceJoinLinkSchema = {
 	type: "object",
 	properties: {
-		available: {
-			type: "boolean",
-		},
 		expiresAt: {
 			type: "string",
 			format: "date-time",
@@ -27336,7 +27589,6 @@ export const WorkspaceJoinLinkSchema = {
 			type: "string",
 		},
 	},
-	required: ["available"],
 } as const;
 
 export const WorkspaceJoinPreviewSchema = {
@@ -27985,9 +28237,6 @@ export const WorkspaceOnboardingLinkSchema = {
 		linked: {
 			type: "boolean",
 		},
-		providerType: {
-			type: "string",
-		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
@@ -28001,15 +28250,7 @@ export const WorkspaceOnboardingLinkSchema = {
 			type: "string",
 		},
 	},
-	required: [
-		"available",
-		"connectionId",
-		"displayName",
-		"linked",
-		"providerType",
-		"reference",
-		"required",
-	],
+	required: ["available", "connectionId", "displayName", "linked", "reference", "required"],
 } as const;
 
 export const WorkspaceOnboardingSettingsSchema = {

@@ -229,7 +229,7 @@ export function WorkspaceSyncJobsTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the sync history"
+				title="Couldn’t load the sync history"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

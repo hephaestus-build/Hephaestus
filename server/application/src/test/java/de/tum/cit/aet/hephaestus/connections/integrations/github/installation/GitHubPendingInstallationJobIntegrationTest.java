@@ -377,9 +377,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 workspaceSummaries,
                 memberships,
                 accountWorkspaces,
-                summaries,
-                callbacks,
-                configuredApp,
+                new GitHubInstallationConnect(summaries, workspaceSummaries, callbacks, configuredApp),
                 transactionManager);
     }
 

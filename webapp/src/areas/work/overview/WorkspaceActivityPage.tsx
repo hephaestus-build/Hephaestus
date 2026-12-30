@@ -81,8 +81,11 @@ export interface WorkspaceActivityPageProps extends OverviewLinks {
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
 	facetsError?: ReadRetry & { error: unknown };
-	/** The work of everyone in scope. The Overview also shows the latest items. */
-	timeline: ActivityWorkLogState;
+	/**
+	 * The work of everyone in scope. Left out when the read cannot answer the filters: the page
+	 * shows no list then, never a wider one.
+	 */
+	timeline?: ActivityWorkLogState;
 }
 
 /**
@@ -170,10 +173,10 @@ export function WorkspaceActivityPage({
 						period={period}
 						onPeriodChange={onPeriodChange}
 						updating={
-							(view !== "all-work" && stale) || (timeline.status === "ready" && timeline.stale)
+							(view !== "all-work" && stale) || (timeline?.status === "ready" && timeline.stale)
 						}
 					/>
-					{view === "all-work" && workLogCopy(timeline)}
+					{view === "all-work" && timeline && workLogCopy(timeline)}
 				</>
 			}
 			summary={
@@ -248,7 +251,7 @@ export function WorkspaceActivityPage({
 					{contributions}
 				</Section>
 			)}
-			{view === "all-work" && (
+			{view === "all-work" && timeline && (
 				<ActivityPeriodSection period={period}>
 					<ActivityWorkLog state={timeline} subject={{ people: "several" }} />
 				</ActivityPeriodSection>

@@ -14,11 +14,18 @@ import {
 	type WorkspaceConnectionTool,
 } from "./WorkspaceConnectionList";
 
-const WORDS: Record<string, { scope: IntegrationCatalogEntry["scope"]; add: string }> = {
-	GITHUB: { scope: { one: "repository", many: "repositories" }, add: "Add organization" },
-	GITLAB: { scope: { one: "project", many: "projects" }, add: "Add group" },
-	SLACK: { scope: { one: "channel", many: "channels" }, add: "Connect" },
-	OUTLINE: { scope: { one: "collection", many: "collections" }, add: "Connect" },
+const WORDS: Record<
+	string,
+	{ scope: IntegrationCatalogEntry["scope"]; add: string; rest: string }
+> = {
+	GITHUB: {
+		scope: { one: "repository", many: "repositories" },
+		add: "Add organization",
+		rest: "to GitHub",
+	},
+	GITLAB: { scope: { one: "project", many: "projects" }, add: "Add group", rest: "to GitLab" },
+	SLACK: { scope: { one: "channel", many: "channels" }, add: "Connect", rest: "Slack" },
+	OUTLINE: { scope: { one: "collection", many: "collections" }, add: "Connect", rest: "Outline" },
 };
 
 function link(id: number) {
@@ -43,6 +50,7 @@ function row(
 			reference,
 			scope: WORDS[kind]?.scope,
 			displayName: setupSource(kind).name,
+			severalConnections: kind === "GITHUB" || kind === "GITLAB",
 			nextAction: "SYNC",
 			managedAtProvider: kind === "GITHUB",
 			credentialsStored: kind !== "GITHUB",
@@ -80,6 +88,7 @@ function tool(
 		add: offered
 			? {
 					label: WORDS[kind]?.add ?? "Connect",
+					rest: WORDS[kind]?.rest ?? name,
 					link: <Link to="." search={{ detail: [`add:${kind}`] }} resetScroll={false} />,
 				}
 			: undefined,
@@ -134,7 +143,7 @@ export const NoConnections = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("listitem")).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Add group to GitLab" })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Connect to Slack" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Connect Slack" })).toBeVisible();
 	},
 });
 
@@ -220,7 +229,7 @@ export const OneOfTwoDisconnected = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const ended = canvas.getByRole("link", { name: /acme-labs/u });
-		await expect(ended).toHaveTextContent("Disconnected · data erased");
+		await expect(ended).toHaveTextContent("Disconnected · Data deletion scheduled for");
 		await expect(ended).toHaveTextContent("Reconnect");
 		await expect(canvas.getByRole("link", { name: /acme(?!-)/u })).toHaveTextContent("Last synced");
 	},
@@ -243,8 +252,8 @@ export const ErroredAndStale = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("2 errored")).toBeVisible();
-		await expect(canvas.getByText("3 stale")).toBeVisible();
+		await expect(canvas.getByText(/2 with sync errors/u)).toBeVisible();
+		await expect(canvas.getByText(/3 out of date/u)).toBeVisible();
 	},
 });
 
@@ -276,7 +285,7 @@ export const SyncStateFailed = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the sync state")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load sync status")).toBeVisible();
 	},
 });
 

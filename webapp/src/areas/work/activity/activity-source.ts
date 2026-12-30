@@ -69,6 +69,11 @@ export function activitySelection(
 		.map((source) => source.sourceKey);
 	const readOther = otherSources.length > 0;
 	const readCode = !readOther || (all && code.length > 0);
+	const codeSources = readCode
+		? code
+				.filter((source) => all || source.sourceKey === selected?.sourceKey)
+				.map((source) => source.sourceKey)
+		: [];
 	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
@@ -111,6 +116,8 @@ export function activitySelection(
 		canSelectAll,
 		sourceKey,
 		readCode,
+		/** The code sources that the selection reads now, by key. */
+		codeSources,
 		hasOwnCode,
 		hasCode: readCode || code.length > 0,
 		readOther,

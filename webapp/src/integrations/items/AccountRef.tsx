@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { byProvider, displayHost } from "@/integrations/registry";
+import { displayHost, toolByProvider } from "@/integrations/tools";
 import { hasText } from "@/lib/text";
-import { channelName } from "./ladder";
+import { channelName } from "./channel-name";
 
 interface AccountRefProps {
 	provider?: string;
@@ -22,7 +22,7 @@ export function AccountRef({
 	kind = "person",
 	className,
 }: AccountRefProps) {
-	const tool = provider === undefined ? undefined : byProvider.get(provider);
+	const tool = provider === undefined ? undefined : toolByProvider.get(provider);
 	const Mark = tool?.mark;
 	const server = displayHost(provider, host);
 	const label = channelName(kind, name);

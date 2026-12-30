@@ -46,6 +46,7 @@ const SLACK: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	reference: exampleWireReference({ provider: "SLACK", kind: "tool", id: "7", title: "Slack" }),
 	displayName: "Slack",
+	severalConnections: false,
 	nextAction: "CONNECT",
 	managedAtProvider: false,
 	credentialsStored: false,
@@ -131,7 +132,7 @@ describe("integration connection outcome", () => {
 			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
 		);
 
-		await screen.findByRole("link", { name: "Connect to Slack" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Connect Slack" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 		expect(announced).not.toHaveBeenCalled();
 	});
@@ -196,7 +197,7 @@ describe("integration connection outcome", () => {
 		const { router } = renderRouteAtWithRouter(`${failureRedirect()}&workspaceSlug=intro-course`);
 
 		await screen.findByText(CONFLICT, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not connect Slack");
+		screen.getByText("Couldn’t connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations");
 		expect(router.state.location.search.detail).toBe("add:SLACK");
@@ -216,7 +217,7 @@ describe("integration connection outcome", () => {
 		);
 		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.detail).toBe("add:SLACK");
-		screen.getByRole("link", { name: "Connect to Slack", hidden: true });
+		screen.getByRole("link", { name: "Connect Slack", hidden: true });
 	});
 
 	it("shows its own sentence for a reason code, not the text of the address", async () => {
@@ -224,7 +225,7 @@ describe("integration connection outcome", () => {
 
 		await screen.findByRole(
 			"heading",
-			{ name: "We could not connect the integration" },
+			{ name: "Couldn’t connect the integration" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(screen.getAllByText(CONFLICT).length).toBeGreaterThan(0);

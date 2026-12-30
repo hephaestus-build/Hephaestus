@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -29,6 +30,9 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
+
+    @Autowired
+    private ReviewJobRepository jobs;
 
     @Autowired
     private ResultRepository results;
@@ -79,6 +83,17 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
         assertThat(BoardAudience.shown(
                         reviews.findById(operational.getReviewId()).orElseThrow()))
                 .isTrue();
+    }
+
+    @Test
+    void shouldExcludeBoardReviewsFromTheEvidenceInventory() {
+        data.job(personal);
+        data.job(operational);
+        data.job(ofBoard);
+        var ids = List.of(personal.getReviewId(), operational.getReviewId(), ofBoard.getReviewId());
+        assertThat(jobs.findReviewSources(ws, ids))
+                .extracting(ReviewJobRepository.ReviewSources::getReviewId)
+                .containsExactlyInAnyOrder(personal.getReviewId(), operational.getReviewId());
     }
 
     @Test

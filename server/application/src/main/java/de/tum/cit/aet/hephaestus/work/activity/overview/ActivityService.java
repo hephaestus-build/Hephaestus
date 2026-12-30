@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -103,6 +104,18 @@ public class ActivityService {
                 .sorted(SOURCE_ORDER)
                 .limit(query.limit())
                 .toList();
+    }
+
+    /** What the shown people and the reader did on the repository work that the reader may open, on all connections. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ActivityQueryRepository.Day> days(long workspaceId, TimeRange range) {
+        var all = allReadable(workspaceId);
+        if (all.imports().isEmpty()) return List.of();
+        var people = new HashSet<>(actors(all, range));
+        // A member whom the workspace hides still has their own work.
+        people.addAll(CurrentScmIdentityHolder.getAccountActorIds());
+        var scope = all.of(people);
+        return scope.actorIds().isEmpty() ? List.of() : queries.days(scope, ActivityKind.eventTypes(Set.of()), range);
     }
 
     private static final Comparator<ActivityWorkDTO> SOURCE_ORDER = Comparator.comparing(

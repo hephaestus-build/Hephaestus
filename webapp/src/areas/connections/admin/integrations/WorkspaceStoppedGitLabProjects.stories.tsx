@@ -157,7 +157,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load the stopped projects");
+		canvas.getByText("Couldn’t load the stopped projects");
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByText("No stopped projects")).not.toBeInTheDocument();
 	},
@@ -206,9 +206,7 @@ export const RefreshFailed = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: "Remove synced work from acme/platform/api" }),
 		).toBeEnabled();
-		await expect(
-			canvas.queryByText("We could not load the stopped projects"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the stopped projects")).not.toBeInTheDocument();
 	},
 });
 

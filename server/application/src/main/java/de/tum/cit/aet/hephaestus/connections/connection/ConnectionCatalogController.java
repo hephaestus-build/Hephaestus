@@ -35,6 +35,7 @@ public class ConnectionCatalogController {
 
     private final ConnectionCatalog catalog;
 
+    @RateLimitExempt(reason = "asks no provider, and reads only whether this instance has the settings of one")
     @GetMapping
     @ApiResponse(
             responseCode = "200",
@@ -59,6 +60,7 @@ public class ConnectionCatalogController {
         return ResponseEntity.ok(catalog.catalog(workspace.id()));
     }
 
+    @RateLimitExempt(reason = "asks no provider, and reads only whether this instance has the settings of one")
     @GetMapping("/{id}")
     @ApiResponse(responseCode = "200", description = "The connection")
     @ApiResponse(

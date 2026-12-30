@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +8,10 @@ import org.jspecify.annotations.Nullable;
 /** How far Hephaestus has read the places of some connections. Work implements it, and it calls no provider. */
 public interface ConnectionProgress {
     /** An answer for each of these connections, which are all of one workspace. */
-    Map<Long, Progress> of(long workspaceId, List<WorkspaceConnectionRef> connections);
+    Map<Long, Progress> of(long workspaceId, List<Source> connections);
+
+    /** @param providerAccountId null when the provider names no account of the connection */
+    record Source(long connectionId, String kind, @Nullable String providerAccountId) {}
 
     /** @param lastSuccessfulSyncAt null before the first sync that succeeded */
     record Progress(

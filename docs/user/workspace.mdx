@@ -31,17 +31,17 @@ If **Create workspace** is unavailable, ask an instance admin.
 1. Select **Create workspace**.
 2. Enter a display name and check the short name in the workspace address.
 3. Select **Create workspace**. The workspace now exists, and you are its owner.
-4. Connect the tools of your team. You can also do this later under **Admin → Integrations**.
-5. Select **Continue**, then create a link to invite people.
+4. Connect your team’s tools now or later in **Admin → Integrations**.
+5. Select **Continue**. To invite people, select **Create invitation link**, then **Copy link**.
 6. Select **Open workspace**.
 
-If you leave before the last step, open **Admin → Integrations** to connect tools and **Admin → People** to invite people.
+If you leave before the last step, open **Admin → Integrations** to connect tools and **People → Members** to invite people.
 
 To connect a GitHub organization:
 
 1. Select **Add organization**, then **Continue to GitHub**.
 2. Install the Hephaestus GitHub App on an organization or on your personal account, and choose the repositories to share.
-3. GitHub returns you to Hephaestus. The organization is in the list.
+3. GitHub returns you to Hephaestus. Check that the organization or personal account appears in **Integrations**.
 
 To connect a GitLab group:
 
@@ -271,7 +271,7 @@ If your workspace had it on, the upgrade turned it off and recorded that once in
 ## Replace a refused token
 
 Hephaestus checks GitLab tokens every 6 hours and rotates them, as [Create a workspace](#create-a-workspace) describes.
-The connection shows the expiry date, or says that the token has no expiry.
+The connection shows the expiration date, or says that the token does not expire.
 When GitHub or GitLab refuses a token, the connection on **Integrations** says, for example, **GitHub no longer accepts this token**.
 [When a connection needs attention](./integrations#when-a-connection-needs-attention) lists the other notices.
 Sync cannot continue until you replace the token.
@@ -305,7 +305,7 @@ Owners and admins get an email when a token needs replacement.
 Its link opens the page where you replace the token.
 You can turn it off with **Connection alerts** in your own settings, under **Notifications**.
 GitHub App tokens renew automatically.
-Hephaestus does not track the expiry of GitHub personal access tokens.
+Hephaestus does not track the expiration of GitHub personal access tokens.
 
 ## Unavailable repositories
 

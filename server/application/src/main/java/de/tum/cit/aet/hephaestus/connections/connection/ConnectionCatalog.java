@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionProgress;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -167,8 +166,8 @@ public class ConnectionCatalog {
                 workspaceId,
                 wanted.stream()
                         .filter(row -> row.state() == ConnectionState.ACTIVE)
-                        .map(row -> new WorkspaceConnectionRef(
-                                row.kind(), workspaceId, row.config().providerAccountId(), row.id()))
+                        .map(row -> new ConnectionProgress.Source(
+                                row.id(), row.kind().name(), row.config().providerAccountId()))
                         .toList());
         var memberConnectionIds = memberConnections.of(workspaceId);
         return wanted.stream()

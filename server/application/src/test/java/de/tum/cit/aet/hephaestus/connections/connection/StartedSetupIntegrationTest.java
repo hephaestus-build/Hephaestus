@@ -3,7 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.StartedSetupDTO;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -27,6 +31,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
     @Autowired
     private WebTestClient client;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private OAuthStateService states;
@@ -136,7 +143,10 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
 
     private Workspace workspace() {
         String name = "setup-" + UUID.randomUUID();
-        return createWorkspace(name, "Setups", name, AccountType.ORG, persistUser(name));
+        var creator = persistUser(name);
+        // Only a person who has signed in holds the role of an admin.
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, creator);
+        return createWorkspace(name, "Setups", name, AccountType.ORG, creator);
     }
 
     private long join(Workspace joined, Membership.WorkspaceRole role) {
@@ -146,7 +156,7 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
     }
 
     private String start(long account) {
-        return stateOf(client.post()
+        String state = stateOf(client.post()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .bodyValue(Map.of("kind", "SLACK"))
@@ -156,6 +166,9 @@ class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
                 .expectBody(CreateConnectionResultDTO.class)
                 .returnResult()
                 .getResponseBody());
+        // The answer is only the page of the provider. Its completion is recorded with the connection.
+        AuditedRequestCheck.acceptUnchanged(ConnectionController.class, "createConnection");
+        return state;
     }
 
     private String continued(String id, long account) {

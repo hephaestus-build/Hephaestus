@@ -36,7 +36,6 @@ const configured = {
 const slack = {
 	connectionId: 1,
 	displayName: "Slack",
-	providerType: "SLACK",
 	reference: exampleReference({
 		provider: "SLACK",
 		kind: "tool",
@@ -52,7 +51,6 @@ const slack = {
 const outline = {
 	connectionId: 2,
 	displayName: "Outline",
-	providerType: "OUTLINE",
 	reference: exampleReference({
 		provider: "OUTLINE",
 		kind: "tool",
@@ -184,7 +182,7 @@ export const Default = meta.story();
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No integrations to require")).toBeVisible();
-		await expect(canvas.getByText(/Connect a tool under Integrations/u)).toBeVisible();
+		await expect(canvas.getByText(/Connect a tool in Integrations/u)).toBeVisible();
 		// "Members connect these…" would point at cards that are not on screen.
 		await expect(canvas.queryByText(/Members connect these/u)).toBeNull();
 		await expect(canvas.getByRole("link", { name: "Open integrations" })).toHaveAttribute(

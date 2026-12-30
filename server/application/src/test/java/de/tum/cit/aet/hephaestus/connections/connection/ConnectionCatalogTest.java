@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
@@ -308,7 +307,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(active(IntegrationKind.GITLAB, false), removed(8, IntegrationKind.GITLAB, null)));
         // Asked for the live connection only.
-        when(progress.of(1L, List.of(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, "42", 12L))))
+        when(progress.of(1L, List.of(new ConnectionProgress.Source(12L, "GITLAB", "42"))))
                 .thenReturn(Map.of(
                         12L,
                         new ConnectionProgress.Progress(

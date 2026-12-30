@@ -153,7 +153,7 @@ public class SyncStatusService implements ConnectionProgress {
     }
 
     @Override
-    public Map<Long, Progress> of(long workspaceId, List<WorkspaceConnectionRef> connections) {
+    public Map<Long, Progress> of(long workspaceId, List<Source> connections) {
         if (connections.isEmpty()) return Map.of();
         var active = syncJobRepository.findByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE).stream()
                 .collect(Collectors.toMap(SyncJob::getConnectionId, Function.identity()));
@@ -163,14 +163,16 @@ public class SyncStatusService implements ConnectionProgress {
                         SyncJobRepository.LastFinished::getFinishedAt));
         Instant now = Instant.now();
         var answers = new HashMap<Long, Progress>();
-        for (var ref : connections) {
+        for (var source : connections) {
+            var ref = new WorkspaceConnectionRef(
+                    IntegrationKind.fromName(source.kind()),
+                    workspaceId,
+                    source.providerAccountId(),
+                    source.connectionId());
             var provider = providerFor(ref.kind());
             var counts = provider == null
                     ? new ResourceCountsDTO(0L, 0L, 0L, 0L)
-                    : rollUp(
-                            provider.resources(ref, ref.connectionId()),
-                            provider.describe(ref, ref.connectionId()).syncInterval(),
-                            now);
+                    : rollUp(provider.resources(ref, ref.connectionId()), provider.syncInterval(), now);
             var job = active.get(ref.connectionId());
             answers.put(
                     ref.connectionId(),

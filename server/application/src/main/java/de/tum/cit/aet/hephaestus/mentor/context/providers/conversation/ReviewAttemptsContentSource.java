@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory;
-import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -58,7 +57,6 @@ public class ReviewAttemptsContentSource implements ContentSource {
     private final RegisteredItemLabels labels;
     private final ItemIndexService items;
     private final OutlineDocumentStates documents;
-    private final WorkReadAccess access;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -180,7 +178,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .filter(item -> item.kind().isRepositoryWork())
                 .map(ItemRef::itemId)
                 .collect(Collectors.toSet());
-        var readable = access.readableAttempts(workspaceId, repositoryItems, developerId);
+        var readable = assessments.readableAttempts(workspaceId, repositoryItems, developerId);
         var candidatesForReader = assigned.stream()
                 .filter(documents::owns)
                 .map(ItemRef::sourceId)
@@ -197,6 +195,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
         // flag
         // says so, so another developer's runs are not counted here.
         boolean attributionComplete = true;
+        boolean withheld = false;
         for (var job : read) {
             UUID jobId = job.id();
             var asked = job.input().assignments();
@@ -219,7 +218,10 @@ public class ReviewAttemptsContentSource implements ContentSource {
             if (pinned.isEmpty()) continue;
             var item = pinned.get().item();
             boolean accessible = !item.kind().isRepositoryWork() || readable.contains(item.itemId());
-            if (!accessible && selection.isPresent()) continue;
+            if (!accessible && selection.isPresent()) {
+                withheld = true;
+                continue;
+            }
             if (rows.size() == MAX_ATTEMPTS) {
                 coverage.put("hasMore", true);
                 break;
@@ -265,7 +267,9 @@ public class ReviewAttemptsContentSource implements ContentSource {
         listed.forEach(entry -> state(entry.row(), recorded.get(entry.reviewed())));
         // Absence is claimed only from a complete read: an unattributed run or a cut listing could be this item's.
         if (selection.isPresent() && rows.isEmpty())
-            root.put("status", attributionComplete && candidates.size() <= 200 ? "NOT_FOUND" : "UNAVAILABLE");
+            root.put(
+                    "status",
+                    !withheld && attributionComplete && candidates.size() <= 200 ? "NOT_FOUND" : "UNAVAILABLE");
         return root;
     }
 

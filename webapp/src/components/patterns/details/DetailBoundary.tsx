@@ -1,36 +1,13 @@
-import {
-	Link,
-	type LinkOptions,
-	type RegisteredRouter,
-	Navigate,
-	useElementScrollRestoration,
-	useLocation,
-	useRouter,
-} from "@tanstack/react-router";
-import { ArrowLeft, Expand, X } from "lucide-react";
-import {
-	Suspense,
-	createContext,
-	type ReactNode,
-	useContext,
-	useLayoutEffect,
-	useRef,
-} from "react";
+import { Navigate, useLocation, useRouter } from "@tanstack/react-router";
+import { Suspense, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-	Drawer,
-	DrawerBody,
-	DrawerClose,
-	DrawerContent,
-	DrawerHeader,
-	DrawerTitle,
-} from "@/components/ui/drawer";
-import { LoadingRegion } from "@/components/ui/loading-region";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
+
+import { DetailLink, type DetailOptions } from "./detail-link";
+import type { DetailPanelProps } from "./DetailPanel";
 import { stackInSearch } from "./drawer/detail-stack";
-import { useArrived } from "./drawer/use-arrived";
+import { useLevelParts } from "./drawer/level-parts";
+import { LevelPending } from "./drawer/LevelPending";
 
 export interface DetailAddress {
 	pathname: string;
@@ -47,14 +24,6 @@ declare module "@tanstack/react-router" {
 		/** The number of visits since this drawer opened on the underlying page. */
 		detailDepth?: number;
 	}
-}
-
-type DetailOptions = LinkOptions<RegisteredRouter, string, string, string, string>;
-const DetailLink = createContext<(address: DetailOptions) => DetailOptions>((address) => address);
-
-/** Pass a typed linkOptions destination. Outside a workspace it stays a normal page link. */
-export function useDetailLink() {
-	return useContext(DetailLink);
 }
 
 /** The workspace resolves only destinations whose parameters and access it has checked.
@@ -119,12 +88,14 @@ export function DetailBoundary({
 			{children}
 			{target &&
 				(view ? (
-					<DetailPanel
-						view={view}
-						depth={depth}
-						entry={target.state.__TSR_key ?? target.href}
-						address={target}
-					/>
+					<Suspense fallback={<LevelPending onClose={() => router.history.go(-depth)} />}>
+						<LoadedPanel
+							view={view}
+							depth={depth}
+							entry={target.state.__TSR_key ?? target.href}
+							address={target}
+						/>
+					</Suspense>
 				) : (
 					<Navigate to={target.pathname} search={target.search} hash={target.hash} replace />
 				))}
@@ -132,107 +103,8 @@ export function DetailBoundary({
 	);
 }
 
-function DetailPanel({
-	view,
-	depth,
-	entry,
-	address,
-}: {
-	view: DetailView;
-	depth: number;
-	entry: string;
-	address: DetailAddress;
-}) {
-	const router = useRouter();
-	const { arrived, mounted } = useArrived();
-	return (
-		<Drawer
-			open={arrived}
-			swipeDirection="right"
-			onOpenChange={(open, details) => {
-				if (!open && mounted.current) {
-					details.cancel();
-					router.history.go(-depth);
-				}
-			}}
-		>
-			<DrawerContent size="detail">
-				<DrawerHeader className="flex-row items-center gap-2">
-					{depth > 1 && (
-						<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
-							<ArrowLeft aria-hidden className="rtl:rotate-180" />
-							Back
-						</Button>
-					)}
-					<DrawerTitle data-agent-hidden className="min-w-0 flex-1 truncate">
-						{view.title}
-					</DrawerTitle>
-					<Button
-						variant="ghost"
-						size="sm"
-						render={
-							<Link to={address.pathname} search={address.search} hash={address.hash} replace />
-						}
-					>
-						<Expand aria-hidden />
-						Expand
-					</Button>
-					<DrawerClose render={<Button size="icon-sm" variant="ghost" aria-label="Close" />}>
-						<X aria-hidden />
-					</DrawerClose>
-				</DrawerHeader>
-				<DetailBody key={entry} id={`detail-${entry}`}>
-					<Suspense
-						fallback={
-							<LoadingRegion label="Loading details…">
-								<Skeleton className="h-16 w-full" />
-							</LoadingRegion>
-						}
-					>
-						{view.content}
-					</Suspense>
-				</DetailBody>
-			</DrawerContent>
-		</Drawer>
-	);
-}
-
-function DetailBody({ id, children }: { id: string; children: ReactNode }) {
-	const content = useRef<HTMLDivElement>(null);
-	const saved = useElementScrollRestoration({ id });
-	// The router restores on navigation, when the new body's loading state can still be shorter
-	// than the saved offset. Give the read a chance to fill the drawer before restoring it.
-	useLayoutEffect(() => {
-		const element = content.current;
-		const body = element?.parentElement;
-		if (!body || !saved || saved.scrollY === 0) {
-			return;
-		}
-		let position = body.scrollTop;
-		const observer = new ResizeObserver(() => {
-			body.scrollTop = saved.scrollY;
-			position = body.scrollTop;
-			if (position >= saved.scrollY - 1) {
-				observer.disconnect();
-			}
-		});
-		function stopOnScroll() {
-			if (body?.scrollTop !== position) {
-				observer.disconnect();
-			}
-		}
-		observer.observe(element);
-		body.addEventListener("scroll", stopOnScroll);
-		return () => {
-			observer.disconnect();
-			body.removeEventListener("scroll", stopOnScroll);
-		};
-	}, [saved]);
-	return (
-		<DrawerBody data-scroll-restoration-id={id}>
-			<div ref={content} className="flow-root">
-				{children}
-			</div>
-		</DrawerBody>
-	);
+/** The drawer loads with the first page that opens in it (`drawer/level-parts.ts`). */
+function LoadedPanel(props: DetailPanelProps) {
+	const { DetailPanel } = useLevelParts();
+	return <DetailPanel {...props} />;
 }

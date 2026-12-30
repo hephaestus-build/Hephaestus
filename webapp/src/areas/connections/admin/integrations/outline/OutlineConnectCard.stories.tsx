@@ -114,7 +114,7 @@ export const ConnectError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not connect Outline");
+		await expect(alert).toHaveTextContent("Couldn’t connect Outline");
 		await expect(alert).toHaveTextContent(/rejected the key/iu);
 	},
 });
@@ -388,7 +388,6 @@ export const DisconnectByKeyboard = meta.story({
 export const UnrecognizedNextAction = meta.story({
 	args: {
 		connection: undefined,
-		// @ts-expect-error A value that a newer server could send.
 		nextAction: "MIGRATE",
 	},
 	play: async ({ canvas }) => {

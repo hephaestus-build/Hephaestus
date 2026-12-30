@@ -279,6 +279,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
+            Map.entry(
+                    "membership.listed_by_connection_ids",
+                    "The connections that list the member. The column names no person, and goes with the membership"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
             Map.entry("organization.login", "The login of a provider organization"),
             Map.entry(

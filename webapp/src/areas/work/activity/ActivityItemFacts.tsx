@@ -1,8 +1,9 @@
 import type { SourceActivity } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
-import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { WorkCheck } from "@/integrations/items/WorkCheck";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasActivityName } from "./timeline-events";

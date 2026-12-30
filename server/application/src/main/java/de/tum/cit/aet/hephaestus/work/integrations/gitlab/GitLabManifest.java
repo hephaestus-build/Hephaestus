@@ -38,6 +38,11 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public boolean publishesStandaloneComments() {
+        return true;
+    }
+
+    @Override
     public Optional<Reader> reader(ItemKind kind) {
         if (!kind.equals(ScmItemEvents.ISSUE) && !kind.equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
         return operations.get();
@@ -190,6 +195,13 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         Capability.FEEDBACK_DELIVERY,
                         Capability.INLINE_FEEDBACK),
                 Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitLab."));
+    }
+
+    @Override
+    public String workType(ItemKind kind) {
+        return kind.equals(ScmItemEvents.PULL_REQUEST)
+                ? kind().path() + ".merge_request"
+                : ScmManifest.super.workType(kind);
     }
 
     @Override

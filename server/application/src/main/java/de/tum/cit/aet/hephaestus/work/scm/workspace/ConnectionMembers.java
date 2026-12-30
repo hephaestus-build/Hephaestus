@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
@@ -28,7 +26,6 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -49,13 +46,13 @@ class ConnectionMembers {
     private final WorkspaceOrganizationMembershipAdapter roster;
     private final GitProviderRegistry providers;
     private final WorkspaceSyncStates states;
-    private final ObjectProvider<GitLabSelectedMembershipProjection> selectedProjects;
+    private final List<SelectedProjectMembers> selectedProjects;
     private final SyncStatusService syncs;
     private final TransactionTemplate transactions;
 
     ConnectionMembersDTO read(long workspaceId, long connectionId) {
         requireCodeHost(workspaceId, connectionId);
-        // Asks GitLab for a workspace that follows selected projects, so no transaction is open here.
+        // Asks the provider for a workspace that follows selected projects, so no transaction is open here.
         var preview = active.findActive(workspaceId, connectionId)
                 .flatMap(source -> listed(workspaceId, source))
                 .map(people -> memberConnections.preview(workspaceId, people))
@@ -106,13 +103,12 @@ class ConnectionMembers {
 
     /** The people whom a sync of the connection lets join, or empty while Hephaestus does not know them. */
     private Optional<Collection<PersonIdentity>> listed(long workspaceId, ActiveConnection source) {
-        if (source.kind().equals(IntegrationKind.GITLAB)
-                && states.followsSelectedOnly(workspaceId, source.connectionId())) {
-            var projection = selectedProjects.getIfAvailable();
-            if (projection == null) return Optional.empty();
-            return WorkReadTarget.withConnection(
-                            workspaceId, source.connectionId(), () -> projection.listed(workspaceId))
-                    .map(people -> people);
+        if (states.followsSelectedOnly(workspaceId, source.connectionId())) {
+            return selectedProjects.stream()
+                    .filter(members -> members.kind().equals(source.kind()))
+                    .findFirst()
+                    .flatMap(members -> WorkReadTarget.withConnection(
+                            workspaceId, source.connectionId(), () -> members.listed(workspaceId)));
         }
         Long account = source.accountId() == null ? GroupFacts.groupOf(source).orElse(null) : source.accountId();
         Long provider = repositorySources.providerIds(workspaceId).get(source.connectionId());

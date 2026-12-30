@@ -53,14 +53,18 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
             @Param("issued") Instant issuedAt,
             @Param("actor") long actorAccountId);
 
-    /** For each kind the newest attempt of the workspace, if no callback used it. An older open one was superseded. */
+    /**
+     * For each kind the newest attempt of the workspace, if no callback used it. An older open one was superseded. Two attempts can
+     * have the same second.
+     */
     @Query("""
         SELECT n FROM OAuthStateNonce n
         WHERE n.workspaceId = :workspaceId AND n.consumedAt IS NULL AND n.issuedAt >= :since
           AND NOT EXISTS (
             SELECT 1 FROM OAuthStateNonce later
             WHERE later.workspaceId = :workspaceId AND later.kind = n.kind
-              AND (later.issuedAt > n.issuedAt OR (later.issuedAt = n.issuedAt AND later.nonce > n.nonce)))
+              AND (later.issuedAt > n.issuedAt
+                OR (later.issuedAt = n.issuedAt AND (later.consumedAt IS NOT NULL OR later.nonce > n.nonce))))
         ORDER BY n.kind
         """)
     List<OAuthStateNonce> findNewestUnconsumed(@Param("workspaceId") long workspaceId, @Param("since") Instant since);

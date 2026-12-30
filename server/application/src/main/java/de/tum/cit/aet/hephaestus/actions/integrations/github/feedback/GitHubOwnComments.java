@@ -63,8 +63,9 @@ final class GitHubOwnComments {
             String subject,
             List<CopyReceipt> copies,
             @Nullable String item,
-            GitHubCalls.@Nullable Access access,
+            GitHubCalls.@Nullable Access existingAccess,
             Correction correction) {
+        var access = existingAccess;
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
         for (CopyReceipt copy : copies) {
             String externalRef = copy.externalRef();

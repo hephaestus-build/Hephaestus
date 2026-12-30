@@ -96,6 +96,16 @@ public interface ScmManifest extends IntegrationManifest {
         }
     }
 
+    /** A repository grant also covers issues, changes and files without separate feature levels. */
+    default boolean repositoryGrantCoversAllFeatures() {
+        return false;
+    }
+
+    /** Inline comments are published on their own, without a submitted review. */
+    default boolean publishesStandaloneComments() {
+        return false;
+    }
+
     default boolean supportsPipelines() {
         return false;
     }
