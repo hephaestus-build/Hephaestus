@@ -1264,7 +1264,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         runScheduledBatch(0);
 
         verify(request).execute();
-        assertThat(clients.getRateLimitRemaining(workspaceId)).isEqualTo(5000);
+        assertThat(critical.get()).isFalse();
         assertThat(storedTarget().pullRequestBackfillCheckpoint()).isEqualTo(NUMBER);
         assertThat(storedTarget().isBackfillComplete()).isFalse();
         assertThat(storedPull().getDiscussionReadWhole()).isFalse();
