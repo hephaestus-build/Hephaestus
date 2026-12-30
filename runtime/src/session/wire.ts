@@ -78,6 +78,7 @@ export const envelope = z.strictObject({
 			state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
 		}),
 		z.strictObject({ kind: z.literal("erase"), subject: id }),
+		z.strictObject({ kind: z.literal("rename"), subject: id, now: id }),
 		z.strictObject({ kind: z.literal("forget"), connection: id }),
 	]),
 }) satisfies z.ZodType<Envelope>;

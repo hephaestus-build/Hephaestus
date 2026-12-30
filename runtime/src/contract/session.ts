@@ -75,6 +75,9 @@ export type Input =
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
 	// A person or a tool account. The session ends what it holds about them and says what it ended.
 	| { kind: "erase"; subject: Id }
+	// Somebody took over a tool account or an unclaimed account. What the session holds about
+	// `subject` is about the person `now` from then on.
+	| { kind: "rename"; subject: Id; now: Id }
 	// A tool was disconnected. The session ends everything that was said over this connection up
 	// to the time of the envelope, and what rests on it. A later connection starts anew.
 	| { kind: "forget"; connection: Id };

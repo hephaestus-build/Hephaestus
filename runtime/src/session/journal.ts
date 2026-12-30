@@ -728,6 +728,7 @@ export class Journal {
 	}
 	// Ends what this session holds about a person or a tool account. Returns what it ended.
 	forget(subject: string) {
+		this.kv.put(`gone:${subject}`, true);
 		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
 		const notes = this.memory.forget(subject) + this.remove(named, true);
 		let entries = 0;
@@ -890,6 +891,17 @@ export class Journal {
 			}
 			case "erase": {
 				// The session ends what it holds and answers with the counts. See `forget`.
+				this.record(cause, body, at);
+				break;
+			}
+			case "rename": {
+				if (this.kv.get(`gone:${body.now}`) === true) {
+					// The erasure of that person arrived first.
+					this.forget(body.subject);
+				} else if (this.memory.rename(body.subject, body.now)) {
+					// A transcript still has the old id.
+					this.reset();
+				}
 				this.record(cause, body, at);
 				break;
 			}
