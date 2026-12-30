@@ -376,17 +376,20 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     @Nested
     class UnknownCounts {
         @BeforeEach
-        void githubIsAway() {
-            when(content.read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.SYNC)))
-                    .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
+        void twoPullRequestsHaveUnknownCounts() {
             when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
                     .thenReturn(List.of(7, 9));
         }
 
+        private void failRead(GitHubContent.Reason reason) {
+            when(content.read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.SYNC)))
+                    .thenReturn(new GitHubContent.Failed(reason));
+        }
+
         @Test
         void shouldStopBeforeTheNextPullRequestWhenTheInstallationGetsNoToken() {
-            when(content.read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.SYNC)))
-                    .thenReturn(new GitHubContent.Failed(new GitHubContent.Refused(7L)));
+            failRead(new GitHubContent.Refused(7L));
+
             assertThatThrownBy(() -> service.readUnknownCounts(SCOPE_ID, createRepository()))
                     .isInstanceOfSatisfying(
                             InstallationRefusedException.class,
@@ -397,6 +400,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
+            failRead(GitHubContent.Failure.UNAVAILABLE);
+
             service.readUnknownCounts(SCOPE_ID, createRepository());
 
             verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
@@ -405,6 +410,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
         @Test
         void shouldStopWhenTheRateLimitIsCritical() {
+            failRead(GitHubContent.Failure.UNAVAILABLE);
             when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
 
             service.readUnknownCounts(SCOPE_ID, createRepository());
