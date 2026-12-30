@@ -35,6 +35,7 @@ record PinnedRead(JsonNode pin, String binding, SourceOperations.Snapshot snapsh
         receipt.put("scope", request.scope());
         receipt.set("query", query);
         String status = section.status();
+        if (request.incomplete() && status.equals("complete")) status = "partial";
         if (Set.of("complete", "partial").contains(status)) {
             if (request.op().equals("references")
                     && (entries.isEmpty()
@@ -76,8 +77,9 @@ record PinnedRead(JsonNode pin, String binding, SourceOperations.Snapshot snapsh
                         continue;
                     }
                     if (pages.size() >= PAGE_COUNT || chars + plain.length() > MAX_CHARS) {
+                        // A page break can be resolved by reading on. A skipped match remains a gap.
+                        receipt.put("cursor", EvidenceQuery.cursor(request.key(), i, status.equals("partial")));
                         status = "partial";
-                        receipt.put("cursor", EvidenceQuery.cursor(request.key(), i));
                         break;
                     }
                     matches++;

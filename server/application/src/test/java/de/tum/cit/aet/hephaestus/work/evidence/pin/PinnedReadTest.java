@@ -23,12 +23,16 @@ class PinnedReadTest {
     private static final String TEXT = "line one\n  a.repeat(2);\n  end\n";
 
     private static PinnedRead fixture(int count, String status) {
+        return fixture(count, status, TEXT);
+    }
+
+    private static PinnedRead fixture(int count, String status, String first) {
         var entries = IntStream.range(0, count)
                 .mapToObj(i -> new SourceOperations.Entry(
                         "s" + i,
                         "rev",
                         "src/A" + i + ".java",
-                        TEXT,
+                        i == 0 ? first : TEXT,
                         "author",
                         null,
                         "head",
@@ -100,11 +104,25 @@ class PinnedReadTest {
     }
 
     @Test
+    void shouldKeepAnOmittedMatchOnTheFinalPageAndStillReturnLaterMatches() {
+        var work = fixture(130, "complete", "repeat".repeat(22000));
+        var first = work.read(search());
+        var second = work.read(search().put("cursor", first.at("/receipt/cursor").asString()));
+        var last = work.read(search().put("cursor", second.at("/receipt/cursor").asString()));
+
+        assertThat(last.at("/pages/0/source").asString()).isEqualTo("s129");
+        assertThat(last.at("/receipt/status").asString()).isEqualTo("partial");
+        assertThat(last.at("/receipt/omitted/0/reason").asString()).isEqualTo("INCOMPLETE");
+        assertThat(last.at("/receipt/cursor").isMissingNode()).isTrue();
+    }
+
+    @Test
     void shouldRequireTheOriginalReadBeforeAcceptingAContinuation() {
         var work = fixture(65, "complete");
         var first = work.read(search()).path("receipt");
         String cursor = first.path("cursor").asString();
         var last = work.read(search().put("cursor", cursor)).path("receipt");
+        assertThat(last.path("status").asString()).isEqualTo("complete");
         var step = JSON.createObjectNode().put("step", "check");
         step.putArray("read");
         step.putArray("presented");

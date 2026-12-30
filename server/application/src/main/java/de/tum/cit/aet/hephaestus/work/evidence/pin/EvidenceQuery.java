@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 /** Only predicates over manifest entries. No path reaches the filesystem. */
-record EvidenceQuery(String op, String scope, String key, int start, Predicate<SourceOperations.Entry> accepts) {
+record EvidenceQuery(
+        String op, String scope, String key, int start, boolean incomplete, Predicate<SourceOperations.Entry> accepts) {
     static final Set<String> SCOPES = Set.of(
             "record",
             "discussion",
@@ -48,12 +49,14 @@ record EvidenceQuery(String op, String scope, String key, int start, Predicate<S
         }
         String key = digest.hex();
         int start = 0;
+        boolean incomplete = false;
         if (query.has("cursor")) {
             String cursor = text(query, "cursor");
             int separator = cursor.indexOf('.');
             if (separator <= 0) throw invalid();
             start = Integer.parseInt(cursor.substring(0, separator));
-            if (start <= 0 || !cursor.equals(cursor(key, start))) throw invalid();
+            incomplete = cursor.equals(cursor(key, start, true));
+            if (start <= 0 || (!incomplete && !cursor.equals(cursor(key, start, false)))) throw invalid();
         }
         Predicate<SourceOperations.Entry> filter = switch (op) {
             case "list" -> {
@@ -102,11 +105,11 @@ record EvidenceQuery(String op, String scope, String key, int start, Predicate<S
             Predicate<SourceOperations.Entry> inGlob = entry -> matches.test(entry.path());
             filter = inGlob.and(filter);
         }
-        return new EvidenceQuery(op, scope, key, start, filter);
+        return new EvidenceQuery(op, scope, key, start, incomplete, filter);
     }
 
-    static String cursor(String key, int start) {
-        return start + "." + new CanonicalDigest().add(key).addInt(start).hex();
+    static String cursor(String key, int start, boolean incomplete) {
+        return start + "." + new CanonicalDigest().add(key).addInt(start).addInt(incomplete ? 1 : 0).hex();
     }
 
     private static Predicate<String> glob(String pattern) {
