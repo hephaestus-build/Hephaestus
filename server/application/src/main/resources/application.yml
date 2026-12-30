@@ -662,9 +662,6 @@ hephaestus:
             requests-per-minute: ${SANDBOX_API_REQUESTS_PER_MINUTE:680}
             source-requests-per-minute: ${SANDBOX_API_SOURCE_REQUESTS_PER_MINUTE:12000}
             max-connections: ${SANDBOX_API_MAX_CONNECTIONS:4096}
-        # Each review sandbox; the sizing behind the defaults is in docs/admin/sizing.mdx § Review sandbox limits.
-        default-resource-limits:
-            cpus: ${SANDBOX_CPUS:1.0}
 
     # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
     # The erasure is irreversible. docs/admin/data-retention.mdx.
@@ -675,8 +672,6 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # Review jobs wait on agent runs, which review sandboxes claim. Disabled by default.
     agent:
-        image:
-            reference: ghcr.io/hephaestus-build/agent:${spring.application.version}
         enabled: ${AGENT_ENABLED:false}
         # Strip heavy job payloads after payload-retention; delete unreferenced terminal jobs after row-retention.
         payload-retention: ${AGENT_PAYLOAD_RETENTION:P14D}

@@ -160,7 +160,7 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
         if (type == long.class) return 1L;
         if (type == UUID.class) return new UUID(0, 1);
         if (type == URI.class) return URI.create("http://localhost" + (isSecret(component) ? "/" + text : ""));
-        if (type == ResourceLimits.class) return new ResourceLimits(1, Duration.ofMinutes(1));
+        if (type == ResourceLimits.class) return new ResourceLimits(Duration.ofMinutes(1));
         if (type == PiRunnerProfile.class) return new PracticeRunnerProfile();
         return null;
     }

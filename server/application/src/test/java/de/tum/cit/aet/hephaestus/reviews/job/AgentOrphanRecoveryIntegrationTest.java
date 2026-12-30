@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
@@ -989,7 +988,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         mock(ResultAdmissionService.class),
                         agent,
                         mock(AttemptTokenIssuer.class),
-                        SandboxTestLimits.REVIEW,
                         new AttemptProvenance(
                                 jobRepository, transactionTemplate, objectMapper, mock(ReviewInputFiles.class)),
                         telemetry,

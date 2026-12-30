@@ -181,7 +181,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         registry.add("hephaestus.sandbox.gateway.port", () -> "8081");
         registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "practice-script-live");
         registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
-        registry.add("hephaestus.agent.image.reference", LiveRunnerWorkspace::image);
     }
 
     @Autowired

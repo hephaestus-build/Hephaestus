@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
@@ -87,7 +86,6 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 mock(PracticePiAdapter.class),
                 mock(AttemptTokenIssuer.class),
-                SandboxTestLimits.REVIEW,
                 new AttemptProvenance(
                         jobs,
                         new TransactionTemplate(mock(PlatformTransactionManager.class)),
@@ -146,7 +144,6 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
             } else {
                 when(adapter.buildSandboxSpec(any()))
                         .thenReturn(new PracticeSandboxSpec(
-                                "agent:test",
                                 List.of("node", "program.js"),
                                 Map.of(),
                                 Map.of(),
@@ -166,7 +163,6 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
                 mock(ResultAdmissionService.class),
                 adapter,
                 issuer,
-                SandboxTestLimits.REVIEW,
                 new AttemptProvenance(jobs, new TransactionTemplate(manager), mapper, mock(ReviewInputFiles.class)),
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,

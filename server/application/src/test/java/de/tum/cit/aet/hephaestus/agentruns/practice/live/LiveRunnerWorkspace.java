@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -87,7 +86,6 @@ final class LiveRunnerWorkspace {
     static PracticePiAdapter adapter() {
         return new PracticePiAdapter(
                 new PiRuntimeFactory(MAPPER),
-                new ReviewSandboxDefaults(image(), 1),
                 // The shipped defaults: a live run must get the budget that a review gets.
                 new Binder(List.of()).bindOrCreate("hephaestus.practice-review", PracticeReviewProperties.class));
     }
@@ -389,7 +387,7 @@ final class LiveRunnerWorkspace {
                 }
                 """);
         var command = List.of("node", "/workspace/measure.mjs");
-        return new GenericContainer<>(DockerImageName.parse(spec.image()))
+        return new GenericContainer<>(DockerImageName.parse(image()))
                 // The caller selects a prebuilt image. A missing image fails before a model request.
                 .withImagePullPolicy(ignored -> false)
                 .withStartupAttempts(1)

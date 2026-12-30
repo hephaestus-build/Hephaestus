@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
@@ -326,8 +325,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 .createObjectNode()
                 .put("attempt", job.getAttempt())
                 .put("runId", job.getRunId().toString())
-                .put("answerAttempt", job.getAttempt())
-                .put("image", "agent:test"));
+                .put("answerAttempt", job.getAttempt()));
         jobs.saveAndFlush(job);
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var admission = mock(ResultAdmissionService.class);
@@ -497,7 +495,6 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 admission,
                 agent,
                 mock(AttemptTokenIssuer.class),
-                SandboxTestLimits.REVIEW,
                 new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 telemetry,
                 files,

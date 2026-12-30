@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -517,7 +516,6 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
             case "buildSandboxSpec" -> {
                 PracticeAgentRequest request = invocation.getArgument(0);
                 yield new PracticeSandboxSpec(
-                        "agent:test",
                         List.of("node", "/workspace/program.js"),
                         Map.of("AGENT_BUDGET_MS", "600000"),
                         Map.of("program.js", PROGRAM),
@@ -541,7 +539,6 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.REVIEW,
                 new AttemptProvenance(
                         preparationJobs, publicationTransactions(publication), mapper, mock(ReviewInputFiles.class)),
                 telemetry,

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiPlanSpec;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,7 +18,6 @@ public class PracticePiAdapter {
     private static final PracticeRunnerProfile PROFILE = new PracticeRunnerProfile();
 
     private final PiRuntimeFactory runtimeFactory;
-    private final ReviewSandboxDefaults sandboxDefaults;
     private final PracticeReviewProperties reviewProperties;
 
     /** The runner reads it and registers it as the model's sampling temperature. */
@@ -42,7 +40,6 @@ public class PracticePiAdapter {
             environment.put(SAMPLING_TEMPERATURE_ENV, temperature.toString());
         }
         return new PracticeSandboxSpec(
-                sandboxDefaults.image(),
                 plan.command(),
                 Map.copyOf(environment),
                 plan.inputFiles(),

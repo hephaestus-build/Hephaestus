@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.jspecify.annotations.Nullable;
@@ -19,7 +18,6 @@ import tools.jackson.databind.ObjectMapper;
 
 class PracticePiAdapterTest extends BaseUnitTest {
 
-    private static final String IMAGE = "ghcr.io/hephaestus-build/agent:0.73.2";
     private PracticePiAdapter adapter;
 
     @BeforeEach
@@ -31,7 +29,6 @@ class PracticePiAdapterTest extends BaseUnitTest {
         ObjectMapper mapper = new ObjectMapper();
         return new PracticePiAdapter(
                 new PiRuntimeFactory(mapper),
-                new ReviewSandboxDefaults(IMAGE, 1),
                 new PracticeReviewProperties(5, samplingTemperature, 12, 16000));
     }
 
@@ -64,12 +61,6 @@ class PracticePiAdapterTest extends BaseUnitTest {
         assertThatThrownBy(
                         () -> new PracticeAgentRequest(protocol, model, null, null, null, "token", 600, false, limit))
                 .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void buildsSpecWithImage() {
-        var spec = adapter.buildSandboxSpec(proxyRequest());
-        assertThat(spec.image()).isEqualTo(IMAGE);
     }
 
     @Test
@@ -145,7 +136,6 @@ class PracticePiAdapterTest extends BaseUnitTest {
 
         var spec = adapter.buildSandboxSpec(request);
 
-        assertThat(spec.image()).isEqualTo(IMAGE);
         assertThat(spec.gatewayToken()).isEqualTo("job-token-123");
     }
 }

@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param attempt the claimed job's attempt count; null when the caller holds no claim on the job
  * @param gatewayToken the credential that the sandbox presents to the gateway, its only destination
- * @param resourceLimits CPU, memory, PID, and timeout constraints
+ * @param resourceLimits maximum runtime
  * @param workDeadline when the work must end, if earlier than {@code resourceLimits.maxRuntime()} from the start
  * @param inputFiles files to place in /workspace (relative path → content)
  * @param inputFilesOnDisk inputs staged by host path and streamed into the sandbox, never read into this process
@@ -26,7 +26,6 @@ import org.jspecify.annotations.Nullable;
 public record SandboxSpec(
         UUID jobId,
         @Nullable Integer attempt,
-        String image,
         List<String> command,
         Map<String, String> environment,
         String gatewayToken,
@@ -37,14 +36,10 @@ public record SandboxSpec(
         Map<String, Path> inputDirectories) {
     public SandboxSpec {
         Objects.requireNonNull(jobId, "jobId must not be null");
-        Objects.requireNonNull(image, "image must not be null");
         Objects.requireNonNull(gatewayToken, "gatewayToken must not be null");
         Objects.requireNonNull(resourceLimits, "resourceLimits must not be null");
         if (attempt != null && attempt < 0) {
             throw new IllegalArgumentException("attempt must not be negative");
-        }
-        if (image.isBlank()) {
-            throw new IllegalArgumentException("image must not be blank");
         }
         if (gatewayToken.isBlank()) {
             throw new IllegalArgumentException("Gateway credential required");
@@ -58,7 +53,7 @@ public record SandboxSpec(
 
     @Override
     public String toString() {
-        return "SandboxSpec[jobId=" + jobId + ", attempt=" + attempt + ", image=" + image
+        return "SandboxSpec[jobId=" + jobId + ", attempt=" + attempt
                 + ", gatewayToken=***, resourceLimits=" + resourceLimits + ", workDeadline=" + workDeadline + "]";
     }
 }

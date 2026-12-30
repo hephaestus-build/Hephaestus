@@ -175,14 +175,13 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         List<ConfigurationFactDTO> facts = evaluateReadiness(properties, true);
         assertStatus(facts, "auth.login-provider", ConfigurationStatus.SATISFIED);
         assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.NOT_APPLICABLE);
-        assertStatus(facts, "agent.image-contract", ConfigurationStatus.NOT_APPLICABLE);
     }
 
     @Test
     void shouldApplyAgentChecksOnAServerWithAgentJobs() {
         List<ConfigurationFactDTO> facts = evaluateReadiness(role(true), true);
         assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.SATISFIED);
-        assertStatus(facts, "agent.image-contract", ConfigurationStatus.SATISFIED);
+        assertThat(facts).extracting(ConfigurationFactDTO::id).doesNotContain("agent.image-contract");
         assertStatus(facts, "auth.login-provider", ConfigurationStatus.SATISFIED);
         assertStatus(facts, "external.api-origin", ConfigurationStatus.SATISFIED);
     }
@@ -191,15 +190,8 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
     void shouldRejectRoleSpecificNegativeCases() {
         Map<String, Object> agents = role(true);
         agents.put("hephaestus.llm.egress.allow-loopback", true);
-        agents.put("hephaestus.agent.image.reference", "moving-tag");
         List<ConfigurationFactDTO> facts = evaluateReadiness(agents, true);
         assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.ACTION_REQUIRED);
-        assertStatus(facts, "agent.image-contract", ConfigurationStatus.ACTION_REQUIRED);
-
-        agents.put("hephaestus.agent.image.reference", "ghcr.io/example/agent@sha256:" + "a".repeat(64));
-        agents.put("hephaestus.agent.image.require-digest", false);
-        facts = evaluateReadiness(agents, true);
-        assertStatus(facts, "agent.image-contract", ConfigurationStatus.ACTION_REQUIRED);
     }
 
     @Test
@@ -379,8 +371,6 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         properties.put("hephaestus.connections.oauth-state.key", "abcdef0123456789abcdef0123456789");
         properties.put("hephaestus.auth.state-cookie-key", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         properties.put("hephaestus.llm.egress.allow-loopback", false);
-        properties.put("hephaestus.agent.image.require-digest", true);
-        properties.put("hephaestus.agent.image.reference", "ghcr.io/example/agent@sha256:" + "a".repeat(64));
         return properties;
     }
 

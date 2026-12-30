@@ -930,7 +930,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             SELECT CASE WHEN capture->>'runId'=CAST(:runId AS text)
                 AND capture->>'attempt'=CAST(:attempt AS text)
                 AND jsonb_typeof(capture->'program')='object' AND capture->>'programDigest' IS NOT NULL
-                AND (execution_started_at IS NOT NULL OR capture->'program'->>'image' IS NULL)
+                AND (execution_started_at IS NOT NULL OR capture->'program'->'unmeasured'=CAST('true' AS jsonb))
                 THEN true ELSE false END
             FROM review_job
             WHERE id=:id AND workspace_id=:workspaceId AND run_id=:runId AND attempt=:attempt AND status='RUNNING'

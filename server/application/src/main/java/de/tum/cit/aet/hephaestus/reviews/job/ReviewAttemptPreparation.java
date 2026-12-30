@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
@@ -59,7 +58,6 @@ public class ReviewAttemptPreparation {
     private final ResultAdmissionService admission;
     private final PracticePiAdapter practiceAgent;
     private final AttemptTokenIssuer attemptTokenIssuer;
-    private final ReviewSandboxDefaults sandboxDefaults;
     private final AttemptProvenance provenance;
     private final ReviewJobTelemetry jobTelemetry;
     private final JobEvidenceFiles evidenceFiles;
@@ -73,7 +71,6 @@ public class ReviewAttemptPreparation {
             ResultAdmissionService admission,
             PracticePiAdapter practiceAgent,
             AttemptTokenIssuer attemptTokenIssuer,
-            ReviewSandboxDefaults sandboxDefaults,
             AttemptProvenance provenance,
             ReviewJobTelemetry jobTelemetry,
             JobEvidenceFiles evidenceFiles,
@@ -85,7 +82,6 @@ public class ReviewAttemptPreparation {
         this.admission = admission;
         this.practiceAgent = practiceAgent;
         this.attemptTokenIssuer = attemptTokenIssuer;
-        this.sandboxDefaults = sandboxDefaults;
         this.provenance = provenance;
         this.jobTelemetry = jobTelemetry;
         this.evidenceFiles = evidenceFiles;
@@ -196,7 +192,6 @@ public class ReviewAttemptPreparation {
             PracticeSandboxSpec agentSpec = published == null
                     ? practiceAgent.buildSandboxSpec(adapterRequest)
                     : new PracticeSandboxSpec(
-                            Objects.requireNonNull(published.image()),
                             published.command(),
                             published.environment(),
                             published.files(),
@@ -210,7 +205,6 @@ public class ReviewAttemptPreparation {
                                 ? reviewInputs.feedbackOnly(held, workDeadline, sessionLimit, model)
                                 : reviewInputs.build(held, preparedInputs, workDeadline, sessionLimit, model));
                 agentSpec = new PracticeSandboxSpec(
-                        agentSpec.image(),
                         agentSpec.command(),
                         agentSpec.environment(),
                         Map.copyOf(files),
@@ -235,7 +229,7 @@ public class ReviewAttemptPreparation {
                         new AttemptProvenance.Program(
                                 sandboxSpec.inputFiles(),
                                 agentSpec.promptDigest(),
-                                agentSpec.image(),
+                                false,
                                 agentSpec.command(),
                                 agentSpec.environment()),
                         started);
@@ -332,12 +326,11 @@ public class ReviewAttemptPreparation {
             @Nullable FrozenRunModel model,
             Instant workDeadline,
             int attempt) {
-        ResourceLimits limits = sandboxDefaults.forAttempt(Duration.ofSeconds(timeoutSeconds(model)));
+        ResourceLimits limits = new ResourceLimits(Duration.ofSeconds(timeoutSeconds(model)));
 
         return new SandboxSpec(
                 jobId,
                 attempt,
-                agentSpec.image(),
                 agentSpec.command(),
                 agentSpec.environment(),
                 agentSpec.gatewayToken(),

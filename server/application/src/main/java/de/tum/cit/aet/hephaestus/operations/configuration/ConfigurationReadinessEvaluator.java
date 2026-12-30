@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.operations.configuration;
 
-import de.tum.cit.aet.hephaestus.platform.image.ImageReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.DocsSite;
 import java.net.URI;
@@ -152,16 +151,6 @@ public final class ConfigurationReadinessEvaluator {
                 validFalse("hephaestus.llm.egress.allow-loopback", false),
                 "Loopback LLM provider egress must be disabled in production.",
                 "llm-proxy");
-        add(
-                facts,
-                "agent.image-contract",
-                "hephaestus.agent.image.reference",
-                roles(RuntimeRole.SERVER),
-                ConfigurationRequirement.REQUIRED,
-                agents,
-                this::validAgentImage,
-                "The agent image contract requires digest enforcement and a digest-pinned agent image.",
-                "agent-image");
         // Why the description is off: application.yml § springdoc. Swagger UI registers only with it.
         add(
                 facts,
@@ -386,11 +375,6 @@ public final class ConfigurationReadinessEvaluator {
         return value != null
                 && value.length() >= 32
                 && value.chars().allMatch(character -> character >= 0x21 && character <= 0x7e);
-    }
-
-    private boolean validAgentImage(@Nullable String value) {
-        BooleanSetting requireDigest = booleanSetting("hephaestus.agent.image.require-digest", false);
-        return requireDigest.valid() && requireDigest.value() && value != null && ImageReference.isDigestPinned(value);
     }
 
     private static boolean notBlank(@Nullable String value) {

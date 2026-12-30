@@ -15,17 +15,12 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "sandbox", propagate = false)
 public record PracticeSandboxSpec(
-        String image,
         List<String> command,
         Map<String, String> environment,
         Map<String, byte[]> inputFiles,
         String gatewayToken,
         @Nullable String promptDigest) {
     public PracticeSandboxSpec {
-        Objects.requireNonNull(image, "image must not be null");
-        if (image.isBlank()) {
-            throw new IllegalArgumentException("image must not be blank");
-        }
         Objects.requireNonNull(gatewayToken, "gatewayToken must not be null");
         command = command != null ? List.copyOf(command) : List.of();
         environment = environment != null ? Map.copyOf(environment) : Map.of();
@@ -34,6 +29,6 @@ public record PracticeSandboxSpec(
 
     @Override
     public String toString() {
-        return "PracticeSandboxSpec[image=" + image + ", gatewayToken=***, promptDigest=" + promptDigest + "]";
+        return "PracticeSandboxSpec[gatewayToken=***, promptDigest=" + promptDigest + "]";
     }
 }

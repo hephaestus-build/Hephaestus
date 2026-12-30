@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -194,7 +193,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
             // Reviews and AI Models read these in every role, also where no gateway or sandbox runs.
             assertThat(application).hasSingleBean(GatewayLimits.class);
-            assertThat(application).hasSingleBean(ReviewSandboxDefaults.class);
             // The name of the health component that the operator's documentation shows.
             assertThat(application).hasBean("practiceReviewHealthIndicator");
             if (agents) {

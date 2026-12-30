@@ -55,7 +55,7 @@ class AttemptProvenance {
     record Program(
             Map<String, byte[]> files,
             @Nullable String promptDigest,
-            @Nullable String image,
+            boolean unmeasured,
             List<String> command,
             Map<String, String> environment) {}
 
@@ -87,7 +87,7 @@ class AttemptProvenance {
                 fence,
                 inputs,
                 inputs.directoryPaths(),
-                new Program(Map.of(), null, null, List.of(), Map.of()),
+                new Program(Map.of(), null, true, List.of(), Map.of()),
                 null);
     }
 
@@ -99,7 +99,7 @@ class AttemptProvenance {
     /** The adapter's stable execution plan. Credentials and request trace context are supplied separately. */
     private String programDigest(Program program) {
         var plan = objectMapper.createObjectNode();
-        plan.put("image", program.image());
+        plan.put("unmeasured", program.unmeasured());
         plan.put("promptDigest", program.promptDigest());
         plan.put("filesDigest", ProvenanceDigest.rootDigestHex(program.files()));
         plan.set("command", objectMapper.valueToTree(program.command()));
@@ -130,7 +130,6 @@ class AttemptProvenance {
         stamp.put("programDigest", programDigest(program));
         stamp.set("program", objectMapper.valueToTree(program));
         reviewInputs.retainMetadata(stamp, program.files());
-        if (program.image() != null) stamp.put("image", program.image());
         if (program.promptDigest() != null) stamp.put("promptDigest", program.promptDigest());
         stamp.put("inputsDigest", inputsDigest);
         Instant expiry = inputs.copiesExpireAt();

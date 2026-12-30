@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxTestLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -258,7 +257,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
                 admission,
                 adapter,
                 issuer,
-                SandboxTestLimits.REVIEW,
                 new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class)),
                 mock(ReviewJobTelemetry.class, Answers.RETURNS_DEEP_STUBS),
                 files,
@@ -298,6 +296,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class))
                     .recordUnmeasured(job, fence, prepared);
         }
+        assertThat(Objects.requireNonNull(job.getCapture()).path("program").path("unmeasured").asBoolean(false)).isTrue();
         assertThat(Files.size(file)).isGreaterThan(8_000_000);
         assertThat(mapper.writeValueAsBytes(job.getCapture()).length).isLessThan(4096);
     }
@@ -346,6 +345,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var original = initial.stagedInputs();
         try (original) {
             JsonNode published = Objects.requireNonNull(job.getCapture()).deepCopy();
+            assertThat(published.path("program").path("unmeasured").asBoolean(true)).isFalse();
             Instant started = Objects.requireNonNull(job.getExecutionStartedAt());
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
@@ -369,14 +369,13 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"files", "environment", "command", "image"})
+    @ValueSource(strings = {"files", "environment", "command"})
     void shouldReuseThePublishedExecutionPlanWhenTheLiveProgramChanges(String changed) {
         var initial = prepare(first);
         var original = initial.stagedInputs();
         try (original) {
             var old = program.get();
             program.set(new PracticeSandboxSpec(
-                    changed.equals("image") ? "agent:new" : old.image(),
                     changed.equals("command") ? List.of("node", "--new-runtime-flag", "runner.js") : old.command(),
                     changed.equals("environment") ? Map.of("PRACTICE_MODEL_CALLS", "1") : old.environment(),
                     changed.equals("files") ? program("new").inputFiles() : old.inputFiles(),
@@ -385,7 +384,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
                 var spec = Objects.requireNonNull(next.spec());
-                assertThat(spec.image()).isEqualTo(old.image());
                 assertThat(spec.command()).isEqualTo(old.command());
                 assertThat(spec.environment()).isEqualTo(old.environment());
                 spec.inputFiles()
@@ -416,7 +414,6 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private static PracticeSandboxSpec program(String text) {
         var files = Map.of("runner.js", text.getBytes(StandardCharsets.UTF_8));
         return new PracticeSandboxSpec(
-                "agent:test",
                 List.of("node", "runner.js"),
                 Map.of(),
                 files,
