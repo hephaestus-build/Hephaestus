@@ -2351,12 +2351,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Nested
     class ReaderAccess {
 
-        // The activation gate still admits only one source. Seed the second row for reads.
+        private static final String ONE_SOURCE = "uq_connection_one_active_github_or_gitlab_per_workspace";
+        private @Nullable String originalIndex;
+
+        // Exercise reads before activation admits a second source. Only this fixture's workspace
+        // can have two, and the migration test checks the unmodified index in its own database.
         private long addGitLabSource(IdentityProvider provider) {
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            String definition = Objects.requireNonNull(
+                    owner.queryForObject("SELECT pg_get_indexdef(?::regclass)", String.class, ONE_SOURCE));
+            owner.execute("DROP INDEX " + ONE_SOURCE + "; " + definition + " AND workspace_id <> " + workspace.getId());
+            originalIndex = definition;
             var source = new Connection(
                     workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
             ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
             return connections.saveAndFlush(source).getId();
+        }
+
+        @AfterEach
+        void restoreSourceLimit() {
+            if (originalIndex == null) return;
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            owner.update(
+                    "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=? AND kind='GITLAB'",
+                    workspace.getId());
+            owner.execute("DROP INDEX " + ONE_SOURCE + "; " + originalIndex);
         }
 
         @Test
