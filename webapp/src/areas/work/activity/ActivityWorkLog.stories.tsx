@@ -2,6 +2,7 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ActivityWork } from "@/api/types.gen";
+import { articleRef } from "@/integrations/items/token-examples";
 import {
 	ada,
 	GITLAB_WORK_LOG,
@@ -649,6 +650,53 @@ export const ConnectedWork = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /Where did the stops go.*Replied/u }));
 		await expect(await canvas.findByText("5 replies")).toBeVisible();
 		await expect(canvas.getByText("1 first message")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+/** A second document tool shares the title, path and local identifier, but not the destination. */
+export const SameDocumentName = meta.story({
+	args: {
+		state: {
+			...memberState,
+			items: [],
+			sourceItems: [
+				{ ...eventItem(articleRef, "PEER_EDIT", 26, 12), itemId: "208" },
+				{
+					...eventItem(
+						{ ...notes, title: articleRef.title, path: articleRef.path, id: articleRef.id },
+						"PUBLISHED",
+						26,
+						11,
+					),
+					itemId: "209",
+				},
+			],
+		},
+		subject: { people: "several" },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const paper = within(canvas.getByRole("list", { name: /Quillroom.*seminar.example.org/u }));
+		const document = within(canvas.getByRole("list", { name: /Outline/u }));
+		await expect(paper.getByRole("link", { name: /Whose names/u })).toHaveAttribute(
+			"href",
+			articleRef.url,
+		);
+		await expect(document.getByRole("link", { name: /Whose names/u })).toHaveAttribute(
+			"href",
+			notes.url,
+		);
+		await expect(paper.getByText(/Open to edits/u)).toBeVisible();
+		await userEvent.click(paper.getByRole("button", { name: /Events for/u }));
+		await expect(paper.getByRole("link", { name: /Item details for/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("208"),
+		);
+		await userEvent.click(document.getByRole("button", { name: /Events for/u }));
+		await expect(document.getByRole("link", { name: /Item details for/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("209"),
+		);
 		await expectNoPageOverflow();
 	},
 });
