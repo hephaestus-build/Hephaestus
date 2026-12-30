@@ -92,6 +92,7 @@ function mockWorkspace({
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () => HttpResponse.json(onboarding)),
+		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
 			HttpResponse.json({ teams: [], repositories: [] }),
 		),
@@ -306,9 +307,9 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 describe("repositories by name", () => {
 	it.each([
 		["MEMBER", []],
-		["ADMIN", ["facets"]],
+		["ADMIN", ["catalog", "facets"]],
 	] as const)(
-		"reads facets only for an open admin palette and skips the catalog on one site (%s)",
+		"matches repositories with active connections only for an open admin palette (%s)",
 		async (role, expected) => {
 			mockWorkspace({ role });
 			const reads: string[] = [];
@@ -332,7 +333,7 @@ describe("repositories by name", () => {
 			expect(reads).toStrictEqual([]);
 			await userEvent.setup().type(await openPalette(), "acme/");
 			await screen.findByRole("option", { name: /Ask Hephaestus.*acme\//u });
-			expect(reads).toStrictEqual(expected);
+			expect([...reads].sort()).toStrictEqual(expected);
 		},
 	);
 
@@ -416,6 +417,7 @@ describe("repositories by name", () => {
 				await waitFor(() =>
 					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
 				);
+				expect(router.state.location.search.connectionId).toBe(7);
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
 				);
@@ -435,7 +437,12 @@ describe("repositories by name", () => {
 			}
 
 			await act(async () => router.history.back());
-			await waitFor(() => expect(router.state.location.searchStr).toBe("?repository=acme/api"));
+			await waitFor(() =>
+				expect(router.state.location.search).toMatchObject({
+					repository: "acme/api",
+					connectionId: 7,
+				}),
+			);
 			const search = screen.getByRole("searchbox", {
 				name: searchLabel,
 			});
@@ -444,7 +451,7 @@ describe("repositories by name", () => {
 			expect(screen.queryByRole("cell", { name: /acme\/web/u })).toBeNull();
 
 			await user.clear(search);
-			await waitFor(() => expect(router.state.location.searchStr).toBe(""));
+			await waitFor(() => expect(router.state.location.searchStr).toBe("?connectionId=7"));
 			expect(search).toHaveProperty("value", "");
 			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
 			expect(screen.getByRole("cell", { name: /acme\/web/u })).not.toBeNull();

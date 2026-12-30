@@ -76,7 +76,6 @@ export default function CommandPaletteContainer({
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
 	const sites = activitySources(chromeWorkspace?.sites ?? []);
 	const searchCode = open && workspaceAdmin && sites.length > 0;
-	const needsCatalog = sites.length > 1;
 
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
@@ -93,24 +92,22 @@ export default function CommandPaletteContainer({
 	const facets = useQuery({ ...facetsOptions, enabled: searchCode });
 	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
 	const catalogOptions = getIntegrationCatalogOptions(path);
-	const catalog = useQuery({ ...catalogOptions, enabled: searchCode && needsCatalog });
+	const catalog = useQuery({ ...catalogOptions, enabled: searchCode });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
 	// A path alone can open the wrong connection. Match the opaque source key before building the link.
 	const sources = sites.flatMap((site) => {
 		const mark = byProvider.get(site.provider)?.mark;
-		const matches = needsCatalog
-			? catalog.data?.filter(
-					(entry) =>
-						entry.connectionState === "ACTIVE" &&
-						isAvailableReference(entry.reference) &&
-						entry.reference.origin.sourceKey === site.sourceKey &&
-						entry.reference.origin.provider === site.provider,
-				)
-			: undefined;
+		const matches = catalog.data?.filter(
+			(entry) =>
+				entry.connectionState === "ACTIVE" &&
+				isAvailableReference(entry.reference) &&
+				entry.reference.origin.sourceKey === site.sourceKey &&
+				entry.reference.origin.provider === site.provider,
+		);
 		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
-		return needsCatalog && connectionId === undefined ? [] : [{ ...site, mark, connectionId }];
+		return connectionId === undefined ? [] : [{ ...site, mark, connectionId }];
 	});
-	const codeFailed = searchCode && (facets.isError || (needsCatalog && catalog.isError));
+	const codeFailed = searchCode && (facets.isError || catalog.isError);
 	const named =
 		chromeWorkspace === undefined
 			? []
