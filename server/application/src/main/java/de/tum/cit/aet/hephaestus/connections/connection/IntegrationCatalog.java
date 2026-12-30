@@ -65,6 +65,11 @@ public class IntegrationCatalog implements Connections {
         return tool != null && tool.publicRepositoryProvesAccess();
     }
 
+    boolean storesDataByConnection(IntegrationKind kind) {
+        var tool = connectable.get(kind);
+        return tool != null && tool.storesDataByConnection();
+    }
+
     boolean turnedOn(IntegrationKind kind) {
         var tool = connectable.get(kind);
         return tool != null && tool.turnedOn();

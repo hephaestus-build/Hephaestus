@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -67,7 +68,7 @@ class EventSenderMigrationTest {
                 WHERE id = 974801 AND state = 'QUEUED' AND replayed_by = 1 AND error_class IS NULL
                 """, String.class)).isEqualTo("{\"event\":{\"ts\":\"100.1\"}}");
 
-        var end = query("endAbout", long.class, String.class, String.class, long.class);
+        var end = query("endAbout", long.class, String.class, Long.class, String.class, long.class);
         for (var entry : Map.of(
                         "message:D9/100.1",
                         "slack",
@@ -80,15 +81,11 @@ class EventSenderMigrationTest {
                         "collection:c",
                         "outline")
                 .entrySet()) {
-            var parameters = Map.of(
-                    "workspaceId",
-                    974801L,
-                    "provider",
-                    entry.getValue(),
-                    "resource",
-                    entry.getKey(),
-                    "handledEvent",
-                    0L);
+            var parameters = new MapSqlParameterSource("workspaceId", 974801L)
+                    .addValue("provider", entry.getValue())
+                    .addValue("connectionId", null)
+                    .addValue("resource", entry.getKey())
+                    .addValue("handledEvent", 0L);
             assertThat(events.update(end, parameters)).as(entry.getKey()).isOne();
             assertThat(events.update("""
                     UPDATE provider_event SET state = 'QUEUED', payload = '{}'::bytea, ended_at = NULL

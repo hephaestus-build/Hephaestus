@@ -48,7 +48,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(access.access(REF.workspaceId())).thenReturn(Optional.of(GRANT));
+        when(access.access(REF.workspaceId(), REF.connectionId())).thenReturn(Optional.of(GRANT));
         runner = new OutlineIntegrationSyncRunner(access, syncService, collections, "0 0 3 * * *");
     }
 
