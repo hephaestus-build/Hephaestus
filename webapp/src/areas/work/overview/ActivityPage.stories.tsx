@@ -541,6 +541,8 @@ export const Overview = meta.story({
 		// The row of a tool loads with the tool.
 		const [reason] = await within(waiting).findAllByText("Review requested");
 		await expect(reason).toBeVisible();
+		// The list is in the order of what waits, not of time: a row has no time of the list.
+		await expect(within(waiting).queryByText("Last change")).toBeNull();
 		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 		const cards = toolCardNames(canvasElement);
 		await expect(cards.length).toBeGreaterThan(3);
