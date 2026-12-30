@@ -1,5 +1,6 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 
 import type { ActivityWork } from "@/api/types.gen";
 import { articleRef } from "@/integrations/items/token-examples";
@@ -36,7 +37,14 @@ const copy: CopyWorkActionProps = {
 const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: ActivityWorkLog,
-	decorators: [withStandardPage],
+	decorators: [
+		withStandardPage,
+		(Story) => (
+			<WorkWorkspace value="atlas">
+				<Story />
+			</WorkWorkspace>
+		),
+	],
 	args: {
 		state: {
 			status: "ready",
@@ -496,7 +504,7 @@ export const Author = meta.story({
 		const own = await canvas.findByRole("link", { name: "Your review · 2 met, 1 not met" });
 		await expect(own).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
+			expect.stringMatching(/\/w\/atlas\/reviews\/2204bb23-7e06-415d-bc55-09fdef3beff0/u),
 		);
 	},
 });
@@ -697,11 +705,11 @@ export const SameDocumentName = meta.story({
 		const document = within(canvas.getByRole("list", { name: /Outline/u }));
 		await expect(paper.getByRole("link", { name: /Whose names/u })).toHaveAttribute(
 			"href",
-			articleRef.url,
+			"/w/atlas/work/items/208",
 		);
 		await expect(document.getByRole("link", { name: /Whose names/u })).toHaveAttribute(
 			"href",
-			notes.url,
+			"/w/atlas/work/items/209",
 		);
 		await expect(paper.getByText(/Open to edits/u)).toBeVisible();
 		await userEvent.click(paper.getByRole("button", { name: /Events for/u }));

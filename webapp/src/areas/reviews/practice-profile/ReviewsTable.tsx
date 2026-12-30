@@ -1,7 +1,7 @@
 import { ActivityIcon, CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";

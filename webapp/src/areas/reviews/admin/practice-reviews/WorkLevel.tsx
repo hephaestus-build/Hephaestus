@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { address } from "@/lib/external-address";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";

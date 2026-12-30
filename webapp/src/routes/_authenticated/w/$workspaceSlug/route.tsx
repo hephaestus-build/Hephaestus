@@ -1,11 +1,18 @@
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
+import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
+import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { personActivityDetail } from "./-PersonActivity";
+import { practiceDetail } from "./-PracticeDetail";
+import { reviewDetail } from "./-review-detail";
+import { WorkItem } from "./-WorkItem";
 
 import { cn } from "cn";
 import {
@@ -200,7 +207,34 @@ function WorkspaceLayout() {
 				<EvidenceReaderContext
 					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
 				>
-					<Outlet />
+					<WorkWorkspace value={member ? workspaceSlug : undefined}>
+						<DetailBoundary
+							workspaceSlug={workspaceSlug}
+							resolve={(address) => {
+								if (!member || settingUp || workspace.status === "SUSPENDED") {
+									return;
+								}
+								const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+								if (address.pathname.startsWith(prefix)) {
+									const itemId = address.pathname.slice(prefix.length);
+									if (!WORK_ITEM_ID.test(itemId) || Object.keys(address.search).length > 0) {
+										return;
+									}
+									return {
+										title: "Work",
+										content: <WorkItem workspaceSlug={workspaceSlug} itemId={itemId} panel />,
+									};
+								}
+								return (
+									personActivityDetail(workspace, address) ??
+									practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+									reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+								);
+							}}
+						>
+							<Outlet />
+						</DetailBoundary>
+					</WorkWorkspace>
 				</EvidenceReaderContext>
 			</WorkOptionsContext>
 		</ModelLinkHostsContext>

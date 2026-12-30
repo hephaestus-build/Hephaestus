@@ -1,7 +1,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
 import {
 	getOwnItemTraceOptions,

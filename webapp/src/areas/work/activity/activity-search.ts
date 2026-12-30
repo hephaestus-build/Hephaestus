@@ -47,7 +47,7 @@ type ActivityLevelTarget =
 /** A level of the stack, with what it shows. */
 export type ActivityStackEntry = ActivityLevel & { target: ActivityLevelTarget };
 
-export type WorkStackEntry =
+type WorkStackEntry =
 	| ActivityStackEntry
 	| (DetailStackEntry<"item"> & { target: { kind: "item"; itemId: string } });
 
@@ -57,14 +57,14 @@ export type WorkStackEntry =
  * the same owner, or a category with no owner on a page that opens people. A level past that point
  * would open a drawer with nothing true to fill it.
  */
-export function parseActivityStack(
-	raw: string[] | undefined,
-	kinds: typeof PUBLIC_ACTIVITY_LEVEL_KINDS,
-): ActivityStackEntry[];
-export function parseActivityStack(
+export function activityLevels(
 	raw: string[] | undefined,
 	kinds: readonly ActivityLevel["kind"][],
-): WorkStackEntry[];
+): ActivityStackEntry[] {
+	return parseActivityStack(raw, kinds).filter(
+		(entry): entry is ActivityStackEntry => entry.kind !== "item",
+	);
+}
 export function parseActivityStack(
 	raw: string[] | undefined,
 	kinds: readonly ActivityLevel["kind"][],
@@ -159,7 +159,7 @@ const peopleSearchSchema = periodSearchSchema.extend({
 export const PUBLIC_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
 
 export function parsePublicActivityStack(raw: string[] | undefined): ActivityStackEntry[] {
-	const stack = parseActivityStack(raw, PUBLIC_ACTIVITY_LEVEL_KINDS);
+	const stack = activityLevels(raw, PUBLIC_ACTIVITY_LEVEL_KINDS);
 	const unsupported = stack.findIndex(
 		({ target }) => target.kind === "activity" && target.category === "comments",
 	);

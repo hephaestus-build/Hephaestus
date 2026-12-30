@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import { expect, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityKind, ActivityWork, WorkItem } from "@/api/types.gen";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { ItemGroup } from "@/components/ui/item";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { useWorkGlyph } from "@/integrations/registry";
@@ -108,7 +109,14 @@ function ActivityTimelineStory({
 
 const meta = preview.meta({
 	component: ActivityTimeline,
-	decorators: [withStandardPage],
+	decorators: [
+		withStandardPage,
+		(Story) => (
+			<WorkWorkspace value="atlas">
+				<Story />
+			</WorkWorkspace>
+		),
+	],
 	parameters: { layout: "fullscreen" },
 	args: { columns, children: null },
 	render: (args) => <ActivityTimelineStory columns={args.columns} own={false} />,
@@ -145,7 +153,7 @@ export const OwnReview = meta.story({
 		const result = await canvas.findByRole("link", { name: "Your review · 2 met, 1 not met" });
 		await expect(result).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
+			expect.stringMatching(/\/w\/atlas\/reviews\/2204bb23-7e06-415d-bc55-09fdef3beff0/u),
 		);
 		await expect(canvas.getByText("Latest 20 of 60 events")).toBeVisible();
 	},
@@ -362,7 +370,7 @@ export const StaffReview = meta.story({
 		const link = await canvas.findByRole("link", { name: /Review of Sam Rivera/u });
 		await expect(link).toHaveAttribute(
 			"href",
-			expect.stringMatching(/admin\/practices\/reviews.*2204bb23/u),
+			expect.stringMatching(/atlas\/reviews\/2204bb23.*view=workspace/u),
 		);
 		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 	},

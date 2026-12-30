@@ -1,12 +1,11 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
-import { reviewAddress } from "@/areas/work/activity/review-address";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
-import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { PageBack } from "@/components/patterns/details/PageBack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
@@ -27,11 +26,11 @@ const relationLabels = new Map([
 export function WorkItem({
 	workspaceSlug,
 	itemId,
-	drawer,
+	panel = false,
 }: {
 	workspaceSlug: string;
 	itemId: string;
-	drawer?: { nested: boolean; path: LevelPath };
+	panel?: boolean;
 }) {
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
 	// Each visit checks access to the discussion and the reader’s own review again.
@@ -83,9 +82,7 @@ export function WorkItem({
 			? { ...peer.reference, state: { code: work.state, name: signal.label } }
 			: peer.reference;
 	}
-	const pageLink = (id: string) => (
-		<Link to="/w/$workspaceSlug/work/items/$itemId" params={{ workspaceSlug, itemId: id }} />
-	);
+	const pageLink = (id: string) => <WorkLink workspaceSlug={workspaceSlug} itemId={id} />;
 	const state = panelState(query, (detail): WorkItemState => {
 		// A timeline actor or linked issue can keep an earlier detail in the cache.
 		if (!query.isFetchedAfterMount) {
@@ -94,7 +91,7 @@ export function WorkItem({
 		const { item, asOf, revision, relations, outcome, discussion, history, omitted, results } =
 			detail;
 		const native = isAvailableReference(item.reference)
-			? artwork?.workDetail?.(detail, drawer ? 3 : 2)
+			? artwork?.workDetail?.(detail, panel ? 3 : 2)
 			: undefined;
 		const ref = native?.work?.reference;
 		const matches =
@@ -148,7 +145,13 @@ export function WorkItem({
 											/>
 										),
 									})),
-						link: <Link {...reviewAddress(workspaceSlug, outcome)} />,
+						link: (
+							<ReviewLink
+								workspaceSlug={workspaceSlug}
+								reviewId={outcome.reviewId}
+								view={outcome.reviewedPerson ? "workspace" : undefined}
+							/>
+						),
 					}
 				: undefined,
 			links: relations.flatMap(({ kind, item: peer }) => {
@@ -172,8 +175,8 @@ export function WorkItem({
 		<WorkItemDetails
 			state={state}
 			frame={
-				drawer
-					? { ...drawer, pageLink: pageLink(itemId) }
+				panel
+					? "panel"
 					: {
 							back: (
 								<PageBack

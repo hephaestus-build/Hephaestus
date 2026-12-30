@@ -1,7 +1,7 @@
 import { BadgeCheckIcon, CircleSlashIcon, Undo2Icon } from "lucide-react";
 import { use, type ReactNode } from "react";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";

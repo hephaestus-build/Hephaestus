@@ -1,7 +1,7 @@
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { ReviewActor } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
 

@@ -1,6 +1,6 @@
 import { ClockIcon, ListOrderedIcon, LoaderIcon, PauseIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";

@@ -26,7 +26,7 @@ import { precedes } from "@/test/dom";
 import {
 	publicActivitySearchSchema,
 	parsePublicActivityStack,
-	parseActivityStack,
+	activityLevels,
 	PUBLIC_ACTIVITY_LEVEL_KINDS,
 } from "./activity-search";
 import { PublicActivityPage, type PublicActivityPageProps } from "./PublicActivityPage";
@@ -332,7 +332,7 @@ export const PublishedTools = meta.story({
 });
 
 const adaDetail = {
-	stack: parseActivityStack(["person:ada"], PUBLIC_ACTIVITY_LEVEL_KINDS),
+	stack: activityLevels(["person:ada"], PUBLIC_ACTIVITY_LEVEL_KINDS),
 	onClose: fn(),
 };
 

@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { ItemGroup } from "@/components/ui/item";
 import { withStandardPage } from "@/stories/decorators";
 import { board, notes, thread } from "@/stories/integrations/examples";
@@ -38,7 +39,14 @@ const discussion = {
 const meta = preview.meta({
 	component: SourceActivityRow,
 	args: { today, columns, workspaceSlug: "atlas", inPlace: false, item: discussion },
-	decorators: [withStandardPage],
+	decorators: [
+		withStandardPage,
+		(Story) => (
+			<WorkWorkspace value="atlas">
+				<Story />
+			</WorkWorkspace>
+		),
+	],
 	render: (args) => (
 		<ActivityTimeline columns={args.columns}>
 			<ItemGroup variant="outline" render={<ol />}>

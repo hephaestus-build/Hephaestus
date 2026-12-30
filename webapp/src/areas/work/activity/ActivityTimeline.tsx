@@ -1,11 +1,11 @@
-import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
-import { reviewAddress } from "@/areas/work/activity/review-address";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
@@ -191,7 +191,13 @@ function EventText({
 		return (
 			<InlineLink
 				tone="prose"
-				render={<Link {...reviewAddress(workspaceSlug, { reviewId, reviewedPerson })} />}
+				render={
+					<ReviewLink
+						workspaceSlug={workspaceSlug}
+						reviewId={reviewId}
+						view={reviewedPerson ? "workspace" : undefined}
+					/>
+				}
 			>
 				{label}
 			</InlineLink>
@@ -299,7 +305,7 @@ function History({
 			</ol>
 			{hasText(detailsId) && (
 				<InlineLink
-					render={<DetailStackLink entry={{ kind: "item", id: detailsId }} />}
+					render={<WorkLink workspaceSlug={workspaceSlug} itemId={detailsId} />}
 					tone="action"
 					size="sm"
 				>
@@ -338,6 +344,7 @@ export function ActivityTimelineRow({
 					<ItemContent>
 						{work && (
 							<WorkRowContent
+								itemId={item.itemId}
 								latestEvent={events[0]?.label}
 								inPlace={inPlace}
 								work={work}

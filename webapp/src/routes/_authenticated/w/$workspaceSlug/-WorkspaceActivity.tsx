@@ -34,7 +34,7 @@ import type {
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 
 import {
-	parseActivityStack,
+	activityLevels,
 	peopleDir,
 	peopleOrder,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
@@ -66,7 +66,6 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
-import { WorkItem } from "./-WorkItem";
 
 /** The reads that list an account among the people or the automation, or only the work of people. */
 const ACTIVITY_READS = new Set([
@@ -96,7 +95,7 @@ const HEADING_ID = "workspace-activity-heading";
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 function workspaceList(search: WorkSearch) {
-	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
+	const detailStack = activityLevels(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
 	const view = search.list === "open" ? "timeline" : search.list;
 	const peopleEnabled =
 		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
@@ -269,7 +268,7 @@ export function WorkspaceActivity() {
 				match.routeId === Route.id &&
 				match.params.workspaceSlug === submittedWorkspace &&
 				match.search.view === "workspace" &&
-				parseActivityStack(stackInSearch(match.search.detail), WORKSPACE_ACTIVITY_LEVEL_KINDS).some(
+				activityLevels(stackInSearch(match.search.detail), WORKSPACE_ACTIVITY_LEVEL_KINDS).some(
 					({ target }) => target.kind === "person" && target.login === submittedLogin,
 				),
 		);
@@ -335,9 +334,6 @@ export function WorkspaceActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
-				renderItem={({ itemId, ...drawer }) => (
-					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
-				)}
 				stack={detailStack}
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}

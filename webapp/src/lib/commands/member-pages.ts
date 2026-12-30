@@ -1,5 +1,5 @@
 import { linkOptions } from "@tanstack/react-router";
-import { teamNames, teamSetupLabel } from "@/integrations/items/team-noun";
+import { teamNames, teamSetupLabel } from "@/runtime/tool-navigation";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 

@@ -119,30 +119,34 @@ it("reads only the missing merger before the reader opens the other item and fol
 	await waitFor(() => expect(reads).toStrictEqual(["acme/903"]));
 	const user = userEvent.setup();
 	await user.click(trigger);
-	const panel = within(
-		await screen.findByRole("dialog", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT),
-	);
-	expect(panel.getByRole("link", { name: "Open as page" }).getAttribute("href")).toBe(page);
+	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
+	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
 	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(panel.getByRole<HTMLAnchorElement>("link", { name: "Open review" }).href);
-	expect(review.pathname).toBe("/w/acme/practices");
-	expect(review.searchParams.get("view")).toBe("yours");
-	expect(review.searchParams.get("detail")).toContain(`review:${reviewId}`);
+	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
+	expect(review.search).toBe("");
+	expect(router.state.location.maskedLocation?.pathname).toBe(page);
 	expect(panel.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
 		"1 not met",
 	);
 	await user.click(panel.getByRole("link", { name: /Closes.*#41/u }));
 	await screen.findByRole(
 		"heading",
-		{ level: 1, name: /Saved stops disappear/u },
+		{ level: 2, name: /Saved stops disappear/u },
 		ROUTE_RENDER_WAIT,
 	);
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
-	expect(router.state.location.pathname).toBe("/w/acme/work/items/902");
+	expect(router.state.location.maskedLocation?.pathname).toBe("/w/acme/work/items/902");
 	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
+	await user.click(panel.getByRole("button", { name: "Back" }));
+	await panel.findByRole("heading", { level: 2, name: /Save the last stop/u });
+	await user.click(panel.getByRole("button", { name: "Close" }));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(router.state.location.maskedLocation).toBeUndefined();
+	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
 it("removes the previous title and all peers when access is refused", async () => {
@@ -216,7 +220,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 
-it("keeps a denied item out of a directly opened drawer", async () => {
+it("redirects old drawer addresses without showing a cached item after access changes", async () => {
 	const access = deferred();
 	server.use(
 		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
@@ -228,12 +232,13 @@ it("keeps a denied item out of a directly opened drawer", async () => {
 	const client = testQueryClient();
 	client.setQueryData(queryKey, detail);
 	renderRouteAt(`${timeline}&detail=item:${request.id}`, client);
-	const panel = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	const panel = screen;
+	await screen.findByText("Loading work…", {}, ROUTE_RENDER_WAIT);
 	const previous = panel.queryByText("Cover the regression");
 	access.resolve();
 	expect(previous).toBeNull();
 	await panel.findByText("You do not have access to this work", {}, ROUTE_RENDER_WAIT);
-	expect(panel.queryByRole("link")).toBeNull();
+	expect(panel.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(panel.queryByRole("button", { name: "Retry" })).toBeNull();
 	expect(client.getQueryData(queryKey)).toBeUndefined();
 });
@@ -385,8 +390,8 @@ it("links a staff review to Reviews without requesting the author's personal res
 		ROUTE_RENDER_WAIT,
 	);
 	const address = new URL(link.href);
-	expect(address.pathname).toBe("/w/acme/admin/practices/reviews");
-	expect(address.searchParams.get("detail")).toBe(`review:${reviewId}`);
+	expect(address.pathname).toBe(`/w/acme/reviews/${reviewId}`);
+	expect(address.searchParams.get("view")).toBe("workspace");
 	screen.getByRole("heading", { name: "Review of Sam Rivera’s work" });
 	expect(screen.queryByText("Your latest review")).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();

@@ -2,12 +2,18 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerHeader,
+	DrawerTitle,
+	DrawerBody,
+} from "@/components/ui/drawer";
 import { WorkContent, type WorkContentProps } from "@/integrations/gitlab/components/WorkContent";
 import { sam } from "@/integrations/items/token-examples";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, merge, pull, review, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
@@ -229,26 +235,28 @@ export const Reflow = meta.story({
 	},
 });
 
-export const Drawer = meta.story({
+export const InDrawer = meta.story({
 	tags: ["!page", "drawer-level"],
 	parameters: { docs: isolatedDocs },
 	decorators: [withPageBehind],
 	render: ({ state }) => (
-		<InLevelStack
-			entry={{ kind: "item", id: "1802" }}
-			path={{ behind: [{ label: "Work", depth: 0 }], onClose: fn() }}
-		>
-			{(level) => (
-				<WorkItemDetails
-					state={
-						state.status === "ready"
-							? { ...state, content: <WorkContent detail={detail} level={3} /> }
-							: state
-					}
-					frame={{ ...level, pageLink: <a href="#1802" /> }}
-				/>
-			)}
-		</InLevelStack>
+		<Drawer open swipeDirection="right">
+			<DrawerContent size="detail">
+				<DrawerHeader>
+					<DrawerTitle>Work</DrawerTitle>
+				</DrawerHeader>
+				<DrawerBody>
+					<WorkItemDetails
+						state={
+							state.status === "ready"
+								? { ...state, content: <WorkContent detail={detail} level={3} /> }
+								: state
+						}
+						frame="panel"
+					/>
+				</DrawerBody>
+			</DrawerContent>
+		</Drawer>
 	),
 	play: async () => {
 		const panel = await settledDrawerPanel();
@@ -262,10 +270,6 @@ export const Drawer = meta.story({
 		await expect(within(panel).getByRole("link", { name: "Open review" })).toHaveAttribute(
 			"href",
 			"#review",
-		);
-		await expect(within(panel).getByRole("link", { name: "Open as page" })).toHaveAttribute(
-			"href",
-			"#1802",
 		);
 	},
 });

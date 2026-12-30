@@ -7,9 +7,9 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ProfileReview } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { withPageBehind } from "@/stories/decorators";
 import { settledDrawerPanel, settledPopup } from "@/stories/overlay";
 import {

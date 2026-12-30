@@ -1,5 +1,4 @@
-import { teamSetupLabel } from "@/integrations/items/team-noun";
-import { installations } from "@/runtime/tool-navigation";
+import { installations, teamSetupLabel } from "@/runtime/tool-navigation";
 
 const work = "Work";
 const practices = "Practices";

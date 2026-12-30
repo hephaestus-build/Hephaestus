@@ -1,7 +1,5 @@
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
-import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -12,7 +10,6 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
-import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,7 +45,7 @@ export type WorkItemState = PanelState<{
 
 interface WorkItemDetailsProps {
 	state: WorkItemState;
-	frame: { back: ReactElement } | { nested: boolean; path: LevelPath; pageLink: ReactElement };
+	frame: { back: ReactElement } | "panel";
 }
 
 function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem }) {
@@ -91,7 +88,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 	const title = subject?.text ?? "Work";
 	const tool = item && byProvider.get(item.origin.provider);
 	let description: ReactNode;
-	const drawer = "path" in frame;
+	const drawer = frame === "panel";
 	let body: ReactNode;
 	switch (state.status) {
 		case "loading": {
@@ -228,24 +225,13 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 	}
 	if (drawer) {
 		return (
-			<>
-				<LevelHeader
-					current={item ? capitalise(item.noun.one) : "Work"}
-					title={<span data-agent-hidden>{title}</span>}
-					path={frame.path}
-					nested={frame.nested}
-					loading={state.status === "loading"}
-					description={description}
-					aside={
-						item && (
-							<InlineLink render={frame.pageLink} tone="action" size="sm">
-								Open as page
-							</InlineLink>
-						)
-					}
-				/>
-				<DrawerBody className="flex flex-col gap-6 pt-2">{body}</DrawerBody>
-			</>
+			<div data-agent-hidden className="flex flex-col gap-6">
+				<div className="grid gap-2">
+					<h2 className="text-xl font-semibold text-balance wrap-anywhere">{title}</h2>
+					{description}
+				</div>
+				{body}
+			</div>
 		);
 	}
 	return (

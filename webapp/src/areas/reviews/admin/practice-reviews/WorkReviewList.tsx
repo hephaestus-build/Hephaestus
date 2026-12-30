@@ -1,11 +1,11 @@
 import type { ReviewSummary } from "@/api/types.gen";
 import { outcomeCounts } from "@/areas/reviews/practice-trace/review-saw";
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import {
 	PERSONAL_OUTCOMES,
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";

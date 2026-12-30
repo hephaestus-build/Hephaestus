@@ -24,11 +24,7 @@ import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-prac
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 
-import { ReviewLink } from "@/areas/reviews/ReviewLink";
-import {
-	parseActivityStack,
-	SELF_ACTIVITY_LEVEL_KINDS,
-} from "@/areas/work/activity/activity-search";
+import { activityLevels, SELF_ACTIVITY_LEVEL_KINDS } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
@@ -40,6 +36,7 @@ import {
 } from "@/areas/work/hooks/use-activity";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -49,7 +46,6 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-import { WorkItem } from "./-WorkItem";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -76,7 +72,7 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
+	const detailStack = activityLevels(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
 	const view = search.list === "people" ? "timeline" : search.list;
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
@@ -265,9 +261,6 @@ export function YourActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
-				renderItem={({ itemId, ...drawer }) => (
-					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
-				)}
 				stack={scope.enabled || selection.readOther ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}
