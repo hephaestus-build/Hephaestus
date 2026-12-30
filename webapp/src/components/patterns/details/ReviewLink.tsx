@@ -1,6 +1,6 @@
 import { Link, linkOptions, useMatch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
-import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
+import { useDetailLink } from "@/components/patterns/details/detail-link";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 
 interface ReviewLinkProps extends Omit<ComponentProps<"a">, "href"> {

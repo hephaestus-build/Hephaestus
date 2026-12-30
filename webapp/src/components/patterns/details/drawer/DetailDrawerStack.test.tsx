@@ -1,9 +1,11 @@
+import { CatchBoundary } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { settle } from "@ui-sdk/core/testing";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { DrawerTitle } from "@/components/ui/drawer";
 import { pageBridge } from "@/lib/page-tools/bridge";
+import { deferred } from "@/test/async";
 
 import type { DetailStackEntry } from "./detail-stack";
 import { DetailDrawerStack } from "./DetailDrawerStack";
@@ -68,4 +70,59 @@ it("lets an agent find a level by its title and close it", async () => {
 
 	expect(result.ok, result.error?.message).toBe(true);
 	await waitFor(() => expect(onClose).toHaveBeenCalledWith(0));
+});
+
+it("stands in for the first level while its code loads, then opens the level", async () => {
+	// A new copy of each module: the setup of this file has loaded the code of a level already.
+	vi.resetModules();
+	const code = deferred();
+	vi.doMock("./level-frame", async (original) => {
+		await code.promise;
+		return original();
+	});
+	const fresh = {
+		...(await import("./DetailDrawerStack")),
+		...(await import("@/components/ui/drawer")),
+	};
+	const onClose = vi.fn<(depth: number) => void>();
+	await act(async () => {
+		render(
+			<fresh.DetailDrawerStack stack={[level]} onClose={onClose}>
+				{(entry) => <fresh.DrawerTitle>{`${entry.kind} · ${entry.id}`}</fresh.DrawerTitle>}
+			</fresh.DetailDrawerStack>,
+		);
+	});
+
+	expect(screen.queryByRole("dialog")).toBeNull();
+	await screen.findByRole("dialog", { name: "Loading details…" }, { timeout: 3000 });
+
+	code.resolve();
+
+	await screen.findByRole("dialog", { name: title });
+	expect(screen.queryByRole("dialog", { name: "Loading details…" })).toBeNull();
+	expect(onClose).not.toHaveBeenCalled();
+	vi.doUnmock("./level-frame");
+}, 15_000);
+
+it("gives a failed load of the level code to the boundary of the page", async () => {
+	vi.resetModules();
+	vi.doMock("./level-frame", () => {
+		throw new Error("The chunk is gone");
+	});
+	const { DetailDrawerStack: Stack } = await import("./DetailDrawerStack");
+	// React reports the error that the boundary catches.
+	const reported = vi.spyOn(console, "error").mockReturnValue(undefined);
+	await act(async () => {
+		render(
+			<CatchBoundary getResetKey={() => "page"} errorComponent={() => <p>Reload the page</p>}>
+				<Stack stack={[level]} onClose={vi.fn<(depth: number) => void>()}>
+					{() => null}
+				</Stack>
+			</CatchBoundary>,
+		);
+	});
+
+	await screen.findByText("Reload the page");
+	reported.mockRestore();
+	vi.doUnmock("./level-frame");
 });
