@@ -10,9 +10,13 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO.SourceActionDTO;
+import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.SourceActivitySummaryDTO.SourceActivityPeriodDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
@@ -22,10 +26,12 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +51,9 @@ class SourceActivityService {
             .thenComparingLong(Position::itemId)
             .reversed();
     private static final int HISTORY = 20;
+    private final ActivityTeamAccess teams;
     private final ActivityService scm;
+    private final ScmWorkDetail code;
     private final List<SourceActivityReader> readers;
     private final List<WorkSources> sources;
     private final List<WorkRelations> links;
@@ -67,7 +75,12 @@ class SourceActivityService {
     record Filters(
             ActivityPeopleRangeParams range,
             boolean own,
-            @Nullable String source) {}
+            @Nullable String source,
+            @Nullable String team) {
+        Filters(ActivityPeopleRangeParams range, boolean own, @Nullable String source) {
+            this(range, own, source, null);
+        }
+    }
 
     public CursorPageDTO<SourceActivityDTO> page(
             long workspaceId, PersonAct act, Filters filters, @Nullable String cursor, int size) {
@@ -81,14 +94,7 @@ class SourceActivityService {
         var pinned = position == null
                 ? params
                 : new ActivityPeopleRangeParams(params.range(), params.from(), position.end());
-        TimeRange range;
-        try {
-            range = pinned.resolve(clock, () -> Instant.EPOCH);
-            if (range.from().isBefore(Instant.EPOCH) || !range.to().isBefore(Instant.parse("+10000-01-01T00:00:00Z")))
-                throw new InvalidInputException("Choose dates between 1970 and 9999.");
-        } catch (DateTimeException ignored) {
-            throw new InvalidInputException("Choose dates between 1970 and 9999.");
-        }
+        var range = resolve(pinned);
         var rows = new ArrayList<Row>();
         var query = new SourceActivityReader.Query(
                 workspaceId,
@@ -97,7 +103,9 @@ class SourceActivityService {
                 filters.own(),
                 source,
                 position == null ? null : position.before(),
-                size + 1);
+                size + 1,
+                false,
+                teams.resolve(workspaceId, filters.team()));
         for (var reader : readers) rows.addAll(collect(reader, act, query));
         rows.addAll(repositoryRows(act, query));
         // Two readers claiming the same item cannot establish which account of its history to use.
@@ -107,6 +115,14 @@ class SourceActivityService {
         var selected = rows.stream().limit(size + 1L).toList();
         if (selected.isEmpty()) return CursorPageDTO.empty();
         var ids = selected.stream().map(Row::id).toList();
+        var roots = selected.stream()
+                .filter(row -> row.scm() != null)
+                .collect(Collectors.toMap(
+                        row -> row.root().ref(),
+                        row -> Objects.requireNonNull(
+                                Objects.requireNonNull(row.scm()).work())));
+        var details =
+                roots.isEmpty() ? Map.<Long, ScmWorkDetail.Summary>of() : code.summaries(workspaceId, accountId, roots);
         var admitted = outcomes.forReader(workspaceId, accountId, ids);
         var relations = relations(workspaceId, accountId, selected);
         var current = work.recheck(
@@ -121,7 +137,8 @@ class SourceActivityService {
                 .map(row -> row.dto(
                         relations.getOrDefault(row.id(), List.of()).stream()
                                 .anyMatch(peer -> current.containsKey(Long.valueOf(peer.id()))),
-                        admitted.get(row.id())))
+                        admitted.get(row.id()),
+                        details.get(row.id())))
                 .toList();
         return new CursorPageDTO<>(
                 content,
@@ -129,6 +146,98 @@ class SourceActivityService {
                         ? scope.encode(
                                 secrets, range.to(), visible.get(size - 1).position())
                         : null);
+    }
+
+    private TimeRange resolve(ActivityPeopleRangeParams pinned) {
+        TimeRange range;
+        try {
+            range = pinned.resolve(clock, () -> Instant.EPOCH);
+            if (range.from().isBefore(Instant.EPOCH) || !range.to().isBefore(Instant.parse("+10000-01-01T00:00:00Z")))
+                throw new InvalidInputException("Choose dates between 1970 and 9999.");
+        } catch (DateTimeException ignored) {
+            throw new InvalidInputException("Choose dates between 1970 and 9999.");
+        }
+        return range;
+    }
+
+    private record Counted(Admitted root, Map<SourceActivityReader.Day, Integer> days) {}
+
+    private record Key(ProviderReference.Origin origin, SourceActivityReader.Day day) {}
+
+    public SourceActivitySummaryDTO summary(long workspaceId, PersonAct act, Filters filters) {
+        if (filters.source() != null && !validSource(filters.source()))
+            throw new InvalidInputException("Select a work source.");
+        var range = resolve(filters.range());
+        var previousStart = range.from().minus(Duration.between(range.from(), range.to()));
+        var team = teams.resolve(workspaceId, filters.team());
+        var current = count(workspaceId, act, filters, range, team);
+        var previous = "all".equals(filters.range().range()) || previousStart.isBefore(Instant.EPOCH)
+                ? null
+                : count(workspaceId, act, filters, new TimeRange(previousStart, range.from()), team);
+        // Finish all live provider calls before rechecking the access proofs for either period.
+        return new SourceActivitySummaryDTO(
+                current.finish(workspaceId, act, work),
+                previous == null ? null : previous.finish(workspaceId, act, work));
+    }
+
+    private Period count(
+            long workspaceId,
+            PersonAct act,
+            Filters filters,
+            TimeRange range,
+            SourceActivityReader.@Nullable Team team) {
+        var items = new HashMap<Long, Counted>();
+        var ambiguous = new HashSet<Long>();
+        for (var reader : readers) {
+            var query = new SourceActivityReader.Query(
+                    workspaceId,
+                    act.requireSelf(),
+                    range,
+                    filters.own(),
+                    filters.source(),
+                    null,
+                    WorkDirectoryIndex.BATCH,
+                    true,
+                    team);
+            while (true) {
+                var rows = collect(reader, act, query);
+                for (var row : rows) {
+                    if (items.put(row.id(), new Counted(row.root(), row.entry().dailyCounts())) != null)
+                        ambiguous.add(row.id());
+                }
+                if (rows.size() < query.limit()) break;
+                query = query.after(rows.stream().map(Row::position).max(ORDER).orElseThrow());
+            }
+        }
+        ambiguous.forEach(items::remove);
+        return new Period(range, List.copyOf(items.values()));
+    }
+
+    private record Period(TimeRange range, List<Counted> items) {
+        SourceActivityPeriodDTO finish(long workspaceId, PersonAct act, AdmittedWorkService work) {
+            Map<Key, Long> totals = new HashMap<>();
+            for (int i = 0; i < items.size(); i += WorkDirectoryIndex.BATCH) {
+                var batch = items.subList(i, Math.min(i + WorkDirectoryIndex.BATCH, items.size()));
+                var current = work.recheck(
+                        workspaceId, act, batch.stream().map(Counted::root).toList(), List.of());
+                for (var item : batch) {
+                    if (!current.containsKey(item.root().ref().itemId())) continue;
+                    var origin = item.root().item().reference().origin();
+                    item.days().forEach((day, n) -> totals.merge(new Key(origin, day), n.longValue(), Long::sum));
+                }
+            }
+            var counts = totals.entrySet().stream()
+                    .map(row -> new SourceActivityCountDTO(
+                            row.getKey().origin(),
+                            row.getKey().day().day(),
+                            row.getKey().day().kind(),
+                            row.getValue()))
+                    .sorted(Comparator.comparing(SourceActivityCountDTO::day)
+                            .thenComparing(row -> row.origin().sourceKey())
+                            .thenComparing(SourceActivityCountDTO::kind))
+                    .toList();
+            return new SourceActivityPeriodDTO(range.from(), range.to(), counts);
+        }
     }
 
     private List<Row> repositoryRows(PersonAct act, SourceActivityReader.Query query) {
@@ -153,7 +262,15 @@ class SourceActivityService {
                     author != null && author.reference() instanceof Visible person ? person : null,
                     row.occurrences().stream()
                             .map(event -> new SourceOccurrenceDTO(
-                                    event.kind().name(), event.occurredAt(), actors.get(event.actorId()), null))
+                                    event.kind().name(),
+                                    event.occurredAt(),
+                                    actors.get(event.actorId()),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    event.url()))
                             .toList(),
                     row.actions().stream()
                             .collect(Collectors.toMap(action -> action.kind().name(), action -> action.count())));
@@ -203,14 +320,7 @@ class SourceActivityService {
         var result = new ArrayList<Row>();
         var before = query.before();
         while (result.size() < query.limit()) {
-            var batch = reader.activity(new SourceActivityReader.Query(
-                    query.workspaceId(),
-                    query.accountId(),
-                    query.range(),
-                    query.own(),
-                    query.source(),
-                    before,
-                    query.limit()));
+            var batch = reader.activity(query.after(before));
             if (batch.isEmpty()) break;
             var entries = new HashMap<Long, Entry>();
             for (var entry : batch) {
@@ -284,20 +394,33 @@ class SourceActivityService {
                     : null;
         }
 
-        SourceActivityDTO dto(boolean linked, @Nullable ActivityOutcomeDTO outcome) {
+        SourceActivityDTO dto(
+                boolean linked, @Nullable ActivityOutcomeDTO outcome, ScmWorkDetail.@Nullable Summary details) {
             var events = entry.occurrences().stream()
                     .limit(HISTORY)
-                    .map(event ->
-                            new SourceOccurrenceDTO(event.kind(), event.occurredAt(), person(event.actor()), null))
+                    .map(event -> new SourceOccurrenceDTO(
+                            event.kind(),
+                            event.occurredAt(),
+                            person(event.actor()),
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            event.url()))
                     .toList();
             var actions = entry.counts().entrySet().stream()
                     .sorted(Map.Entry.comparingByKey())
                     .map(count -> new SourceActionDTO(count.getKey(), count.getValue()))
                     .toList();
             int total = actions.stream().mapToInt(SourceActionDTO::count).sum();
+            var facts = entry.facts();
+            var participants = facts == null ? null : facts.participants();
+            if (participants != null && participants.stream().anyMatch(value -> person(value) == null))
+                participants = null;
             return new SourceActivityDTO(
                     root.item().id(),
-                    root.item().reference(),
+                    root.item().reference().withItemId(root.item().id()),
                     person(entry.author()),
                     events,
                     actions,
@@ -315,7 +438,14 @@ class SourceActivityService {
                                     scm.occurrences(),
                                     scm.itemId(),
                                     scm.hasLinkedWork(),
-                                    outcome));
+                                    outcome),
+                    facts == null ? null : facts.replyCount(),
+                    participants,
+                    facts == null ? null : person(facts.lastEditor()),
+                    facts == null ? null : facts.stickyCount(),
+                    scm == null || scm.work() == null ? null : scm.work().checks(),
+                    details == null ? null : details.approvalCount(),
+                    details == null ? null : details.labels());
         }
     }
 }

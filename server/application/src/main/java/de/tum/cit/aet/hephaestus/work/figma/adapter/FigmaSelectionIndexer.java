@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
@@ -65,10 +66,19 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
      * A note names the table cell under its centre, when the plugin found exactly one. A note that lies over a table
      * and names no cell names the tables under it instead, and the {@code NOT_PLACED} limitation counts it.
      */
-    private static final Set<String> PLACED = Set.of("cell", "tables");
+    private static final Set<String> PLACED = Set.of("cell", "tables", "bounds");
 
-    private static final Map<String, Set<String>> OPTIONAL_KEYS =
-            Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED, "connector", Set.of("freeEnds"));
+    private static final Map<String, Set<String>> OPTIONAL_KEYS = Map.of(
+            "sticky",
+            Set.of("cell", "tables", "displayedAuthor", "color", "bounds"),
+            "section",
+            Set.of("bounds"),
+            "shape",
+            PLACED,
+            "text",
+            PLACED,
+            "connector",
+            Set.of("freeEnds"));
     /** The omission count describes the selection. It cannot identify a section or a voter. */
     private static final String STAMP = "STAMP";
 
@@ -119,6 +129,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             @Nullable Set<String> keys = ELEMENT_KEYS.get(kind);
             if (keys == null) throw refused(SnapshotRefusal.UNSUPPORTED_CONTENT);
             requireKeys(element, keys, OPTIONAL_KEYS.getOrDefault(kind, Set.of()));
+            FigJamLayout.check(element);
             String id = string(element, "id");
             if (!ELEMENT_ID.matcher(id).matches()
                     || id.length() > SnapshotIndex.Element.MAX_ID_LENGTH
@@ -143,6 +154,10 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
     @Override
     public Optional<SnapshotBoard> board(byte[] normalized) {
         return Optional.of(selection(normalized).board());
+    }
+
+    public List<FigJamSectionDTO> sections(byte[] normalized) {
+        return FigJamLayout.sections(checked(normalized).root().path("elements"));
     }
 
     /** Absent breakdowns stay absent. An omission code is not a count of all nodes of that type. */

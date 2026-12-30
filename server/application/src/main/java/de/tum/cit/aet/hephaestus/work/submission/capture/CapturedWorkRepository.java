@@ -28,7 +28,9 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     @NativeQuery("SELECT EXISTS (SELECT 1 " + LIVE_SUBMISSIONS + ")")
     boolean hasSubmissions(long workspaceId, long accountId, String kind);
 
-    record Submission(long itemId, long boardId, Instant capturedAt, int total, UUID latestVersion) {}
+    record Submission(long itemId, long boardId, Instant capturedAt, int total, UUID latestVersion, int dayCount) {}
+
+    record Window(Instant fromTime, Instant toTime, Instant beforeTime, long beforeId, int pageSize, boolean daily) {}
 
     // Rank boards after filtering versions. Applying the cursor to individual versions would repeat older boards.
     @NativeQuery("""
@@ -40,25 +42,20 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
                 SELECT live.*,
                        max(captured_at) OVER (PARTITION BY item_id) AS latest,
                        CAST(count(*) OVER (PARTITION BY item_id) AS integer) AS total,
+                       CAST(count(*) OVER day_bucket AS integer) AS day_count,
+                       row_number() OVER (day_bucket ORDER BY captured_at DESC, sequence_number DESC) AS in_day,
                        row_number() OVER (PARTITION BY item_id ORDER BY captured_at DESC, sequence_number DESC) AS position
-                FROM live WHERE captured_at >= :fromTime AND captured_at < :toTime
+                FROM live WHERE captured_at >= :#{#window.fromTime()} AND captured_at < :#{#window.toTime()}
+                WINDOW day_bucket AS (PARTITION BY item_id, CAST(captured_at AT TIME ZONE 'UTC' AS date))
             ), page AS (
                 SELECT *, dense_rank() OVER (ORDER BY latest DESC, item_id DESC) AS board_position
                 FROM versions
-                WHERE position <= 20 AND (latest, item_id) < (:beforeTime, :beforeId)
+                WHERE (CASE WHEN :#{#window.daily()} THEN in_day=1 ELSE position <= 20 END) AND (latest, item_id) < (:#{#window.beforeTime()}, :#{#window.beforeId()})
             )
-            SELECT item_id, board_id, captured_at, total, latest_version FROM page
-            WHERE board_position <= :pageSize ORDER BY board_position, position
+            SELECT item_id, board_id, captured_at, total, latest_version, day_count FROM page
+            WHERE board_position <= :#{#window.pageSize()} ORDER BY board_position, position
             """)
-    List<Submission> activity(
-            long workspaceId,
-            long accountId,
-            String kind,
-            Instant fromTime,
-            Instant toTime,
-            Instant beforeTime,
-            long beforeId,
-            int pageSize);
+    List<Submission> activity(long workspaceId, long accountId, String kind, Window window);
 
     record Sent(UUID version, Instant capturedAt) {}
 
@@ -159,6 +156,20 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     @NativeQuery(
             "SELECT id FROM captured_work WHERE workspace_id = :workspaceId AND id = :workId FOR KEY SHARE SKIP LOCKED")
     Optional<Long> tryHold(@Param("workspaceId") long workspaceId, @Param("workId") long workId);
+
+    interface Selection {
+        UUID getVersion();
+
+        byte[] getContent();
+    }
+
+    @NativeQuery("""
+            SELECT id AS "version", content AS "content" FROM captured_version
+            WHERE workspace_id=:workspaceId AND account_id=:accountId AND id IN (:versions)
+              AND normalizer_id || '/' || normalizer_version=:normalizer AND expires_at > clock_timestamp()
+            """)
+    java.util.stream.Stream<Selection> selections(
+            long workspaceId, long accountId, List<UUID> versions, String normalizer);
 
     /** The bytes of the version, and what reads them. */
     interface Document {

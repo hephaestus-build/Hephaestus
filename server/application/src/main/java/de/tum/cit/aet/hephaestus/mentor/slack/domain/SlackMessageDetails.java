@@ -14,7 +14,19 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
     private static final Pattern FILE_ID = Pattern.compile("F[A-Z0-9]{1,31}");
     private static final Pattern TYPE = Pattern.compile("[a-zA-Z0-9_.+-]{1,32}");
 
-    public record File(String type, long bytes) {}
+    public record File(String type, long bytes, @Nullable String name) {}
+
+    private static @Nullable String filename(@Nullable String value) {
+        if (value == null
+                || value.isBlank()
+                || value.length() > 255
+                || value.contains("/")
+                || value.contains("\\")
+                || value.codePoints()
+                        .anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT))
+            return null;
+        return de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain(value);
+    }
 
     public SlackMessageDetails {
         reactions = Map.copyOf(reactions);
@@ -74,7 +86,9 @@ public record SlackMessageDetails(Map<String, Integer> reactions, Map<String, Fi
                         || file.getSize() < 0
                         || file.getFiletype() == null
                         || !TYPE.matcher(file.getFiletype()).matches()) continue;
-                if (files.putIfAbsent(file.getId(), new File(file.getFiletype(), file.getSize())) != null) return null;
+                if (files.putIfAbsent(
+                                file.getId(), new File(file.getFiletype(), file.getSize(), filename(file.getName())))
+                        != null) return null;
             }
         }
         return reactions.isEmpty() && files.isEmpty() ? null : new SlackMessageDetails(reactions, files);

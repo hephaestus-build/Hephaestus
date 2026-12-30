@@ -317,6 +317,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ActivityPeopleService peopleService;
 
     @Autowired
+    private ActivityBySourceService grouped;
+
+    @Autowired
     private SqlReadMeasurement reads;
 
     @Autowired
@@ -788,7 +791,17 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             + WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
                     workspace.getId(),
                     unconfirmed);
-            var keys = page().repositories().stream()
+            var combined = page();
+            assertThat(combined.people())
+                    .extracting(person -> person.login())
+                    .containsExactlyInAnyOrder(ada.getLogin(), ada.getLogin(), zoe.getLogin());
+            assertThat(combined.people())
+                    .allSatisfy(person ->
+                            assertThat(person.counts().contributions()).isOne());
+            assertThat(combined.highlights().firstContributors()).isEmpty();
+            personRead(ada, "", uri -> uri).isNotFound();
+            personRead(ada, "/work", uri -> uri).isNotFound();
+            var keys = combined.repositories().stream()
                     .map(repository -> ((ProviderReference.Visible) repository.reference())
                             .origin()
                             .sourceKey())
@@ -3166,6 +3179,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
             var issues = peopleService.people(workspace.getId(), range, null, Set.of(github));
             var comments = peopleService.people(workspace.getId(), range, null, Set.of(gitlab));
+            var sources = grouped.people(workspace.getId(), range, null);
+            assertThat(sources).hasSize(2);
+            assertThat(sources)
+                    .extracting(row -> row.people().actionSeries())
+                    .containsExactlyInAnyOrder(issues.actionSeries(), comments.actionSeries());
+            assertThat(sources).extracting(row -> row.source()).doesNotHaveDuplicates();
             assertThat(issues.people()).extracting(row -> row.person().id()).containsExactly(ada.getId());
             assertThat(comments.people()).extracting(row -> row.person().id()).containsExactly(author.getId());
             assertThat(issues.actionSeries().days())
@@ -3180,6 +3199,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isEqualTo(comments.actionSeries());
 
             listed(project, GUEST, List.of(reader));
+            assertThat(grouped.people(workspace.getId(), range, null))
+                    .extracting(row -> row.people().actionSeries())
+                    .containsExactly(issues.actionSeries());
             for (var endpoint : List.of("/people", "/people/" + author.getId())) {
                 get(endpoint, uri -> uri.queryParam("repo", gitlab))
                         .isNotFound()

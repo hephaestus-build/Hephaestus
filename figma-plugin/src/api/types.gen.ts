@@ -65,6 +65,7 @@ export type EvidenceDiff = {
 	endLine: number;
 	hunk: string;
 	kind: "DIFF";
+	lines: Array<EvidenceLine>;
 	observedAt?: string;
 	omissions: Array<string>;
 	path: string;
@@ -72,6 +73,7 @@ export type EvidenceDiff = {
 	source: ProviderReference;
 	startLine: number;
 	suggestion?: string;
+	thread?: EvidenceThread;
 	version?: string;
 };
 
@@ -84,6 +86,12 @@ export type EvidenceHeader = {
 	omissions: Array<string>;
 	source: ProviderReference;
 	version?: string;
+};
+
+export type EvidenceLine = {
+	newLine?: number;
+	oldLine?: number;
+	text: string;
 };
 
 export type EvidenceMessage = {
@@ -165,10 +173,13 @@ export type EvidenceSection = {
 
 export type EvidenceThread = {
 	kind: "THREAD";
+	line?: number;
 	observedAt?: string;
 	omissions: Array<string>;
+	path?: string;
 	resolved?: boolean;
 	selected: number;
+	side?: CitationSide;
 	source: ProviderReference;
 	turns: Array<EvidenceTurn>;
 	version?: string;
@@ -176,6 +187,7 @@ export type EvidenceThread = {
 
 export type EvidenceTurn = {
 	author: ProviderReference;
+	edited?: boolean;
 	message: ProviderReference;
 	sentAt?: string;
 	text: string;

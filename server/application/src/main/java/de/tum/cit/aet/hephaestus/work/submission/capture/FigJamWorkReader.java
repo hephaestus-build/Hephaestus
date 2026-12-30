@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
-import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 import static de.tum.cit.aet.hephaestus.work.spi.ItemKind.CAPTURED_BOARD;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.Submission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +65,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
     @Override
     public List<Entry> activity(Query query) {
         if (query.source() != null && !ORIGIN.sourceKey().equals(query.source())) return List.of();
+        if (query.team() != null && !query.team().accountIds().contains(query.accountId())) return List.of();
         var actor = sender(query.workspaceId(), query.accountId());
         if (actor.isEmpty()) return List.of();
         var before = query.before();
@@ -76,13 +74,31 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                 query.workspaceId(),
                 query.accountId(),
                 CAPTURED_BOARD,
-                query.range().from(),
-                query.range().to(),
-                before == null ? query.range().to() : before.at(),
-                before == null ? Long.MAX_VALUE : before.itemId(),
-                query.limit());
+                new CapturedWorkRepository.Window(
+                        query.range().from(),
+                        query.range().to(),
+                        before == null ? query.range().to() : before.at(),
+                        before == null ? Long.MAX_VALUE : before.itemId(),
+                        query.limit(),
+                        query.daily()));
         var boards = rows.stream()
                 .collect(Collectors.groupingBy(Submission::itemId, LinkedHashMap::new, Collectors.toList()));
+        var stickyCounts = new HashMap<java.util.UUID, Integer>();
+        if (!query.daily() && !boards.isEmpty()) {
+            var versions = boards.values().stream()
+                    .map(board -> board.getFirst().latestVersion())
+                    .toList();
+            try (var selected =
+                    captures.selections(query.workspaceId(), query.accountId(), versions, indexer.normalizer())) {
+                selected.forEach(doc -> indexer.board(doc.getContent())
+                        .ifPresent(board -> stickyCounts.put(
+                                doc.getVersion(),
+                                Math.toIntExact(board.elements().stream()
+                                        .filter(node ->
+                                                node instanceof SnapshotBoard.Note note && "sticky".equals(note.kind()))
+                                        .count()))));
+            }
+        }
         return boards.values().stream()
                 .map(versions -> {
                     var row = versions.getFirst();
@@ -96,13 +112,20 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                     var events = versions.stream()
                             .map(v -> submitted(v.capturedAt(), actor.get()))
                             .toList();
+                    var days = new HashMap<Day, Integer>();
+                    if (query.daily()) {
+                        for (int i = 0; i < events.size(); i++)
+                            days.put(Day.of(events.get(i)), versions.get(i).dayCount());
+                    }
                     // A deletion can be followed by a new submission before the directory checks this batch.
                     return new Entry(
                             item,
                             null,
                             events,
                             Map.of(SUBMITTED, row.total()),
-                            row.latestVersion().toString());
+                            row.latestVersion().toString(),
+                            Map.copyOf(days),
+                            query.daily() ? null : new Facts(null, null, null, stickyCounts.get(row.latestVersion())));
                 })
                 .toList();
     }
@@ -130,9 +153,9 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         return captures.findDocument(
                         item.workspaceId(), accountId, selected.get().version())
                 .filter(doc -> indexer.normalizer().equals(doc.getNormalizerId() + "/" + doc.getNormalizerVersion()))
-                .flatMap(doc -> indexer.board(doc.getContent()))
-                .map(board -> {
-                    var detail = new FigJamDetailDTO(actor.get(), selected.get().capturedAt(), sections(board));
+                .map(doc -> indexer.sections(doc.getContent()))
+                .map(sections -> {
+                    var detail = new FigJamDetailDTO(actor.get(), selected.get().capturedAt(), sections);
                     var events = history.stream()
                             .map(row -> submitted(row.capturedAt(), actor.get()))
                             .toList();
@@ -142,23 +165,5 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
 
     private static SourceOccurrenceDTO submitted(Instant at, ProviderReference.Visible sender) {
         return new SourceOccurrenceDTO(SUBMITTED, at, sender, null);
-    }
-
-    private static List<FigJamSectionDTO> sections(SnapshotBoard board) {
-        var notes = new HashMap<String, List<String>>();
-        var standalone = new ArrayList<String>();
-        for (var node : board.elements()) {
-            if (!(node instanceof SnapshotBoard.Note note)) continue;
-            var parent = note.parent();
-            var group = parent == null ? standalone : notes.computeIfAbsent(parent, ignored -> new ArrayList<>());
-            group.add(plain(note.text()));
-        }
-        var result = new ArrayList<FigJamSectionDTO>();
-        for (var node : board.elements()) {
-            if (node instanceof SnapshotBoard.Section section)
-                result.add(new FigJamSectionDTO(plain(section.name()), notes.getOrDefault(section.id(), List.of())));
-        }
-        if (!standalone.isEmpty()) result.add(new FigJamSectionDTO(null, List.copyOf(standalone)));
-        return List.copyOf(result);
     }
 }

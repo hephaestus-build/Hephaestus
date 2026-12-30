@@ -10,4 +10,8 @@ public record AdmittedWorkItemDTO(
         @NonNull String kind,
         @NonNull Visible reference,
         @Nullable Instant lastActivityAt,
-        @Nullable String lastActivityKind) {}
+        @Nullable String lastActivityKind) {
+    AdmittedWorkItemDTO linked() {
+        return new AdmittedWorkItemDTO(id, kind, reference.withItemId(id), lastActivityAt, lastActivityKind);
+    }
+}

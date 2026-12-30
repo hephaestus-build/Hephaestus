@@ -29,7 +29,9 @@ public interface ThreadDiscussion extends SourceOperationManifest.Reader {
             boolean edited,
             String author,
             String text,
-            @Nullable Details details) {}
+            @Nullable Details details,
+            @Nullable String authorName,
+            @Nullable String url) {}
 
     /** Only observed values are shown. An empty collection makes no claim about the absence of other facts. */
     record Details(Instant observedAt, Map<String, Integer> reactions, List<Attachment> files) {
@@ -39,5 +41,5 @@ public interface ThreadDiscussion extends SourceOperationManifest.Reader {
         }
     }
 
-    record Attachment(String type, long bytes) {}
+    record Attachment(String type, long bytes, @Nullable String name) {}
 }

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -15,7 +17,10 @@ import org.jspecify.annotations.Nullable;
  * @param sha the commit the reported pipeline ran for, for {@link Kind#REPORTED} only; it can be an earlier commit
  */
 public record GitLabHeadPipeline(
-        Kind kind, @Nullable String status, @Nullable String sha) {
+        Kind kind,
+        @Nullable String status,
+        @Nullable String sha,
+        @Nullable HeadPipelineDetails details) {
 
     public enum Kind {
         /** GitLab answered {@code headPipeline: null}: the head has no pipeline. */
@@ -26,11 +31,11 @@ public record GitLabHeadPipeline(
         NOT_CAPTURED,
     }
 
-    public static final GitLabHeadPipeline NO_PIPELINE = new GitLabHeadPipeline(Kind.NO_PIPELINE, null, null);
-    public static final GitLabHeadPipeline NOT_CAPTURED = new GitLabHeadPipeline(Kind.NOT_CAPTURED, null, null);
+    public static final GitLabHeadPipeline NO_PIPELINE = new GitLabHeadPipeline(Kind.NO_PIPELINE, null, null, null);
+    public static final GitLabHeadPipeline NOT_CAPTURED = new GitLabHeadPipeline(Kind.NOT_CAPTURED, null, null, null);
 
     public static GitLabHeadPipeline reported(String status, String sha) {
-        return new GitLabHeadPipeline(Kind.REPORTED, status, sha);
+        return new GitLabHeadPipeline(Kind.REPORTED, status, sha, null);
     }
 
     /**
@@ -42,7 +47,10 @@ public record GitLabHeadPipeline(
      * @return whether anything changed
      */
     public boolean observeOn(PullRequest pr, Instant requestedAt) {
-        return switch (kind) {
+        if (kind == Kind.NOT_CAPTURED || (kind == Kind.NO_PIPELINE && pr.getHeadRefOid() == null)) return false;
+        Instant latest = pr.getHeadCheckObservedAt();
+        if (latest != null && requestedAt.truncatedTo(ChronoUnit.MICROS).isBefore(latest)) return false;
+        boolean changed = switch (kind) {
             case REPORTED ->
                 pr.observeHeadChecks(
                         Objects.requireNonNull(sha),
@@ -55,6 +63,9 @@ public record GitLabHeadPipeline(
             }
             case NOT_CAPTURED -> false;
         };
+        if (Objects.equals(pr.getHeadPipelineDetails(), details)) return changed;
+        pr.setHeadPipelineDetails(details);
+        return true;
     }
 
     /**

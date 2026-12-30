@@ -119,6 +119,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("integration")
 class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final String BOARD = "BOARDCANARY7Q2X";
+    private static final String SELECTION = "SELECTIONCANARY4Q8G";
     private static final String SUBMISSION = "SUBMISSIONCANARY6Z5C";
     private static final String TWIN = "TWINCANARY4K9W";
     /** What the twin's observations and problems say. It holds {@link #TWIN}; the feedback's own words hold only that. */
@@ -145,7 +146,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
 
-    private static final Set<String> WORK_ROUTES = Set.of(W + "/work/items", W + "/work/items/{itemId}");
+    private static final Set<String> WORK_ROUTES =
+            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}");
     private static final String OWN_EVIDENCE = W + "/practices/results/{resultId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -292,6 +294,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
+            Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/sources", "Tool names for the current member."),
+            Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
+            Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
+            Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
             Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
@@ -543,6 +550,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     void shouldServeABoardReviewsContentOnlyOnTheHostRoutesOfItsBoardToAKeyHolder() {
         var seeded = seed();
         Set<String> boardSeen = new TreeSet<>();
+        Set<String> selectionSeen = new TreeSet<>();
         Set<String> twinSeen = new TreeSet<>();
         // Where the twin's person reads its observations, and where an administrator reads its feedback: the controls.
         Set<String> personalSeen = new TreeSet<>();
@@ -629,6 +637,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         leakRoutes.add(route.path());
                     }
                 }
+                if (content.contains(SELECTION)) {
+                    if (probe.reader() == Reader.MEMBER && route.path().equals(W + "/work/items/{itemId}")) {
+                        selectionSeen.add(route.path());
+                    } else if (probe.reader() != Reader.MEMBER || !(ownCopy || BOARD_ROUTES.contains(route.path()))) {
+                        leaks.add(probe.label() + " " + route.path() + " (selection contents)");
+                        leakRoutes.add(route.path());
+                    }
+                }
                 if (content.contains(SUBMISSION)) {
                     if (probe.reader() == Reader.MEMBER && WORK_ROUTES.contains(route.path())) {
                         submissionSeen.add(route.path());
@@ -709,6 +725,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     .as("only the former member's own export holds the version they sent")
                     .contains(OWN_EXPORT)
                     .isSubsetOf(OWN_COPIES);
+            softly.assertThat(selectionSeen).containsExactly(W + "/work/items/{itemId}");
             softly.assertThat(submissionSeen).containsExactlyInAnyOrderElementsOf(WORK_ROUTES);
             softly.assertThat(boardSeen)
                     .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))
@@ -903,6 +920,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "versionId",
                     "comparisonId")) sample.put(name, uuid);
             sample.put("itemId", "1");
+            sample.put("from", uuid);
+            sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
             sample.put("piece", "HEADER");
             sample.put("index", "0");
@@ -986,7 +1005,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 {"normalizer":"figma-selection/1","elements":[
                   {"id":"1:1","kind":"section","parent":null,"name":"%s"},
                   {"id":"%s","kind":"sticky","parent":"1:1","text":"%s"}],"limitations":[]}
-                """.formatted(BOARD, BoardStorageData.ELEMENT, BOARD));
+                """.formatted(SELECTION, BoardStorageData.ELEMENT, SELECTION));
         // The former member sent an earlier version of the same board.
         boards.version(course, review.boardId(), removed, OWN);
         UUID boardFeedback = new BoardReviewRows(JdbcClient.create(jdbc))
@@ -1072,6 +1091,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("itemId", Long.toString(review.itemId()));
         shared.put("callId", step(review.resultId(), "read-board", BOARD));
         shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("from", UUID.randomUUID().toString());
+        shared.put("to", UUID.randomUUID().toString());
         shared.put("url", standing.url());
         shared.put("connectionId", Long.toString(standing.connectionId()));
         shared.put("piece", "HEADER");

@@ -3,19 +3,28 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 import static de.tum.cit.aet.hephaestus.work.spi.EvidenceReader.plain;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryDiff;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -32,15 +41,117 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.TreeFilter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
-class ReviewedDiff {
+public class ReviewedDiff {
     private static final Pattern HEADER =
             Pattern.compile("(?m)^@@ -([0-9]+)(?:,([0-9]+))? [+]([0-9]+)(?:,([0-9]+))? @@");
     private final GitRepositoryManager git;
+    private final ScmItemSourceAccess authors;
+    private final RepositoryReadAccess access;
+
+    public @Nullable WorkChangesDTO current(
+            ItemRef item,
+            long accountId,
+            ProviderReference.Visible work,
+            long repositoryId,
+            @Nullable String target,
+            String head) {
+        var connection = item.connectionId();
+        if (!git.isEnabled()
+                || target == null
+                || !ObjectId.isId(target)
+                || !ObjectId.isId(head)
+                || connection == null
+                || !connection.toString().equals(work.origin().sourceKey())
+                || !work.origin().provider().equals(item.sourceTool())
+                || access.proof(item.workspaceId(), connection, repositoryId, accountId)
+                        .isEmpty()
+                || !authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
+                        .isEmpty()
+                || !authors.partlyErased(List.of(item)).isEmpty()) return null;
+        try {
+            return git.read(
+                    new RepositoryKey(item.workspaceId(), repositoryId),
+                    repo -> files(repo, work, ObjectId.fromString(target), ObjectId.fromString(head)));
+        } catch (GitRepositoryManager.GitOperationException missing) {
+            return null;
+        }
+    }
+
+    static @Nullable WorkChangesDTO files(Repository repo, ProviderReference work, ObjectId target, ObjectId head)
+            throws IOException {
+        var base = RepositoryDiff.reviewBase(repo, target, head);
+        if (base == null) return null;
+        var files = new ArrayList<WorkChangesDTO.WorkFileDTO>();
+        int remaining = 240;
+        int characters = 64000;
+        try (var walk = new RevWalk(repo);
+                var trees = new TreeWalk(repo)) {
+            walk.setRetainBody(false);
+            var before = walk.parseCommit(base);
+            var after = walk.parseCommit(head);
+            trees.addTree(before.getTree());
+            trees.addTree(after.getTree());
+            trees.setRecursive(true);
+            trees.setFilter(TreeFilter.ANY_DIFF);
+            while (trees.next()) {
+                if (files.size() == 100) return new WorkChangesDTO(base.name(), head.name(), files, true);
+                var path = trees.getPathString();
+                if (path.length() > 1024
+                        || !java.util.Arrays.equals(trees.getRawPath(), path.getBytes(StandardCharsets.UTF_8)))
+                    return null;
+                boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
+                String status =
+                        removed ? "DELETED" : trees.getFileMode(0).equals(FileMode.MISSING) ? "ADDED" : "MODIFIED";
+                String url = ScmLinks.file(work, removed ? base.name() : head.name(), path);
+                var change = patch(blob(repo, before, path), blob(repo, after, path));
+                var shown = new ArrayList<EvidencePiece.Line>();
+                boolean partial = change == null;
+                if (change != null) {
+                    var headers = HEADER.matcher(change.text());
+                    boolean found = headers.find();
+                    while (found) {
+                        int start = headers.start();
+                        found = headers.find();
+                        String hunk = change.text()
+                                .substring(
+                                        start,
+                                        found ? headers.start() : change.text().length());
+                        if (hunk.length() > characters
+                                || hunk.length() > 12000
+                                || hunk.lines().count() > 80
+                                || remaining == 0) {
+                            partial = true;
+                            break;
+                        }
+                        var lines = lines(plain(hunk), url, removed ? CitationSide.OLD : CitationSide.NEW);
+                        if (lines.isEmpty() || lines.size() > remaining) {
+                            partial = true;
+                            break;
+                        }
+                        shown.addAll(lines);
+                        remaining -= lines.size();
+                        characters -= hunk.length();
+                    }
+                }
+                files.add(new WorkChangesDTO.WorkFileDTO(
+                        plain(path),
+                        status,
+                        change == null ? null : change.additions(),
+                        change == null ? null : change.deletions(),
+                        url,
+                        shown,
+                        partial));
+            }
+        }
+        return new WorkChangesDTO(base.name(), head.name(), files, false);
+    }
 
     record Location(
             String path,
@@ -86,7 +197,9 @@ class ReviewedDiff {
                             blob(repo, base, location.path()), blob(repo, head, location.path()), citation, location);
                 }
             });
-            if (hunk != null)
+            var url = ScmLinks.file(source, location.revision(), location.path());
+            var numbered = hunk == null ? List.<EvidencePiece.Line>of() : lines(hunk, url, location.side());
+            if (hunk != null && !numbered.isEmpty())
                 return new EvidencePiece.Diff(
                         "DIFF",
                         source,
@@ -99,7 +212,10 @@ class ReviewedDiff {
                         location.first(),
                         location.last(),
                         location.comment(),
-                        location.suggestion());
+                        location.suggestion(),
+                        numbered,
+                        null,
+                        url == null ? null : url + "#L" + location.first());
         } catch (GitRepositoryManager.GitOperationException missing) {
             // The mirror can be on another server or its objects can have expired.
         }
@@ -133,28 +249,73 @@ class ReviewedDiff {
         }
     }
 
-    static @Nullable String hunk(
-            byte @Nullable [] before, byte @Nullable [] after, EvidenceReader.Citation citation, Location location)
-            throws IOException {
+    static List<EvidencePiece.Line> lines(String hunk, @Nullable String url, CitationSide side) {
+        var header = HEADER.matcher(hunk);
+        if (!header.lookingAt()) return List.of();
+        int old = Integer.parseInt(header.group(1)), next = Integer.parseInt(header.group(3));
+        int oldEnd = old + (header.group(2) == null ? 1 : Integer.parseInt(header.group(2)));
+        int nextEnd = next + (header.group(4) == null ? 1 : Integer.parseInt(header.group(4)));
+        var result = new ArrayList<EvidencePiece.Line>();
+        for (String line : hunk.substring(header.end()).split("\n")) {
+            if (line.isEmpty() || line.startsWith("\\")) continue;
+            var text = line.substring(1);
+            var anchor = url == null ? null : url + "#L" + (side == CitationSide.NEW ? next : old);
+            switch (line.charAt(0)) {
+                case ' ' -> result.add(new EvidencePiece.Line(old++, next++, text, anchor));
+                case '+' ->
+                    result.add(new EvidencePiece.Line(null, next++, text, side == CitationSide.NEW ? anchor : null));
+                case '-' ->
+                    result.add(new EvidencePiece.Line(old++, null, text, side == CitationSide.OLD ? anchor : null));
+                default -> {
+                    return List.of();
+                }
+            }
+        }
+        return old == oldEnd && next == nextEnd ? List.copyOf(result) : List.of();
+    }
+
+    private record Patch(int additions, int deletions, String text) {}
+
+    private static @Nullable Patch patch(byte @Nullable [] before, byte @Nullable [] after) throws IOException {
         if (before == null || after == null || RawText.isBinary(before) || RawText.isBinary(after)) return null;
         var oldText = new RawText(before);
         var newText = new RawText(after);
         if (oldText.size() > 4096 || newText.size() > 4096) return null;
+        var edits = new HistogramDiff().diff(RawTextComparator.DEFAULT, oldText, newText);
+        var output = new ByteArrayOutputStream();
+        try (var formatter = new DiffFormatter(output)) {
+            formatter.setContext(5);
+            formatter.format(edits, oldText, newText);
+        }
+        String patch;
+        try {
+            patch = StandardCharsets.UTF_8
+                    .newDecoder()
+                    .decode(ByteBuffer.wrap(output.toByteArray()))
+                    .toString();
+        } catch (java.nio.charset.CharacterCodingException invalid) {
+            return null;
+        }
+        int additions = 0, deletions = 0;
+        for (var edit : edits) {
+            additions += edit.getLengthB();
+            deletions += edit.getLengthA();
+        }
+        return new Patch(additions, deletions, patch);
+    }
+
+    static @Nullable String hunk(
+            byte @Nullable [] before, byte @Nullable [] after, EvidenceReader.Citation citation, Location location)
+            throws IOException {
+        var change = patch(before, after);
+        if (change == null || before == null || after == null) return null;
+        var patch = change.text();
         boolean old = location.side() == CitationSide.OLD;
         if (location.comment() == null
                 && !citation.matches(StandardCharsets.UTF_8
                         .newDecoder()
                         .decode(ByteBuffer.wrap(old ? before : after))
                         .toString())) return null;
-        var edits = new HistogramDiff().diff(RawTextComparator.DEFAULT, oldText, newText);
-        var output = new ByteArrayOutputStream();
-        try (var formatter = new DiffFormatter(output)) {
-            formatter.format(edits, oldText, newText);
-        }
-        String patch = StandardCharsets.UTF_8
-                .newDecoder()
-                .decode(ByteBuffer.wrap(output.toByteArray()))
-                .toString();
         var headers = HEADER.matcher(patch);
         while (headers.find()) {
             String count = headers.group(old ? 2 : 4);

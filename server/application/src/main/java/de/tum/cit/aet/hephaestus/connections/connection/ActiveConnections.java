@@ -101,7 +101,17 @@ public interface ActiveConnections {
             String teamId,
             @Nullable String botUserId,
             ConnectionFencingToken connection,
-            @Nullable Instant since) {
+            @Nullable Instant since,
+            @Nullable String teamUrl) {
+        public MessageTeam(
+                long workspaceId,
+                String teamId,
+                @Nullable String botUserId,
+                ConnectionFencingToken connection,
+                @Nullable Instant since) {
+            this(workspaceId, teamId, botUserId, connection, since, null);
+        }
+
         public WorkspaceConnectionRef ref() {
             return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
         }

@@ -941,7 +941,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 "github.?.?.installation",
                 delivery,
                 false,
-                ProviderEvents.details(),
+                ProviderEvents.from("https://github.com"),
                 payload)));
         return delivery;
     }

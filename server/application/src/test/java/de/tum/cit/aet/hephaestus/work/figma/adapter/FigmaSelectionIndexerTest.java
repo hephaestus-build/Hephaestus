@@ -535,6 +535,28 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
         return fastest;
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "\"color\":\"red\"",
+                "\"color\":\"#12345678\"",
+                "\"displayedAuthor\":\"\"",
+                "\"displayedAuthor\":\"user\\nname\"",
+                "\"bounds\":{\"x\":0,\"y\":0,\"width\":1}",
+                "\"bounds\":{\"x\":0,\"y\":0,\"width\":1,\"height\":-2}",
+                "\"bounds\":{\"x\":1e10,\"y\":0,\"width\":1,\"height\":2}",
+                "\"bounds\":{\"x\":0,\"y\":0,\"width\":1,\"height\":2,\"url\":\"hidden\"}"
+            })
+    void shouldRefuseMalformedDisplayFields(String field) {
+        var document = boardOf("""
+                {"id":"1:2","kind":"sticky","parent":null,"text":"Label",%s}
+                """.formatted(field));
+        assertThatThrownBy(() -> indexer.index(document))
+                .isInstanceOfSatisfying(
+                        SnapshotRefusedException.class,
+                        refused -> assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.MALFORMED));
+    }
+
     private static byte[] boardOf(CharSequence elements) {
         var document = ("{\"normalizer\":\"figma-selection/1\",\"elements\":[" + elements + "],\"limitations\":[]}")
                 .getBytes(StandardCharsets.UTF_8);

@@ -74,6 +74,7 @@ import type {
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
 	GetAccountAiChoiceResponse,
+	GetActivityBySourceResponse,
 	GetActivityPeopleResponse,
 	GetActivityPersonResponse,
 	GetActivityPersonWorkListResponse,
@@ -99,6 +100,7 @@ import type {
 	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
+	GetOwnActivityBySourceResponse,
 	GetOwnActivityResponse,
 	GetOwnActivityWorkListResponse,
 	GetOwnActivityWorkResponse,
@@ -139,6 +141,7 @@ import type {
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
 	GetSourceActivityResponse,
+	GetSourceActivitySummaryResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
@@ -1454,6 +1457,46 @@ const activityActionSeriesSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const activityLastWorkSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const activityPersonSchemaResponseTransformer = (data: any) => {
+	if (data.firstContributionAt) {
+		data.firstContributionAt = new Date(data.firstContributionAt);
+	}
+	if (data.lastWork) {
+		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
+	}
+	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
+	return data;
+};
+
+const activityPeopleSchemaResponseTransformer = (data: any) => {
+	data.actionSeries = activityActionSeriesSchemaResponseTransformer(data.actionSeries);
+	data.automation = data.automation.map((item: any) =>
+		activityPersonSchemaResponseTransformer(item),
+	);
+	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
+	data.from = new Date(data.from);
+	data.people = data.people.map((item: any) => activityPersonSchemaResponseTransformer(item));
+	data.to = new Date(data.to);
+	return data;
+};
+
+const activitySourcePeopleSchemaResponseTransformer = (data: any) => {
+	data.people = activityPeopleSchemaResponseTransformer(data.people);
+	return data;
+};
+
+export const getActivityBySourceResponseTransformer = async (
+	data: any,
+): Promise<GetActivityBySourceResponse> => {
+	data = data.map((item: any) => activitySourcePeopleSchemaResponseTransformer(item));
+	return data;
+};
+
 const activityWeekSchemaResponseTransformer = (data: any) => {
 	data.start = new Date(data.start);
 	return data;
@@ -1517,6 +1560,22 @@ const openWorkSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const ownActivitySourceSchemaResponseTransformer = (data: any) => {
+	data.current = activityPersonDetailSchemaResponseTransformer(data.current);
+	data.openWork = openWorkSchemaResponseTransformer(data.openWork);
+	if (data.previous) {
+		data.previous = activityPersonDetailSchemaResponseTransformer(data.previous);
+	}
+	return data;
+};
+
+export const getOwnActivityBySourceResponseTransformer = async (
+	data: any,
+): Promise<GetOwnActivityBySourceResponse> => {
+	data = data.map((item: any) => ownActivitySourceSchemaResponseTransformer(item));
+	return data;
+};
+
 export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpenWorkResponse> => {
 	data = openWorkSchemaResponseTransformer(data);
 	return data;
@@ -1570,34 +1629,6 @@ export const getOwnActivityWorkListResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnActivityWorkListResponse> => {
 	data = activityWorkListSchemaResponseTransformer(data);
-	return data;
-};
-
-const activityLastWorkSchemaResponseTransformer = (data: any) => {
-	data.occurredAt = new Date(data.occurredAt);
-	return data;
-};
-
-const activityPersonSchemaResponseTransformer = (data: any) => {
-	if (data.firstContributionAt) {
-		data.firstContributionAt = new Date(data.firstContributionAt);
-	}
-	if (data.lastWork) {
-		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
-	}
-	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
-	return data;
-};
-
-const activityPeopleSchemaResponseTransformer = (data: any) => {
-	data.actionSeries = activityActionSeriesSchemaResponseTransformer(data.actionSeries);
-	data.automation = data.automation.map((item: any) =>
-		activityPersonSchemaResponseTransformer(item),
-	);
-	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
-	data.from = new Date(data.from);
-	data.people = data.people.map((item: any) => activityPersonSchemaResponseTransformer(item));
-	data.to = new Date(data.to);
 	return data;
 };
 
@@ -2320,6 +2351,168 @@ const evidencePieceSchemaResponseTransformer = (data: any) => {
 							if (value.source.state) {
 								if (value.source.state.observedAt) {
 									value.source.state.observedAt = new Date(value.source.state.observedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.observedAt) {
+						value.thread.observedAt = new Date(value.thread.observedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.source) {
+						if ("place" in value.thread.source) {
+							if (value.thread.source) {
+								if (value.thread.source.place) {
+									if ("state" in value.thread.source.place) {
+										if (value.thread.source.place) {
+											if (value.thread.source.place.state) {
+												if (value.thread.source.place.state.observedAt) {
+													value.thread.source.place.state.observedAt = new Date(
+														value.thread.source.place.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.source) {
+						if ("state" in value.thread.source) {
+							if (value.thread.source) {
+								if (value.thread.source.state) {
+									if (value.thread.source.state.observedAt) {
+										value.thread.source.state.observedAt = new Date(
+											value.thread.source.state.observedAt,
+										);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.author) {
+									if ("place" in entry2.author) {
+										if (entry2.author) {
+											if (entry2.author.place) {
+												if ("state" in entry2.author.place) {
+													if (entry2.author.place) {
+														if (entry2.author.place.state) {
+															if (entry2.author.place.state.observedAt) {
+																entry2.author.place.state.observedAt = new Date(
+																	entry2.author.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.author) {
+									if ("state" in entry2.author) {
+										if (entry2.author) {
+											if (entry2.author.state) {
+												if (entry2.author.state.observedAt) {
+													entry2.author.state.observedAt = new Date(entry2.author.state.observedAt);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.message) {
+									if ("place" in entry2.message) {
+										if (entry2.message) {
+											if (entry2.message.place) {
+												if ("state" in entry2.message.place) {
+													if (entry2.message.place) {
+														if (entry2.message.place.state) {
+															if (entry2.message.place.state.observedAt) {
+																entry2.message.place.state.observedAt = new Date(
+																	entry2.message.place.state.observedAt,
+																);
+															}
+														}
+													}
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.message) {
+									if ("state" in entry2.message) {
+										if (entry2.message) {
+											if (entry2.message.state) {
+												if (entry2.message.state.observedAt) {
+													entry2.message.state.observedAt = new Date(
+														entry2.message.state.observedAt,
+													);
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.thread) {
+					if (value.thread.turns) {
+						for (const entry2 of value.thread.turns) {
+							if (entry2) {
+								if (entry2.sentAt) {
+									entry2.sentAt = new Date(entry2.sentAt);
 								}
 							}
 						}
@@ -4843,8 +5036,44 @@ export const listOwnResultsResponseTransformer = async (
 	return data;
 };
 
+const evidenceCitationSchemaResponseTransformer = (data: any) => {
+	if (data.piece) {
+		data.piece = evidencePieceSchemaResponseTransformer(data.piece);
+	}
+	return data;
+};
+
+const openQuestionSchemaResponseTransformer = (data: any) => {
+	if (data.citation) {
+		data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
+	}
+	return data;
+};
+
+const resultEvidenceSchemaResponseTransformer = (data: any) => {
+	data.citations = data.citations.map((item: any) =>
+		evidenceCitationSchemaResponseTransformer(item),
+	);
+	data.openQuestions = data.openQuestions.map((item: any) =>
+		openQuestionSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const resultExampleSchemaResponseTransformer = (data: any) => {
+	data.citation = evidenceCitationSchemaResponseTransformer(data.citation);
+	return data;
+};
+
 const resultFollowUpSchemaResponseTransformer = (data: any) => {
 	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const problemSchemaResponseTransformer = (data: any) => {
+	data.citations = data.citations.map((item: any) =>
+		evidenceCitationSchemaResponseTransformer(item),
+	);
 	return data;
 };
 
@@ -4858,12 +5087,19 @@ const resultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
+	if (data.evidence) {
+		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
+	}
+	if (data.example) {
+		data.example = resultExampleSchemaResponseTransformer(data.example);
+	}
 	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
 	data.followUps = data.followUps.map((item: any) => resultFollowUpSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
 	return data;
 };
@@ -5219,6 +5455,7 @@ const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
+	data.problem = problemSchemaResponseTransformer(data.problem);
 	data.recordedAt = new Date(data.recordedAt);
 	data.result = reviewBoundResultSchemaResponseTransformer(data.result);
 	return data;
@@ -5299,6 +5536,12 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}
+	if (data.evidence) {
+		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
+	}
+	if (data.example) {
+		data.example = resultExampleSchemaResponseTransformer(data.example);
+	}
 	data.feedback = data.feedback.map((item: any) =>
 		reviewBoundFeedbackSchemaResponseTransformer(item),
 	);
@@ -5307,6 +5550,7 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
 	}
 	data.marks = data.marks.map((item: any) => resultMarkSchemaResponseTransformer(item));
+	data.problems = data.problems.map((item: any) => problemSchemaResponseTransformer(item));
 	data.recordedAt = new Date(data.recordedAt);
 	return data;
 };
@@ -5901,6 +6145,7 @@ export const listReviewReportItemsResponseTransformer = async (
 
 const scanReportProblemSchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.problem = problemSchemaResponseTransformer(data.problem);
 	return data;
 };
 
@@ -6249,6 +6494,9 @@ const sourceActivitySchemaResponseTransformer = (data: any) => {
 		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
 	}
 	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	if (data.scm) {
+		data.scm = activityWorkSchemaResponseTransformer(data.scm);
+	}
 	return data;
 };
 
@@ -6261,6 +6509,33 @@ export const getSourceActivityResponseTransformer = async (
 	data: any,
 ): Promise<GetSourceActivityResponse> => {
 	data = cursorPageDtoSourceActivitySchemaResponseTransformer(data);
+	return data;
+};
+
+const sourceActivityCountSchemaResponseTransformer = (data: any) => {
+	data.day = new Date(data.day);
+	return data;
+};
+
+const sourceActivityPeriodSchemaResponseTransformer = (data: any) => {
+	data.counts = data.counts.map((item: any) => sourceActivityCountSchemaResponseTransformer(item));
+	data.from = new Date(data.from);
+	data.to = new Date(data.to);
+	return data;
+};
+
+const sourceActivitySummarySchemaResponseTransformer = (data: any) => {
+	data.current = sourceActivityPeriodSchemaResponseTransformer(data.current);
+	if (data.previous) {
+		data.previous = sourceActivityPeriodSchemaResponseTransformer(data.previous);
+	}
+	return data;
+};
+
+export const getSourceActivitySummaryResponseTransformer = async (
+	data: any,
+): Promise<GetSourceActivitySummaryResponse> => {
+	data = sourceActivitySummarySchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6312,13 +6587,35 @@ const figJamDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workCheckRunSchemaResponseTransformer = (data: any) => {
+	if (data.finishedAt) {
+		data.finishedAt = new Date(data.finishedAt);
+	}
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const workCheckRunsSchemaResponseTransformer = (data: any) => {
+	data.observedAt = new Date(data.observedAt);
+	data.runs = data.runs.map((item: any) => workCheckRunSchemaResponseTransformer(item));
+	return data;
+};
+
 const gitHubDetailSchemaResponseTransformer = (data: any) => {
+	if (data.checkRuns) {
+		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
+	}
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	data.work = workItemSchemaResponseTransformer(data.work);
 	return data;
 };
 
 const gitLabDetailSchemaResponseTransformer = (data: any) => {
+	if (data.checkRuns) {
+		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
+	}
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	data.work = workItemSchemaResponseTransformer(data.work);
 	return data;

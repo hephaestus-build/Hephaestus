@@ -49,5 +49,11 @@ public record ActivityWorkDTO(
             @NonNull Instant occurredAt,
 
             @NonNull @Schema(description = "The person credited in this activity, who can differ from the operator")
-            Long actorId) {}
+            Long actorId,
+
+            @Nullable String url) {
+        public ActivityOccurrenceDTO(ActivityKind kind, Instant occurredAt, Long actorId) {
+            this(kind, occurredAt, actorId, null);
+        }
+    }
 }

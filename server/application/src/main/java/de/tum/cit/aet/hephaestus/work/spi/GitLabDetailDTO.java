@@ -12,4 +12,12 @@ public record GitLabDetailDTO(
         @NonNull List<LabelInfoDTO> labels,
         @Nullable String sourceBranch,
         @Nullable String targetBranch,
-        @Nullable String pipelineStatus) {}
+        @Nullable String pipelineStatus,
+        @Nullable WorkCheckRunsDTO checkRuns,
+        @Nullable Integer changedFiles,
+        @Nullable Integer additions,
+        @Nullable Integer deletions,
+        @Nullable String headSha,
+        @Nullable String commitUrl,
+        @Nullable String pipelineUrl,
+        @Nullable WorkChangesDTO changes) {}

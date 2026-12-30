@@ -128,7 +128,12 @@ public class MessageEvidence implements EvidenceReader.Checked {
             String label = row.path("authorName").asString("");
             var person =
                     origin.person(author, null, label.isBlank() || label.length() > 128 ? null : plain(label), null);
-            turns.add(new EvidencePiece.Turn(message(source, stamp), person, plain(text), sent));
+            turns.add(new EvidencePiece.Turn(
+                    message(source, stamp, SlackLinks.message(team, channel, ts, stamp)),
+                    person,
+                    plain(text),
+                    sent,
+                    row.path("edited").asBoolean(false)));
         }
         if (selected < 0) return UNAVAILABLE;
         return new EvidencePiece.Message(
@@ -141,7 +146,8 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 selected);
     }
 
-    private static ProviderReference.Visible message(ProviderReference.Visible source, String stamp) {
+    private static ProviderReference.Visible message(
+            ProviderReference.Visible source, String stamp, @org.jspecify.annotations.Nullable String url) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
                 source.id() + "/" + stamp,
@@ -151,7 +157,7 @@ public class MessageEvidence implements EvidenceReader.Checked {
                 null,
                 null,
                 null,
-                null,
+                url,
                 null,
                 null,
                 null,

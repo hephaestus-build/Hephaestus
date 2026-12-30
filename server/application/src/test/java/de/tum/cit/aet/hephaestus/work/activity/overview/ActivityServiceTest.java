@@ -81,7 +81,7 @@ class ActivityServiceTest extends BaseUnitTest {
         var selected = new ActivityScope(1L, Set.of(), Set.of(), Set.of(new ActivityScope.Import(7, 8, 3, 2)));
         var filters = mock(ActivityFilters.class);
         when(people.filters(1L)).thenReturn(filters);
-        when(filters.select(null, Set.of())).thenReturn(selected);
+        when(people.selected(filters, null, Set.of())).thenReturn(selected);
         var other = new User();
         other.setId(12L);
         when(scopes.member(selected, "pat")).thenReturn(other);

@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -99,7 +100,7 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var selected = boards.versionOf(workspace, board, mine, """
                 {"normalizer":"figma-selection/1","elements":[
                   {"id":"1:1","kind":"section","parent":null,"name":"Arrival"},
-                  {"id":"1:2","kind":"sticky","parent":"1:1","text":"Pick a project"},
+                  {"id":"1:2","kind":"sticky","parent":"1:1","text":"Pick a project","displayedAuthor":"Ada","color":"#FF8800","bounds":{"x":4,"y":1,"width":72,"height":40}},
                   {"id":"1:3","kind":"section","parent":"1:1","name":"Samples"},
                   {"id":"1:4","kind":"sticky","parent":"1:3","text":"Show an example"},
                   {"id":"1:5","kind":"sticky","parent":null,"text":"Skip the tour"}
@@ -115,6 +116,18 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(entry.item().itemId()).isEqualTo(item);
         assertThat(entry.author()).isNull();
         assertThat(entry.counts()).containsOnlyKeys("SUBMITTED").containsEntry("SUBMITTED", 2);
+        assertThat(Objects.requireNonNull(entry.facts()).stickyCount()).isEqualTo(3);
+        assertThat(reader.activity(new SourceActivityReader.Query(
+                        ws,
+                        mine,
+                        ALL,
+                        false,
+                        null,
+                        null,
+                        10,
+                        true,
+                        new SourceActivityReader.Team(Set.of(theirs), Set.of()))))
+                .isEmpty();
         var events = entry.occurrences();
         var actor = Objects.requireNonNull(events.getFirst().actor());
         assertThat(actor.id()).isEqualTo(Long.toString(mine));
@@ -145,11 +158,20 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var figma = Objects.requireNonNull(detail.figma());
         assertThat(figma.submittedBy()).isEqualTo(actor);
         assertThat(figma.submittedAt()).isEqualTo(events.getFirst().occurredAt());
+        assertThat(figma.sections()).extracting(FigJamSectionDTO::title).containsExactly("Arrival", "Samples", null);
         assertThat(figma.sections())
-                .containsExactly(
-                        new FigJamSectionDTO("Arrival", List.of("Pick a project")),
-                        new FigJamSectionDTO("Samples", List.of("Show an example")),
-                        new FigJamSectionDTO(null, List.of("Skip the tour")));
+                .extracting(FigJamSectionDTO::notes)
+                .containsExactly(List.of("Pick a project"), List.of("Show an example"), List.of("Skip the tour"));
+        assertThat(figma.sections().getFirst().elements())
+                .containsExactly(new FigJamSectionDTO.Element(
+                        "1:2",
+                        "sticky",
+                        "Pick a project",
+                        "Ada",
+                        "#FF8800",
+                        new FigJamSectionDTO.Bounds(4, 1, 72, 40)));
+        assertThat(figma.sections().getLast().elements().getFirst().authorName())
+                .isNull();
         assertThat(reader.detail(entry.item(), mine, reference, other.toString()))
                 .isEmpty();
         assertThat(reader.detail(entry.item(), mine, reference, retired.toString()))
@@ -183,6 +205,12 @@ class FigJamWorkReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var page = reader.activity(new SourceActivityReader.Query(ws, mine, ALL, false, null, null, 1));
         assertThat(page).containsExactly(many.value().getFirst());
         var latest = page.getFirst();
+        var daily = reader.activity(new SourceActivityReader.Query(ws, mine, ALL, false, null, null, 1, true))
+                .getFirst();
+        assertThat(daily.dailyCounts().values().stream()
+                        .mapToInt(Integer::intValue)
+                        .sum())
+                .isEqualTo(22);
         assertThat(latest.counts()).containsEntry("SUBMITTED", 22);
         assertThat(latest.occurrences())
                 .hasSize(20)

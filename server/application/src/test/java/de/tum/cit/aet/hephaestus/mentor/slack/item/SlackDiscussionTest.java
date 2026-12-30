@@ -62,6 +62,19 @@ class SlackDiscussionTest extends BaseUnitTest {
     private final SourceOperations.Access access = new SourceOperations.Access(7, 55, "mentor", "1", 1, "PERSONAL");
 
     @Test
+    void shouldUseTheVerifiedTeamAndIdentifyTheRootOfAReply() {
+        var old = messageUse(connection).allowed().orElseThrow();
+        assertThat(SlackLinks.message(old, "C1", ROOT, REPLY)).isNull();
+        var team = new de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam(
+                7, "T1", null, old.connection(), null, "https://sample.slack.com/");
+        assertThat(SlackLinks.message(team, "C1", ROOT, ROOT))
+                .isEqualTo("https://sample.slack.com/archives/C1/p1790000000000001");
+        assertThat(SlackLinks.message(team, "C1", ROOT, REPLY))
+                .isEqualTo("https://sample.slack.com/archives/C1/p1790000000000002?thread_ts=" + ROOT + "&cid=C1");
+        assertThat(SlackLinks.message(team, "C1/other", ROOT, REPLY)).isNull();
+    }
+
+    @Test
     void shouldDateTheLastPermittedTurnOnlyAfterCheckingLiveAccess() {
         var words = mock(ItemOrigins.References.class);
         var references = new ThreadReferences(
@@ -116,7 +129,8 @@ class SlackDiscussionTest extends BaseUnitTest {
                     .put("author", "U1")
                     .put("text", "turn");
         when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
-        var details = new SlackMessageDetails(Map.of("eyes", 3), Map.of("F1", new SlackMessageDetails.File("pdf", 19)));
+        var details =
+                new SlackMessageDetails(Map.of("eyes", 3), Map.of("F1", new SlackMessageDetails.File("pdf", 19, null)));
         var row = mock(SlackMessageRepository.DetailsRow.class);
         when(row.getStamp()).thenReturn(ROOT);
         when(row.getDetails()).thenReturn(json.writeValueAsString(details));

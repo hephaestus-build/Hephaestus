@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
@@ -306,6 +307,21 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.toolPaused(2L, request.payload())).isTrue();
         assertThat(adapter.toolPaused(2L, request.payload())).isFalse();
+    }
+
+    @Test
+    void shouldWithdrawAnUnsentReplyOnlyWhenItsConnectionHasGone() {
+        var request = queue();
+        var ended = new ConnectionEndedException(2L);
+        when(sink.read(2L, 8L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(ended);
+        when(connections.findActive(2L, 8L))
+                .thenReturn(Optional.of(mock(ActiveConnection.class)))
+                .thenReturn(Optional.empty());
+        assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isSameAs(ended);
+        assertThat(adapter.execute(attempt(request, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verifyNoInteractions(fence);
     }
 
     @Test

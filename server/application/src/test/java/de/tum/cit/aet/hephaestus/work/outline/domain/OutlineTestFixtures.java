@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -13,9 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.NullMarked;
@@ -38,6 +42,13 @@ public final class OutlineTestFixtures {
     /** A current listing proves that this account can read this revision through the connection. */
     public static OutlineDocument listed(
             ApplicationContext beans, Connection connection, long accountId, OutlineDocument document) {
+        // An imported roster entry cannot read documents until the person signs in.
+        var accounts = beans.getBean(AccountRepository.class);
+        var account = accounts.findById(accountId).orElseThrow();
+        if (account.getStatus() == Account.Status.UNCLAIMED) {
+            account.claim();
+            accounts.saveAndFlush(account);
+        }
         var subject = readerSubject(beans, connection, accountId);
         var collections = beans.getBean(OutlineCollectionRepository.class);
         var documents = beans.getBean(OutlineDocumentRepository.class);
@@ -69,6 +80,14 @@ public final class OutlineTestFixtures {
                                 workspace, source, listing, new Long[] {saved.getId()}, new Long[] {saved.getVersion()
                                 }))
                         .containsExactly(saved.getId()));
+        var reader = beans.getBean(OutlineReaders.class);
+        var active = beans.getBean(Outline.class).active(workspace).stream()
+                .filter(server -> server.connectionId() == source)
+                .findFirst()
+                .orElseThrow();
+        var viewer = reader.viewer(workspace, accountId, active).orElseThrow();
+        assertThat(documents.readableIds(workspace, active, viewer, List.of(saved.getId())))
+                .containsExactly(saved.getId());
         return documents.findById(saved.getId()).orElseThrow();
     }
 

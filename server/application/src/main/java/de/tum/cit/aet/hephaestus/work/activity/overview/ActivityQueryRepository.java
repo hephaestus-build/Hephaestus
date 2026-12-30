@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -97,13 +98,23 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
                 e.id AS eventId, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId,
-                e.connectionId AS connectionId, e.repositoryId AS repositoryId, e.eventKey AS eventKey
+                e.connectionId AS connectionId, e.repositoryId AS repositoryId, e.eventKey AS eventKey,
+                CASE
+                    WHEN e.targetType='review' AND NOT review.authoredTextErased AND review.author.id=e.actorId
+                        AND review.providerId=reviewedWork.providerId AND review.state <> 'PENDING' THEN review.htmlUrl
+                    WHEN e.targetType='issue_comment' AND NOT comment.authoredTextErased AND comment.author.id=e.actorId
+                        AND comment.providerId=issueTarget.providerId THEN comment.htmlUrl
+                    WHEN e.targetType='review_comment' AND NOT codeComment.authoredTextErased AND codeComment.author.id=e.actorId
+                        AND codeComment.providerId=codeTarget.providerId THEN codeComment.htmlUrl
+                END AS permalink
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id
             LEFT JOIN IssueComment comment ON e.targetType = 'issue_comment' AND comment.id = e.targetId
+            LEFT JOIN Issue issueTarget ON issueTarget.id = comment.issue.id
             LEFT JOIN PullRequestReviewComment codeComment
                 ON e.targetType = 'review_comment' AND codeComment.id = e.targetId
+            LEFT JOIN Issue codeTarget ON codeTarget.id = codeComment.pullRequest.id
             WHERE
             """;
 
@@ -140,7 +151,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String SELECT_IMPORT = """
             ), preferred AS (
                 SELECT c.id AS id, c.eventId AS eventId, c.occurredAt AS occurredAt, c.eventType AS eventType,
-                    c.actorId AS actorId, c.connectionId AS connectionId, c.repositoryId AS repositoryId,
+                    c.actorId AS actorId, c.permalink AS permalink, c.connectionId AS connectionId, c.repositoryId AS repositoryId,
                     first_value(c.connectionId) over (
                         partition by case when c.id like 'event:%' then concat('event:', cast(c.repositoryId as String), ':', c.eventKey)
                             else c.id end
@@ -148,7 +159,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 FROM candidates c
             ), grouped AS MATERIALIZED (
                 SELECT p.id AS id, p.eventId AS eventId, p.occurredAt AS occurredAt, p.eventType AS eventType,
-                    p.actorId AS actorId, p.connectionId AS connectionId, p.repositoryId AS repositoryId
+                    p.actorId AS actorId, p.permalink AS permalink, p.connectionId AS connectionId, p.repositoryId AS repositoryId
                 FROM preferred p WHERE p.connectionId = p.chosen
             """;
     String SELECT_PAGE = """
@@ -181,11 +192,11 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     // Rank only the groups on this page. The same ledger predicates govern totals and occurrences.
     String RECENT = """
             ), ranked AS (
-                SELECT g.id AS groupKey, g.occurredAt AS occurredAt, g.eventType AS eventType, g.actorId AS actorId,
+                SELECT g.id AS groupKey, g.occurredAt AS occurredAt, g.eventType AS eventType, g.actorId AS actorId, g.permalink AS permalink,
                     row_number() over (partition by g.id order by g.occurredAt desc, g.eventId desc) AS positionInGroup
                 FROM grouped g WHERE g.id IN :groupKeys
             )
-            SELECT r.groupKey AS groupKey, r.occurredAt AS occurredAt, r.eventType AS eventType, r.actorId AS actorId
+            SELECT r.groupKey AS groupKey, r.occurredAt AS occurredAt, r.eventType AS eventType, r.actorId AS actorId, r.permalink AS permalink
             FROM ranked r WHERE r.positionInGroup <= 20
             ORDER BY r.groupKey, r.positionInGroup
             """;
@@ -212,6 +223,9 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
         ActivityEventType getEventType();
 
         long getActorId();
+
+        @Nullable
+        String getPermalink();
     }
 
     interface WorkGroup {

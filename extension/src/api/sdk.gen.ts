@@ -431,6 +431,9 @@ import type {
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
+	GetActivityBySourceData,
+	GetActivityBySourceErrors,
+	GetActivityBySourceResponses,
 	GetActivityFacetsData,
 	GetActivityFacetsErrors,
 	GetActivityFacetsResponses,
@@ -569,6 +572,9 @@ import type {
 	GetOutlineApiKeyStatusData,
 	GetOutlineApiKeyStatusErrors,
 	GetOutlineApiKeyStatusResponses,
+	GetOwnActivityBySourceData,
+	GetOwnActivityBySourceErrors,
+	GetOwnActivityBySourceResponses,
 	GetOwnActivityData,
 	GetOwnActivityErrors,
 	GetOwnActivityResponses,
@@ -758,6 +764,9 @@ import type {
 	GetSourceActivityData,
 	GetSourceActivityErrors,
 	GetSourceActivityResponses,
+	GetSourceActivitySummaryData,
+	GetSourceActivitySummaryErrors,
+	GetSourceActivitySummaryResponses,
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
@@ -6408,6 +6417,28 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List workspace contributions by source
+ */
+export const getActivityBySource = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityBySourceData, ThrowOnError>,
+): RequestResult<GetActivityBySourceResponses, GetActivityBySourceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityBySourceResponses,
+		GetActivityBySourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/by-source",
+		...options,
+	});
+
+/**
  * List the repositories and teams that activity can be narrowed to
  *
  * The same lists the people read carries, without counting anyone. No period, team or repository changes them.
@@ -6466,6 +6497,28 @@ export const getOwnActivity = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/me",
+		...options,
+	});
+
+/**
+ * List your contributions and open work by source
+ */
+export const getOwnActivityBySource = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnActivityBySourceData, ThrowOnError>,
+): RequestResult<GetOwnActivityBySourceResponses, GetOwnActivityBySourceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnActivityBySourceResponses,
+		GetOwnActivityBySourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/me/by-source",
 		...options,
 	});
 
@@ -12699,6 +12752,28 @@ export const getSourceActivity = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Count activity outside code repositories by source, action and UTC day
+ */
+export const getSourceActivitySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetSourceActivitySummaryData, ThrowOnError>,
+): RequestResult<GetSourceActivitySummaryResponses, GetSourceActivitySummaryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetSourceActivitySummaryResponses,
+		GetSourceActivitySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/activity/summary",
+		...options,
+	});
 
 /**
  * List work you can read, newest additions first

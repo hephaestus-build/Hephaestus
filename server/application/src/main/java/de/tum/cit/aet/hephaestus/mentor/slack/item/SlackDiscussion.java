@@ -99,7 +99,9 @@ class SlackDiscussion implements ThreadDiscussion {
                                 .sorted(Map.Entry.comparingByKey())
                                 .limit(remainingFiles)
                                 .map(row -> new Attachment(
-                                        row.getValue().type(), row.getValue().bytes()))
+                                        row.getValue().type(),
+                                        row.getValue().bytes(),
+                                        row.getValue().name()))
                                 .toList();
                         remainingFiles -= files.size();
                         var facts = files.isEmpty() && details.reactions().isEmpty()
@@ -112,7 +114,9 @@ class SlackDiscussion implements ThreadDiscussion {
                                 message.edited(),
                                 message.author(),
                                 message.text(),
-                                facts));
+                                facts,
+                                message.authorName(),
+                                message.url()));
                     }
                     return new Discussion(
                             after.discussion().threadTs(),
@@ -269,7 +273,15 @@ class SlackDiscussion implements ThreadDiscussion {
                 continue;
             }
             admitted.add(new Message(
-                    ts, sentAt, !root.equals(ts), turn.path("edited").asBoolean(false), author, text, null));
+                    ts,
+                    sentAt,
+                    !root.equals(ts),
+                    turn.path("edited").asBoolean(false),
+                    author,
+                    text,
+                    null,
+                    turn.path("authorName").asString(null),
+                    SlackLinks.message(grant.team(), thread.getSlackChannelId(), root, ts)));
         }
         if (admitted.isEmpty()) return Optional.empty();
         return Optional.of(

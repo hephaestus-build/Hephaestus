@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Query;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Team;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -227,6 +229,16 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEqualTo("peer");
             assertThat(entry.occurrences().getLast().actor()).isNull();
         });
+        var peers = new Team(Set.of(theirs), Set.of());
+        var peerEdits = reader.activity(new Query(space, mine, range, false, source, null, 1, false, peers))
+                .getFirst();
+        assertThat(peerEdits.counts()).containsExactlyEntriesOf(Map.of("REVISED", 1));
+        assertThat(Objects.requireNonNull(
+                                Objects.requireNonNull(peerEdits.facts()).lastEditor())
+                        .id())
+                .isEqualTo("peer");
+        assertThat(reader.activity(new Query(space, mine, range, true, source, null, 1, true, peers)))
+                .isEmpty();
         var own = reader.activity(new Query(space, mine, range, true, null, null, 1))
                 .getFirst();
         assertThat(own.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));

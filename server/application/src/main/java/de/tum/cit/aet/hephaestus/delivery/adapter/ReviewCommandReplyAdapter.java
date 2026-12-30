@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
@@ -156,7 +157,15 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
         var purpose = attempt.writeStarted() ? ConnectionPurpose.STARTED_WRITE : ConnectionPurpose.WORK;
         Long connection = payload.connectionId();
         if (connection == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        var target = sink.read(workspaceId, connection, purpose, payload.address(), payload.command(), marker);
+        ScmCommentReplySink.Target target;
+        try {
+            target = sink.read(workspaceId, connection, purpose, payload.address(), payload.command(), marker);
+        } catch (ConnectionEndedException ended) {
+            // A rotated credential permits another attempt. A replacement connection cannot inherit the reply.
+            if (attempt.writeStarted()
+                    || connections.findActive(workspaceId, connection).isPresent()) throw ended;
+            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        }
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
         // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
         if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));

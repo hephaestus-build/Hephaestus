@@ -48,6 +48,9 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
     @Override
     public List<Entry> activity(Query query) {
         if (query.accountId() <= 0 || query.limit() <= 0) return List.of();
+        var accounts =
+                query.team() == null ? new Long[0] : query.team().accountIds().toArray(Long[]::new);
+        if (query.team() != null && accounts.length == 0) return List.of();
         var end = query.range().to();
         var now = clock.instant();
         if (query.range().from().isAfter(now) || !query.range().from().isBefore(end)) return List.of();
@@ -55,7 +58,9 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                 query.accountId(),
                 ceiling(query.range().from()),
                 ceiling(end.isAfter(now) ? now.plusNanos(1) : end),
-                query.own());
+                query.own(),
+                query.daily(),
+                accounts);
         if (window.start().compareTo(window.end()) >= 0) return List.of();
         var entries = new ArrayList<Entry>();
         for (long connection : rows.connections(query.workspaceId())) {
@@ -132,7 +137,7 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         var team = teams.findUse(item.workspaceId(), connection).allowed().orElse(null);
         if (team == null || team.teamId().isBlank()) return Optional.empty();
         var window = new Window(
-                accountId, ceiling(Instant.EPOCH), ceiling(clock.instant().plusNanos(1)), false);
+                accountId, ceiling(Instant.EPOCH), ceiling(clock.instant().plusNanos(1)), false, false, new Long[0]);
         var entry = admitted(team, window, Map.of(thread, item.itemId()), 100).get(thread);
         if (entry == null || !entry.item().equals(item)) return Optional.empty();
         int total = entry.counts().values().stream().mapToInt(Integer::intValue).sum();
@@ -168,13 +173,22 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                         || !grant.thread()
                                 .getSlackThreadTs()
                                 .equals(messages.getFirst().getRoot())) continue;
-                result.put(thread, entry(ws, connection, messages));
+                result.put(
+                        thread,
+                        entry(
+                                ws,
+                                connection,
+                                messages,
+                                window.daily(),
+                                team,
+                                grant.thread().getSlackChannelId()));
             }
             return result;
         }));
     }
 
-    private static Entry entry(long ws, long connection, List<Turn> turns) {
+    private static Entry entry(
+            long ws, long connection, List<Turn> turns, boolean daily, MessageTeam team, String channel) {
         var first = turns.getFirst();
         var item = new ItemRef(
                 ws,
@@ -191,13 +205,38 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                         turn.getStamp().equals(turn.getRoot()) ? "CREATED" : "REPLIED",
                         Objects.requireNonNull(SlackTs.toInstant(turn.getStamp())),
                         person(origin, turn.getActor(), turn.getActorName()),
-                        null))
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        SlackLinks.message(team, channel, turn.getRoot(), turn.getStamp())))
                 .toList();
         var counts = new HashMap<String, Integer>();
         int replies = first.getTotal() - first.getOpenings();
         if (first.getOpenings() > 0) counts.put("CREATED", first.getOpenings());
         if (replies > 0) counts.put("REPLIED", replies);
-        return new Entry(item, person(origin, first.getAuthor(), first.getAuthorName()), events, Map.copyOf(counts));
+        var days = new HashMap<Day, Integer>();
+        if (daily) {
+            for (int i = 0; i < events.size(); i++)
+                days.put(Day.of(events.get(i)), turns.get(i).getDayCount());
+        }
+        // The selected turns prove the participants only if none were omitted.
+        var participants =
+                !daily && first.getTotal() == events.size() && events.stream().noneMatch(event -> event.actor() == null)
+                        ? events.stream()
+                                .map(event -> Objects.requireNonNull(event.actor()))
+                                .distinct()
+                                .toList()
+                        : null;
+        return new Entry(
+                item,
+                person(origin, first.getAuthor(), first.getAuthorName()),
+                events,
+                Map.copyOf(counts),
+                null,
+                Map.copyOf(days),
+                daily ? null : new Facts(replies, participants, null, null));
     }
 
     private static ProviderReference.Origin origin(long connection) {

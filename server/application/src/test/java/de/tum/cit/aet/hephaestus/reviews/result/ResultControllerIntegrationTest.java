@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -38,6 +39,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    RepositoryReadAccess access;
 
     @Autowired
     ResultPresentation presentation;
@@ -114,16 +118,28 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("MET");
     }
 
+    private void reviewedPullRequest(MonitoredPullRequestData monitored) {
+        scenario = monitored.of(scenario);
+        long workspaceId = scenario.workspace().getId();
+        long connectionId = Objects.requireNonNull(scenario.item().getConnectionId());
+        int updated = jdbc.sql("""
+                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = :ws AND connection_id = :connection
+                """.formatted(WITH_CURRENT_ACCESS))
+                .param("ws", workspaceId)
+                .param("connection", connectionId)
+                .update();
+        assertThat(updated).isOne();
+        assertThat(access.confirmedByConnection(workspaceId, scenarioAccountId)).containsOnlyKeys(connectionId);
+    }
+
     @Test
     void shouldShowOnlyTheRecordedComparisonWhileBothResultsAreUnmarked(
             @Autowired MonitoredPullRequestData monitored, @Autowired ResultStore store) {
-        scenario = monitored.of(scenario);
+        reviewedPullRequest(monitored);
         long ws = scenario.workspace().getId();
-        jdbc.sql("UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
-                        + " public_observation_at=now(), "
-                        + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
-                .param("ws", ws)
-                .update();
         var now = Instant.now();
         var prior = data.result(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30));
         data.end(prior, now.minusSeconds(25));
@@ -178,12 +194,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner(@Autowired MonitoredPullRequestData monitored) {
-        scenario = monitored.of(scenario);
-        jdbc.sql(
-                        "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                                + WITH_CURRENT_ACCESS + " WHERE workspace_id=:ws")
-                .param("ws", scenario.workspace().getId())
-                .update();
+        reviewedPullRequest(monitored);
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
         var result = data.result(scenario, ResultOutcome.NOT_MET, at);
         var feedback = UUID.randomUUID();

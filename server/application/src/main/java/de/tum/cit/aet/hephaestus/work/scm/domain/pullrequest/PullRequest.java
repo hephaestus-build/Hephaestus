@@ -268,6 +268,12 @@ public class PullRequest extends Issue {
     @Column(name = "head_check_runs", columnDefinition = "jsonb")
     private HeadCheckRuns headCheckRuns;
 
+    /** GitLab jobs for the current pipeline observation. They do not determine review readiness. */
+    @Nullable
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "head_pipeline_details", columnDefinition = "jsonb")
+    private HeadPipelineDetails headPipelineDetails;
+
     /**
      * When the provider was last asked for the discussions whose resolution is stored on this pull request's threads: a
      * read begun earlier records none of it. Null until one was stored.

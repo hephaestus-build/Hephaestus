@@ -71,12 +71,36 @@ public class ActivityPeopleService {
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
         var source = references.page(workspace);
         var filters = memberFilters(workspace, source);
-        var scope = filters.select(team, repositoryKeys);
+        var scope = selected(filters, team, repositoryKeys);
         var facets = filters.facets();
         return aggregate(scope.page(source), scope, params, facets.teams(), facets.repositories());
     }
 
-    private ActivityFilters memberFilters(long workspace, ScmReferences.Page source) {
+    ActivityScope selected(ActivityFilters filters, @Nullable String team, Set<String> repositoryKeys) {
+        if (team == null || filters.teams().stream().noneMatch(entry -> team.equals(ActivityFilters.selector(entry))))
+            return filters.select(team, repositoryKeys);
+        var selected = filters.select(null, repositoryKeys);
+        var ids = filters.descendants(team);
+        var members = ActivityTeamAccess.members(queries, filters.workspaceId(), ids);
+        return narrow(selected, ids, members.actorIds(), filters);
+    }
+
+    static ActivityScope narrow(ActivityScope selected, Set<Long> ids, Set<Long> actors, ActivityFilters filters) {
+        boolean local = !selected.imports().isEmpty()
+                && filters.teams().stream()
+                        .anyMatch(team -> ids.contains(team.id())
+                                && team.reference() instanceof ProviderReference.Visible visible
+                                && visible.origin()
+                                        .sourceKey()
+                                        .equals(Long.toString(selected.source().connectionId())));
+        return new ActivityScope(
+                selected.workspaceId(),
+                actors,
+                local ? ids : Set.of(),
+                actors.isEmpty() ? Set.of() : selected.imports());
+    }
+
+    ActivityFilters memberFilters(long workspace, ScmReferences.Page source) {
         var grants = SecurityUtils.getCurrentAccountId()
                 .map(account -> access.confirmedByConnection(workspace, account))
                 .orElseGet(Map::of);
@@ -96,7 +120,18 @@ public class ActivityPeopleService {
                                 teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin()))
                         .stream())
                 .toList();
-        return new ActivityFilters(workspace, repositories(source, rows, false), teams);
+        var offered = rows.stream()
+                                .map(ActivityPeopleQueryRepository.RepositoryRow::getConnectionId)
+                                .distinct()
+                                .limit(2)
+                                .count()
+                        < 2
+                ? teams
+                : teams.stream()
+                        .map(team -> new ActivityTeamDTO(
+                                team.id(), ActivityFilters.selector(team), team.reference(), team.parentId()))
+                        .toList();
+        return new ActivityFilters(workspace, repositories(source, rows, false), offered);
     }
 
     private ActivityFilters publicFilters(long workspace, ScmReferences.Page source) {
@@ -145,16 +180,37 @@ public class ActivityPeopleService {
             boolean contributorsWithoutAccount) {
         var pageSources = references.page(workspace).published(secrets);
         var filters = publicFilters(workspace, pageSources);
-        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
-        var source = scope.page(pageSources);
-        return aggregate(source, scope, params, List.of(), filters.facets().repositories());
+        var selected = repositoryKeys.isEmpty() ? filters.all() : filters.select(null, repositoryKeys);
+        var scope = selected.published(withoutAccount(contributorsWithoutAccount));
+        var repositories = filters.facets().repositories();
+        var sources = filters.bySource();
+        if (!repositoryKeys.isEmpty() || sources.size() < 2) {
+            return aggregate(scope.page(pageSources), scope, params, List.of(), repositories);
+        }
+        // A public login is local to one source. Keep counts separate even when two imports share an actor.
+        var range = params.resolve(clock, () -> queries.findEarliest(scope));
+        var rows = sources.stream()
+                .map(group -> group.all().published(scope.withoutAccount()))
+                .flatMap(group -> contributors(group.page(pageSources), group, range).stream())
+                .filter(row -> row.kind() == ActivityContributorKind.PERSON)
+                .toList();
+        return new ActivityPeopleDTO(
+                range.from(),
+                range.to(),
+                new ActivityActionSeriesDTO(List.of(), List.of()),
+                rows,
+                List.of(),
+                queries.coverage(scope),
+                new ActivityHighlightsDTO(List.of()),
+                repositories,
+                List.of());
     }
 
     private static ActivityScope.WithoutAccount withoutAccount(boolean shown) {
         return shown ? ActivityScope.WithoutAccount.SHOWN : ActivityScope.WithoutAccount.HIDDEN;
     }
 
-    private ActivityPeopleDTO aggregate(
+    ActivityPeopleDTO aggregate(
             ScmReferences.Page page,
             ActivityScope scope,
             ActivityPeopleRangeParams params,
@@ -162,39 +218,7 @@ public class ActivityPeopleService {
             List<ActivityRepositoryDTO> repositories) {
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
 
-        var rows = queries.findPeople(scope, range, 0, false);
-        Map<Long, ActivityPeopleQueryRepository.CountRow> totals = new LinkedHashMap<>();
-        Map<Long, List<ActivitySparklineWeekDTO>> weeks = new LinkedHashMap<>();
-        for (var row : rows) {
-            long person = row.getActorId();
-            var week = row.getWeek();
-            if (row.getTotal() == 1) {
-                totals.put(person, row);
-            } else if (week != null) {
-                weeks.computeIfAbsent(person, key -> new ArrayList<>())
-                        .add(new ActivitySparklineWeekDTO(week, row.getOpened() + row.getReviewed() + row.getIssues()));
-            }
-        }
-        // The public list does not name anyone's work.
-        Map<Long, ActivityLastWorkDTO> lastWork = scope.publicOnly()
-                ? Map.of()
-                : queries.lastWork(
-                        page,
-                        scope,
-                        range,
-                        totals.values().stream()
-                                .filter(row -> row.kind() == ActivityContributorKind.PERSON)
-                                .map(ActivityPeopleQueryRepository.CountRow::getActorId)
-                                .toList());
-        List<ActivityPersonDTO> all = totals.values().stream()
-                .map(row -> new ActivityPersonDTO(
-                        row.person(page),
-                        row.kind(),
-                        row.counts(),
-                        row.getFirstContribution(),
-                        lastWork.get(row.getActorId()),
-                        List.copyOf(weeks.getOrDefault(row.getActorId(), List.of()))))
-                .toList();
+        var all = contributors(page, scope, range);
         var people = all.stream()
                 .filter(row -> row.kind() == ActivityContributorKind.PERSON)
                 .toList();
@@ -224,6 +248,42 @@ public class ActivityPeopleService {
                 teams);
     }
 
+    private List<ActivityPersonDTO> contributors(ScmReferences.Page page, ActivityScope scope, TimeRange range) {
+        var rows = queries.findPeople(scope, range, 0, false);
+        Map<Long, ActivityPeopleQueryRepository.CountRow> totals = new LinkedHashMap<>();
+        Map<Long, List<ActivitySparklineWeekDTO>> weeks = new LinkedHashMap<>();
+        for (var row : rows) {
+            long person = row.getActorId();
+            var week = row.getWeek();
+            if (row.getTotal() == 1) {
+                totals.put(person, row);
+            } else if (week != null) {
+                weeks.computeIfAbsent(person, key -> new ArrayList<>())
+                        .add(new ActivitySparklineWeekDTO(week, row.getOpened() + row.getReviewed() + row.getIssues()));
+            }
+        }
+        // The public list does not name anyone's work.
+        Map<Long, ActivityLastWorkDTO> lastWork = scope.publicOnly()
+                ? Map.of()
+                : queries.lastWork(
+                        page,
+                        scope,
+                        range,
+                        totals.values().stream()
+                                .filter(row -> row.kind() == ActivityContributorKind.PERSON)
+                                .map(ActivityPeopleQueryRepository.CountRow::getActorId)
+                                .toList());
+        return totals.values().stream()
+                .map(row -> new ActivityPersonDTO(
+                        row.person(page),
+                        row.kind(),
+                        row.counts(),
+                        row.getFirstContribution(),
+                        lastWork.get(row.getActorId()),
+                        List.copyOf(weeks.getOrDefault(row.getActorId(), List.of()))))
+                .toList();
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPersonDetailDTO person(
             long workspace,
@@ -233,7 +293,7 @@ public class ActivityPeopleService {
             Set<String> repositoryKeys) {
         var page = references.page(workspace);
         var filters = memberFilters(workspace, page);
-        var scope = filters.select(team, repositoryKeys);
+        var scope = selected(filters, team, repositoryKeys);
         return person(page, filters, scope, params, userId);
     }
 
@@ -242,11 +302,11 @@ public class ActivityPeopleService {
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
         var page = references.page(workspace);
         var filters = memberFilters(workspace, page);
-        var scope = filters.select(team, repositoryKeys);
+        var scope = selected(filters, team, repositoryKeys);
         return person(page, filters, scope, params, scopes.ownActor(scope));
     }
 
-    private ActivityPersonDetailDTO person(
+    ActivityPersonDetailDTO person(
             ScmReferences.Page page,
             ActivityFilters filters,
             ActivityScope scope,
@@ -339,7 +399,7 @@ public class ActivityPeopleService {
             boolean contributorsWithoutAccount) {
         var pageSources = references.page(workspace).published(secrets);
         var filters = publicFilters(workspace, pageSources);
-        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
+        var scope = filters.publicDetail(repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
         var source = scope.page(pageSources);
         var contributor = publicContributor(source, scope, login);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
@@ -357,7 +417,7 @@ public class ActivityPeopleService {
             boolean contributorsWithoutAccount) {
         var pageSources = references.page(workspaceId).published(secrets);
         var filters = publicFilters(workspaceId, pageSources);
-        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
+        var scope = filters.publicDetail(repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
         var source = scope.page(pageSources);
         var contributor = publicContributor(source, scope, login);
         var kinds = page.kinds() == null || page.kinds().isEmpty()

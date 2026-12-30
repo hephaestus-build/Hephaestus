@@ -396,13 +396,16 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         return switch (withdrawal) {
             case OUTLINE_COLLECTION_REMOVAL, OUTLINE_DELETION ->
                 OutlineTestFixtures.document(documents, sourceConnection).getId();
-            case SLACK_CHANNEL_ERASURE, SLACK_RETENTION ->
-                Objects.requireNonNull(jdbc.queryForObject(
+            case SLACK_CHANNEL_ERASURE, SLACK_RETENTION -> {
+                new SlackThreadTestSupport(jdbc, sourceConnection.getId())
+                        .seedChannel(workspace.getId(), "T99", "C-WITHDRAW", "ACTIVE");
+                yield Objects.requireNonNull(jdbc.queryForObject(
                         "INSERT INTO slack_thread(workspace_id,connection_id,slack_team_id,slack_channel_id,slack_thread_ts,last_ts)"
                                 + " VALUES (?,?,'T99','C-WITHDRAW','1700000000.000001','1700000000.000001') RETURNING id",
                         Long.class,
                         workspace.getId(),
                         sourceConnection.getId()));
+            }
             default -> SOURCE.incrementAndGet();
         };
     }

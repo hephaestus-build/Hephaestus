@@ -88,7 +88,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                         || !connection.equals(verified.thread().getConnectionId())
                         || verified.team().connection().connectionId() != connection
                         || !verified.team().teamId().equals(verified.thread().getSlackTeamId())) continue;
-                var preview = activity(reference, verified.thread(), latest);
+                var preview = activity(reference, verified.thread(), latest, verified.team());
                 if (preview != null) previews.put(item.itemId(), preview);
             }
             return previews;
@@ -99,7 +99,8 @@ public class ThreadReferences implements ItemReferenceSource.Live {
     private @Nullable Preview activity(
             ProviderReference.Visible reference,
             SlackThreadRepository.SettledCandidateRow thread,
-            SlackMessageRepository.Activity latest) {
+            SlackMessageRepository.Activity latest,
+            MessageTeam team) {
         var channel = thread.getSlackChannelId();
         var root = thread.getSlackThreadTs();
         String ts = latest.getLatestTs();
@@ -111,10 +112,16 @@ public class ThreadReferences implements ItemReferenceSource.Live {
         if (at == null || at.isAfter(clock.instant())) return null;
         var place = reference
                 .origin()
-                .channel(channel, thread.getSlackChannelName())
+                .channel(channel, thread.getSlackChannelName(), SlackLinks.channel(team, channel))
                 .asPlace();
         return new Preview(
-                reference(reference.id(), reference.origin(), reference.noun(), place, title(latest.getOpening())),
+                reference(
+                        reference.id(),
+                        reference.origin(),
+                        reference.noun(),
+                        place,
+                        title(latest.getOpening()),
+                        SlackLinks.message(team, channel, root, root)),
                 at,
                 null,
                 edited ? "EDIT" : ts.equals(root) ? "MESSAGE" : "REPLY");
@@ -155,7 +162,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
             var id = ids.get(row);
             if (id == null) continue;
             // A turn proves participation in this thread. It cannot prove current access to the whole channel.
-            result.put(id, reference(Long.toString(row), origin, noun, ProviderReference.UNAVAILABLE, null));
+            result.put(id, reference(Long.toString(row), origin, noun, ProviderReference.UNAVAILABLE, null, null));
         }
         return result;
     }
@@ -174,7 +181,8 @@ public class ThreadReferences implements ItemReferenceSource.Live {
             ProviderReference.Origin origin,
             ProviderReference.Noun noun,
             ProviderReference.Place place,
-            @Nullable String title) {
+            @Nullable String title,
+            @Nullable String url) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
                 id,
@@ -184,7 +192,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 null,
                 title,
                 null,
-                null,
+                url,
                 null,
                 null,
                 null,

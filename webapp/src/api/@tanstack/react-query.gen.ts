@@ -338,6 +338,10 @@ export {
 	getAccountAiChoiceQueryKey,
 } from "./react-query/getAccountAiChoice.gen.js";
 export {
+	getActivityBySourceOptions,
+	getActivityBySourceQueryKey,
+} from "./react-query/getActivityBySource.gen.js";
+export {
 	getActivityFacetsOptions,
 	getActivityFacetsQueryKey,
 } from "./react-query/getActivityFacets.gen.js";
@@ -504,6 +508,10 @@ export {
 	getOutlineApiKeyStatusQueryKey,
 } from "./react-query/getOutlineApiKeyStatus.gen.js";
 export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
+export {
+	getOwnActivityBySourceOptions,
+	getOwnActivityBySourceQueryKey,
+} from "./react-query/getOwnActivityBySource.gen.js";
 export {
 	getOwnActivityWorkInfiniteOptions,
 	getOwnActivityWorkInfiniteQueryKey,
@@ -719,6 +727,10 @@ export {
 	getSourceActivityOptions,
 	getSourceActivityQueryKey,
 } from "./react-query/getSourceActivity.gen.js";
+export {
+	getSourceActivitySummaryOptions,
+	getSourceActivitySummaryQueryKey,
+} from "./react-query/getSourceActivitySummary.gen.js";
 export {
 	getStoppedGitLabProjectsOptions,
 	getStoppedGitLabProjectsQueryKey,

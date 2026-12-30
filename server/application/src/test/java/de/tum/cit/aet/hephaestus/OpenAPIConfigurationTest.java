@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverterContextImpl;
 import io.swagger.v3.oas.models.Components;
@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
 class OpenAPIConfigurationTest {
     @Test
     void shouldDescribeAnInstalledToolAsAnExampleOfTheOpenStringKey() {
-        var manifests = new IntegrationManifestRegistry(List.of(QuillroomWork.quillroomManifest()));
+        List<IntegrationManifest> manifests = List.of(QuillroomWork.quillroomManifest());
         var context =
                 new ModelConverterContextImpl(List.of(new OpenAPIConfiguration().integrationKindSchema(manifests)));
         var key = context.resolve(new AnnotatedType(IntegrationKind.class));

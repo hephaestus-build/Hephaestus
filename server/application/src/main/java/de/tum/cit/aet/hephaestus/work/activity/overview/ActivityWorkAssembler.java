@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -116,7 +117,13 @@ class ActivityWorkAssembler {
                                             ActivityKind.of(event.getEventType())
                                                     .orElseThrow(),
                                             event.getOccurredAt(),
-                                            event.getActorId()))
+                                            event.getActorId(),
+                                            item != null
+                                                            && link != null
+                                                            && item.reference()
+                                                                    instanceof ProviderReference.Visible visible
+                                                    ? ScmLinks.comment(visible, event.getPermalink())
+                                                    : null))
                                     .toList(),
                             link == null ? null : Long.toString(link.itemId()),
                             link != null && link.hasLinkedWork(),

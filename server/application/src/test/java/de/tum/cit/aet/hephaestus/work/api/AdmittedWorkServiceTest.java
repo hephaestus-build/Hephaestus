@@ -21,14 +21,17 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityService;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityTeamAccess;
 import de.tum.cit.aet.hephaestus.work.api.SourceActivityService.Filters;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
@@ -180,6 +183,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(opened.outcome()).isEqualTo(mine);
         assertThat(opened.revision()).isEqualTo("r42");
         assertThat(opened.item().lastActivityAt()).isEqualTo(Instant.EPOCH);
+        assertThat(opened.item().reference().itemId()).isEqualTo(opened.item().id());
+        assertThat(opened.relations())
+                .allSatisfy(link -> assertThat(link.item().reference().itemId())
+                        .isEqualTo(link.item().id()));
         assertThat(opened.relations()).hasSize(10).allMatch(link -> link.kind() == WorkRelationKind.CHILD);
         assertThat(opened.relations().getFirst().item().id()).isEqualTo("4");
         assertThatThrownBy(() -> work.detail(4, person, "2")).isInstanceOf(EntityNotFoundException.class);
@@ -233,7 +240,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var messages = mock(ThreadDiscussion.class);
         when(manifest.reader(KIND)).thenReturn(Optional.of(messages));
         when(messages.supports(ref)).thenReturn(false, true);
-        var absent = new ThreadDiscussion.Message("1", Instant.EPOCH, false, false, "A", "", null);
+        var absent = new ThreadDiscussion.Message("1", Instant.EPOCH, false, false, "A", "", null, null, null);
         var empty = new ThreadDiscussion.Message(
                 "2",
                 Instant.EPOCH,
@@ -241,7 +248,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 true,
                 "B",
                 "Text",
-                new ThreadDiscussion.Details(Instant.EPOCH, Map.of(), List.of()));
+                new ThreadDiscussion.Details(Instant.EPOCH, Map.of(), List.of()),
+                null,
+                null);
         var observed = new ThreadDiscussion.Message(
                 "3",
                 Instant.EPOCH,
@@ -250,7 +259,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 "A",
                 "Reply",
                 new ThreadDiscussion.Details(
-                        Instant.EPOCH, Map.of("ok", 2), List.of(new ThreadDiscussion.Attachment("text", 12))));
+                        Instant.EPOCH, Map.of("ok", 2), List.of(new ThreadDiscussion.Attachment("text", 12, null))),
+                null,
+                null);
         when(messages.current(4, 9, ref))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(), true)))
@@ -322,7 +333,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 UUID.randomUUID(), at, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(10L, 7L))).thenReturn(Map.of(10L, mine));
         var service = new SourceActivityService(
+                mock(ActivityTeamAccess.class),
                 mock(ActivityService.class),
+                mock(ScmWorkDetail.class),
                 List.of(firstReader, secondReader),
                 List.of(),
                 List.of(),
@@ -334,6 +347,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var page = service.page(4, person, new Filters(range, true, "7"), null, 1);
         assertThat(page.content()).singleElement().satisfies(item -> {
             assertThat(item.itemId()).isEqualTo("10");
+            assertThat(item.reference().itemId()).isEqualTo(item.itemId());
+            assertThat(item.participants()).isNull();
+            assertThat(item.replyCount()).isNull();
             assertThat(item.author()).isNull();
             assertThat(item.occurrences()).containsExactly(new SourceOccurrenceDTO("REVISED", at, null, null));
             assertThat(item.actions()).containsExactly(new SourceActivityDTO.SourceActionDTO("REVISED", 21));
@@ -343,6 +359,8 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         String cursor = Objects.requireNonNull(page.nextCursor());
         var another = mock(PersonAct.class);
         when(another.requireSelf()).thenReturn(10L);
+        assertThatThrownBy(() -> service.page(4, person, new Filters(range, true, "7", "team"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
         assertThatThrownBy(() -> service.page(4, another, new Filters(range, true, "7"), cursor, 1))
                 .isInstanceOf(InvalidInputException.class);
         assertThatThrownBy(() -> service.page(5, person, new Filters(range, true, "7"), cursor, 1))
@@ -358,6 +376,69 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(rest.content()).extracting(SourceActivityDTO::itemId).containsExactly("7");
         assertThat(rest.nextCursor()).isNull();
         verify(secondReader, times(2)).activity(next);
+    }
+
+    @Test
+    void shouldCountEveryAdmittedDayBeyondTheHistoryAndPageLimitsAndSeparateThePreviousPeriod() {
+        var end = Instant.parse("2026-03-10T00:00:00Z");
+        var range = new ActivityPeopleRangeParams("30d", null, end);
+        var source = mock(SourceActivityReader.class);
+        var latest = new SourceOccurrenceDTO("REVISED", end.minusSeconds(1), null, null);
+        var earlier = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(86401), null, null);
+        var previous = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(30 * 86400 + 1), null, null);
+        when(source.activity(any())).thenAnswer(call -> {
+            SourceActivityReader.Query query = call.getArgument(0);
+            assertThat(query.own()).isTrue();
+            assertThat(query.source()).isEqualTo("7");
+            assertThat(query.daily()).isTrue();
+            if (query.range().to().equals(end)) {
+                if (query.before() != null)
+                    return List.of(new Entry(row(3, null).ref(), null, List.of(earlier)));
+                return LongStream.range(0, query.limit())
+                        .mapToObj(n -> new Entry(
+                                row(110 - n, null).ref(),
+                                null,
+                                List.of(latest),
+                                Map.of("REVISED", 21),
+                                null,
+                                Map.of(SourceActivityReader.Day.of(latest), 21),
+                                null))
+                        .toList();
+            }
+            assertThat(query.range().to()).isEqualTo(end.minusSeconds(30 * 86400));
+            return List.of(new Entry(row(3, null).ref(), null, List.of(previous)));
+        });
+        when(reader.preview(eq(4L), eq(9L), anyList())).thenAnswer(call -> {
+            List<ItemRef> refs = call.getArgument(2);
+            var found = new HashMap<Long, Preview>();
+            for (var ref : refs) found.put(ref.itemId(), preview(7));
+            return found;
+        });
+        var service = new SourceActivityService(
+                mock(ActivityTeamAccess.class),
+                mock(ActivityService.class),
+                mock(ScmWorkDetail.class),
+                List.of(source),
+                List.of(),
+                List.of(),
+                index,
+                work,
+                outcomes,
+                secrets,
+                Clock.systemUTC());
+        var summary = service.summary(4, person, new Filters(range, true, "7"));
+        assertThat(summary.current().counts())
+                .extracting(row -> row.count())
+                .containsExactly(1L, 21L * WorkDirectoryIndex.BATCH);
+        assertThat(Objects.requireNonNull(summary.previous()).counts())
+                .singleElement()
+                .satisfies(count -> {
+                    assertThat(count.kind()).isEqualTo("PUBLISHED");
+                    assertThat(count.count()).isEqualTo(1L);
+                });
+        assertThatThrownBy(
+                        () -> new Entry(row(3, null).ref(), null, List.of(latest), Map.of("REVISED", 21)).dailyCounts())
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -387,7 +468,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Map.of(9L, visible))
                 .thenReturn(Map.of(9L, visible, 5L, row(5L, null)));
         var service = new SourceActivityService(
+                mock(ActivityTeamAccess.class),
                 mock(ActivityService.class),
+                mock(ScmWorkDetail.class),
                 List.of(source),
                 List.of(),
                 List.of(relations),

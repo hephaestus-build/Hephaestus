@@ -69,7 +69,12 @@ public class ActivityService {
                 .collect(Collectors.toSet());
         if (imports.isEmpty()) return List.of();
         var all = new ActivityScope(query.workspaceId(), Set.of(), Set.of(), imports);
-        var scope = all.of(query.own() ? CurrentScmIdentityHolder.getAccountActorIds() : actors(all, query.range()));
+        var actors = query.own() ? CurrentScmIdentityHolder.getAccountActorIds() : actors(all, query.range());
+        var team = query.team();
+        var scope = all.of(
+                team == null
+                        ? actors
+                        : actors.stream().filter(team.actorIds()::contains).collect(Collectors.toSet()));
         var before = query.before();
         // Revisit the full boundary timestamp, including ties on the other side of a ledger page.
         String cursor = before == null
@@ -212,7 +217,7 @@ public class ActivityService {
     }
 
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
-        return people.filters(workspaceId).select(team, repositoryKeys);
+        return people.selected(people.filters(workspaceId), team, repositoryKeys);
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {

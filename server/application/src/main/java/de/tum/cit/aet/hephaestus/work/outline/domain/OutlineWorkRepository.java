@@ -65,7 +65,12 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             boolean own,
             @Nullable Instant beforeAt,
             long beforeId,
-            int pageSize) {}
+            int pageSize,
+            String[] teamSubjects) {
+        public boolean grouped() {
+            return teamSubjects.length > 0;
+        }
+    }
 
     /** A publication belongs to the document author. Outline does not identify who clicked Publish. */
     @NativeQuery("""
@@ -89,6 +94,7 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
           AND f.occurred<=:#{#reader.now()}
           AND f.occurred>=COALESCE(CAST(:#{#window.startAt()} AS timestamptz),'-infinity')
           AND f.occurred<COALESCE(CAST(:#{#window.endAt()} AS timestamptz),'infinity')
+          AND (NOT :#{#window.grouped()} OR COALESCE(f.actor,d.created_by_subject)=ANY(CAST(:#{#window.teamSubjects()} AS text[])))
           AND (NOT :#{#window.own()} OR COALESCE(f.actor,d.created_by_subject) IN (:#{#reader.subjects()}))
         ), page AS (
           SELECT item_id,max(occurred) AS latest FROM events GROUP BY item_id
@@ -108,9 +114,16 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             @Param("allowed") String[] allowed,
             @Param("window") Window window);
 
-    record Content(long id, @Nullable String body) {}
+    record Content(
+            long id,
+            @Nullable String body,
+            @Nullable String icon,
+            @Nullable String color) {}
 
-    @NativeQuery("SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END " + IMPORTED + SELECTED
+    @NativeQuery("SELECT d.id,CASE WHEN d.content_hash IS NOT NULL THEN d.body_markdown END, place.icon, place.color "
+            + IMPORTED + """
+ JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+ """ + SELECTED
             + " AND d.id=:#{#snapshot.documentId()} AND d.version=:#{#snapshot.version()}"
             + " AND d.outline_revision=:#{#snapshot.revision()}")
     Optional<Content> content(

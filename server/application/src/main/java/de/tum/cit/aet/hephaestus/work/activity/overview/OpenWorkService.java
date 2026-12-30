@@ -98,6 +98,11 @@ public class OpenWorkService {
         }
         var repositoryIds = Objects.requireNonNull(grants.get(connectionId));
         var page = references.page(workspaceId).onConnection(connectionId);
+        return read(workspaceId, connectionId, repositoryIds, userId, page);
+    }
+
+    OpenWorkDTO read(
+            long workspaceId, long connectionId, Set<Long> repositoryIds, long userId, ScmReferences.Page page) {
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, connectionId, userId).stream()
                 .map(Team::getId)
@@ -195,7 +200,7 @@ public class OpenWorkService {
      *
      * @param keepsReviewersListed whether the provider keeps a reviewer listed after they reviewed, as GitLab does
      */
-    static List<ReviewerDTO> reviewersOf(
+    public static List<ReviewerDTO> reviewersOf(
             ScmReferences.Page page,
             @Nullable User author,
             List<StandingReview> reviews,

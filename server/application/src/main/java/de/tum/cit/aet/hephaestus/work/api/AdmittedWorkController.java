@@ -28,6 +28,9 @@ public class AdmittedWorkController {
     private final AdmittedWorkService work;
     private final SourceActivityService activity;
 
+    public record Selection(
+            @Nullable String source, @Nullable String team) {}
+
     @GetMapping("/activity")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
@@ -36,15 +39,32 @@ public class AdmittedWorkController {
             WorkspaceContext workspace,
             @ParameterObject ActivityPeopleRangeParams range,
             @RequestParam(defaultValue = "false") boolean own,
-            @RequestParam(required = false) @Nullable String source,
+            @ParameterObject Selection selection,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "20") int size) {
         return activity.page(
                 workspace.id(),
                 PersonAct.fromPrincipal(),
-                new SourceActivityService.Filters(range, own, source),
+                new SourceActivityService.Filters(range, own, selection.source(), selection.team()),
                 cursor,
                 size);
+    }
+
+    @GetMapping("/activity/summary")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(
+            operationId = "getSourceActivitySummary",
+            summary = "Count activity outside code repositories by source, action and UTC day")
+    public SourceActivitySummaryDTO getSourceActivitySummary(
+            WorkspaceContext workspace,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(defaultValue = "false") boolean own,
+            @ParameterObject Selection selection) {
+        return activity.summary(
+                workspace.id(),
+                PersonAct.fromPrincipal(),
+                new SourceActivityService.Filters(range, own, selection.source(), selection.team()));
     }
 
     @GetMapping("/sources")

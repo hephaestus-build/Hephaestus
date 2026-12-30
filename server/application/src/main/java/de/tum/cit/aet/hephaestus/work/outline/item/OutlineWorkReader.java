@@ -91,16 +91,22 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
         var reader = access.reader();
         var subjects = documents.subjects(server.workspaceId(), server, reader, item);
         var allowed = viewers.permittedSubjects(server, subjects);
+        var team = query == null ? null : query.team();
+        var selected = team == null
+                ? new String[0]
+                : viewers.teamSubjects(server, allowed, team.accountIds()).toArray(String[]::new);
+        if (team != null && selected.length == 0) return List.of();
         var before = query == null ? null : query.before();
         var window = query == null
-                ? new Window(null, null, false, null, 0, 1)
+                ? new Window(null, null, false, null, 0, 1, selected)
                 : new Window(
                         query.range().from(),
                         query.range().to(),
                         query.own(),
                         before == null ? null : before.at(),
                         before == null ? 0 : before.itemId(),
-                        query.limit());
+                        query.limit(),
+                        selected);
         return documents.occurrences(
                 server.workspaceId(), server, reader, item, allowed.toArray(String[]::new), window);
     }
@@ -124,11 +130,15 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
         return grouped.values().stream()
                 .map(rows -> {
                     var first = rows.getFirst();
-                    return new Entry(
+                    var entry = new Entry(
                             access.item(first),
                             access.author(first),
                             access.history(rows),
                             Long.toString(first.revision()));
+                    var last = entry.occurrences().getFirst();
+                    return "REVISED".equals(last.kind()) && last.actor() != null && !query.daily()
+                            ? entry.withFacts(new Facts(null, null, last.actor(), null))
+                            : entry;
                 })
                 .toList();
     }
@@ -163,7 +173,15 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                         0,
                         null,
                         null,
-                        new OutlineDetailDTO(content.body(), access.author(first), first.published(), revision),
+                        new OutlineDetailDTO(
+                                content.body(),
+                                access.author(first),
+                                first.published(),
+                                revision,
+                                content.icon(),
+                                content.color(),
+                                List.of(),
+                                List.of()),
                         null));
     }
 }

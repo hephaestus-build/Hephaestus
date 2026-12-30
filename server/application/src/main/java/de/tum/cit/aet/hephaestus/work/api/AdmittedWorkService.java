@@ -65,7 +65,8 @@ class AdmittedWorkService {
         var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
         var current = recheck(workspaceId, act, visible, List.of());
         visible.removeIf(row -> !current.containsKey(row.ref().itemId()));
-        var page = visible.stream().limit(size).map(Admitted::item).toList();
+        var page =
+                visible.stream().limit(size).map(root -> root.item().linked()).toList();
         return new CursorPageDTO<>(
                 page,
                 visible.size() > size
@@ -150,10 +151,13 @@ class AdmittedWorkService {
         relations.removeIf(
                 relation -> !current.containsKey(Long.valueOf(relation.item().id())));
         return new AdmittedWorkDetailDTO(
-                root.item(),
+                root.item().linked(),
                 root.revision(),
                 clock.instant(),
-                relations,
+                relations.stream()
+                        .map(link ->
+                                new WorkRelationDTO(link.kind(), link.item().linked()))
+                        .toList(),
                 outcome,
                 discussion,
                 detail == null ? null : detail.github(),

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
@@ -33,33 +34,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldKeepTheOriginalToolWhenPreparationIsReplayedAfterTheSourceDisappears() {
-        createReviewOn(Objects.requireNonNull(jdbc.queryForObject("""
-                WITH source AS (
-                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
-                    VALUES (?,'GITLAB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITLAB"}',
-                        'https://feedback-origin.example.test','https://feedback-origin.example.test',42)
-                    RETURNING id,workspace_id,kind
-                )
-                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,created_at)
-                SELECT workspace_id,id,kind,'scm.pull_request',43,now() FROM source RETURNING id
-                """, Long.class, workspace.getId())));
+        createReviewOn(mirrorWork(IdentityProviderType.GITLAB, true));
         prepareDelivery();
-        jdbc.update("""
-                WITH tool AS (
-                    INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB','https://feedback-origin.example.test')
-                    RETURNING id
-                ), repo AS (
-                    INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                        html_url,pushed_at,visibility)
-                    SELECT 1,id,'repo','group/repo',false,false,false,'https://feedback-origin.example.test/group/repo',
-                        now(),'PUBLIC' FROM tool RETURNING id,provider_id
-                )
-                INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
-                    comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits,html_url)
-                SELECT i.source_id,'PULL_REQUEST',7,r.provider_id,r.id,7,now(),'OPEN',0,false,false,'Work',false,
-                    0,0,0,0,'https://feedback-origin.example.test/group/repo/-/merge_requests/7'
-                FROM item i CROSS JOIN repo r WHERE i.workspace_id=? AND i.id=?
-                """, workspace.getId(), itemId);
         workflowStore.write(workspace.getId(), reviewId, List.of(draft(false)));
         assertThat(current().getItemKind()).isEqualTo("scm.pull_request");
         assertThat(current().getItemTool()).isEqualTo("GITLAB");

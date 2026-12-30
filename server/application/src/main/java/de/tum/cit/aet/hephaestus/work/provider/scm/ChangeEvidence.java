@@ -20,8 +20,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -66,20 +68,28 @@ class ChangeEvidence implements EvidenceReader.Local {
     public EvidencePiece read(Request request) {
         var item = request.item();
         long ws = item.workspaceId();
+        var connection = item.connectionId();
+        if (connection == null || item.sourceTool() == null) return UNAVAILABLE;
         var work = store.work(
                         ws,
                         item.itemId(),
+                        connection,
+                        item.sourceTool(),
                         ScmItemEvents.PULL_REQUEST_REVIEW.value(),
                         ScmItemEvents.PULL_REQUEST.value(),
                         ScmItemEvents.REPOSITORY.value(),
-                        request.citation() == null)
+                        request.citation() == null
+                                || PullRequestContentSource.CHECKS.equals(
+                                        request.citation().source()))
                 .orElse(null);
         if (work == null
-                || !access.confirmedForAll(ws, List.of(work.repositoryId()), () -> List.of(request.reader()))
-                        .contains(work.repositoryId())) return UNAVAILABLE;
-        var page = references.page(ws);
-        var place = page.repository(work.providerId(), work.repositoryId(), plain(work.repositoryPath()));
-        if (!(place instanceof Visible)) return UNAVAILABLE;
+                || access.proof(ws, connection, work.repositoryId(), request.reader())
+                        .isEmpty()) return UNAVAILABLE;
+        var page = references.page(ws).onConnection(connection);
+        var place =
+                page.repository(work.providerId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
+        if (!(place instanceof Visible repo)
+                || !item.sourceTool().equals(repo.origin().provider())) return UNAVAILABLE;
         var kind = ScmItemEvents.ISSUE.equals(item.kind()) ? item.kind() : ScmItemEvents.PULL_REQUEST;
         var citation = request.citation();
         if (citation == null) {
@@ -90,20 +100,22 @@ class ChangeEvidence implements EvidenceReader.Local {
                                     kind,
                                     work.number(),
                                     plain(work.title()),
-                                    null,
+                                    work.url(),
                                     work.draft(),
                                     place)
                             instanceof Visible source)) return UNAVAILABLE;
             return header(source, work);
         }
         if (kind.equals(ScmItemEvents.ISSUE)) return UNAVAILABLE;
-        if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, null, false, place)
+        if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, work.url(), false, place)
                 instanceof Visible source)) return UNAVAILABLE;
+        if (PullRequestContentSource.CHECKS.equals(citation.source()))
+            return checkedRun(request, work, source, citation);
         if (PullRequestContentSource.DIFF.equals(citation.source())) {
             var side = citation.side();
             if (side == null || citation.commit() == null)
                 return changeReadable(request) ? citation.quoteOnly() : UNAVAILABLE;
-            return diff(
+            var result = diff(
                     request,
                     work,
                     source,
@@ -116,9 +128,82 @@ class ChangeEvidence implements EvidenceReader.Local {
                             null,
                             null,
                             citation.commit()));
+            if (result instanceof EvidencePiece.Diff shown
+                    && request.fingerprints().containsKey(PullRequestContentSource.COMMENTS)) {
+                var discussion = discussion(request, work, source, citation);
+                if (discussion instanceof EvidencePiece.ReviewThread thread) return shown.withThread(thread);
+            }
+            return result;
         }
         if (!PullRequestContentSource.COMMENTS.equals(citation.source())) return UNAVAILABLE;
         return discussion(request, work, source, citation);
+    }
+
+    private static final Pattern RUN = Pattern.compile(
+            "context/checks[.]json#/head_check_runs/runs/(0|[1-9][0-9]{0,2})/(name|state|group|status|conclusion)");
+
+    private EvidencePiece checkedRun(Request request, ScmEvidenceStore.Work work, Visible source, Citation citation) {
+        var path = RUN.matcher(citation.path());
+        var expected = request.fingerprints().get(PullRequestContentSource.CHECKS);
+        var runs = checks(work.checks());
+        var version = request.version().split(":", -1);
+        if (expected == null
+                || !path.matches()
+                || runs == null
+                || version.length < 5
+                || !version[3].equals(work.sha())
+                || !runs.sha().equals(work.sha())) return UNAVAILABLE;
+        int index = Integer.parseInt(path.group(1));
+        if (index >= runs.runs().size()) return UNAVAILABLE;
+        var stored = json.createObjectNode()
+                .put("head_ref_oid", work.sha())
+                .put("head_check_state", work.state())
+                .put("head_check_sha", work.checked())
+                .put("merge_state_status", work.merge());
+        stored.set("head_check_runs", json.valueToTree(runs));
+        var record = PullRequestChecksRecord.mirrored(stored, json).orElseThrow();
+        var state = new SourceCaptureState.Available(
+                SourceContentState.NON_EMPTY,
+                runs.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
+                new SourceCaptureFacts(Instant.EPOCH, null, null, null));
+        if (!expected.equals(SourceFingerprint.of(
+                json,
+                PullRequestContentSource.CHECKS,
+                state,
+                Map.of(PullRequestContentSource.CHECKS_FILE, json.writeValueAsBytes(record))))) return UNAVAILABLE;
+        var selected = record.path("head_check_runs").path("runs").path(index).path(path.group(2));
+        if (!selected.isString() || !citation.matches(selected.asString())) return UNAVAILABLE;
+        return new EvidencePiece.Header(
+                "HEADER",
+                source,
+                runs.sha(),
+                request.observedAt(),
+                List.of(),
+                null,
+                null,
+                List.of(check(
+                        source,
+                        runs.sha(),
+                        request.observedAt(),
+                        index,
+                        runs.runs().get(index))));
+    }
+
+    private static Visible check(Visible source, String sha, @Nullable Instant at, int index, HeadCheckRuns.Run run) {
+        return new Visible(
+                "AVAILABLE",
+                source.id() + "/" + sha + "/" + at + "/" + index,
+                "check",
+                source.origin(),
+                new ProviderReference.Noun("check", "checks"),
+                null,
+                plain(run.name()),
+                null,
+                ScmLinks.check(source, run.url()),
+                null,
+                new ProviderReference.State(plain(run.state()), plain(run.state()), at),
+                run.group() == null ? null : List.of(new ProviderReference.Fact("GROUP", plain(run.group()))),
+                source.asPlace());
     }
 
     private EvidencePiece.Header header(Visible source, ScmEvidenceStore.Work work) {
@@ -134,22 +219,7 @@ class ChangeEvidence implements EvidenceReader.Local {
             else {
                 for (var run : runs.runs()) {
                     if (checks.size() == 8) break;
-                    checks.add(new Visible(
-                            "AVAILABLE",
-                            source.id() + "/" + sha + "/" + runs.observedAt() + "/" + checks.size(),
-                            "check",
-                            source.origin(),
-                            new ProviderReference.Noun("check", "checks"),
-                            null,
-                            plain(run.name()),
-                            null,
-                            null,
-                            null,
-                            new ProviderReference.State(plain(run.state()), plain(run.state()), runs.observedAt()),
-                            run.group() == null
-                                    ? null
-                                    : List.of(new ProviderReference.Fact("GROUP", plain(run.group()))),
-                            source.asPlace()));
+                    checks.add(check(source, sha, runs.observedAt(), checks.size(), run));
                 }
                 if (!runs.complete() || checks.size() < runs.runs().size()) omissions.add("Some checks are missing.");
             }
@@ -225,7 +295,9 @@ class ChangeEvidence implements EvidenceReader.Local {
                 || ScmDiscussionSource.limitation(
                                 kind, work.whole(), notes == null ? null : Issue.UnstoredNotes.valueOf(notes))
                         != null
-                || !store.boundedComments(ws, work.id(), ScmItemEvents.PULL_REQUEST.value())) return UNAVAILABLE;
+                || !store.boundedComments(
+                        ws, request.item().connectionId(), work.id(), ScmItemEvents.PULL_REQUEST.value()))
+            return UNAVAILABLE;
         var writers = new HashMap<Long, Long>();
         var record = comments.commentsForRead(work.id(), kind, user -> {
             if (user == null || user.getId() == null || !consent.mayRead(user, provider)) return true;
@@ -243,33 +315,72 @@ class ChangeEvidence implements EvidenceReader.Local {
                         PullRequestContentSource.COMMENTS,
                         state,
                         Map.of("context/comments.json", json.writeValueAsBytes(record))))) return UNAVAILABLE;
-        var path = BODY.matcher(citation.path());
-        if (!path.matches()) return citation.quoteOnly();
-        var row = record.path(Integer.parseInt(path.group(1)));
-        var comment = turn(source, row, writers);
-        if (comment == null) return UNAVAILABLE;
-        if (!citation.matches(row.path("body").asString(""))) return citation.quoteOnly();
+        boolean direct = PullRequestContentSource.DIFF.equals(citation.source());
+        var fields = request.version().split(":", -1);
+        JsonNode row;
+        if (direct) {
+            JsonNode match = null;
+            for (var entry : record) {
+                if (!atHead(entry, fields)
+                        || side(entry) != citation.side()
+                        || !citation.path().equals(entry.path("path").asString(""))) continue;
+                int number = entry.path("line").asInt(0);
+                if (number < citation.startLine() || number > citation.endLine()) continue;
+                if (match != null) return UNAVAILABLE;
+                match = entry;
+            }
+            if (match == null) return UNAVAILABLE;
+            row = match;
+        } else {
+            var path = BODY.matcher(citation.path());
+            if (!path.matches()) return citation.quoteOnly();
+            row = record.path(Integer.parseInt(path.group(1)));
+            if (!citation.matches(row.path("body").asString(""))) return citation.quoteOnly();
+        }
         long threadId = row.path("thread").asLong(0);
-        var thread = store.thread(
-                        ws,
-                        work.id(),
-                        ScmItemEvents.PULL_REQUEST.value(),
-                        threadId,
-                        row.path("id").asLong(0))
-                .orElse(null);
+        var commentsById = new HashMap<Long, ScmEvidenceStore.ThreadState>();
+        for (var stateOfComment : store.thread(
+                ws, request.item().connectionId(), work.id(), ScmItemEvents.PULL_REQUEST.value(), threadId)) {
+            if (commentsById.putIfAbsent(stateOfComment.commentId(), stateOfComment) != null) return UNAVAILABLE;
+        }
+        var thread = commentsById.get(row.path("id").asLong(0));
         if (thread == null) return UNAVAILABLE;
         int line = row.path("line").asInt(0);
-        var fields = request.version().split(":", -1);
-        if (!request.discussion()
-                && line > 0
-                && fields.length >= 5
-                && fields[3].equals(row.path("commit_id").asString(""))
-                && !row.path("outdated").asBoolean(false)
-                && !row.has("in_reply_to")
-                && row.hasNonNull("side")
-                && row.hasNonNull("path")
-                && (thread.startLine() == null || thread.startLine() == 0 || thread.startLine() == line)) {
-            var side = "RIGHT".equals(row.path("side").asString()) ? CitationSide.NEW : CitationSide.OLD;
+        var side = side(row);
+        boolean single = thread.startLine() == null || thread.startLine() == 0 || thread.startLine() == line;
+        if (direct
+                && (!single
+                        || (side == CitationSide.OLD
+                                && !java.util.Objects.equals(citation.commit(), thread.originalCommit()))))
+            return UNAVAILABLE;
+        var turns = new ArrayList<EvidencePiece.Turn>();
+        int selected = -1;
+        for (var entry : record) {
+            if (entry.path("thread").asLong(0) != threadId) continue;
+            var linked = commentsById.get(entry.path("id").asLong(0));
+            if (linked == null) continue;
+            var turn = turn(source, entry, writers, ScmLinks.comment(source, linked.url()));
+            if (turn == null) continue;
+            if (row.equals(entry)) selected = turns.size();
+            turns.add(turn);
+        }
+        if (selected < 0) return UNAVAILABLE;
+        int first = Math.max(0, selected - 2);
+        var observed = thread.changedAt() != null ? thread.changedAt() : work.discussionAt();
+        var discussion = new EvidencePiece.ReviewThread(
+                "THREAD",
+                source,
+                request.version(),
+                observed,
+                List.of("Only nearby comments from the reviewed discussion appear here."),
+                turns.subList(first, Math.min(turns.size(), selected + 3)),
+                selected - first,
+                observed == null ? null : "RESOLVED".equals(thread.state()),
+                row.hasNonNull("path") ? plain(row.path("path").asString()) : null,
+                side,
+                line > 0 ? line : null);
+        if (!direct && !request.discussion() && single && atHead(row, fields) && side != null) {
+            var comment = turns.get(selected);
             var suggestion = SUGGESTION.matcher(comment.text());
             var location = new ReviewedDiff.Location(
                     row.path("path").asString(),
@@ -280,32 +391,30 @@ class ChangeEvidence implements EvidenceReader.Local {
                     side == CitationSide.NEW && suggestion.matches() ? suggestion.group(1) : null,
                     side == CitationSide.OLD ? thread.originalCommit() : fields[3]);
             var result = diff(request, work, source, citation, location);
-            if (result instanceof EvidencePiece.Diff) return result;
+            if (result instanceof EvidencePiece.Diff shown) return shown.withThread(discussion);
         }
-        var turns = new ArrayList<EvidencePiece.Turn>();
-        int selected = -1;
-        for (var entry : record) {
-            if (entry.path("thread").asLong(0) != threadId) continue;
-            var turn = turn(source, entry, writers);
-            if (turn == null) continue;
-            if (row.equals(entry)) selected = turns.size();
-            turns.add(turn);
-        }
-        if (selected < 0) return UNAVAILABLE;
-        int first = Math.max(0, selected - 2);
-        var observed = thread.changedAt() != null ? thread.changedAt() : work.discussionAt();
-        return new EvidencePiece.ReviewThread(
-                "THREAD",
-                source,
-                request.version(),
-                observed,
-                List.of("Only nearby comments from the reviewed discussion appear here."),
-                turns.subList(first, Math.min(turns.size(), selected + 3)),
-                selected - first,
-                observed == null ? null : "RESOLVED".equals(thread.state()));
+        return discussion;
     }
 
-    private static EvidencePiece.@Nullable Turn turn(Visible source, JsonNode row, Map<Long, Long> writers) {
+    private static boolean atHead(JsonNode row, String[] fields) {
+        return fields.length >= 5
+                && fields[3].equals(row.path("commit_id").asString(""))
+                && !row.path("outdated").asBoolean(false)
+                && !row.has("in_reply_to")
+                && row.path("line").asInt(0) > 0
+                && !row.path("path").asString("").isBlank();
+    }
+
+    private static @Nullable CitationSide side(JsonNode row) {
+        return switch (row.path("side").asString("")) {
+            case "RIGHT" -> CitationSide.NEW;
+            case "LEFT" -> CitationSide.OLD;
+            default -> null;
+        };
+    }
+
+    private static EvidencePiece.@Nullable Turn turn(
+            Visible source, JsonNode row, Map<Long, Long> writers, @Nullable String url) {
         String body = row.path("body").asString("");
         String login = row.path("author").asString("");
         if (body.isBlank()
@@ -324,7 +433,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 null,
                 null,
                 null,
-                null,
+                url,
                 null,
                 null,
                 null,
@@ -335,6 +444,6 @@ class ChangeEvidence implements EvidenceReader.Local {
         var sent = row.hasNonNull("created_at")
                 ? Instant.parse(row.path("created_at").asString())
                 : null;
-        return new EvidencePiece.Turn(message, author, plain(body), sent);
+        return new EvidencePiece.Turn(message, author, plain(body), sent, null);
     }
 }

@@ -236,6 +236,11 @@ export type ActivityRepositoryCounts = {
 	repository: ActivityRepository;
 };
 
+export type ActivitySourcePeople = {
+	people: ActivityPeople;
+	source: ProviderReference;
+};
+
 export type ActivitySparklineWeek = {
 	contributions: number;
 	start: string;
@@ -2721,6 +2726,7 @@ export type EvidenceCitation = {
 	commit: string | null;
 	endLine: null | number;
 	path: string | null;
+	piece: EvidencePiece | null;
 	quote: string | null;
 	side: CitationSide | null;
 	sourceKind: string;
@@ -2744,6 +2750,7 @@ export type EvidenceDiff = {
 	endLine: number;
 	hunk: string;
 	kind: "DIFF";
+	lines: Array<EvidenceLine>;
 	observedAt?: string;
 	omissions: Array<string>;
 	path: string;
@@ -2751,6 +2758,7 @@ export type EvidenceDiff = {
 	source: ProviderReference;
 	startLine: number;
 	suggestion?: string;
+	thread?: EvidenceThread;
 	version?: string;
 };
 
@@ -2763,6 +2771,12 @@ export type EvidenceHeader = {
 	omissions: Array<string>;
 	source: ProviderReference;
 	version?: string;
+};
+
+export type EvidenceLine = {
+	newLine?: number;
+	oldLine?: number;
+	text: string;
 };
 
 export type EvidenceMessage = {
@@ -2855,10 +2869,13 @@ export type EvidenceSection = {
 
 export type EvidenceThread = {
 	kind: "THREAD";
+	line?: number;
 	observedAt?: string;
 	omissions: Array<string>;
+	path?: string;
 	resolved?: boolean;
 	selected: number;
+	side?: CitationSide;
 	source: ProviderReference;
 	turns: Array<EvidenceTurn>;
 	version?: string;
@@ -2866,6 +2883,7 @@ export type EvidenceThread = {
 
 export type EvidenceTurn = {
 	author: ProviderReference;
+	edited?: boolean;
 	message: ProviderReference;
 	sentAt?: string;
 	text: string;
@@ -3562,7 +3580,11 @@ export type GetStartedRequest = {
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 export type GitHubDetail = {
+	additions?: number;
 	body?: string;
+	changedFiles?: number;
+	checkRuns?: WorkCheckRuns;
+	deletions?: number;
 	labels: Array<LabelInfo>;
 	sourceBranch?: string;
 	targetBranch?: string;
@@ -3626,7 +3648,11 @@ export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
 export type GitLabDetail = {
+	additions?: number;
 	body?: string;
+	changedFiles?: number;
+	checkRuns?: WorkCheckRuns;
+	deletions?: number;
 	labels: Array<LabelInfo>;
 	pipelineStatus?: string;
 	sourceBranch?: string;
@@ -5910,6 +5936,8 @@ export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
 export type OutlineDetail = {
 	author?: VisibleReference;
+	collectionColor?: string;
+	collectionIcon?: string;
 	publishedAt?: string;
 	revision?: string;
 	text?: string;
@@ -5918,6 +5946,13 @@ export type OutlineDetail = {
 export type OverviewWindow = {
 	since: string;
 	until: string;
+};
+
+export type OwnActivitySource = {
+	current: ActivityPersonDetail;
+	openWork: OpenWork;
+	previous?: ActivityPersonDetail;
+	source: ProviderReference;
 };
 
 export type OwnFeedbackCopyRef = {
@@ -10238,13 +10273,36 @@ export type SourceActivity = {
 	omitted: number;
 	outcome?: ActivityOutcome;
 	reference: VisibleReference;
+	scm?: ActivityWork;
+};
+
+export type SourceActivityCount = {
+	count: number;
+	day: string;
+	kind: string;
+	origin: ProviderOrigin;
+};
+
+export type SourceActivityPeriod = {
+	counts: Array<SourceActivityCount>;
+	from: string;
+	to: string;
+};
+
+export type SourceActivitySummary = {
+	current: SourceActivityPeriod;
+	previous?: SourceActivityPeriod;
 };
 
 export type SourceOccurrence = {
 	actor?: VisibleReference;
+	decision?: string;
 	kind: string;
+	line?: number;
 	occurredAt: string;
+	path?: string;
 	text?: string;
+	threadId?: string;
 };
 
 /**
@@ -11521,6 +11579,22 @@ export type WorkAttachment = {
 	type: string;
 };
 
+export type WorkCheckRun = {
+	finished: boolean;
+	finishedAt?: string;
+	group?: string;
+	name: string;
+	startedAt?: string;
+	state: string;
+};
+
+export type WorkCheckRuns = {
+	complete: boolean;
+	observedAt: string;
+	runs: Array<WorkCheckRun>;
+	sha: string;
+};
+
 /**
  * The permitted part of the current thread. It is not evidence for a past review.
  */
@@ -12532,6 +12606,191 @@ export type WriteStartedCard = {
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
 	startedAt: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoScanReportProblemWritable = {
+	content: Array<ScanReportProblemWritable>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+export type EvidenceCitationWritable = {
+	commit: string | null;
+	endLine: null | number;
+	path: string | null;
+	piece: null;
+	quote: string | null;
+	side: CitationSide | null;
+	sourceKind: string;
+	sourcePath: string | null;
+	startLine: null | number;
+	verification: CitationProof | null;
+};
+
+export type OpenQuestionWritable = {
+	citation: EvidenceCitationWritable | null;
+	openQuestion: string;
+	wouldSettleIt: string;
+};
+
+export type ProblemWritable = {
+	basis: DutyBasis | IntroducedBasis | StateBasis | WorsenedBasis | null;
+	citations: Array<EvidenceCitationWritable>;
+	explanation: string | null;
+	id: string;
+	key: string | null;
+	nextStep: string | null;
+	position: number;
+	resultId: string;
+	severity: Severity;
+	summary: string;
+};
+
+export type ResultDetailWritable = {
+	acceptedAt: string | null;
+	/**
+	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: string | null;
+	currentness: Currentness;
+	endReason: ResultEndReason | null;
+	endedAt: string | null;
+	evidence: ResultEvidenceWritable | null;
+	example: ResultExampleWritable | null;
+	explanation: string | null;
+	facts: WorkflowFacts | null;
+	feedback: Array<OwnFeedbackRef>;
+	followUps: Array<ResultFollowUp>;
+	id: string;
+	item: ItemRef;
+	itemVersion: string | null;
+	markedIncorrectAt: string | null;
+	/**
+	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
+	 */
+	markedIncorrectReason: string | null;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: ResultOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	practiceVersionId: string | null;
+	practiceVersionNumber: null | number;
+	problems: Array<ProblemWritable>;
+	recordedAt: string;
+	reviewId: string;
+	reviewedHead: string | null;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+export type ResultEvidenceWritable = {
+	citations: Array<EvidenceCitationWritable>;
+	inapplicability: InapplicabilityWarrant | null;
+	openQuestions: Array<OpenQuestionWritable>;
+	search: SearchWarrant | null;
+};
+
+export type ResultExampleWritable = {
+	citation: EvidenceCitationWritable;
+	note: string;
+};
+
+export type ReviewProblemDetailWritable = {
+	acceptedAt: string | null;
+	/**
+	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: string | null;
+	currentness: Currentness;
+	endLine: null | number;
+	evidenceHidden: boolean;
+	group: GroupRef | null;
+	id: string;
+	item: ItemRef;
+	markedIncorrectAt: string | null;
+	path: string | null;
+	practiceName: string;
+	practiceSlug: string;
+	problem: ProblemWritable;
+	recordedAt: string;
+	result: ReviewBoundResult;
+	resultId: string;
+	reviewId: string;
+	severity: Severity;
+	side: CitationSide | null;
+	sourceKind: string | null;
+	startLine: null | number;
+	summary: string;
+	/**
+	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+export type ReviewResultDetailWritable = {
+	acceptedAt: string | null;
+	/**
+	 * When the observation's capture read the work: the work as of that time. A later check that found the work unchanged is not recorded. Null when the capture record is missing.
+	 */
+	capturedAt: string | null;
+	currentness: Currentness;
+	endReason: ResultEndReason | null;
+	endedAt: string | null;
+	evidence: ResultEvidenceWritable | null;
+	evidenceHidden: boolean;
+	evidenceVersion: number;
+	example: ResultExampleWritable | null;
+	explanation: string | null;
+	facts: WorkflowFacts | null;
+	feedback: Array<ReviewBoundFeedback>;
+	id: string;
+	item: ItemRef;
+	itemVersion: string | null;
+	markedIncorrectAt: string | null;
+	marks: Array<ResultMark>;
+	/**
+	 * What Hephaestus did not read of the work and of the other sources that the observation names, as text to show. Null when it knows of nothing that it left out, or when the words are hidden.
+	 */
+	notRead: string | null;
+	origin: ReviewOrigin;
+	outcome: ResultOutcome;
+	practiceName: string;
+	practiceSlug: string;
+	practiceVersionId: string | null;
+	practiceVersionNumber: null | number;
+	problems: Array<ProblemWritable>;
+	recordedAt: string;
+	reviewId: string;
+	severity: Severity | null;
+	summary: string | null;
+	/**
+	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
+	 */
+	unverifiableReason: UnverifiableReason | null;
+};
+
+export type ScanReportProblemWritable = {
+	absentReason: "REPAIRED" | null;
+	baselineState: ProblemBaselineState | null;
+	item: ItemRef;
+	practiceName: string;
+	practiceSlug: string;
+	previousProblemId: string | null;
+	problem: ProblemWritable;
+	resultId: string;
 };
 
 export type GetProvenanceKeysData = {
@@ -19914,6 +20173,60 @@ export type GetWorkspaceResponses = {
 
 export type GetWorkspaceResponse = GetWorkspaceResponses[keyof GetWorkspaceResponses];
 
+export type GetActivityBySourceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/by-source";
+};
+
+export type GetActivityBySourceErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetActivityBySourceError = GetActivityBySourceErrors[keyof GetActivityBySourceErrors];
+
+export type GetActivityBySourceResponses = {
+	/**
+	 * Contributors counted separately for each source
+	 */
+	200: Array<ActivitySourcePeople>;
+};
+
+export type GetActivityBySourceResponse =
+	GetActivityBySourceResponses[keyof GetActivityBySourceResponses];
+
 export type GetActivityFacetsData = {
 	body?: never;
 	path: {
@@ -20063,6 +20376,61 @@ export type GetOwnActivityResponses = {
 };
 
 export type GetOwnActivityResponse = GetOwnActivityResponses[keyof GetOwnActivityResponses];
+
+export type GetOwnActivityBySourceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/activity/me/by-source";
+};
+
+export type GetOwnActivityBySourceErrors = {
+	/**
+	 * A request parameter is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller is not a member of the workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * Workspace, contributor, team or repository not found
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOwnActivityBySourceError =
+	GetOwnActivityBySourceErrors[keyof GetOwnActivityBySourceErrors];
+
+export type GetOwnActivityBySourceResponses = {
+	/**
+	 * Your activity for each linked source
+	 */
+	200: Array<OwnActivitySource>;
+};
+
+export type GetOwnActivityBySourceResponse =
+	GetOwnActivityBySourceResponses[keyof GetOwnActivityBySourceResponses];
 
 export type GetOpenWorkData = {
 	body?: never;
@@ -31504,6 +31872,51 @@ export type GetSourceActivityResponses = {
 
 export type GetSourceActivityResponse =
 	GetSourceActivityResponses[keyof GetSourceActivityResponses];
+
+export type GetSourceActivitySummaryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: string;
+		to?: string;
+		own?: boolean;
+		source?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/activity/summary";
+};
+
+export type GetSourceActivitySummaryErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSourceActivitySummaryError =
+	GetSourceActivitySummaryErrors[keyof GetSourceActivitySummaryErrors];
+
+export type GetSourceActivitySummaryResponses = {
+	/**
+	 * OK
+	 */
+	200: SourceActivitySummary;
+};
+
+export type GetSourceActivitySummaryResponse =
+	GetSourceActivitySummaryResponses[keyof GetSourceActivitySummaryResponses];
 
 export type ListWorkItemsData = {
 	body?: never;

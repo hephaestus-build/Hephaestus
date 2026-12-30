@@ -52,9 +52,26 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                                 + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
                                 + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
                                 + " i.\"teamId\"=t.slack_team_id)",
-                        "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id",
+                        "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
                         "id",
-                        ""),
+                        "") {
+                    @Override
+                    public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
+                        var rows = exportMatchingScope(selection, scope);
+                        for (var entry : rows) {
+                            if (entry instanceof tools.jackson.databind.node.ObjectNode row) {
+                                var details = row.remove("current_details");
+                                if (details == null) continue;
+                                for (var metadata : details.path("files")) {
+                                    if (metadata.hasNonNull("name"))
+                                        row.withArrayProperty("file_names")
+                                                .add(metadata.path("name").asString());
+                                }
+                            }
+                        }
+                        return rows;
+                    }
+                },
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,

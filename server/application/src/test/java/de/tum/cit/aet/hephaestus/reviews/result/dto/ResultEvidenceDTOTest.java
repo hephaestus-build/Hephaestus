@@ -32,6 +32,15 @@ class ResultEvidenceDTOTest {
     }
 
     @Test
+    void shouldNeverRestoreAnOpenedPieceFromStoredCitationJson() {
+        var retained = json.readValue("""
+             {"sourceKind":"scm.pull-request.diff","piece":{"kind":"QUOTE","quote":"unchecked"}}
+             """, EvidenceCitationDTO.class);
+        assertThat(retained.piece()).isNull();
+        assertThat(json.valueToTree(retained).has("piece")).isFalse();
+    }
+
+    @Test
     void retainsThePinnedRevisionAndVerifiedLocation() {
         var evidence = json.readValue("""
             {"citations":[{"sourceKind":"scm.pull-request.diff","sourcePath":"inputs/sources/scm/diff.patch","path":"src/Auth.java","side":"NEW","commit":"commit-1","startLine":10,"endLine":10,"quote":"check();","verification":null}],"search":null,"inapplicability":null}

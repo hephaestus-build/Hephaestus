@@ -31,7 +31,7 @@ class SlackMessageDetailsTest extends BaseUnitTest {
         file.setChannels(List.of("C1"));
         file.setFileAccess("visible");
         file.setMode("hosted");
-        file.setName("PRIVATE");
+        file.setName("review.pdf");
         file.setFiletype("pdf");
         file.setSize(195);
         file.setUrlPrivate("https://private.example");
@@ -43,13 +43,23 @@ class SlackMessageDetailsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStoreOnlyAuthoritativeCountsAndTheFilesOwnKeyTypeAndSize() {
+    void shouldStoreAuthoritativeCountsAndSharedFileMetadata() {
         var facts = SlackMessageDetails.observed(message, "T1", "C1", scopes("files:read, reactions:read"));
         assertThat(facts)
                 .isEqualTo(new SlackMessageDetails(
-                        Map.of("eyes", 7), Map.of("F1", new SlackMessageDetails.File("pdf", 195))));
-        assertThat(new ObjectMapper().writeValueAsString(facts))
-                .doesNotContain("REACTOR", "PRIVATE", "https", "caption", "U1");
+                        Map.of("eyes", 7), Map.of("F1", new SlackMessageDetails.File("pdf", 195, "review.pdf"))));
+        assertThat(new ObjectMapper().writeValueAsString(facts)).doesNotContain("REACTOR", "https", "caption", "U1");
+    }
+
+    @Test
+    void shouldKeepReadingOldFilesAndRejectPathsAndOversizedNames() {
+        var old = new ObjectMapper().readValue("{\"type\":\"pdf\",\"bytes\":195}", SlackMessageDetails.File.class);
+        assertThat(old.name()).isNull();
+        for (String invalid : List.of("a/b", "a\\b", "x".repeat(256), "a\nb")) {
+            file.setName(invalid);
+            var observed = SlackMessageDetails.observed(message, "T1", "C1", scopes("files:read"));
+            assertThat(observed).isEqualTo(new SlackMessageDetails(Map.of(), Map.of("F1", old)));
+        }
     }
 
     @Test

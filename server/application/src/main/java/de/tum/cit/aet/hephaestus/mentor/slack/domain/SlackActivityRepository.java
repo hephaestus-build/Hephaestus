@@ -15,7 +15,11 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         """)
     List<Long> connections(long workspaceId);
 
-    record Window(long account, String start, String end, boolean own) {}
+    record Window(long account, String start, String end, boolean own, boolean daily, Long[] accounts) {
+        public boolean grouped() {
+            return accounts.length > 0;
+        }
+    }
 
     record Cursor(String stamp, long item) {}
 
@@ -51,6 +55,8 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         int getTotal();
 
         int getOpenings();
+
+        int getDayCount();
     }
 
     // Only the original send time is an occurrence. Edits and reconciliation cannot move a message into a range.
@@ -72,11 +78,13 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
 
     String SELECTED = """
         m.slack_ts >= :#{#window.start()}
-        AND (NOT :#{#window.own()} OR (m.author_account_id=:#{#window.account()} AND EXISTS (
+        AND (NOT :#{#window.own()} OR m.author_account_id=:#{#window.account()})
+        AND (NOT :#{#window.grouped()} OR m.author_account_id=ANY(CAST(:#{#window.accounts()} AS bigint[])))
+        AND ((NOT :#{#window.own()} AND NOT :#{#window.grouped()}) OR EXISTS (
           SELECT 1 FROM person_view person JOIN identity_provider_view provider ON provider.id=person.provider_id
           WHERE provider.type='SLACK' AND provider.server_url='https://slack.com' AND person.link_stands
             AND person.provider_team_id=m.slack_team_id AND person.provider_user_key=m.author_slack_user_id
-            AND person.account_id=m.author_account_id)))
+            AND person.account_id=m.author_account_id))
         """;
 
     @NativeQuery("""
@@ -109,11 +117,14 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
         ), ranked AS (
           SELECT *, row_number() OVER (PARTITION BY itemId ORDER BY stamp DESC) AS position,
             count(*) OVER (PARTITION BY itemId) AS total,
+            count(*) OVER day_kind AS dayCount,
+            row_number() OVER (day_kind ORDER BY stamp DESC) AS inDay,
             count(*) FILTER (WHERE stamp=root) OVER (PARTITION BY itemId) AS openings
           FROM named WHERE selected
+          WINDOW day_kind AS (PARTITION BY itemId, (stamp=root), CAST(left(stamp,10) AS bigint) / 86400)
         )
-        SELECT itemId,threadId,stamp,root,actor,author,actorName,authorName,total,openings FROM ranked
-        WHERE position<=:maximum ORDER BY itemId,stamp DESC
+        SELECT itemId,threadId,stamp,root,actor,author,actorName,authorName,total,openings,dayCount FROM ranked
+        WHERE CASE WHEN :#{#window.daily()} THEN inDay=1 ELSE position<=:maximum END ORDER BY itemId,stamp DESC
         """)
     List<Turn> turns(
             long workspaceId,

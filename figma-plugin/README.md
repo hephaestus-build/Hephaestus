@@ -104,7 +104,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The member sees that document, and Hephaestus stores exactly those bytes.
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
-  The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+  The preview shows the bounds of sections and notes, the solid color of a sticky note and its visible author label. The capture excludes hidden author names, comments and plugin data.
 - With each submission the plugin sends `WHOLE_PAGE` or `PART_OF_PAGE`. Hephaestus uses it to tell a review how much of the page it reads.
   For this, the preview reads the ID and the visibility of the items that lie directly on the page. It sends neither.
   `WHOLE_PAGE` needs each visible item on the page selected, no content left out by the member, no selected item of a kind that the plugin does not know, and no failed read (`pageExtent` in `src/previewer.ts`).

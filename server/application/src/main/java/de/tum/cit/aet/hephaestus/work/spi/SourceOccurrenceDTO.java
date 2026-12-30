@@ -9,4 +9,13 @@ public record SourceOccurrenceDTO(
         @NonNull String kind,
         @NonNull Instant occurredAt,
         @Nullable Visible actor,
-        @Nullable String text) {}
+        @Nullable String text,
+        @Nullable String path,
+        @Nullable Integer line,
+        @Nullable String threadId,
+        @Nullable String decision,
+        @Nullable String url) {
+    public SourceOccurrenceDTO(String kind, Instant occurredAt, @Nullable Visible actor, @Nullable String text) {
+        this(kind, occurredAt, actor, text, null, null, null, null, null);
+    }
+}

@@ -34,7 +34,15 @@ class GitLabWorkDetailReader implements WorkDetailReader {
                                 read.labels(),
                                 read.sourceBranch(),
                                 read.targetBranch(),
-                                pipeline(read.work().checks())),
+                                pipeline(read.work().checks()),
+                                read.checkRuns(),
+                                read.changedFiles(),
+                                read.additions(),
+                                read.deletions(),
+                                read.headSha(),
+                                read.commitUrl(),
+                                read.pipelineUrl(),
+                                read.changes()),
                         null,
                         null));
     }

@@ -31,9 +31,11 @@ public record PublicActivityDTO(
             @Nullable IdentityProviderType providerType,
             boolean allowSearchEngines,
             ActivityPeopleDTO activity) {
-        var loginsById = activity.people().stream()
-                .collect(Collectors.toMap(
-                        row -> row.person().id(), row -> row.person().login()));
+        Map<Long, String> loginsById = activity.highlights().firstContributors().isEmpty()
+                ? Map.of()
+                : activity.people().stream()
+                        .collect(Collectors.toMap(
+                                row -> row.person().id(), row -> row.person().login()));
         return new PublicActivityDTO(
                 workspaceName,
                 providerType,

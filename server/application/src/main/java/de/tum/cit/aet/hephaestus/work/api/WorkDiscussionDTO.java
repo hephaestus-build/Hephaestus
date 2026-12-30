@@ -32,7 +32,9 @@ public record WorkDiscussionDTO(
 
             @NonNull String author,
             @NonNull String text,
-            @Nullable WorkMessageDetailsDTO details) {
+            @Nullable WorkMessageDetailsDTO details,
+            @Nullable String authorName,
+            @Nullable String url) {
         static WorkMessageDTO from(ThreadDiscussion.Message message) {
             var details = message.details();
             return new WorkMessageDTO(
@@ -42,7 +44,9 @@ public record WorkDiscussionDTO(
                     message.edited(),
                     message.author(),
                     message.text(),
-                    details == null ? null : WorkMessageDetailsDTO.from(details));
+                    details == null ? null : WorkMessageDetailsDTO.from(details),
+                    message.authorName(),
+                    message.url());
         }
     }
 
@@ -55,7 +59,7 @@ public record WorkDiscussionDTO(
                     details.observedAt(),
                     details.reactions(),
                     details.files().stream()
-                            .map(file -> new WorkAttachmentDTO(file.type(), file.bytes()))
+                            .map(file -> new WorkAttachmentDTO(file.type(), file.bytes(), file.name()))
                             .toList());
         }
     }
@@ -64,5 +68,7 @@ public record WorkDiscussionDTO(
             @NonNull String type,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long bytes) {}
+            long bytes,
+
+            @Nullable String name) {}
 }

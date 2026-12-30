@@ -71,6 +71,17 @@ public class OutlineReaders {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    public Set<String> teamSubjects(Server server, Collection<String> subjects, Set<Long> accounts) {
+        var url = server.serverUrl();
+        if (accounts.isEmpty() || subjects.isEmpty() || url == null) return Set.of();
+        var provider = providers.findProviderId("OUTLINE", url);
+        if (provider.isEmpty()) return Set.of();
+        return identities.resolveActiveAccountIds(provider.get(), subjects, server.providerTeamId()).entrySet().stream()
+                .filter(row -> accounts.contains(row.getValue()))
+                .map(java.util.Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
     public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}
 
     public Optional<Reader> viewer(long workspaceId, long accountId, Server server) {

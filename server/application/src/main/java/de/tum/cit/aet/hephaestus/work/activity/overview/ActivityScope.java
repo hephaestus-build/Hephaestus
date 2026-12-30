@@ -32,7 +32,10 @@ public record ActivityScope(
     }
 
     ActivityScope of(Set<Long> actors) {
-        return new ActivityScope(workspaceId, actors, teamIds, imports, publicOnly, withoutAccount);
+        var included = actorIds.isEmpty()
+                ? actors
+                : actors.stream().filter(actorIds::contains).collect(Collectors.toUnmodifiableSet());
+        return new ActivityScope(workspaceId, included, teamIds, imports, publicOnly, withoutAccount);
     }
 
     public Set<Long> repositoryIds() {

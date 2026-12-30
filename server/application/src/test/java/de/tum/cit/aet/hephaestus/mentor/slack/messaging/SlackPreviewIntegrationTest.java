@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -188,6 +189,24 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(activity.activity(new SourceActivityReader.Query(ws, account, range, true, source, null, 2)))
                 .extracting(SourceActivityReader.Entry::counts)
                 .containsExactly(Map.of("CREATED", 1), Map.of("CREATED", 1));
+        assertThat(Objects.requireNonNull(entry.facts()).replyCount()).isEqualTo(1);
+        assertThat(Objects.requireNonNull(entry.facts()).participants()).hasSize(2);
+        var teamOnly = new SourceActivityReader.Team(Set.of(account), Set.of());
+        assertThat(activity.activity(
+                        new SourceActivityReader.Query(ws, account, range, false, source, null, 2, true, teamOnly)))
+                .extracting(SourceActivityReader.Entry::counts)
+                .containsExactly(Map.of("CREATED", 1), Map.of("CREATED", 1));
+        assertThat(activity.activity(new SourceActivityReader.Query(
+                        ws,
+                        account,
+                        range,
+                        false,
+                        source,
+                        null,
+                        2,
+                        false,
+                        new SourceActivityReader.Team(Set.of(), Set.of()))))
+                .isEmpty();
         var before = new SourceActivityReader.Position(sent, item.itemId());
         assertThat(activity.activity(new SourceActivityReader.Query(ws, account, range, false, null, before, 2)))
                 .extracting(SourceActivityReader.Entry::item)
@@ -313,7 +332,10 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         var entry = activity.activity(query).getFirst();
         assertThat(entry.occurrences()).hasSize(20);
         assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 21));
+        var daily = new SourceActivityReader.Query(ws, fixture.account(), query.range(), false, null, null, 1, true);
+        assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 21);
         consent.decide(ws, team, "U2", true, Instant.now());
+        assertThat(activity.activity(daily)).isEmpty();
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, fixture.account(), fixture.page())).isEmpty();
     }

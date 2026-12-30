@@ -138,6 +138,10 @@ public sealed interface ProviderReference {
         }
 
         public Visible channel(String id, @Nullable String title) {
+            return channel(id, title, null);
+        }
+
+        public Visible channel(String id, @Nullable String title, @Nullable String url) {
             return new Visible(
                     "AVAILABLE",
                     id,
@@ -147,7 +151,7 @@ public sealed interface ProviderReference {
                     null,
                     title,
                     null,
-                    null,
+                    url,
                     null,
                     null,
                     null,
@@ -227,12 +231,64 @@ public sealed interface ProviderReference {
             @Nullable String avatarUrl,
             @Nullable State state,
             @Nullable List<Fact> traits,
-            @Nullable Place place)
+            @Nullable Place place,
+            @Nullable String itemId)
             implements ProviderReference {
+        public Visible(
+                String availability,
+                String id,
+                String kind,
+                Origin origin,
+                Noun noun,
+                @Nullable String nativeLabel,
+                @Nullable String title,
+                @Nullable String path,
+                @Nullable String url,
+                @Nullable String avatarUrl,
+                @Nullable State state,
+                @Nullable List<Fact> traits,
+                @Nullable Place place) {
+            this(
+                    availability,
+                    id,
+                    kind,
+                    origin,
+                    noun,
+                    nativeLabel,
+                    title,
+                    path,
+                    url,
+                    avatarUrl,
+                    state,
+                    traits,
+                    place,
+                    null);
+        }
+
+        /** Call only after Work admits this exact item for the reader of a member response. */
+        public Visible withItemId(String admittedId) {
+            return new Visible(
+                    availability,
+                    id,
+                    kind,
+                    origin,
+                    noun,
+                    nativeLabel,
+                    title,
+                    path,
+                    url,
+                    avatarUrl,
+                    state,
+                    traits,
+                    place,
+                    admittedId);
+        }
+
         public Visible {
             if (removed(availability)) {
                 url = null;
                 avatarUrl = null;
+                itemId = null;
             }
             if (traits != null) traits = List.copyOf(traits);
         }

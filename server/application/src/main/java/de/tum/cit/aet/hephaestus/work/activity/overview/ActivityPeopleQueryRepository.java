@@ -128,6 +128,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND u.id IN (SELECT id FROM public_people)
               AND""" + PUBLISHED;
     String COUNTED_EVENTS = """
+              AND (:#{#scope.actorIds().isEmpty()} = true OR e.actor_id IN (:#{#scope.actorIds()}))
               AND""" + READABLE_EVENT + """
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
@@ -193,6 +194,25 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             @Param("range") TimeRange range,
             @Param("person") long person,
             @Param("own") boolean own);
+
+    record TeamActor(
+            long direct, @Nullable Long account, @Nullable Long peer) {}
+
+    @Query(value = """
+        SELECT DISTINCT u.id, m.account_id, peer.id
+        FROM team_membership tm
+        JOIN team t ON t.id = tm.team_id
+        JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspace
+        JOIN "user" u ON u.id=tm.user_id AND u.provider_id=t.provider_id AND u.type='USER'
+        LEFT JOIN person_view a ON a.provider_id=u.provider_id AND a.provider_team_id=''
+            AND a.provider_user_key=CAST(u.native_id AS text) AND a.link_stands
+        LEFT JOIN member_view m ON m.workspace_id=:workspace AND m.account_id=a.account_id AND m.is_current
+        LEFT JOIN person_view b ON b.account_id=m.account_id AND b.provider_team_id='' AND b.link_stands
+        LEFT JOIN "user" peer ON peer.provider_id=b.provider_id AND CAST(peer.native_id AS text)=b.provider_user_key
+            AND peer.type='USER'
+        WHERE tm.team_id IN (:ids)
+        """, nativeQuery = true)
+    List<TeamActor> teamActors(@Param("workspace") long workspace, @Param("ids") Set<Long> ids);
 
     interface ActionCount {
         boolean getWeekly();

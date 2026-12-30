@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -77,7 +78,7 @@ public record ResultDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String explanation,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable @With
         ResultEvidenceDTO evidence,
 
         @Schema(
@@ -88,9 +89,10 @@ public record ResultDetailDTO(
         @Nullable
         String notRead,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProblemDTO> problems,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @With
+        List<ProblemDTO> problems,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable @With
         ResultExampleDTO example,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable

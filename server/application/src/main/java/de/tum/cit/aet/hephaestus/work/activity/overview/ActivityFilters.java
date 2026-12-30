@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,6 +24,29 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                 repositories.stream().map(Repository::facet).distinct().toList(), teams);
     }
 
+    List<ActivityFilters> bySource() {
+        return repositories.stream()
+                .collect(Collectors.groupingBy(Repository::selector, LinkedHashMap::new, Collectors.toList()))
+                .entrySet()
+                .stream()
+                .map(entry -> new ActivityFilters(
+                        workspaceId,
+                        entry.getValue(),
+                        teams.stream()
+                                .filter(team -> team.reference() instanceof ProviderReference.Visible visible
+                                        && entry.getKey()
+                                                .equals("source:"
+                                                        + visible.origin().sourceKey()))
+                                .toList()))
+                .toList();
+    }
+
+    ProviderReference tool() {
+        var reference =
+                (ProviderReference.Visible) repositories.getFirst().facet().reference();
+        return reference.origin().tool(null, false);
+    }
+
     ActivityScope all() {
         return scope(Set.of(), repositories);
     }
@@ -33,6 +57,19 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                 Set.of(),
                 teamIds,
                 selected.stream().map(Repository::grant).collect(Collectors.toUnmodifiableSet()));
+    }
+
+    ActivityScope publicDetail(Set<String> keys) {
+        if (keys.isEmpty()
+                && repositories.stream()
+                                .map(Repository::selector)
+                                .distinct()
+                                .limit(2)
+                                .count()
+                        > 1) {
+            throw new EntityNotFoundException("Repository", "source");
+        }
+        return select(null, keys);
     }
 
     ActivityScope select(@Nullable String team, Set<String> keys) {
@@ -81,8 +118,25 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                         .filter(candidate -> candidate.reference() instanceof ProviderReference.Visible visible
                                 && visible.origin().sourceKey().equals(Long.toString(connections.getFirst())))
                         .toList();
+        return scope(descendants(team, selected), matches);
+    }
+
+    static String selector(ActivityTeamDTO team) {
+        if (!(team.reference() instanceof ProviderReference.Visible visible))
+            throw new EntityNotFoundException("Team", team.key());
+        return visible.noun().one() + ":" + team.id();
+    }
+
+    Set<Long> descendants(String team) {
+        return descendants(team, teams);
+    }
+
+    private static Set<Long> descendants(String team, List<ActivityTeamDTO> selected) {
         var roots = selected.stream()
-                .filter(candidate -> candidate.key().equals(team))
+                .filter(candidate -> (candidate.key().equals(team)
+                        || selector(candidate).equals(team)
+                        || (candidate.reference() instanceof ProviderReference.Visible visible
+                                && team.equals(visible.path()))))
                 .toList();
         if (roots.size() != 1) throw new EntityNotFoundException("Team", team);
         var teamIds = new HashSet<Long>();
@@ -96,6 +150,6 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                         .forEach(pending::add);
             }
         }
-        return scope(Set.copyOf(teamIds), matches);
+        return Set.copyOf(teamIds);
     }
 }

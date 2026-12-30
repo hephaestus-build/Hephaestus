@@ -78,7 +78,8 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
                                 teamId,
                                 config.botUserId(),
                                 connection.fencingToken(),
-                                connection.activatedAt())));
+                                connection.activatedAt(),
+                                config.teamUrl())));
     }
 
     @Override

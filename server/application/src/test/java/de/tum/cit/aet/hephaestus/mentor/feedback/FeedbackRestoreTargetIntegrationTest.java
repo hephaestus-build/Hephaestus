@@ -8,20 +8,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.sql.Timestamp;
-import java.time.Duration;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,18 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTest {
-    @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
-    private RepositoryToMonitorRepository monitors;
-
-    @Autowired
-    private IssueRepository issues;
-
-    @Autowired
-    private ItemIndexService itemIndex;
-
     @Autowired
     private RestoreCheckStore restoreChecks;
 
@@ -87,45 +62,5 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         return jdbc.queryForObject("""
                 SELECT restore_outcome FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?
                 """, String.class, workspace.getId(), key);
-    }
-
-    private long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
-        var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
-        connectActivitySource(workspace, provider);
-        var repository = new Repository();
-        repository.setNativeId(5151L);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        repository.setName("restore");
-        repository.setNameWithOwner("feedback-org/restore");
-        repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
-        repository.setDefaultBranch("main");
-        repository.setPushedAt(AT);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setPrivate(true);
-        var stored = repositories.saveAndFlush(repository);
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, stored.getNameWithOwner(), 5151L));
-
-        WorkspaceTestFixtures.listReaders(jdbc, List.of(stored.getId()), Duration.ZERO);
-        Issue work = pullRequest ? new PullRequest() : new Issue();
-        work.setNativeId(8720L);
-        work.setProviderId(Objects.requireNonNull(provider.getId()));
-        work.setRepository(stored);
-        work.setTitle("Work restored from the mirror");
-        work.setNumber(23);
-        work.setState(Issue.State.OPEN);
-        work.setCommentsCount(0);
-        work.setCreatedAt(AT);
-        var storedWork = issues.saveAndFlush(work);
-        var holder = itemIndex.importRoot(
-                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null, null),
-                WorkspaceTestFixtures.sourceId(workspace.getId()));
-        return itemIndex
-                .upsert(new ItemRegistration(
-                        workspace.getId(),
-                        pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
-                        storedWork.getId(),
-                        holder.itemId(),
-                        null))
-                .itemId();
     }
 }

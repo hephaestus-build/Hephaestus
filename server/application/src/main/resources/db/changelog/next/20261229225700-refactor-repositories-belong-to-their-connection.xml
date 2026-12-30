@@ -1062,4 +1062,12 @@ ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
             <dropColumn tableName="outline_document" columnName="outline_revision"/>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-5" author="hephaestus">
+        <addColumn tableName="issue">
+            <column name="head_pipeline_details" type="JSONB"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="issue" columnName="head_pipeline_details"/>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

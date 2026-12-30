@@ -11,4 +11,11 @@ public record GitHubDetailDTO(
         @Nullable String body,
         @NonNull List<LabelInfoDTO> labels,
         @Nullable String sourceBranch,
-        @Nullable String targetBranch) {}
+        @Nullable String targetBranch,
+        @Nullable WorkCheckRunsDTO checkRuns,
+        @Nullable Integer changedFiles,
+        @Nullable Integer additions,
+        @Nullable Integer deletions,
+        @Nullable String headSha,
+        @Nullable String commitUrl,
+        @Nullable WorkChangesDTO changes) {}
