@@ -49,8 +49,7 @@ class WorkReadAccessTest extends BaseUnitTest {
 
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isFalse();
 
-        when(repositories.features(WORKSPACE, READER))
-                .thenReturn(Map.of(new Source(7, REPOSITORY), Set.of(Feature.CHANGES, Feature.FILES)));
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(new Source(7, REPOSITORY), Feature.ALL));
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, READER)).isTrue();
         assertThat(access.permits(WORKSPACE, REPOSITORY_ITEM, READER)).isTrue();
         assertThat(access.permits(WORKSPACE, PULL_REQUEST, OTHER_READER)).isFalse();
@@ -87,15 +86,17 @@ class WorkReadAccessTest extends BaseUnitTest {
                     .thenReturn(Map.of(new Source(7, REPOSITORY), available, new Source(8, REPOSITORY), Feature.ALL));
             var linked = Set.of(new DiscussionEntries.Entry(DiscussionEntries.Kind.LINKED_ISSUE, 11L));
             assertThat(cases.confirms(pull, READER, Set.of(REPOSITORY), linked)).isFalse();
-            var expected = switch (missing) {
+            var withoutEvidence = switch (missing) {
                 case ISSUES -> Set.of(REPOSITORY_ITEM, PULL_REQUEST);
                 case FILES -> Set.of(52L);
                 case CHANGES -> Set.of(REPOSITORY_ITEM, 52L);
             };
-            assertThat(access.readable(WORKSPACE, ids, READER)).isEqualTo(expected);
+            assertThat(access.readableAttempts(WORKSPACE, ids, READER)).isEqualTo(withoutEvidence);
+            assertThat(access.readable(WORKSPACE, ids, READER))
+                    .isEqualTo(missing == Feature.ISSUES ? Set.of(REPOSITORY_ITEM) : withoutEvidence);
             for (var ref : List.of(root, issue, pull))
                 assertThat(cases.confirms(ref, READER, Set.of(REPOSITORY), Set.of()))
-                        .isEqualTo(expected.contains(ref.itemId()));
+                        .isEqualTo(withoutEvidence.contains(ref.itemId()));
         }
     }
 

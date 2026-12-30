@@ -132,9 +132,10 @@ public class ScmContextLoader implements ContextLoader {
                                 .append(defaultBranch)
                                 .append('`');
                     }
-                    if (!changes(grants, repository)) return;
-                    List<Integer> open = pullRequests.findNumbersByRepositoryIdAndState(
-                            repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
+                    List<Integer> open = changes(grants, repository)
+                            ? pullRequests.findNumbersByRepositoryIdAndState(
+                                    repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS))
+                            : List.of();
                     if (!open.isEmpty() && manifest != null) {
                         section.append(", open: ")
                                 .append(open.stream()

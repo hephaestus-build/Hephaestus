@@ -37,6 +37,15 @@ public class WorkReadAccess {
 
     /** Resolve each level in one read. Missing work and broken parent chains cannot prove repository access. */
     public Set<Long> readable(long workspaceId, Set<Long> itemIds, long accountId) {
+        return readable(workspaceId, itemIds, accountId, true);
+    }
+
+    /** The attempt list names the item and its status without quoting a review's evidence. */
+    public Set<Long> readableAttempts(long workspaceId, Set<Long> itemIds, long accountId) {
+        return readable(workspaceId, itemIds, accountId, false);
+    }
+
+    private Set<Long> readable(long workspaceId, Set<Long> itemIds, long accountId, boolean includesEvidence) {
         var found = new HashMap<>(items.findAll(workspaceId, itemIds));
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
@@ -67,7 +76,7 @@ public class WorkReadAccess {
             }
             if (item == null || !scanScopes.contains(item.kind())) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
-            if (permits(work, item, grants)) allowed.add(id);
+            if (permits(work, item, grants, includesEvidence)) allowed.add(id);
         }
         return allowed;
     }
@@ -92,24 +101,30 @@ public class WorkReadAccess {
                     : items.findAlsoRemoved(workspaceId, parent).orElse(null);
             if (item == null || !Objects.equals(work.connectionId(), item.connectionId())) return false;
         }
-        return permits(work, item, repositories.features(workspaceId, accountId));
+        return permits(work, item, repositories.features(workspaceId, accountId), true);
     }
 
-    private static boolean permits(ItemRef work, ItemRef root, Map<Source, Set<Feature>> grants) {
+    private static boolean permits(
+            ItemRef work, ItemRef root, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
         var connection = work.connectionId();
         var repository = root.sourceId();
         return connection != null
                 && connection.equals(root.connectionId())
                 && repository != null
-                && covers(work.kind(), grants.getOrDefault(new Source(connection, repository), Set.of()));
+                && covers(
+                        work.kind(),
+                        grants.getOrDefault(new Source(connection, repository), Set.of()),
+                        includesEvidence);
     }
 
-    /** A review of a change can quote its diff. A repository scan reads the files. */
-    static boolean covers(ItemKind kind, Set<Feature> granted) {
+    /** A result names the reviewed item but can also quote linked issues. Only saved cases record those links. */
+    static boolean covers(ItemKind kind, Set<Feature> granted, boolean includesIssues) {
         return switch (kind.value()) {
             case "scm.issue" -> granted.contains(Feature.ISSUES);
             case "scm.pull_request", "scm.pull_request_review" ->
-                granted.contains(Feature.CHANGES) && granted.contains(Feature.FILES);
+                granted.contains(Feature.CHANGES)
+                        && granted.contains(Feature.FILES)
+                        && (!includesIssues || granted.contains(Feature.ISSUES));
             case "scm.file", "scm.repository" -> granted.contains(Feature.FILES);
             default -> false;
         };
