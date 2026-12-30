@@ -164,7 +164,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
 
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
-        assertThat(items.findSource(fixture.workspace().getId(), ScmItemEvents.PULL_REQUEST.value(), pullId))
+        assertThat(items.findOnConnection(
+                        fixture.workspace().getId(),
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        pullId,
+                        monitor.getConnectionId()))
                 .hasValueSatisfying(item -> assertThat(item.getParentId()).isEqualTo(itemId));
     }
 
@@ -190,10 +194,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         reconcile(otherMonitor, fixture.repository());
 
-        long holder = items.findSource(
+        long holder = items.findOnConnection(
                         other.getId(),
                         ScmItemEvents.REPOSITORY.value(),
-                        fixture.repository().getId())
+                        fixture.repository().getId(),
+                        WorkspaceTestFixtures.sourceId(other.getId()))
                 .orElseThrow()
                 .getId();
         long pullItem = memberId(other, ScmItemEvents.PULL_REQUEST, pullId, holder);
@@ -286,10 +291,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
-        long otherItemId = items.findSource(
+        long otherItemId = items.findOnConnection(
                         other.getId(),
                         ScmItemEvents.REPOSITORY.value(),
-                        fixture.repository().getId())
+                        fixture.repository().getId(),
+                        WorkspaceTestFixtures.sourceId(other.getId()))
                 .orElseThrow()
                 .getId();
 
@@ -437,8 +443,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 providers.findById(stopped.getProviderId()).orElseThrow(),
                 fixture.workspace().getAccountLogin() + "/sibling");
         reconcile(monitor(fixture.workspace(), sibling), sibling);
-        long siblingItem = items.findSource(
-                        fixture.workspace().getId(), ScmItemEvents.REPOSITORY.value(), sibling.getId())
+        long siblingItem = items.findOnConnection(
+                        fixture.workspace().getId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        sibling.getId(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()))
                 .orElseThrow()
                 .getId();
         assertThat(scope.repositories(fixture.workspace().getId())).containsKeys(holder, siblingItem);
@@ -537,7 +546,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private void assertUnindexed(Workspace workspace, Repository repository) {
         assertThat(repositories.isIndexedByWorkspace(workspace.getId(), repository.getId()))
                 .isFalse();
-        assertThat(items.findSource(workspace.getId(), ScmItemEvents.REPOSITORY.value(), repository.getId()))
+        assertThat(items.findOnConnection(
+                        workspace.getId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        repository.getId(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId())))
                 .isPresent();
     }
 
