@@ -124,6 +124,7 @@ export interface LiveReviewData {
 
 export type Selection =
 	| { kind: "check"; id: string }
+	| { kind: "run"; id: string }
 	| { kind: "step"; run: string; id: string }
 	| { kind: "part"; id: string };
 
