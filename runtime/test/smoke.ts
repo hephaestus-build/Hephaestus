@@ -25,6 +25,11 @@ const judgment = {
 };
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
+const wide = fault === "wide";
+const waitingForPool = new Set<string>();
+const active = new Set<string>();
+let peak = 0;
+const firstWave = Promise.withResolvers<null>();
 const failFirstCall = fault === "known" || fault === "limit" || fault === "truncated";
 const waiting = fault === "wait" || fault === "timeout";
 const nested = fault?.startsWith("child") ?? false;
@@ -90,9 +95,10 @@ const pin = {
 	asOf: "2026-01-01T00:00:00Z",
 	manifest: { id: "m", digest: "m" },
 };
-const targets = ["a", "b"].map((id) => ({
+const ids = wide ? Array.from({ length: 23 }, (_, n) => String(n)) : ["a", "b"];
+const targets = ids.map((id) => ({
 	id,
-	practice: { key: "p", version: "1", name: "P", text: "Look.", required: [] },
+	practice: { key: wide ? `p${id}` : "p", version: "1", name: "P", text: "Look.", required: [] },
 	about: { kind: "work" },
 }));
 const assignment = {
@@ -166,6 +172,12 @@ function finishReason() {
 	}
 	return fault === "truncated" ? "length" : "error";
 }
+async function awaitFirstWave() {
+	if (wide) {
+		await Promise.race([firstWave.promise, delay(2000, undefined, { ref: false })]);
+		assert.equal(reservations.size, 23, "A waiting practice must not block a later one");
+	}
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -175,6 +187,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	res.setHeader("Content-Type", "application/json");
 	if (req.url === "/v1/chat/completions") {
 		calls.push("model");
+		await awaitFirstWave();
 		if (await interrupt("provider")) {
 			return;
 		}
@@ -211,6 +224,8 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		}
 		if (prior === undefined) {
 			writes.set(receipt, raw);
+		} else if (wide && op === "reserve") {
+			assert.deepEqual(body, parseRequest(prior).body);
 		} else {
 			assert.equal(raw, prior);
 		}
@@ -302,6 +317,23 @@ function accepted(body: object, prior: string | undefined) {
 	}
 	return result ? { ...body, id: "immutable-result" } : body;
 }
+function admit(body: object) {
+	verifyRole(body);
+	assert.ok("call" in body && typeof body.call === "string");
+	reservations.add(body.call);
+	if (wide) {
+		if (reservations.size === targets.length) {
+			firstWave.resolve(null);
+		}
+		if (active.size >= 6) {
+			waitingForPool.add(body.call);
+			return false;
+		}
+		active.add(body.call);
+		peak = Math.max(peak, active.size);
+	}
+	return true;
+}
 async function payment(
 	op: string,
 	slot: string,
@@ -311,9 +343,9 @@ async function payment(
 ) {
 	switch (op) {
 		case "reserve": {
-			verifyRole(body);
-			assert.ok("call" in body && typeof body.call === "string");
-			reservations.add(body.call);
+			if (!admit(body)) {
+				return ok({ state: "waiting", retryAt: new Date(Date.now() + 50).toISOString() });
+			}
 			if (prior === undefined) {
 				calls.push(op);
 			}
@@ -338,6 +370,9 @@ async function payment(
 		}
 		case "settle": {
 			assert.ok("end" in body && typeof body.end === "string");
+			if (wide) {
+				assert.ok("call" in body && typeof body.call === "string" && active.delete(body.call));
+			}
 			if (prior === undefined) {
 				calls.push(body.end);
 			}
@@ -648,7 +683,16 @@ async function exercise() {
 }
 
 function assertCalls() {
-	if (fault === "isolated") {
+	if (wide) {
+		assert.equal(peak, 6);
+		assert.equal(waitingForPool.size, 17);
+		assert.equal(active.size, 0);
+		assert.equal(calls.filter((c) => c === "model").length, 23);
+		assert.deepEqual(
+			calls.filter((c) => c.endsWith("=MET")).toSorted(),
+			ids.map((id) => `${id}=MET`).toSorted(),
+		);
+	} else if (fault === "isolated") {
 		assert.deepEqual(calls.toSorted(), ["a=WITHHELD", "b=WITHHELD"]);
 	} else if (fault === "sibling") {
 		assert.deepEqual(calls, ["a=WITHHELD", "b=RESOURCE_LIMIT"]);

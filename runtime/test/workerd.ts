@@ -7,6 +7,7 @@ const cwd = path.resolve(import.meta.dirname, "..");
 execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
+	"wide",
 	"notify",
 	"isolated",
 	"trial",
@@ -37,4 +38,7 @@ for (const scenario of [
 }
 await test("calibration session", () => {
 	execFileSync(execPath, ["test/calibration-session.ts"], { cwd });
+});
+await test("mentor session", () => {
+	execFileSync(execPath, ["test/mentor-workerd.ts"], { cwd });
 });

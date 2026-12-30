@@ -56,27 +56,23 @@ export class Author extends WorkerEntrypoint {
 				const selected = context.root && Object.is(items, context.targets);
 				await call("expected", { ids, selected });
 				const prefix = path.getStore() ?? [];
-				const result: Branch<T>[] = [];
-				for (let i = 0; i < items.length; i += 8) {
-					result.push(
-						...(await Promise.all(
-							items.slice(i, i + 8).map(async (item) =>
-								path.run([...prefix, item.id], async (): Promise<Branch<T>> => {
-									let branch: Branch<T>;
-									try {
-										branch = { id: item.id, ok: true, value: await body(item) };
-									} catch (error) {
-										branch = { id: item.id, ok: false, reason: failure(error) };
-									}
-									if (selected) {
-										await call("publish", { branch });
-									}
-									return branch;
-								}),
-							),
-						)),
-					);
-				}
+				// A slow sibling must not hold back the next request. The model pool admits each call.
+				const result = await Promise.all(
+					items.map(async (item) =>
+						path.run([...prefix, item.id], async (): Promise<Branch<T>> => {
+							let branch: Branch<T>;
+							try {
+								branch = { id: item.id, ok: true, value: await body(item) };
+							} catch (error) {
+								branch = { id: item.id, ok: false, reason: failure(error) };
+							}
+							if (selected) {
+								await call("publish", { branch });
+							}
+							return branch;
+						}),
+					),
+				);
 				await call("group", {
 					finished: result.filter((r) => r.ok).length,
 					failed: result.filter((r) => !r.ok).length,
