@@ -13,7 +13,7 @@ If a review job covered only these imports and produced an affected result, the 
 For a finished job of this kind, it also clears the stored work, inputs and steps.
 Jobs that also covered other work keep their copies until normal cleanup.
 Trial reports stay in the database.
-The database reports the number of affected results during the upgrade.
+The log of the migration Job shows the number of affected results.
 Activity records with no clear owner stay in the database without a connection.
 The migration also clears unused receipts for stopped repositories with no confirmed connection.
 It discards Slack choices for permanently erased identities and permissions to use messages where the workspace has no recorded Slack team.
@@ -87,7 +87,7 @@ It estimates how many results will lose their text.
 A positive count does not stop the upgrade.
 Check that the workspace owners accept the loss before you proceed.
 Let reviews finish and run the query again after you stop all roles.
-Compare the count with the database notice during the upgrade.
+Compare the count with the number in the log of the migration Job.
 
 ```sql
 WITH RECURSIVE sources AS (

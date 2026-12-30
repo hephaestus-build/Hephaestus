@@ -104,8 +104,8 @@ public class CommentRemoval {
      */
     static @Nullable FeedbackCardCopyState state(List<FeedbackCopy> own) {
         var asked = own.stream()
-                .filter(copy ->
-                        copy.getRemovalAskedAt() != null && FeedbackCardFacts.REACHED_WORK.contains(copy.getState()))
+                .filter(copy -> copy.getRemovalAskedAt() != null
+                        && (copy.located() || FeedbackCardFacts.REACHED_WORK.contains(copy.getState())))
                 .toList();
         if (asked.isEmpty()) return null;
         if (asked.stream()

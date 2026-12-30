@@ -266,7 +266,8 @@ public class FeedbackCopy {
 
     public boolean located() {
         return !"GONE".equals(getSeen())
-                && getObservedMarker() != null
+                && (getObservedMarker() != null
+                        || (getWriteStartedAt() != null && getReadback() != FeedbackCopyReadback.ABSENT))
                 && getExternalRef() == null
                 && getEditedRef() != null;
     }
@@ -337,7 +338,9 @@ public class FeedbackCopy {
      * retracted copy needs another try only after a restore that the provider did not confirm.
      */
     boolean removalRetryable() {
-        if (deletedOnWork() || getExternalRef() == null) return false;
+        if (deletedOnWork()) return false;
+        if (located()) return correctionRetryable();
+        if (getExternalRef() == null) return false;
         return getState() == FeedbackCopyState.POSTED ? correctionRetryable() : restoreUnconfirmed();
     }
 

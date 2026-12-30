@@ -1471,4 +1471,8 @@ ALTER TABLE public.repository
     DROP CONSTRAINT ck_repository_repository_access;
         </sql></rollback>
     </changeSet>
+    <changeSet id="1798560698824-32" author="hephaestus">
+        <sql>ALTER TABLE public.membership ADD COLUMN work_visit_starts timestamp(6) with time zone[]</sql>
+        <rollback><sql>ALTER TABLE public.membership DROP COLUMN work_visit_starts</sql></rollback>
+    </changeSet>
 </databaseChangeLog>

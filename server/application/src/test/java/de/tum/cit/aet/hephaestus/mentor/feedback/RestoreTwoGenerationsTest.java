@@ -55,7 +55,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
 
         assertThat(row).isIn(67, 68);
         assertThat(observedFloors).containsEntry(lane(target), 2);
-        assertThat(floors).containsEntry(lane(target), 3);
+        assertThat(floors).containsEntry(lane(target), 2);
         var adoptedSummary =
                 new WorkCopyGenerations.FoundPart("summary", second.nativeRef(), null, second.key(), 2, null);
         var adoptedNote =
@@ -69,12 +69,9 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
                         String.class,
                         workspace.getId(),
                         FeedbackSendQueue.lane(feedbackId)))
-                .containsExactly(FeedbackSendQueue.lane(feedbackId) + ":3:EDIT");
+                .isEmpty();
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
         assertThat(provider.summaryCreates).isZero();
-        var next = nextDeliveryKeys.getFirst();
-        assertThat(next).isNotIn(first.key(), second.key());
-        assertThat(next).isEqualTo(deliveryKey(target, FeedbackSendAction.EDIT, 3));
         assertRead(target);
     }
 
@@ -97,7 +94,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
                         UUID.class,
                         workspace.getId(),
                         FeedbackSendQueue.lane(feedbackId)))
-                .hasSize(started ? 0 : 1);
+                .isEmpty();
         assertThat(adoptions)
                 .containsExactly(List.of(new WorkCopyGenerations.FoundPart(
                         "summary", existing.nativeRef(), existing.threadRef(), existing.key(), 2, null)));

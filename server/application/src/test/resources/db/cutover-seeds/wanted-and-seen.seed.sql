@@ -43,7 +43,8 @@ CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
     'wanted', message.wanted, 'wanted_revision', 1,
     'seen', CASE WHEN stored.state = 'DONE' THEN message.wanted
                  WHEN stored.state = 'UNCERTAIN' OR stored.started THEN 'UNKNOWN' ELSE 'NOTHING' END)) AS action
-WHERE message.kind <> 'SLACK_REPLY_DELETE'
+WHERE (message.kind <> 'EDIT_FEEDBACK' OR stored.reason IS NOT NULL)
+  AND (message.kind <> 'SLACK_REPLY_DELETE'
    OR EXISTS (SELECT FROM pg_constraint
                WHERE conrelid = 'agent_action'::regclass AND conname = 'ck_agent_action_kind'
-                 AND pg_get_constraintdef(oid) LIKE '%''SLACK_REPLY_DELETE''%');
+                 AND pg_get_constraintdef(oid) LIKE '%''SLACK_REPLY_DELETE''%'));

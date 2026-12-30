@@ -75,8 +75,8 @@ public class PostedCopyCorrector {
             if ((delete || copy.needsRemoval())
                     && reference(copy) != null
                     && delete(copy, targets.current(target), owner)) continue;
-            if (copy.getExternalRef() == null
-                    || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {
+            if (reference(copy) == null
+                    || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null && !copy.located())) {
                 transactions.correctionError(
                         workspaceId,
                         feedbackId,
@@ -124,7 +124,7 @@ public class PostedCopyCorrector {
 
     private void correctSummary(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
-                copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
+                copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(reference(copy)))) {
             transactions.correctionError(
                     copy.getWorkspaceId(),
                     copy.getFeedbackId(),
@@ -144,12 +144,14 @@ public class PostedCopyCorrector {
         var result = matching.getFirst()
                 .updateSummary(
                         target,
-                        new SummaryReceipt(Objects.requireNonNull(copy.getExternalRef()), copy.getExternalUrl()),
+                        new SummaryReceipt(
+                                Objects.requireNonNull(reference(copy)),
+                                receipt(copy).externalUrl()),
                         new SummaryComment(
                                 copy.getId(),
                                 "This feedback was withdrawn.",
-                                Objects.requireNonNull(copy.getWriteKey()),
-                                copy.getWriteMarker(),
+                                copy.located() ? owner.deliveryKey() : Objects.requireNonNull(copy.getWriteKey()),
+                                copy.located() ? copy.getObservedMarker() : copy.getWriteMarker(),
                                 null,
                                 // A withdrawal's words are not generated, so they carry no record.
                                 null));
@@ -158,7 +160,7 @@ public class PostedCopyCorrector {
 
     private void correctNote(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
-                copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
+                copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(reference(copy)))) {
             transactions.correctionError(
                     copy.getWorkspaceId(),
                     copy.getFeedbackId(),

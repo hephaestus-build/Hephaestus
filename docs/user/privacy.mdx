@@ -437,7 +437,7 @@ Your operator sets the period for feedback, observations and conversations.
 The default is 400 days.
 
 - **Feedback.** The period starts at delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
-  If Hephaestus edits feedback, it keeps all versions until the period ends for the newest version.
+  For past comment edits, Hephaestus keeps all versions until the newest version expires.
   Deletion can take longer while Hephaestus finishes a change or checks what happened to a copy on GitHub or GitLab.
   After it deletes feedback, Hephaestus keeps the location of each posted comment or Slack reply for one more period. The record has no text of the feedback. A later erasure can then find that copy.
 - **Observations.** The period starts when Hephaestus records them. An observation stays while kept feedback cites it or a running review reads it.

@@ -46,19 +46,9 @@ Four designs that keep per-revision retention failed review: each row delete rea
    It checks the rows again under the lock. If a new row needs a lock, retention leaves the batch for the next run.
 4. **Custody holds the whole lineage.**
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
-5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
-   A revision whose predecessor was deleted, by retention or by an erasure, has lost its oldest date, so its lineage is closed.
-   Send admission enforces it: `FeedbackOwnCopyEditor.edit` and `FeedbackSendTransactions.admit`.
-   They withhold each write that has not started with the reason `LINEAGE_CLOSED`.
-   When the send ends, it also withholds for this reason each copy that no provider holds, also a copy that failed, so no retry writes it.
-
-   A write that started before the cutoff is not refused, because the provider can hold it. Its receipt is recorded when it confirms.
-   While Silent Mode is off, that confirmation takes at most about 64 minutes of retries.
-   The send has 8 attempts. It rereads after 30 s, or after a backoff of 30 s that doubles up to a cap of 1 h.
-   Add the time that Silent Mode stays on. Time while the server is down is not counted.
-   So the oldest revision's text is kept for at most one retention period, plus the edit window, plus this confirmation time.
-   The edit window is at most one retention period.
-   A custody hold (rule 4) is outside this bound: deleting then would lose track of a copy outside Hephaestus.
+5. **Quiet edits are retired.**
+   The upgrade stops while an edit is open. It keeps existing receipts and comment addresses for correction and erasure.
+   The retention and custody rules in this decision still apply to lineages that earlier releases stored.
 6. **An erasure stays immediate.**
    An erasure that selects any revision selects its whole lineage at once, whatever the dates.
    The erasure's custody check and resume cover every row of the lineage (#6157).

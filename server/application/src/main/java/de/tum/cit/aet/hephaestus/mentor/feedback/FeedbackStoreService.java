@@ -49,7 +49,6 @@ public class FeedbackStoreService {
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final AuditLog audit;
-    private final FoundCopies found;
 
     public void respond(
             long workspaceId,
@@ -80,6 +79,8 @@ public class FeedbackStoreService {
             return;
         }
         if (row.getDestination() != FeedbackDestination.ON_WORK
+                || row.getComposition().hasNonNull("editOf")
+                || row.getComposition().path("adopted").asBoolean(false)
                 || (row.getState() != FeedbackState.FAILED && row.getState() != FeedbackState.DELIVERED)
                 || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
                 || children.stream()
@@ -163,11 +164,6 @@ public class FeedbackStoreService {
 
     public void replaceUnsent(Feedback row) {
         policy.replaceUnsent(row);
-    }
-
-    /** {@link FoundCopies#recordAdopted}. */
-    public boolean recordAdopted(Feedback row) {
-        return found.recordAdopted(row);
     }
 
     private static ResponseStatusException conflict(String detail) {

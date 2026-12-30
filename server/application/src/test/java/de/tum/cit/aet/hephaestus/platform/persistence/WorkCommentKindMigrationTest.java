@@ -35,17 +35,17 @@ class WorkCommentKindMigrationTest {
     @Test
     void shouldChangeOnlyTheKindAndTheOperationOfACommentOnTheWork() throws Exception {
         var database = before();
-        // Every kind in every state that a stopped server can leave.
+        // Posts and removals can still be open. Edits and readbacks have ended.
         PracticeMigrationFixture.execute(database, file("wanted-and-seen.seed.sql"));
         PracticeMigrationFixture.execute(database, file("work-comment-kind.seed.sql"));
         comment(database, "DELIVER_FEEDBACK", "unproven:POST", "'UNCERTAIN', now(), NULL, NULL");
         comment(database, "EDIT_FEEDBACK", "found:EDIT", "'UNCERTAIN', now(), NULL, 'FOUND'");
         comment(database, "DELIVER_FEEDBACK", "checks:POST", "'ADMITTED', NULL, 'PENDING', NULL");
-        comment(database, "DELIVER_FEEDBACK", "checks:READBACK", "'EXECUTING', now(), 'PENDING', NULL");
-        comment(database, "EDIT_FEEDBACK", "repeats:EDIT", "'ADMITTED', NULL, 'REPEATS', NULL");
+        comment(database, "DELIVER_FEEDBACK", "checked:READBACK", "'DONE', now(), 'FOUND', NULL");
+        comment(database, "EDIT_FEEDBACK", "repeats:EDIT", "'DONE', now(), 'REPEATS', NULL");
         comment(database, "RETRACT_FEEDBACK", "repeats:RETRACT", "'ADMITTED', NULL, 'REPEATS', NULL");
         // The kind decides, not the end of the key.
-        comment(database, "EDIT_FEEDBACK", "edit:POST", "'ADMITTED', NULL, NULL, NULL");
+        comment(database, "EDIT_FEEDBACK", "edit:POST", "'DONE', now(), NULL, NULL");
         var others = PracticeMigrationFixture.column(
                 database,
                 "SELECT to_jsonb(a)::text FROM agent_action a"
@@ -67,8 +67,8 @@ class WorkCommentKindMigrationTest {
                 SELECT idempotency_key || ' ' || kind || ' ' || operation FROM agent_action
                 WHERE workspace_id = 983111 ORDER BY 1"""))
                 .containsExactly(
+                        "checked:READBACK WORK_COMMENT READBACK",
                         "checks:POST WORK_COMMENT POST",
-                        "checks:READBACK WORK_COMMENT READBACK",
                         "edit:POST WORK_COMMENT EDIT",
                         "found:EDIT WORK_COMMENT EDIT",
                         "repeats:EDIT WORK_COMMENT EDIT",

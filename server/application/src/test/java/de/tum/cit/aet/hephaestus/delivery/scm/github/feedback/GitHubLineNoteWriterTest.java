@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -137,89 +136,6 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @ParameterizedTest
-    @CsvSource({"true, original, EDITED", "false, original, WRITTEN_BY_ANOTHER_ACCOUNT", "true, different, UNSUPPORTED"
-    })
-    void shouldEditOnlyTheRecordedBotCommentInItsThread(boolean author, String key, CopyUpdateKind expected) {
-        var original = note("original", 10);
-        var replacement = note("revision", 10, "Corrected words");
-        var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
-        var client = mock(HttpGraphQlClient.class);
-        when(access.graphQl(any())).thenReturn(client);
-        lenient().when(access.graphQl(any(), any())).thenReturn(client);
-        when(client.document(anyString())).thenAnswer(call -> {
-            String document = call.getArgument(0);
-            var request = mock(GraphQlClient.RequestSpec.class);
-            var variables = new HashMap<String, Object>();
-            when(request.variable(anyString(), any())).thenAnswer(set -> {
-                variables.put(set.getArgument(0), set.getArgument(1));
-                return request;
-            });
-            when(request.execute()).thenAnswer(execute -> {
-                assertThat(variables).containsEntry("id", "PRRC_1");
-                if (document.contains("ReadPracticeCopy"))
-                    return Mono.just(response(Map.of(
-                            "node",
-                            Map.of(
-                                    "id",
-                                    "PRRC_1",
-                                    "__typename",
-                                    "PullRequestReviewComment",
-                                    "viewerDidAuthor",
-                                    author,
-                                    "body",
-                                    delivered("Old words", key)))));
-                assertThat(document).contains("updatePullRequestReviewComment");
-                writes.add(Objects.toString(variables.get("body")));
-                return Mono.just(
-                        response(Map.of("updatePullRequestReviewComment.pullRequestReviewComment.id", "PRRC_1")));
-            });
-            return request;
-        });
-
-        var result = writer.editOwn(
-                TARGET, List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement)));
-
-        assertThat(result)
-                .singleElement()
-                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
-        if (expected == CopyUpdateKind.EDITED)
-            assertThat(writes)
-                    .singleElement()
-                    .satisfies(body -> assertThat(body).contains("Corrected words", replacement.writeMarker()));
-        else assertThat(writes).isEmpty();
-    }
-
-    /** GitHub limits the calls that change comments apart from the reads, so the limit can show only at the change. */
-    @Test
-    void shouldSayThatALimitRefusedTheEdit() {
-        var original = note("original", 10);
-        when(access.graphQl(any()))
-                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(GraphQlResponses.of(
-                        Map.of(
-                                "node",
-                                Map.of(
-                                        "id",
-                                        "PRRC_1",
-                                        "__typename",
-                                        "PullRequestReviewComment",
-                                        "viewerDidAuthor",
-                                        true,
-                                        "body",
-                                        delivered("Old words", "original"))),
-                        List.of()))));
-        when(access.graphQl(any(), any()))
-                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
-                        "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
-        var replacement = note("revision", 10, "Corrected words");
-        var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
-
-        assertThat(writer.editOwn(
-                        TARGET, List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement))))
-                .singleElement()
-                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.LIMITED));
-    }
-
-    @ParameterizedTest
     @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
     void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(
             boolean error, boolean readable, CopyUpdateKind expected) {
@@ -247,6 +163,82 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         assertThat(reading.retract(TARGET, List.of(copy)))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PullRequestReviewComment, COMMENTED, PR_42, true, true, true",
+        "PullRequestReview, COMMENTED, PR_42, true, true, true",
+        "PullRequestReview, PENDING, PR_42, true, true, false",
+        "PullRequestReview, COMMENTED, PR_7, true, true, false",
+        "PullRequestReview, COMMENTED, PR_42, false, true, false",
+        "PullRequestReview, COMMENTED, PR_42, true, false, false"
+    })
+    void shouldConfirmOnlyItsOwnEarlierCommentWithTheMarker(
+            String type, String state, String pull, boolean own, boolean marked, boolean confirmed) {
+        when(access.graphQl(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            assertThat(request.document()).contains("ReadPracticeCopy");
+            var node = Map.of(
+                    "__typename",
+                    type,
+                    "id",
+                    "NODE_1",
+                    "state",
+                    state,
+                    "viewerDidAuthor",
+                    own,
+                    "body",
+                    marked ? "Earlier words\n" + MARKER : "Earlier words",
+                    "pullRequest",
+                    Map.of("id", pull));
+            return Mono.just(GraphQlResponses.of(Map.of("node", node), List.of()));
+        }));
+        var reading = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+        var address = new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, "NODE_1", null, true, null, null);
+
+        assertThat(reading.confirmEarlierComment(TARGET, address, MARKER)).isEqualTo(confirmed ? address : null);
+        verify(guard, never()).requireDeliveryAllowed(anyString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"I_3, true", "I_7, false"})
+    void shouldConfirmAnEarlierIssueCommentOnlyOnItsIssue(String issue, boolean confirmed) {
+        when(access.graphQl(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetIssueNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("issue", Map.of("id", "I_3"))), List.of()));
+            assertThat(request.document()).contains("ReadPracticeCopy");
+            var node = Map.of(
+                    "__typename",
+                    "IssueComment",
+                    "id",
+                    "IC_1",
+                    "viewerDidAuthor",
+                    true,
+                    "body",
+                    "Earlier words\n" + MARKER,
+                    "issue",
+                    Map.of("id", issue));
+            return Mono.just(GraphQlResponses.of(Map.of("node", node), List.of()));
+        }));
+        var reading = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+        var target = ScmFeedbackFixtures.target(TARGET.integration(), "owner/repo/issues/3", null);
+        var address = new CopyReceipt(UUID.randomUUID(), CopyDisposition.POSTED, "IC_1", null, true, null, null);
+
+        assertThat(reading.confirmEarlierComment(target, address, MARKER)).isEqualTo(confirmed ? address : null);
     }
 
     @Test

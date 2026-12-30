@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 
 /** Reads each recorded comment before a write on it, and lets the write reach only a comment of this account. */
@@ -28,8 +30,42 @@ final class GitHubOwnComments {
 
     List<CopyUpdateReceipt> correct(
             WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies, Correction correction) {
+        return correct(source, subject, copies, null, null, correction);
+    }
+
+    @Nullable
+    CopyReceipt confirm(WorkspaceConnectionRef source, String subject, CopyReceipt copy, String marker) {
+        try {
+            var client = gitHub.ofWorkspace(source.workspaceId(), source.connectionId());
+            String item = prNodeIdResolver.resolveSubject(client, subject);
+            var read = correct(
+                    source,
+                    subject,
+                    List.of(copy),
+                    item,
+                    client,
+                    (access, address, type, body) -> ScmCommentFormatter.carries(body, marker)
+                            ? new CopyUpdateReceipt(
+                                    address.copyId(),
+                                    CopyUpdateKind.EDITED,
+                                    address.externalRef(),
+                                    address.externalUrl(),
+                                    null)
+                            : unverified(address));
+            return read.getFirst().kind() == CopyUpdateKind.EDITED ? copy : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private List<CopyUpdateReceipt> correct(
+            WorkspaceConnectionRef source,
+            String subject,
+            List<CopyReceipt> copies,
+            @Nullable String item,
+            @Nullable GitHubCalls.Access access,
+            Correction correction) {
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
-        GitHubCalls.Access access = null;
         for (CopyReceipt copy : copies) {
             String externalRef = copy.externalRef();
             if (externalRef == null || externalRef.isBlank()) {
@@ -40,8 +76,13 @@ final class GitHubOwnComments {
             try {
                 if (access == null) access = gitHub.ofWorkspace(source.workspaceId(), source.connectionId());
                 ClientGraphQlResponse read = access.graphQl(GRAPHQL_TIMEOUT)
-                        .document(
-                                "query ReadPracticeCopy($id:ID!){node(id:$id){__typename ... on PullRequestReviewComment{id body viewerDidAuthor} ... on IssueComment{id body viewerDidAuthor}}}")
+                        .document("""
+                                query ReadPracticeCopy($id:ID!){node(id:$id){__typename
+                                  ... on PullRequestReviewComment{id body viewerDidAuthor pullRequest{id}}
+                                  ... on PullRequestReview{id body viewerDidAuthor state pullRequest{id}}
+                                  ... on IssueComment{id body viewerDidAuthor issue{id} commentPullRequest:pullRequest{id}}
+                                }}
+                                """)
                         .variable("id", externalRef)
                         .execute()
                         .block();
@@ -59,7 +100,12 @@ final class GitHubOwnComments {
                 if (!(node instanceof Map<?, ?> note)
                         || !externalRef.equals(note.get("id"))
                         || !(note.get("__typename") instanceof String type)
-                        || !("IssueComment".equals(type) || "PullRequestReviewComment".equals(type))
+                        || !("IssueComment".equals(type)
+                                || "PullRequestReviewComment".equals(type)
+                                || (item != null
+                                        && "PullRequestReview".equals(type)
+                                        && "COMMENTED".equals(note.get("state"))))
+                        || (item != null && !onItem(note, item))
                         || !(note.get("body") instanceof String original)
                         || !(note.get("viewerDidAuthor") instanceof Boolean own)) {
                     outcomes.add(unverified(copy));
@@ -77,6 +123,13 @@ final class GitHubOwnComments {
             }
         }
         return List.copyOf(outcomes);
+    }
+
+    private static boolean onItem(Map<?, ?> note, String item) {
+        return (note.get("pullRequest") instanceof Map<?, ?> pull && item.equals(pull.get("id")))
+                || (note.get("commentPullRequest") instanceof Map<?, ?> commentPull
+                        && item.equals(commentPull.get("id")))
+                || (note.get("issue") instanceof Map<?, ?> issue && item.equals(issue.get("id")));
     }
 
     static CopyUpdateReceipt unverified(CopyReceipt copy) {
