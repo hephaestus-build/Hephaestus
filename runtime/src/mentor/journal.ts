@@ -450,9 +450,22 @@ export class Journal {
 					const target = event.target;
 					if ("task" in target) {
 						const job = this.job(target.task);
-						requireState(job?.state === "running" && job.generation === target.generation);
+						requireState(
+							job &&
+								job.generation === target.generation &&
+								(job.state === "running" ||
+									this.pending().some(
+										(turn) =>
+											turn.task?.task === job.task && turn.task.generation === job.generation,
+									)),
+						);
 						const next = {
-							...job,
+							task: job.task,
+							source: job.source,
+							revision: job.revision,
+							cause: job.cause,
+							conversation: job.conversation,
+							state: "running" as const,
 							generation: job.generation + 1,
 							latestInstruction: { message: msg.nativeId, text: msg.text },
 						};

@@ -14,6 +14,14 @@ const review = randomUUID(),
 	result = randomUUID();
 const boardEvents: string[] = [];
 const events: string[] = [];
+const pin = {
+	work: "42",
+	revision: "abc",
+	asOf: "2026-01-01T00:00:00Z",
+	manifest: { id: "file", digest: "one" },
+};
+let release: (() => void) | undefined;
+const checked: string[] = [];
 await using workers = new Workers();
 using disk = mkdtempDisposableSync(join(tmpdir(), "mentor-test-"));
 const server = createServer((req, res) => {
@@ -23,6 +31,66 @@ const server = createServer((req, res) => {
 		assert.equal(req.headers["x-runtime-review"], review);
 		assert.equal(req.headers["x-runtime-result"], result);
 		boardEvents.push(op);
+	}
+	if (op === "resolve") {
+		const respond = () => {
+			res.end(JSON.stringify({ ok: true, value: { state: "available", value: pin } }));
+		};
+		if (!release) release = respond;
+		else respond();
+		return;
+	}
+	if (op === "read") {
+		const receipt = {
+			id: "receipt",
+			pin,
+			scope: "discussion",
+			query: { op: "source", scope: "discussion" },
+			scanned: 1,
+			total: 1,
+			matches: 1,
+			status: "complete",
+			omitted: [],
+		};
+		const page = {
+			id: "p",
+			path: "thread",
+			source: "S",
+			revision: "abc",
+			from: 1,
+			to: 1,
+			text: "One test failed.",
+			plain: "One test failed.",
+			receipt: "receipt",
+		};
+		res.end(JSON.stringify({ ok: true, value: { receipt, pages: [page] } }));
+		return;
+	}
+	if (op === "context" && req.headers["x-runtime-audience"] !== "BOARD") {
+		res.end(
+			JSON.stringify({
+				ok: true,
+				value: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
+			}),
+		);
+		return;
+	}
+	if (op === "completions") {
+		let content = "";
+		req.setEncoding("utf8");
+		req.on("data", (chunk: string) => {
+			content += chunk;
+		});
+		req.on("end", () => {
+			if (content.includes("The retry failed.")) {
+				assert.ok(
+					!content.includes("private note") &&
+						!content.includes("developmentAreas") &&
+						!content.includes("One test failed."),
+				);
+				checked.push("thread");
+			}
+		});
 	}
 	req.resume();
 	if (op === "completions") {
@@ -252,3 +320,91 @@ assert.deepEqual(receipt.parse(await transfer(null, 2, second.value.digest)), se
 assert.match(JSON.stringify(await inspect("18")), /Archived answer/u);
 assert.match(JSON.stringify(await inspect("18")), /"vote":"up"/u);
 assert.doesNotMatch(JSON.stringify(await inspect()), /Archived answer/u);
+
+async function until(test: () => boolean) {
+	for (let attempt = 0; attempt < 120; attempt++) {
+		if (test()) return;
+		await delay(50);
+	}
+	assert.fail("Expected runtime event did not arrive");
+}
+const event = (id: string, data: object, source = "app") =>
+	post("event", id, { to: owner, cause: { source, id, at }, event: data });
+const activity = () => post("inspect", "activity", { owner, query: { op: "activity", after: 0 } });
+const task = {
+	task: "t1",
+	generation: 1,
+	source: "42",
+	revision: "abc",
+	latestInstruction: { message: "t1", text: "Check both." },
+	cause: { source: "app", id: "t1", at },
+	conversation: "main",
+};
+const start = { kind: "startTask", instruction: task };
+const started = await event("t1", start);
+await until(() => release !== undefined);
+assert.deepEqual(await event("t1", start), started);
+const correct = {
+	kind: "correct",
+	target: { task: "t1", generation: 1 },
+	message: { ...question.event.message, nativeId: "new", text: "Check only the retry." },
+};
+assert.match(JSON.stringify(await event("new", correct)), /"ok":true/u);
+assert.match(JSON.stringify(await event("late", correct)), /conflict/u);
+release?.();
+await until(() => events.filter((op) => op === "deliver").length === 3);
+const log = JSON.stringify(await activity());
+assert.match(log, /One test failed/u);
+assert.match(log, /Check only the retry/u);
+assert.equal(log.match(/"state":"done"/gu)?.length, 1);
+assert.match(
+	JSON.stringify(
+		await event("note", { kind: "note", id: "n", text: "private note", expectedRevision: null }),
+	),
+	/"ok":true/u,
+);
+const shared = {
+	kind: "shared",
+	connection: "T",
+	channel: "C",
+	thread: "123",
+	id: "shared:T:C:123",
+};
+await event(
+	"slack:T:C:123",
+	{
+		kind: "message",
+		message: {
+			...question.event.message,
+			nativeId: "123",
+			text: "Read the thread.",
+			conversation: shared,
+		},
+	},
+	"slack",
+);
+await until(() => checked.includes("thread"));
+const rule = {
+	id: "r",
+	version: 1,
+	instruction: "Check again",
+	conversation: "main",
+	trigger: { work: "42", event: "checks" },
+	stop: { kind: "once" },
+	state: "enabled",
+};
+const edit = { kind: "editAutomation", expectedVersion: null, value: rule };
+assert.match(JSON.stringify(await event("rule", edit)), /"ok":true/u);
+assert.match(JSON.stringify(await event("stale", edit)), /conflict/u);
+await event("checks", { kind: "checks", pin }, "integration");
+await event("checks2", { kind: "checks", pin }, "integration");
+assert.equal(JSON.stringify(await activity()).match(/"state":"fulfilled"/gu)?.length, 1);
+await until(() => events.filter((op) => op === "deliver").length === 5);
+assert.ok(
+	!JSON.stringify(await post("control", "export", { owner, generation: 1, op: "export" })).includes(
+		"payment:",
+	),
+);
+await post("control", "erase", { owner, generation: 1, op: "erase" }, "17", "system");
+assert.match(JSON.stringify(await inspect()), /gone/u);
+assert.match(JSON.stringify(await event("q", question.event)), /gone/u);
