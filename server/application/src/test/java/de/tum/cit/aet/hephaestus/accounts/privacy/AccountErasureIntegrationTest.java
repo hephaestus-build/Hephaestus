@@ -2965,12 +2965,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
+        var outlineStores = export.path("stores");
+        assertThat(outlineStores
+                        .path("outline_collection")
+                        .get(0)
+                        .path("reader_subject")
+                        .asString())
+                .isEqualTo(outlineSubject);
+        var comment = outlineStores.path("outline_comment").get(0);
+        assertThat(comment.path("author").asString()).isEqualTo(outlineSubject);
+        assertThat(comment.path("body").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
+        assertThat(comment.has("resolver")).isFalse();
+        var resolution = outlineStores.path("outline_comment_resolver").get(0);
+        assertThat(resolution.path("resolver").asString()).isEqualTo(outlineSubject);
+        assertThat(resolution.has("body")).isFalse();
+        assertThat(outlineStores.path("outline_revision").get(0).path("author").asString())
+                .isEqualTo(outlineSubject);
         Set<String> nonPersonalProjections = Set.of(
                 "organization",
                 "team",
                 "team_repository_permission",
                 "repository",
-                "outline_collection",
                 "slack_monitored_channel",
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
