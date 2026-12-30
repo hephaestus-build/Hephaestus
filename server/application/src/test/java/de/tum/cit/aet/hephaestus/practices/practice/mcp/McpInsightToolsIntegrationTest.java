@@ -669,8 +669,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(stall.path("drillDown").asString()).isEqualTo(QUEUE);
         var evidence = stall.path("evidence");
         assertThat(evidence.propertyNames())
-                .containsExactlyInAnyOrder(
-                        "waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch");
+                .containsExactlyInAnyOrder("waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds");
         assertThat(evidence.path("waiting").asLong()).isOne();
         assertThat(evidence.path("oldestWaitSeconds").asDouble()).isBetween(2400.0, 2500.0);
         assertThat(evidence.path("finishedLastHour").asLong()).isZero();
@@ -759,6 +758,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .path("enum");
                 assertThat(codes.valueStream().map(JsonNode::asString).toList())
                         .containsExactlyInAnyOrder(
+                                "RUN_STALLED",
                                 "QUEUE_STALLED",
                                 "REVIEWS_OFF",
                                 "AUTOMATIC_REVIEWS_OFF",

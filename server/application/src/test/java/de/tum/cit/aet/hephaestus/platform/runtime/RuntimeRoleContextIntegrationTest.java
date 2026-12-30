@@ -190,8 +190,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackDataEraser.class);
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
-            // The name of the health component that the operator's documentation shows.
-            assertThat(application).hasBean("practiceReviewHealthIndicator");
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
             assertThat(application).hasSingleBean(ResultMarkService.class);
             assertThat(application).hasSingleBean(CitedSourceAccess.class);

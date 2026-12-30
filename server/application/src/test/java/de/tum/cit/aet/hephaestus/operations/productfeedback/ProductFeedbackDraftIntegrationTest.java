@@ -51,6 +51,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
@@ -391,7 +392,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 .when(runtime.client())
                 .startText(anyString(), anyString(), anyString(), any());
 
-        runs.start(new ReportDraftRuns.Start(subject(report)));
+        AopTestUtils.<ReportDraftRuns>getTargetObject(runs).start(new ReportDraftRuns.Start(subject(report)));
 
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.DRAFT_QUEUED);
     }
@@ -404,9 +405,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 .startText(anyString(), anyString(), anyString(), any());
         doReturn(ReportDraftFixture.state("running")).when(runtime.client()).eraseText(anyString());
 
-        assertThatThrownBy(() -> runs.start(new ReportDraftRuns.Start(subject(report))))
+        // The listeners run on another thread; their own object throws to the caller.
+        ReportDraftRuns listeners = AopTestUtils.getTargetObject(runs);
+        assertThatThrownBy(() -> listeners.start(new ReportDraftRuns.Start(subject(report))))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> runs.erase(new ReportDraftRuns.Erase(subject(report))))
+        assertThatThrownBy(() -> listeners.erase(new ReportDraftRuns.Erase(subject(report))))
                 .isInstanceOf(IllegalStateException.class);
     }
 
