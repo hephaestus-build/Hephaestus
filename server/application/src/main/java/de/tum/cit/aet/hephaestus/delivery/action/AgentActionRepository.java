@@ -22,7 +22,7 @@ import org.springframework.data.repository.query.Param;
  * <p>During a rolling update, a newer replica may write a row that this build cannot decode: a kind that it does not
  * declare, or a known kind with a variant that its adapter does not declare ({@link ActionVariants}). The executor's
  * claims, the reaper and the backlog gauges select only {@link #DECODABLE} rows, so such a row stays as it is. The
- * retention sweep reads ended rows, which have no payload, and takes {@link ActionKind#names()}. An undecodable row
+ * retention sweep reads ended rows, which have no payload, and takes {@link ActionKinds#names()}. An undecodable row
  * still holds its lane: the statements that look for a blocker do not filter. A statement of one claimed attempt (id
  * and epoch), a lane withdrawal, an erasure and a read of one lane or of named keys do not filter. A lane read that
  * skipped a newer build's row would let its caller enqueue under that row's generation.
@@ -849,10 +849,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     Optional<RefRow> findRefRow(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
 
     /** The action, if it is live and this build knows its kind. */
-    default Optional<ActionRef> findRef(UUID id) {
-        return findRefRow(id, ActionKind.names())
+    default Optional<ActionRef> findRef(UUID id, ActionKinds registry) {
+        return findRefRow(id, registry.names())
                 .map(row -> new ActionRef(
-                        row.getId(), row.getWorkspaceId(), ActionKind.valueOf(row.getKind()), row.getIdempotencyKey()));
+                        row.getId(), row.getWorkspaceId(), registry.of(row.getKind()), row.getIdempotencyKey()));
     }
 
     /** Locks the action while the attempt of {@code epoch} still holds it; empty when another claim or an end took it. */

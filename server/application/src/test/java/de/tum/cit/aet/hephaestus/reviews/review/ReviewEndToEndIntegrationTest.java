@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
@@ -37,7 +39,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -992,7 +993,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long workspaceId = work.workspace().getId();
         String key = "review-command:" + workspaceId + ":" + provider.name() + ":" + command;
         var action = ActionRequest.keyedByIdempotency(
-                ActionKind.REVIEW_COMMAND_REPLY,
+                ReviewCommandReplyAdapter.KIND,
                 workspaceId,
                 key,
                 key,

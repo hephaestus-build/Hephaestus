@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -57,7 +58,7 @@ class SlackConsentActionsTest extends BaseUnitTest {
     @Test
     void aRetryKnowsTheKeyThatTheOutboxGaveAnEarlierActivation() {
         var enqueued = ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_CONSENT,
+                SlackMessageAdapter.CONSENT,
                 7L,
                 "lane",
                 SlackConsentAnnouncement.idempotencyKey(7L, 42L),

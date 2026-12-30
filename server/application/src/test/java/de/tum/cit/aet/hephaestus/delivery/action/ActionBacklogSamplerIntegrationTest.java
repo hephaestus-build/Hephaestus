@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
@@ -51,7 +53,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
         double before = admitted();
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 key,
@@ -81,7 +83,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountAnActionWhoseLeaseExpiredAsDueFromTheEndOfItsLease() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "key:" + UUID.randomUUID(),
@@ -105,7 +107,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldMeasureADeferredActionFromItsAdmission() {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "key:" + UUID.randomUUID(),

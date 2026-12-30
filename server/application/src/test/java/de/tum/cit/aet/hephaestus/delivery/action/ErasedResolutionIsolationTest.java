@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -118,7 +120,7 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
 
     private UUID enqueued(long workspaceId, FeedbackSendAction operation, String lane, String idempotencyKey) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspaceId,
                 lane,
                 idempotencyKey,

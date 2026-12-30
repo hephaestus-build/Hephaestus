@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -88,7 +89,7 @@ public class SlackNoticeActions {
                 userId,
                 teamId);
         return new ActionRequest(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 workspaceId,
                 "slack_dm:" + workspaceId + ":" + notice.channelId(),
                 "slack_notice:" + workspaceId + ":" + source,

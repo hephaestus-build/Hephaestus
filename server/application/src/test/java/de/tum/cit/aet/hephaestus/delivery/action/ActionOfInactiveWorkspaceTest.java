@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -241,7 +243,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
         var adapter = new ToolActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.REVIEW_COMMAND_REPLY;
+                return ReviewCommandReplyAdapter.KIND;
             }
 
             @Override
@@ -290,7 +292,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                 new ActionStore.Claim(
                         UUID.randomUUID(),
                         WORKSPACE,
-                        ActionKind.REVIEW_COMMAND_REPLY,
+                        ReviewCommandReplyAdapter.KIND,
                         "key",
                         "v0:key",
                         "{}",

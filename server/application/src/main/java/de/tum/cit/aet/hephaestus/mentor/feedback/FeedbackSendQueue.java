@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -229,7 +230,7 @@ public class FeedbackSendQueue {
                         .ifPresent(id -> payload.put("waitsForProofOf", id.toString()));
             String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
             actions.enqueue(ActionRequest.keyedByIdempotency(
-                    ActionKind.WORK_COMMENT,
+                    FeedbackSendAdapter.KIND,
                     workspaceId,
                     outboxLane,
                     idempotencyKey,
@@ -250,7 +251,7 @@ public class FeedbackSendQueue {
         }
         payload.put(COPY_LANE, copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspaceId,
                 outboxLane,
                 ownerPrefix + copyLane + ":w" + generation + ":" + action.name(),

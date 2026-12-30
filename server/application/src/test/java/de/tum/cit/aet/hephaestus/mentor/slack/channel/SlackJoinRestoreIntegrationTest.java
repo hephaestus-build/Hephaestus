@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -105,7 +104,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
         long row = Objects.requireNonNull(channels.saveAndFlush(channel).getId());
         String key = "slack_join:" + workspace + ":" + row + ":1";
         join = actions.enqueue(new ActionRequest(
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 workspace,
                 SlackChannelJoinActions.lane(workspace, CHANNEL),
                 key,

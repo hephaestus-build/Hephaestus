@@ -158,7 +158,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
     void shouldDeclareAJsonPathForEveryKindOfTheServer() {
         var paths = mapper.readTree(ActionAdmission.of(adapters).json());
 
-        for (ActionKind kind : ActionKind.values()) {
+        for (ActionKind kind : ActionTestSupport.KINDS) {
             String path = paths.path(kind.name()).asString();
             assertThat(path).as("the declaration of %s", kind).isNotEmpty();
             assertThat(jdbc.queryForObject("SELECT CAST(? AS jsonpath)::text", String.class, path))
@@ -401,7 +401,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
                                 sql,
                                 repository,
                                 barrier,
-                                new ActionStore(repository, mapper, new SimpleMeterRegistry()),
+                                new ActionStore(repository, ActionKinds.of(adapters), mapper, new SimpleMeterRegistry()),
                                 ActionAdmission.of(adapters)));
                     }
                 } finally {

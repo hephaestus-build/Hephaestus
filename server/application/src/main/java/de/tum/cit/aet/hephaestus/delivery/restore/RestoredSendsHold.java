@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.restore;
 
 import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHold;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionKinds;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -23,7 +23,7 @@ public class RestoredSendsHold implements RestoreHold {
     private static final Logger log = LoggerFactory.getLogger(RestoredSendsHold.class);
 
     private final RestoreBarrier barrier;
-    private final List<ActionAdapter> adapters;
+    private final ActionKinds kinds;
 
     @Override
     public Duty duty() {
@@ -32,7 +32,7 @@ public class RestoredSendsHold implements RestoreHold {
 
     @Override
     public void holdAfterRestore(Instant restorePoint) {
-        var raised = barrier.raiseForRestore(restorePoint, adapters);
+        var raised = barrier.raiseForRestore(restorePoint, List.copyOf(kinds.adapters()));
         // An operator reads these records as proof of the hold, and another hold can still undo it before the commit.
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override

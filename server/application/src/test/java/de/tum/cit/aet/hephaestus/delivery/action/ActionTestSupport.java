@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import java.util.HashMap;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
+import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +31,28 @@ import tools.jackson.databind.ObjectMapper;
 public final class ActionTestSupport {
     private ActionTestSupport() {}
 
+    /** The kind of each adapter of the server, for a test that goes through every kind. */
+    public static final List<ActionKind> KINDS = List.of(
+            EmailAdapter.KIND,
+            IssueActions.KIND,
+            FeedbackSendAdapter.KIND,
+            ReviewCommandReplyAdapter.KIND,
+            ThreadMessageAdapter.KIND,
+            SlackMessageAdapter.POST,
+            SlackMessageAdapter.NOTICE,
+            SlackChannelJoinActions.KIND,
+            SlackMessageAdapter.CONSENT);
+
+    /** {@link #KINDS}, as the arguments of a parameterized test. */
+    public static List<ActionKind> kinds() {
+        return KINDS;
+    }
+
+    /** The kind of a stored name. */
+    static ActionKind kind(String name) {
+        return KINDS.stream().filter(kind -> kind.name().equals(name)).findFirst().orElseThrow();
+    }
+
     static RestoreScope fixtureScope(ActionKind kind) {
         return switch (kind.restoreScopeRule()) {
             case SOURCE_TIME -> new RestoreScope.SourceTime(Instant.EPOCH);
@@ -36,12 +63,12 @@ public final class ActionTestSupport {
 
     /** What a comment on the work does in a test that does not ask for more: it posts. */
     static @Nullable FeedbackSendAction fixtureOperation(ActionKind kind) {
-        return kind == ActionKind.WORK_COMMENT ? FeedbackSendAction.POST : null;
+        return kind.equals(FeedbackSendAdapter.KIND) ? FeedbackSendAction.POST : null;
     }
 
     static RestoreScope fixtureScope(FeedbackSendAction operation) {
         return switch (operation) {
-            case POST, READBACK -> fixtureScope(ActionKind.WORK_COMMENT);
+            case POST, READBACK -> fixtureScope(FeedbackSendAdapter.KIND);
             case EDIT, RETRACT -> RestoreScope.NotNeeded.INSTANCE;
         };
     }
@@ -74,8 +101,8 @@ public final class ActionTestSupport {
 
     private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
         return Stream.concat(
-                        context.getBeansOfType(ActionAdapter.class).values().stream()
-                                .filter(adapter -> adapter.kind() != replacement.kind()),
+                        context.getBean(ActionKinds.class).adapters().stream()
+                                .filter(adapter -> !adapter.kind().equals(replacement.kind())),
                         Stream.of(replacement))
                 .toList();
     }
@@ -188,7 +215,7 @@ public final class ActionTestSupport {
      */
     public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
         var adapters = context.getBeansOfType(ActionAdapter.class).values().stream()
-                .filter(adapter -> adapter.kind() == attempt.kind())
+                .filter(adapter -> adapter.kind().equals(attempt.kind()))
                 .toList();
         var claim = new ActionStore.Claim(
                 attempt.id(),
@@ -334,7 +361,7 @@ public final class ActionTestSupport {
 
     /** One adapter for every kind, as the server has. */
     public static List<ActionAdapter> adapters(Function<ActionAttempt, ActionResult> execute) {
-        return Arrays.stream(ActionKind.values())
+        return KINDS.stream()
                 .map(kind -> adapter(kind, execute))
                 .toList();
     }
@@ -356,7 +383,7 @@ public final class ActionTestSupport {
 
     /** The domain rows of the context's adapters, as the executor asks for them. */
     static ActionOwners owners(ApplicationContext context) {
-        var adapters = new EnumMap<ActionKind, ActionAdapter>(ActionKind.class);
+        var adapters = new HashMap<ActionKind, ActionAdapter>();
         context.getBeansOfType(ActionAdapter.class).values().forEach(adapter -> adapters.put(adapter.kind(), adapter));
         return new AdapterOwners(adapters);
     }
@@ -389,7 +416,7 @@ public final class ActionTestSupport {
                 (rs, row) -> new ActionStore.Claim(
                         rs.getObject("id", UUID.class),
                         rs.getObject("workspace_id", Long.class),
-                        ActionKind.valueOf(rs.getString("kind")),
+                        kind(rs.getString("kind")),
                         rs.getString("idempotency_key"),
                         rs.getString("delivery_key"),
                         rs.getString("payload"),

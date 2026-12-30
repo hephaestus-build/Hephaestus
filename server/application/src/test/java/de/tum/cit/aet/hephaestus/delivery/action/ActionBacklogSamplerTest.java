@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -25,7 +27,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
 
     @Test
     void shouldStartWithAnEmptyBacklogForEveryKindAndOpenState() {
-        for (ActionKind kind : ActionKind.values()) {
+        for (ActionKind kind : ActionTestSupport.KINDS) {
             for (String state : List.of("ADMITTED", "EXECUTING"))
                 assertThat(backlog(kind, state)).isZero();
             assertThat(oldestDue(kind)).isZero();
@@ -40,8 +42,8 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         when(repository.backlog(decodable)).thenThrow(new QueryTimeoutException("slow"));
         sampler.sample();
 
-        assertThat(backlog(ActionKind.EMAIL, "ADMITTED")).isEqualTo(4);
-        assertThat(oldestDue(ActionKind.EMAIL)).isEqualTo(900);
+        assertThat(backlog(EmailAdapter.KIND, "ADMITTED")).isEqualTo(4);
+        assertThat(oldestDue(EmailAdapter.KIND)).isEqualTo(900);
         assertThat(meters.get(CoreMetrics.ACTION_BACKLOG_SAMPLER_FAILURES)
                         .counter()
                         .count())
@@ -69,7 +71,7 @@ class ActionBacklogSamplerTest extends BaseUnitTest {
         when(repository.backlog(decodable)).thenReturn(List.of());
         sampler.sample();
 
-        assertThat(backlog(ActionKind.EMAIL, "EXECUTING")).isZero();
+        assertThat(backlog(EmailAdapter.KIND, "EXECUTING")).isZero();
     }
 
     @Test

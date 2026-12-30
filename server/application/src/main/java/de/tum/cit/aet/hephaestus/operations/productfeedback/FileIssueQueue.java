@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
+
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -117,7 +118,7 @@ class FileIssueQueue {
             Set<ActionState> ended) {
         return actions.enqueueAgain(
                 ActionRequest.keyedByIdempotency(
-                        ActionKind.FILE_ISSUE,
+                        IssueActions.KIND,
                         null,
                         IssueActionKeys.lane(wish.feedbackId()),
                         key,

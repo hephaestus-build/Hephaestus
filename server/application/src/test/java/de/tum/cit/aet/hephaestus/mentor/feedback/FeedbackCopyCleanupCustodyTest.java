@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -8,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -82,7 +83,7 @@ class FeedbackCopyCleanupCustodyTest {
         when(actions.newestWithKeyPrefix(WORKSPACE, prefix))
                 .thenReturn(Optional.of(new LaneAction(
                         SEND,
-                        ActionKind.WORK_COMMENT,
+                        FeedbackSendAdapter.KIND,
                         prefix + key,
                         state,
                         8,

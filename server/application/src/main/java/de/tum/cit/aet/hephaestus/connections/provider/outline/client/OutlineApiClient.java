@@ -87,6 +87,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     private static final ParameterizedTypeReference<OutlineResponse<OutlineWebhookSubscription>> WEBHOOK_SUBSCRIPTION =
             new ParameterizedTypeReference<>() {};
 
+    private static final ParameterizedTypeReference<OutlineResponse<OutlineComment>> COMMENT_INFO =
+            new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<Map<String, Object>> WRITTEN =
+            new ParameterizedTypeReference<>() {};
+
     private final WebClient webClient;
     private final ProviderReads reads;
     private final OutlineLimits limits;
@@ -259,6 +264,30 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 "comments.list",
                 OutlineComment::getId,
                 new ParameterizedTypeReference<>() {});
+    }
+
+    /** Empty only when Outline itself answers that it has no such comment. */
+    Optional<OutlineComment> comment(String serverUrl, String token, UUID id) {
+        try {
+            var answer = post(
+                    resolveAndValidateServerUrl(serverUrl),
+                    token,
+                    "/api/comments.info",
+                    Map.of("id", id.toString()),
+                    COMMENT_INFO);
+            if (answer == null || answer.data() == null || !id.toString().equals(answer.data().getId()))
+                throw new OutlineApiException("Outline returned no comment");
+            return Optional.of(answer.data());
+        } catch (OutlineApiException e) {
+            if (OutlineRefusals.isNotFound(e)) return Optional.empty();
+            throw e;
+        }
+    }
+
+    /** One attempt. A redirect or another answer than JSON is no confirmation. */
+    void write(String serverUrl, String token, String path, Map<String, Object> body) {
+        var answer = once(resolveAndValidateServerUrl(serverUrl), token, path, body, WRITTEN, REQUEST_TIMEOUT);
+        if (answer == null || answer.isEmpty()) throw new OutlineApiException("Outline did not confirm " + path);
     }
 
     Optional<Comparison> compare(Access access, String token, String reader, String document, UUID from, UUID to) {

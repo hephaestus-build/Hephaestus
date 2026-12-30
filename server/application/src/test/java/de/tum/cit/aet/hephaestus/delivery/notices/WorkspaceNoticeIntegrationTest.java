@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -139,7 +140,7 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (int i = 0; i < 12; i++) {
             String key = UUID.randomUUID().toString();
             actions.enqueue(ActionRequest.keyedByIdempotency(
-                    ActionKind.SLACK_NOTICE,
+                    SlackMessageAdapter.NOTICE,
                     workspace.getId(),
                     key,
                     key,

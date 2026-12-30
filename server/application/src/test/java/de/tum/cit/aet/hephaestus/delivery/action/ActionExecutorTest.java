@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -148,7 +150,7 @@ class ActionExecutorTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new ActionStore.Settled(
                         ID,
                         42L,
-                        ActionKind.EMAIL,
+                        EmailAdapter.KIND,
                         "key",
                         Wanted.PRESENT,
                         ActionState.UNCERTAIN,
@@ -207,7 +209,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new IllegalStateException("socket closed");
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
+                        ID, null, IssueActions.KIND, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
 
         assertThat(result).isEqualTo(new ActionResult.Reread(ActionExecutor.backoff(2)));
     }
@@ -233,7 +235,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     throw new ThrottleException(Instant.now().plusSeconds(7200));
                 })
                 .run(new ActionStore.Claim(
-                        ID, null, ActionKind.FILE_ISSUE, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
+                        ID, null, IssueActions.KIND, "key", "v0:key", "{}", 2, 7L, true, Seen.UNKNOWN, null, null));
 
         assertThat(result)
                 .isInstanceOfSatisfying(
@@ -248,13 +250,13 @@ class ActionExecutorTest extends BaseUnitTest {
         var noticeWaits = new CountDownLatch(1);
         var executor = executor(
                 attempt -> {
-                    if (attempt.kind() == ActionKind.SLACK_NOTICE) awaitQuietly(noticeWaits);
+                    if (attempt.kind().equals(SlackMessageAdapter.NOTICE)) awaitQuietly(noticeWaits);
                     return new ActionResult.Done(null);
                 },
                 ActionExecutor.LEASE);
         when(store.claim(anyInt(), any(), any()))
-                .thenReturn(List.of(claim(ActionKind.SLACK_NOTICE)))
-                .thenReturn(List.of(claim(ActionKind.FILE_ISSUE)));
+                .thenReturn(List.of(claim(SlackMessageAdapter.NOTICE)))
+                .thenReturn(List.of(claim(IssueActions.KIND)));
 
         var notice = executor.startDue();
         var filing = executor.startDue();
@@ -336,7 +338,7 @@ class ActionExecutorTest extends BaseUnitTest {
     @Test
     void shouldClaimAgainWhenStartedAfterAStop() throws Exception {
         var executor = executor(attempt -> new ActionResult.Done(null));
-        when(store.claim(anyInt(), any(), any())).thenReturn(List.of(claim(ActionKind.FILE_ISSUE)));
+        when(store.claim(anyInt(), any(), any())).thenReturn(List.of(claim(IssueActions.KIND)));
 
         executor.stop();
         assertThat(executor.startDue()).isEmpty();
@@ -380,7 +382,7 @@ class ActionExecutorTest extends BaseUnitTest {
                         return new ActionResult.Done(null);
                     })
                     .run(new ActionStore.Claim(
-                            ID, 42L, ActionKind.EMAIL, "key", "v0:key", "{}", 3, 7L, false, Seen.NOTHING, null, null));
+                            ID, 42L, EmailAdapter.KIND, "key", "v0:key", "{}", 3, 7L, false, Seen.NOTHING, null, null));
 
             assertThat(during.get())
                     .containsEntry("action.id", ID.toString())
@@ -430,7 +432,7 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     private static List<ActionStore.Claim> claims(int count) {
-        return IntStream.range(0, count).mapToObj(n -> claim(ActionKind.EMAIL)).toList();
+        return IntStream.range(0, count).mapToObj(n -> claim(EmailAdapter.KIND)).toList();
     }
 
     private static ActionStore.Claim claim(ActionKind kind) {
@@ -454,7 +456,7 @@ class ActionExecutorTest extends BaseUnitTest {
         return new ActionStore.Claim(
                 ID,
                 null,
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 "key",
                 "v0:key",
                 "{}",

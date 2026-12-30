@@ -65,7 +65,7 @@ class PracticeReviewModuleBoundaryTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".mentor.feedback.text..")
+                        BASE_PACKAGE + ".reviews.review.admission..", BASE_PACKAGE + ".delivery.text..")
                 .should()
                 .dependOnClassesThat(AGENT_INTERNALS)
                 .because(

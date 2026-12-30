@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -8,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
@@ -72,7 +73,7 @@ class FeedbackSendQueueTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 "feedback:" + UUID.randomUUID() + ":1:POST",
                 "v0:key",
                 payload,

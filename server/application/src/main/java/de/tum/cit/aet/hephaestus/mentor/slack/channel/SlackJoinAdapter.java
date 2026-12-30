@@ -88,7 +88,7 @@ class SlackJoinAdapter implements ActionAdapter {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.SLACK_JOIN;
+        return SlackChannelJoinActions.KIND;
     }
 
     @Override

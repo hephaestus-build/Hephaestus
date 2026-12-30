@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -102,7 +101,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                         beans.getBeanProvider(SlackOnboardingService.class),
                         connections,
                         mock(SlackChannelActivation.class))
-                .adapter(ActionKind.SLACK_NOTICE);
+                .adapter(SlackMessageAdapter.NOTICE);
     }
 
     @Test
@@ -113,7 +112,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         adapter.ended(new ActionEnded(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 key,
                 Wanted.PRESENT,
                 ActionState.UNCERTAIN,
@@ -125,7 +124,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         adapter.ended(new ActionEnded(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 key,
                 Wanted.PRESENT,
                 ActionState.DONE,
@@ -141,7 +140,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         adapter.ended(new ActionEnded(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D9:100.1:mentor:8:3",
                 Wanted.PRESENT,
                 ActionState.FAILED,
@@ -152,7 +151,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         adapter.ended(new ActionEnded(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D9:100.1:support",
                 Wanted.PRESENT,
                 ActionState.UNCERTAIN,
@@ -198,7 +197,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         return new ActionAttempt(
                 ACTION,
                 WORKSPACE,
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 "slack_notice:42:T1:D9:100.1",
                 deliveryKey(),
                 mapper.valueToTree(notice),
@@ -391,7 +390,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         assertThat(adapter.check(new ActionCheck(
                         ACTION,
                         WORKSPACE,
-                        ActionKind.SLACK_NOTICE,
+                        SlackMessageAdapter.NOTICE,
                         attempt.idempotencyKey(),
                         attempt.deliveryKey(),
                         attempt.payload(),

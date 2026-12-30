@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -84,7 +83,7 @@ class FeedbackSendServiceTest {
     final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
             1L,
-            ActionKind.WORK_COMMENT,
+            FeedbackSendAdapter.KIND,
             "feedback:" + id + ":1:POST",
             "v0:key",
             payload,
@@ -196,7 +195,7 @@ class FeedbackSendServiceTest {
         return new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 "feedback:" + id + ":1:EDIT",
                 "v0:key",
                 payload,
@@ -725,7 +724,7 @@ class FeedbackSendServiceTest {
         var leased = new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 owner.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),
@@ -777,7 +776,7 @@ class FeedbackSendServiceTest {
         var late = new ActionAttempt(
                 owner.id(),
                 1L,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 owner.idempotencyKey(),
                 "v0:key",
                 JsonNodeFactory.instance.objectNode(),

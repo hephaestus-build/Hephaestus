@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,7 +61,7 @@ class RestoreChecksTest extends BaseUnitTest {
         var adapter = new ActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.SLACK_JOIN;
+                return SlackChannelJoinActions.KIND;
             }
 
             @Override
@@ -100,7 +102,7 @@ class RestoreChecksTest extends BaseUnitTest {
         return new RestoreCheckStore.CheckClaim(
                 ID,
                 42L,
-                ActionKind.SLACK_JOIN,
+                SlackChannelJoinActions.KIND,
                 "slack_join:42:11:1",
                 "slack_join:42:11:1",
                 "{}",

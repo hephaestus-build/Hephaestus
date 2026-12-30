@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -18,6 +19,10 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SlackChannelJoinActions {
+    /** Joins a registered public Slack channel. The membership proves the join, and its absence that none happened. */
+    public static final ActionKind KIND =
+            ActionKind.readBack("SLACK_JOIN", "channel", RestoreScopeRule.NOT_NEEDED).absenceProvesNoWrite();
+
     private final AgentActions actions;
     private final SlackChannelConsentEventRepository events;
     private final ObjectMapper mapper;
@@ -32,7 +37,7 @@ public class SlackChannelJoinActions {
         Long revision = events.findLatestSetupRevision(workspace, channel.getSlackChannelId());
         String key = "slack_join:" + workspace + ":" + channel.getId() + ":" + requestId;
         actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_JOIN,
+                KIND,
                 workspace,
                 lane(workspace, channel.getSlackChannelId()),
                 key,

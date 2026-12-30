@@ -53,7 +53,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     /** A provider with readback, such as an issue found by its marker. */
     private ActionAdapter readingBack(Runnable afterWrite) {
-        return ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
+        return ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
             if (attempt.writeStarted()) {
                 AtomicInteger written = provider.get(attempt.id());
                 return written == null ? new ActionResult.Retry(Duration.ZERO) : new ActionResult.Done("found");
@@ -130,7 +130,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         var cut = new boolean[1];
         var fenced = new boolean[1];
         var executor =
-                ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(ActionKind.FILE_ISSUE, attempt -> {
+                ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
                     try {
                         outage(true);
                         cut[0] = !canLogIn();
@@ -217,7 +217,7 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     private UUID enqueue(String lane) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 lane,
                 lane + ":" + UUID.randomUUID(),

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -83,7 +85,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var payload = mapper.createObjectNode().put("channelId", "D9").put("messageTs", "100.1");
         payload.putObject("mentor").put("team", "T1");
         actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 workspace.getId(),
                 key,
                 key,
@@ -109,7 +111,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     private UUID enqueue(long workspaceId, PersonIdentity target) {
         String key = "native-test:" + UUID.randomUUID();
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 workspaceId,
                 key,
                 key,
@@ -121,7 +123,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         return ActionTestSupport.withAdapter(context, new ActionAdapter() {
             @Override
             public ActionKind kind() {
-                return ActionKind.SLACK_NOTICE;
+                return SlackMessageAdapter.NOTICE;
             }
 
             @Override
@@ -273,7 +275,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
     private UUID emailTo(long accountId, JsonNode payload) {
         String key = "email-to:" + UUID.randomUUID();
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 key,
                 key,

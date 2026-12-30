@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -134,7 +136,7 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         var payload = JsonNodeFactory.instance.objectNode();
         if (reconciles != null) payload.put("reconciles", reconciles.toString());
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspace,
                 lane,
                 "work:" + UUID.randomUUID(),

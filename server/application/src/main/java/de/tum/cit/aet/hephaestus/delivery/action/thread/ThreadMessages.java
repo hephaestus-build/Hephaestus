@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.action.thread;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -63,7 +62,7 @@ public class ThreadMessages implements Messages.Threads {
         String lane = LANE + id;
         actions.withdraw(workspaceId, lane);
         actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.WORK_THREAD,
+                ThreadMessageAdapter.KIND,
                 workspaceId,
                 lane,
                 lane + ":" + row.generation + ":RESOLVE",

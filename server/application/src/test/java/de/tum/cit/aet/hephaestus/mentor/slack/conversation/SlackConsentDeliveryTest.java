@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,7 +18,6 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
@@ -74,7 +75,7 @@ class SlackConsentDeliveryTest extends BaseUnitTest {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 WS,
-                ActionKind.SLACK_CONSENT,
+                SlackMessageAdapter.CONSENT,
                 SlackConsentAnnouncement.idempotencyKey(WS, 42L),
                 KEY,
                 mapper.valueToTree(new SlackConsentAnnouncement(CHANNEL, "T1", 11L, 42L, MARKER, "100.0", retry)),

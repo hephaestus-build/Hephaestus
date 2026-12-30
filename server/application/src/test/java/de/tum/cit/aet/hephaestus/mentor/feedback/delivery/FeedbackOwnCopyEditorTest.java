@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
@@ -69,7 +68,7 @@ class FeedbackOwnCopyEditorTest {
     private final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
             WORKSPACE,
-            ActionKind.WORK_COMMENT,
+            FeedbackSendAdapter.KIND,
             "feedback:" + edit + ":1:EDIT",
             "v0:key",
             JsonNodeFactory.instance.objectNode(),

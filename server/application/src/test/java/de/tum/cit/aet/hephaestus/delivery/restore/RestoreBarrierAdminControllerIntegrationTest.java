@@ -1,5 +1,11 @@
 package de.tum.cit.aet.hephaestus.delivery.restore;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
@@ -72,7 +78,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldRefuseEveryoneButAnInstanceAdmin() {
         raise();
-        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID pending = live(SlackChannelJoinActions.KIND, "PENDING");
         long memberId = Objects.requireNonNull(persistAccount("Member").getId());
         long workspaceAdminId =
                 Objects.requireNonNull(persistAccount("Workspace admin").getId());
@@ -140,7 +146,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     void shouldNameNoPersonalSpace() {
         raise();
         long owner = Objects.requireNonNull(persistAccount("Personal owner").getId());
-        UUID personal = live(ActionKind.SLACK_JOIN, "PENDING", "ADMITTED", personalSpace(owner));
+        UUID personal = live(SlackChannelJoinActions.KIND, "PENDING", "ADMITTED", personalSpace(owner));
 
         assertThat(get(null, 200).sends().content())
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::workspaceSlug)
@@ -159,19 +165,19 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                   'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), held_since, 'REPEATS', 'PRESENT', 'NOTHING'
                   FROM restore_barrier
                 """, removal, team.getId());
-        UUID join = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID join = live(SlackChannelJoinActions.KIND, "PENDING");
 
         assertThat(get(null, 200).sends().content())
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::operation)
                 .containsExactly(
-                        tuple(removal, ActionKind.WORK_COMMENT, FeedbackSendAction.RETRACT),
-                        tuple(join, ActionKind.SLACK_JOIN, null));
+                        tuple(removal, FeedbackSendAdapter.KIND, FeedbackSendAction.RETRACT),
+                        tuple(join, SlackChannelJoinActions.KIND, null));
     }
 
     @Test
     void shouldListTheMarkedSendsInPagesWhileTheBarrierIsUp() {
         raise();
-        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID pending = live(SlackChannelJoinActions.KIND, "PENDING");
         // A send that the barrier did not mark is not listed.
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload, max_attempts,
@@ -179,7 +185,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 VALUES (gen_random_uuid(), 'FILE_ISSUE', 'lane:unmarked', 'key:unmarked', 'delivery:unmarked',
                   'ADMITTED', '{}'::jsonb, 3, now(), clock_timestamp(), now(), 'PRESENT', 'NOTHING')
                 """);
-        UUID unproven = ended(ActionKind.SLACK_JOIN, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
+        UUID unproven = ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
 
         RestoreBarrierDTO first = get(null, 1);
 
@@ -197,7 +203,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                         RestoreSendDTO::kind,
                         RestoreSendDTO::outcome,
                         RestoreSendDTO::workspaceSlug)
-                .containsExactly(tuple(pending, ActionKind.SLACK_JOIN, Outcome.PENDING, team.getWorkspaceSlug()));
+                .containsExactly(tuple(pending, SlackChannelJoinActions.KIND, Outcome.PENDING, team.getWorkspaceSlug()));
         assertThat(first.sends().nextCursor()).isNotNull();
 
         RestoreBarrierDTO second = get(first.sends().nextCursor(), 1);
@@ -209,9 +215,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldStopEachPendingCheckOnceAndLiftTheBarrierWhenNoneIsLeft() {
         raise();
-        UUID first = live(ActionKind.SLACK_JOIN, "PENDING");
-        UUID second = live(ActionKind.SLACK_JOIN, "PENDING");
-        UUID absent = live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID first = live(SlackChannelJoinActions.KIND, "PENDING");
+        UUID second = live(SlackChannelJoinActions.KIND, "PENDING");
+        UUID absent = live(SlackChannelJoinActions.KIND, "ABSENT");
         Instant heldSince = heldSince();
 
         RestoreChecksStoppedDTO stopped = stop();
@@ -245,9 +251,9 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldCommitTheNewHoldWithAnAuditOfTheSendsItMarked() {
         raise();
-        UUID stopped = live(ActionKind.SLACK_JOIN, "PENDING");
-        UUID first = live(ActionKind.SLACK_JOIN, "ABSENT");
-        UUID second = live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID stopped = live(SlackChannelJoinActions.KIND, "PENDING");
+        UUID first = live(SlackChannelJoinActions.KIND, "ABSENT");
+        UUID second = live(SlackChannelJoinActions.KIND, "ABSENT");
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(1, 0));
         var lifted = get(null, 200);
         hold(lifted)
@@ -280,7 +286,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldRejectAMissingActiveOrChangedHoldWithoutWriting() {
         raise();
-        UUID send = live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID send = live(SlackChannelJoinActions.KIND, "ABSENT");
         var active = get(null, 200);
         hold(active).expectStatus().isEqualTo(409).expectBody(Void.class);
         assertThat(get(null, 200)).isEqualTo(active);
@@ -349,7 +355,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldRequireAnInstanceAdminWithARecentSignInToHoldSends() {
         raise();
-        live(ActionKind.SLACK_JOIN, "ABSENT");
+        live(SlackChannelJoinActions.KIND, "ABSENT");
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
         var lifted = get(null, 200);
         long workspaceAdmin =
@@ -391,7 +397,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldRollBackTheRaiseAndItsMarksWhenTheAuditInsertFails() {
         raise();
-        UUID send = live(ActionKind.SLACK_JOIN, "ABSENT");
+        UUID send = live(SlackChannelJoinActions.KIND, "ABSENT");
         jdbc.update("UPDATE restore_barrier SET lifted_at = clock_timestamp(), lift_counts = '{}'::jsonb");
         var lifted = get(null, 200);
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -467,7 +473,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldLeaveACheckUnderALiveAttemptLeasePending() {
         raise();
-        UUID executing = live(ActionKind.SLACK_JOIN, "PENDING", "EXECUTING");
+        UUID executing = live(SlackChannelJoinActions.KIND, "PENDING", "EXECUTING");
 
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 1));
 
@@ -479,7 +485,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldWriteNoAuditRowForAStopWithNoCheckToEnd() {
         raise();
-        live(ActionKind.SLACK_JOIN, "ABSENT");
+        live(SlackChannelJoinActions.KIND, "ABSENT");
 
         assertThat(stop()).isEqualTo(new RestoreChecksStoppedDTO(0, 0));
 
@@ -492,7 +498,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         stopConflict(Instant.parse("2026-01-01T00:00:00Z"));
         raise();
         Instant read = heldSince();
-        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID pending = live(SlackChannelJoinActions.KIND, "PENDING");
         // A later restore raises the barrier again and marks the send anew.
         jdbc.update("UPDATE restore_barrier SET held_since = clock_timestamp()");
         jdbc.update("UPDATE agent_action SET restore_barrier_at = (SELECT held_since FROM restore_barrier)");
@@ -511,7 +517,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldNameTheBarrierByTheHeldSinceStringAsRead() {
         jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, '2026-12-01T10:00:00.123456Z')");
-        UUID pending = live(ActionKind.SLACK_JOIN, "PENDING");
+        UUID pending = live(SlackChannelJoinActions.KIND, "PENDING");
         String read = "2026-12-01T10:00:00.123456Z";
         webTestClient
                 .get()
@@ -544,7 +550,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                 Long.class,
                 team.getId()));
         UUID notice = live(
-                ActionKind.SLACK_CONSENT,
+                SlackMessageAdapter.CONSENT,
                 "PENDING",
                 "ADMITTED",
                 team.getId(),
@@ -568,7 +574,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldSayThatSomeSendsAreNoLongerListedAfterTheyWereDeleted() {
         raise();
-        ended(ActionKind.SLACK_JOIN, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
+        ended(SlackChannelJoinActions.KIND, team.getId(), "UNCERTAIN", "RESTORE_UNPROVEN", "UNPROVEN");
         jdbc.update("UPDATE restore_barrier SET lifted_at = now(), lift_counts = '{\"UNPROVEN\": 2}'::jsonb");
 
         RestoreBarrierDTO barrier = get(null, 200);

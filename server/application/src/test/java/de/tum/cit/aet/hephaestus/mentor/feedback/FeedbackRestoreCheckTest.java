@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,7 +13,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
@@ -45,7 +46,7 @@ class FeedbackRestoreCheckTest {
     private final ActionCheck action = new ActionCheck(
             UUID.randomUUID(),
             WS,
-            ActionKind.WORK_COMMENT,
+            FeedbackSendAdapter.KIND,
             "feedback:" + feedbackId + ":1:POST",
             KEY,
             JsonNodeFactory.instance.objectNode(),
@@ -104,7 +105,7 @@ class FeedbackRestoreCheckTest {
         var reconciling = new ActionCheck(
                 action.id(),
                 WS,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 action.idempotencyKey(),
                 KEY,
                 JsonNodeFactory.instance

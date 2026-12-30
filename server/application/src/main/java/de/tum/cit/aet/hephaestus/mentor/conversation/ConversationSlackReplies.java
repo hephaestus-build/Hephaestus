@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -316,7 +317,7 @@ public class ConversationSlackReplies {
             @Nullable Instant expiresAt) {
         revisions.enqueueAgain(
                 new ActionRequest(
-                        ActionKind.SLACK_POST,
+                        SlackMessageAdapter.POST,
                         workspaceId,
                         key,
                         key,
@@ -346,7 +347,7 @@ public class ConversationSlackReplies {
     private ActionRequest request(
             long workspaceId, long accountId, String key, String deliveryKey, Payload payload, Instant sourceTime) {
         return new ActionRequest(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 workspaceId,
                 key,
                 key,

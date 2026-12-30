@@ -1,5 +1,15 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+
+import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
+
+import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -103,7 +113,7 @@ class WaitingWorkTest extends BaseUnitTest {
     void shouldPermitOnlyOneFurtherPostOfAnAnswerAfterCompleteHistory(
             MessageRule.SlackRetry retry, boolean restored, Answer answer, String expected) {
         var message = new MessageRule.Message(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 Wanted.PRESENT,
                 2,
                 MAX_ATTEMPTS,
@@ -122,7 +132,7 @@ class WaitingWorkTest extends BaseUnitTest {
     @Test
     void shouldConfirmAnAnswerThatSucceedsAfterTheUpgrade() {
         var attempt = new MessageRule.Message(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 Wanted.PRESENT,
                 3,
                 3,
@@ -141,7 +151,7 @@ class WaitingWorkTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheFirstSlackPostUnconfirmedWhenTheLastReadIsEmpty() {
-        var read = message(ActionKind.SLACK_POST, MAX_ATTEMPTS, Mark.EARLIER);
+        var read = message(SlackMessageAdapter.POST, MAX_ATTEMPTS, Mark.EARLIER);
         assertThat(MessageRule.after(read, new ActionResult.Absent(WAIT, true)))
                 .isEqualTo(new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN));
     }
@@ -151,7 +161,7 @@ class WaitingWorkTest extends BaseUnitTest {
     void shouldKeepTheFirstSlackPostUnconfirmedWhenTheRepeatStops(ActionStopReason reason) {
         boolean marked = reason == ActionStopReason.REJECTED || reason == ActionStopReason.LEASE_LOST_AFTER_WRITE;
         var retry = new MessageRule.Message(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 reason == ActionStopReason.WITHDRAWN ? Wanted.NOT_SENT : Wanted.PRESENT,
                 MAX_ATTEMPTS,
                 MAX_ATTEMPTS,
@@ -194,7 +204,7 @@ class WaitingWorkTest extends BaseUnitTest {
             3, NOW,     REREAD,       check read
             """)
     void shouldLeaveAnUnconfirmedMessageToItsRestoreCheck(int attempts, Mark mark, Answer answer, String expected) {
-        var pending = message(ActionKind.FILE_ISSUE, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
+        var pending = message(IssueActions.KIND, Wanted.PRESENT, attempts, mark, null, null, Restore.PENDING);
 
         assertThat(shown(MessageRule.after(pending, answer.result()))).isEqualTo(expected);
     }
@@ -268,12 +278,12 @@ class WaitingWorkTest extends BaseUnitTest {
 
     @Test
     void shouldLimitWhichKindsCanWriteAgainAfterACompleteRead() {
-        var sentAgain = Arrays.stream(ActionKind.values())
+        var sentAgain = ActionTestSupport.KINDS.stream()
                 .filter(kind -> Arrays.stream(Answer.values())
                         .map(answer -> MessageRule.after(message(kind, 2, Mark.EARLIER), answer.result()))
                         .anyMatch(step -> step instanceof Step.Wait wait && !wait.keepsMark()));
 
-        assertThat(sentAgain).containsExactlyInAnyOrder(ActionKind.SLACK_POST, ActionKind.SLACK_JOIN);
+        assertThat(sentAgain).containsExactlyInAnyOrder(SlackMessageAdapter.POST, SlackChannelJoinActions.KIND);
     }
 
     /**
@@ -353,7 +363,7 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(Answer.class)
     void shouldEndAWithdrawnMessageWhateverItsAttemptReports(Answer answer) {
-        var withdrawn = message(ActionKind.FILE_ISSUE, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
+        var withdrawn = message(IssueActions.KIND, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
 
         assertThat(MessageRule.after(withdrawn, answer.result()))
                 .isEqualTo(
@@ -516,10 +526,10 @@ class WaitingWorkTest extends BaseUnitTest {
      * behind services stands here with a copy of them, so a fault in that adapter does not show here.
      */
     private static final List<Work> WORK = Stream.of(
-                    new Sent(ActionKind.EMAIL, "email:<notice>:<address>")
+                    new Sent(EmailAdapter.KIND, "email:<notice>:<address>")
                             .lost(0, "UNCERTAIN LEASE_LOST_AFTER_WRITE")
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.FILE_ISSUE, "issue:<marker>")
+                    new Sent(IssueActions.KIND, "issue:<marker>")
                             // A read that finds nothing proves nothing, so the next attempt reads again.
                             .notFound(new ActionResult.Reread(WAIT))
                             .lost(0, UNCONFIRMED)
@@ -529,7 +539,7 @@ class WaitingWorkTest extends BaseUnitTest {
                             .notFound(new ActionResult.Done(null))
                             .lost(0, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ActionKind.REVIEW_COMMAND_REPLY, "review-command:<workspace>:<provider>:<command>")
+                    new Sent(ReviewCommandReplyAdapter.KIND, "review-command:<workspace>:<provider>:<command>")
                             .through(AnswersOnTheWork::new)
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), "CANCELLED WITHDRAWN"),
@@ -541,24 +551,24 @@ class WaitingWorkTest extends BaseUnitTest {
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Done(null), COMPLETED),
-                    new Sent(ActionKind.WORK_THREAD, "<thread>:<generation>:<RESOLVE or REOPEN>")
+                    new Sent(ThreadMessageAdapter.KIND, "<thread>:<generation>:<RESOLVE or REOPEN>")
                             .repeats()
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_POST, "slack:<team>:<channel>:<question>")
+                    new Sent(SlackMessageAdapter.POST, "slack:<team>:<channel>:<question>")
                             .notFound(new ActionResult.Absent(WAIT, true))
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_NOTICE, "slack_notice:<workspace>:<source>")
+                    new Sent(SlackMessageAdapter.NOTICE, "slack_notice:<workspace>:<source>")
                             .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_JOIN, "slack_join:<workspace>:<channel>:<request>")
+                    new Sent(SlackChannelJoinActions.KIND, "slack_join:<workspace>:<channel>:<request>")
                             .repeats()
                             .notFound(new ActionResult.Absent(Duration.ZERO, true))
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.SLACK_CONSENT, "slack_consent:<workspace>:<request>")
+                    new Sent(SlackMessageAdapter.CONSENT, "slack_consent:<workspace>:<request>")
                             .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))
@@ -569,8 +579,8 @@ class WaitingWorkTest extends BaseUnitTest {
     void shouldHaveOneRowForEachKindOfMessage() {
         assertThat(WORK)
                 .extracting(Work::name)
-                .containsAll(Arrays.stream(ActionKind.values())
-                        .filter(kind -> kind != ActionKind.WORK_COMMENT)
+                .containsAll(ActionTestSupport.KINDS.stream()
+                        .filter(kind -> !kind.equals(FeedbackSendAdapter.KIND))
                         .map(ActionKind::name)
                         .toList())
                 .contains("WORK_COMMENT POST", "WORK_COMMENT EDIT", "WORK_COMMENT RETRACT")
@@ -671,7 +681,7 @@ class WaitingWorkTest extends BaseUnitTest {
 
         /** A comment on the work. */
         Sent(FeedbackSendAction operation, String key) {
-            this(ActionKind.WORK_COMMENT, operation, key);
+            this(FeedbackSendAdapter.KIND, operation, key);
         }
 
         private Sent(ActionKind kind, @Nullable FeedbackSendAction operation, String key) {
