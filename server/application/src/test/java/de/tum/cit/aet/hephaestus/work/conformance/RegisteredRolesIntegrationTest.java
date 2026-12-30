@@ -35,6 +35,11 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         var deliveries =
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
         var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
+        var work = discoverSuites(ToolWorkContract.class, "de.tum.cit.aet.hephaestus");
+        assertThat(work)
+                .as("one contract of the work API for each tool")
+                .extracting(ToolWorkContract::kind)
+                .containsExactlyInAnyOrderElementsOf(registry.registeredKinds());
         assertThat(registry.registeredKinds())
                 .containsExactlyInAnyOrderElementsOf(
                         suites.stream().map(suite -> suite.manifest().kind()).toList());
