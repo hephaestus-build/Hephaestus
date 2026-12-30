@@ -3,6 +3,7 @@ import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { type Actor, GitLabAvatar } from "./Identity";
 import { GitLabLineRange, type Selection } from "./LineRange";
@@ -52,9 +53,11 @@ export function GitLabNote({ note, register }: { note: Note; register: Register 
 								{author && (
 									<>
 										<bdi className={css.strong}>{author.name}</bdi>
-										<bdi className={css.subtle} dir="ltr">
-											@{author.handle}
-										</bdi>
+										{hasText(author.handle) && (
+											<bdi className={css.subtle} dir="ltr">
+												@{author.handle}
+											</bdi>
+										)}
 									</>
 								)}
 								{(at !== undefined || age !== undefined) && (

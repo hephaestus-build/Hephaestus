@@ -892,6 +892,16 @@
 	align-items: center;
 	gap: var(--gl-space-3);
 }
+.sidebar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--gl-space-5);
+}
+.sidebar > * + * {
+	padding-block-start: var(--gl-space-5);
+	border-block-start: 1px solid var(--gl-border);
+}
 .reviewers.dense {
 	inline-size: 100%;
 	container-type: inline-size;

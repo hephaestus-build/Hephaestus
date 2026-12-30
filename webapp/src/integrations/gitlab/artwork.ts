@@ -19,6 +19,7 @@ import {
 	kinds,
 	discussion,
 } from "@/integrations/gitlab/components/states";
+import { hasSidebar } from "@/integrations/gitlab/components/work-sidebar";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import type { NativeProps } from "@/integrations/native";
@@ -116,6 +117,10 @@ const WorkContent = lazy(async () => {
 	const content = await import("./components/WorkContent");
 	return { default: content.WorkContent };
 });
+const WorkSidebar = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkSidebar };
+});
 
 export const adapter = {
 	workDetail({ gitlab }, level) {
@@ -128,6 +133,9 @@ export const adapter = {
 			work: gitlab.work,
 			content: (afterSummary) =>
 				createElement(WorkContent, { detail: gitlab, level, afterSummary }),
+			sidebar: hasSidebar(gitlab)
+				? createElement(WorkSidebar, { detail: gitlab, level })
+				: undefined,
 		};
 	},
 	...integration,
