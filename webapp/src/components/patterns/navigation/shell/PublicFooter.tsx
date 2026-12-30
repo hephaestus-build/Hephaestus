@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 
-import { GitHubIcon } from "@/components/icons/brand";
 import { InlineLink, OutboundMark } from "@/components/ui/inline-link";
 import { docUrl } from "@/lib/docs-url";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { releaseNotesUrl, REPOSITORY_URL } from "@/lib/source-links";
+import { projectHost } from "@/runtime/tool-navigation";
 
 export interface PublicFooterProps {
 	/** Whether this server publishes the Statistics page. */
@@ -35,8 +35,8 @@ export function PublicFooter({ showPublicUsage = false }: PublicFooterProps) {
 						tone="muted"
 						render={<a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" />}
 					>
-						<GitHubIcon className="me-1.5 inline size-4 align-text-bottom" />
-						GitHub
+						<projectHost.mark aria-hidden className="me-1.5 inline size-4 align-text-bottom" />
+						{projectHost.name}
 						<OutboundMark />
 					</InlineLink>
 				</nav>

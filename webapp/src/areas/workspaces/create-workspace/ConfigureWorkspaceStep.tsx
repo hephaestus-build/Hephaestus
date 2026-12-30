@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from "react";
 
-import { GitLabIcon } from "@/components/icons/brand";
+import { Mark as GitLabIcon } from "@/integrations/gitlab/components/Mark";
 import { GroupIcon } from "@/integrations/gitlab/scope";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";

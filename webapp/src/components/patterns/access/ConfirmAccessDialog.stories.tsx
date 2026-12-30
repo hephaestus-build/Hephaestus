@@ -1,9 +1,9 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { expectSettledVisible } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
+import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 import { ConfirmAccessDialog } from "./ConfirmAccessDialog";
 
 const gitlab = {

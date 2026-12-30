@@ -1,5 +1,7 @@
 import { type HistoryState, linkOptions } from "@tanstack/react-router";
 
+import { privacySettings, reviewKeywords, toolNames } from "@/runtime/tool-navigation";
+
 /**
  * The sections of the settings dialog, in groups. Each id ends the address of its section, which
  * sign-in, emails and posted comments return to, so it stays when a label changes.
@@ -31,7 +33,7 @@ export const SETTINGS = {
 	"connected-accounts": {
 		section: "account",
 		label: "Connected accounts",
-		keywords: ["GitHub", "GitLab", "Slack", "sign-in", "login", "password"],
+		keywords: [...toolNames, "sign-in", "login", "password"],
 	},
 	workspaces: { section: "account", label: "Workspaces", keywords: ["leave a workspace"] },
 	export: {
@@ -61,16 +63,11 @@ export const SETTINGS = {
 	"practice-feedback": {
 		section: "ai",
 		label: "Comments on your work",
-		keywords: ["practice feedback", "pull requests", "merge requests"],
+		keywords: ["practice feedback", ...reviewKeywords],
 	},
 	"browser-assistant": { section: "ai", label: "Browser assistant", keywords: ["agent"] },
 	"public-activity": { section: "privacy", label: "Public activity", keywords: ["visitors"] },
-	slack: { section: "privacy", label: "Slack messages", keywords: ["channels"] },
-	"product-feedback": {
-		section: "privacy",
-		label: "Public GitHub issues",
-		keywords: ["product feedback", "reports", "mention"],
-	},
+	...privacySettings,
 	research: { section: "privacy", label: "Research", keywords: ["study", "consent"] },
 	operator: { section: "privacy", label: "This server", keywords: ["employer", "who runs it"] },
 } as const satisfies Record<

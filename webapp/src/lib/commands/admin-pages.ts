@@ -1,5 +1,7 @@
 import { linkOptions } from "@tanstack/react-router";
 
+import { installations, toolNames } from "@/runtime/tool-navigation";
+
 import type { NavigationEntry } from "./navigation-entry";
 
 /** What only the admins of a workspace run, under the heading Admin. */
@@ -86,7 +88,7 @@ export function workspaceAdminEntries({
 				{
 					id: "integrations",
 					link: integrations,
-					keywords: ["connections", "GitHub", "GitLab", "Slack", "Outline"],
+					keywords: ["connections", ...toolNames],
 				},
 			],
 		},
@@ -156,9 +158,9 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 			pages: [
 				{ id: "instance-workspaces", tab: "All workspaces", link: workspaces },
 				{
-					id: "github-installations",
-					tab: "GitHub installations",
-					link: linkOptions({ to: "/admin/github-installations", search }),
+					id: installations.id,
+					tab: installations.tab,
+					link: installations.link(chromeWorkspace),
 				},
 				{
 					id: "instance-failed-events",

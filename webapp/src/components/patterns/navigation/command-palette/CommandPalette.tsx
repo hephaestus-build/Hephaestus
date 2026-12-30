@@ -28,7 +28,6 @@ import {
 import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { GitHubIcon } from "@/components/icons/brand";
 import {
 	MentoringIcon,
 	PracticeIcon,
@@ -36,6 +35,7 @@ import {
 	ReviewIcon,
 } from "@/components/icons/concept-icons";
 import { pageIcons } from "@/components/patterns/navigation/page-icons";
+import type { Glyph } from "@/components/patterns/status/status-def";
 import {
 	Command as CommandRoot,
 	CommandDialog,
@@ -54,6 +54,7 @@ import {
 import { COMMAND_GROUPS, type Command } from "@/lib/commands/command-list";
 import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 import { andList } from "@/lib/text";
+import { installations } from "@/runtime/tool-navigation";
 
 import {
 	DATA_PAGE_GROUPS,
@@ -63,7 +64,7 @@ import {
 } from "./palette-pages";
 
 /** The sidebar's icon for the same page, so that a page looks the same in both. */
-const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
+const ICONS: Record<string, LucideIcon | Glyph> = {
 	...pageIcons,
 	"practice-setup": ListChecks,
 	"create-practice": Plus,
@@ -77,7 +78,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"workspace-ai-usage": CircleDollarSign,
 	"member-onboarding": Handshake,
 	"workspace-audit-log": ScrollText,
-	"github-installations": GitHubIcon,
+	[installations.id]: installations.mark,
 	"instance-failed-events": Inbox,
 	"person-data": PrivacyIcon,
 	"instance-ai-usage": CircleDollarSign,
