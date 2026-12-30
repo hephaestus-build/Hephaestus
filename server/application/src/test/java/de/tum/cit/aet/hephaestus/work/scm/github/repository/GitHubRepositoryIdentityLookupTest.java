@@ -13,8 +13,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -39,6 +39,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
+    private static final ConnectionFencingToken GRANT =
+            gitHubToken(7L, "https://github.com").fencingToken();
     private static final long WORKSPACE_ID = 41L;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
@@ -49,10 +51,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     private GitHubRepositoryIdentityLookup lookup(@Nullable String serverUrl, String answer) {
         // Shared by every case; a refused case never reaches some of them.
         var connection = gitHubToken(7L, serverUrl == null ? "https://github.com" : serverUrl);
-        lenient().when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(connection));
-        lenient()
-                .when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB))
-                .thenReturn(true);
+        lenient().when(connections.findForRequests(WORKSPACE_ID, 7L)).thenReturn(Optional.of(connection));
+        lenient().when(connections.hasToken(WORKSPACE_ID, 7L)).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
         lenient()
                 .when(clients.forConnection(eq(WORKSPACE_ID), eq(connection.fencingToken()), any()))
@@ -67,7 +67,7 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                   "nameWithOwner":"Shared-Org/Private-Repository","isPrivate":true}}}
                 """);
 
-        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, "shared-org/private-repository"))
                 .contains(new RepositoryIdentity(2_147_483_647L, "Shared-Org/Private-Repository"));
         assertThat(requests).hasValue(1);
         // Only the connection whose server was checked is asked, so the scope is not resolved again.
@@ -100,7 +100,7 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 """
             })
     void shouldConfirmNothingFromARefusedPartialOrIncompleteAnswer(String answer) {
-        assertThat(lookup(null, answer).resolve(WORKSPACE_ID, "shared-org/private-repository"))
+        assertThat(lookup(null, answer).resolve(WORKSPACE_ID, GRANT, "shared-org/private-repository"))
                 .isEmpty();
         assertThat(requests).hasValue(1);
     }
@@ -111,9 +111,9 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
 
-        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, "shared-org/private-repository"))
                 .isEmpty();
-        verify(connections, never()).hasToken(anyLong(), any());
+        verify(connections, never()).hasToken(anyLong(), anyLong());
         verifyNoInteractions(clients);
     }
 
@@ -122,9 +122,9 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         var lookup = lookup(null, """
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
-        when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(false);
+        when(connections.hasToken(WORKSPACE_ID, 7L)).thenReturn(false);
 
-        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, "shared-org/private-repository"))
                 .isEmpty();
         verifyNoInteractions(clients);
     }
@@ -132,9 +132,9 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     @Test
     void shouldAskNothingForAWorkspaceThatGitHubGrantsItsRepositoriesThroughAnApp() {
         var lookup = lookup(null, "{}");
-        when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(gitHubApp(7L, 5L)));
+        when(connections.findForRequests(WORKSPACE_ID, 7L)).thenReturn(Optional.of(gitHubApp(7L, 5L)));
 
-        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, "shared-org/private-repository"))
                 .isEmpty();
         verifyNoInteractions(clients);
     }
@@ -145,7 +145,7 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
 
-        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org")).isEmpty();
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, "shared-org")).isEmpty();
         verifyNoInteractions(connections);
         verifyNoInteractions(clients);
     }

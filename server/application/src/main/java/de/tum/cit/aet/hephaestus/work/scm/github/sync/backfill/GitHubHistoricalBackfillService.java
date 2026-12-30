@@ -371,7 +371,8 @@ public class GitHubHistoricalBackfillService {
         int remainingPoints = graphQlClientProvider.getRateLimitRemaining(scopeId);
         if (remainingPoints < backfillProps.rateLimitThreshold()) {
             log.debug(
-                    "Skipping backfill for scope: reason=rateLimitLow, scopeId={}, remaining={}, threshold={}, resetsAt={}",
+                    "Skipping backfill for scope: reason=rateLimitLow, scopeId={}, remaining={}, threshold={},"
+                            + " resetsAt={}",
                     scopeId,
                     remainingPoints,
                     backfillProps.rateLimitThreshold(),
@@ -494,8 +495,9 @@ public class GitHubHistoricalBackfillService {
                     syncProperties.backfillGraphqlTimeout().toSeconds());
         } else {
             log.info(
-                    "Resuming backfill: repo={}, issueCheckpoint=#{}, issueHighWaterMark=#{}, "
-                            + "pullRequestCheckpoint=#{}, pullRequestHighWaterMark=#{}, pullRequestPageSize={}, timeout={}s",
+                    "Resuming backfill: repo={}, issueCheckpoint=#{}, issueHighWaterMark=#{},"
+                            + " pullRequestCheckpoint=#{}, pullRequestHighWaterMark=#{}, pullRequestPageSize={},"
+                            + " timeout={}s",
                     safeRepoName,
                     target.issueBackfillCheckpoint(),
                     target.issueBackfillHighWaterMark(),
@@ -508,7 +510,8 @@ public class GitHubHistoricalBackfillService {
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
         // Use longer timeout for backfill - responses include embedded reviews/threads/comments
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.backfillGraphqlTimeout());
+        HttpGraphQlClient client = graphQlClientProvider.forConnection(
+                scopeId, grant.connection(), syncProperties.backfillGraphqlTimeout());
 
         // Backfill issues using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
         BackfillBatchResult issueResult = backfillIssues(
@@ -729,7 +732,8 @@ public class GitHubHistoricalBackfillService {
                         && reportedTotalCount > 0
                         && totalIssuesSynced < reportedTotalCount) {
                     log.info(
-                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={}, totalCount={}, repo={}, entity=issues",
+                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={},"
+                                    + " totalCount={}, repo={}, entity=issues",
                             totalIssuesSynced,
                             reportedTotalCount,
                             sanitizeForLog(repoNameForLog));
@@ -780,7 +784,8 @@ public class GitHubHistoricalBackfillService {
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
                 // Progress is preserved: cursor was saved in the last successful transaction.
                 log.warn(
-                        "Error during issues backfill, will retry after cooldown: repo={}, page={}, synced={}, error={}",
+                        "Error during issues backfill, will retry after cooldown: repo={}, page={}, synced={},"
+                                + " error={}",
                         sanitizeForLog(repoNameForLog),
                         pageCount,
                         totalIssuesSynced,
@@ -925,7 +930,8 @@ public class GitHubHistoricalBackfillService {
                 // nodes and the existing isEmpty() check above breaks out cleanly.
                 if (!hasMore && nextCursor != null && reportedTotalCount > 0 && totalPRsSynced < reportedTotalCount) {
                     log.info(
-                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={}, totalCount={}, repo={}, entity=pullRequests",
+                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={},"
+                                    + " totalCount={}, repo={}, entity=pullRequests",
                             totalPRsSynced,
                             reportedTotalCount,
                             sanitizeForLog(repoNameForLog));
@@ -986,7 +992,8 @@ public class GitHubHistoricalBackfillService {
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
                 // Progress is preserved: cursor was saved in the last successful transaction.
                 log.warn(
-                        "Error during pull requests backfill, will retry after cooldown: repo={}, page={}, synced={}, failures={}, error={}",
+                        "Error during pull requests backfill, will retry after cooldown: repo={}, page={}, synced={},"
+                                + " failures={}, error={}",
                         sanitizeForLog(repoNameForLog),
                         pageCount,
                         totalPRsSynced,
@@ -1016,7 +1023,8 @@ public class GitHubHistoricalBackfillService {
                 // Check for interrupt (e.g., during application shutdown)
                 if (Thread.interrupted()) {
                     log.info(
-                            "Review pagination interrupted (shutdown requested): repo={}, processed={}/{}, preserving interrupt status",
+                            "Review pagination interrupted (shutdown requested): repo={}, processed={}/{}, preserving"
+                                    + " interrupt status",
                             sanitizeForLog(repoNameForLog),
                             processedPrs,
                             allPrsNeedingReviewPagination.size());
@@ -1087,7 +1095,8 @@ public class GitHubHistoricalBackfillService {
 
         if (totalPRsSynced > 0) {
             log.debug(
-                    "Backfill PRs batch complete: repo={}, prs={}, reviews={}, reviewComments={}, comments={}, numberRange=[#{}..#{}], prsWithReviewPagination={}",
+                    "Backfill PRs batch complete: repo={}, prs={}, reviews={}, reviewComments={}, comments={},"
+                            + " numberRange=[#{}..#{}], prsWithReviewPagination={}",
                     sanitizeForLog(repoNameForLog),
                     totalPRsSynced,
                     totalReviewsSynced,
@@ -1378,7 +1387,7 @@ public class GitHubHistoricalBackfillService {
 
     /** Repairs ledger gaps and reopens provider-confirmed gaps through the existing admin backfill action. */
     public void repairCompletedRepositories(long workspaceId, SyncExecutionHandle handle) {
-        for (SyncTarget target : syncTargetProvider.getSyncTargetsForScope(workspaceId)) {
+        for (SyncTarget target : syncTargetProvider.getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)) {
             if (handle.isCancellationRequested()) return;
             try {
                 if (!syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) {

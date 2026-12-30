@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -14,6 +16,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
+    private static final ConnectionFencingToken GRANT = new ConnectionFencingToken(7L, IntegrationKind.GITLAB, 0L, 0L);
     private static final long WORKSPACE_ID = 42L;
     private static final String PATH = "shared-org/private-project";
 
@@ -24,31 +27,31 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
 
     @Test
     void shouldResolveTheProjectWithTheAccessOfTheWorkspace() {
-        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenReturn(access);
+        when(gitlab.ofWorkspace(WORKSPACE_ID, GRANT)).thenReturn(access);
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(PATH);
         when(projects.fetchProject(access, PATH)).thenReturn(Optional.of(project));
 
-        assertThat(lookup.resolve(WORKSPACE_ID, PATH)).contains(new RepositoryIdentity(7101L, PATH));
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, PATH)).contains(new RepositoryIdentity(7101L, PATH));
     }
 
     @Test
     void shouldAskNothingWithoutAStoredToken() {
-        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenThrow(new IllegalStateException("no stored token"));
+        when(gitlab.ofWorkspace(WORKSPACE_ID, GRANT)).thenThrow(new IllegalStateException("no stored token"));
 
-        assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, PATH)).isEmpty();
         verifyNoInteractions(projects);
     }
 
     @Test
     void shouldConfirmNothingWhenGitLabNamesNoPath() {
-        when(gitlab.ofWorkspace(WORKSPACE_ID)).thenReturn(access);
+        when(gitlab.ofWorkspace(WORKSPACE_ID, GRANT)).thenReturn(access);
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         lenient().when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(null);
         when(projects.fetchProject(access, PATH)).thenReturn(Optional.of(project));
 
-        assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
+        assertThat(lookup.resolve(WORKSPACE_ID, GRANT, PATH)).isEmpty();
     }
 }

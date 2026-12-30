@@ -21,6 +21,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
@@ -81,7 +81,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     private RepositoryRepository repositoryRepository;
 
     @Mock
-    private WorkspaceActorSelector actorSelector;
+    private RepositorySources repositorySources;
 
     @Mock
     private GitLabIssueSyncService issueSyncService;
@@ -113,9 +113,11 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         repository.setId(42L);
         repository.setNameWithOwner(REPO);
         originalPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
-        lenient().when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(20L));
         lenient()
-                .when(repositoryRepository.findByNameWithOwnerAndProviderId(REPO, 20L))
+                .when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(20L));
+        lenient()
+                .when(repositoryRepository.findByNativeIdAndProviderId(1L, 20L))
                 .thenReturn(Optional.of(repository));
 
         lenient()
@@ -130,7 +132,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return new GitLabHistoricalBackfillService(
                 syncTargetProvider,
                 repositoryRepository,
-                actorSelector,
+                repositorySources,
                 issueSyncService,
                 mrSync,
                 new SyncSchedulerProperties(
@@ -147,7 +149,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
     @Test
     void shouldWarnInsteadOfReadingAnotherInstanceWhenThereIsNoConnectedProvider() {
-        when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.empty());
+        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
         service.repairCompletedRepositories(SCOPE_ID, handle);
         verify(handle).reportWarnings();
         verify(ledger, never()).reconcileRepository(anyLong(), anyLong());
@@ -241,6 +243,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var good = SyncTargetTestBuilder.syncTarget()
                 .id(8L)
                 .scopeId(SCOPE_ID)
+                .nativeId(2L)
                 .repositoryNameWithOwner("acme/other")
                 .pullRequestBackfillHighWaterMark(1000)
                 .pullRequestBackfillCheckpoint(0)
@@ -250,8 +253,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         other.setId(43L);
         other.setNameWithOwner("acme/other");
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/other", 20L))
-                .thenReturn(Optional.of(other));
+        when(repositoryRepository.findByNativeIdAndProviderId(2L, 20L)).thenReturn(Optional.of(other));
         when(ledger.reconcileRepository(SCOPE_ID, 42L)).thenThrow(new IllegalStateException("Database unavailable"));
         when(mergeRequests.countMergeRequests(SCOPE_ID, "acme/other")).thenReturn(100);
         when(pullRequests.countStoredByRepositoryId(43L)).thenReturn(100L);
@@ -267,7 +269,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         repository.setId(42L);
         repository.setNameWithOwner(REPO);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, SYNC_TARGET_ID);
-        when(repositoryRepository.findByNameWithOwnerAndProviderId(REPO, 20L)).thenReturn(Optional.of(repository));
+        when(repositoryRepository.findByNativeIdAndProviderId(1L, 20L)).thenReturn(Optional.of(repository));
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new SyncSession(
                         SCOPE_ID,
@@ -277,7 +279,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                         null,
                         null,
                         targets,
-                        new SyncContext(SCOPE_ID, "acme", "Acme", null))));
+                        new SyncContext(SCOPE_ID, "acme", "Acme", null),
+                        1L)));
         service = service(mergeRequests);
     }
 
@@ -392,7 +395,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 null,
                 null,
                 List.of(replacement),
-                session().syncContext());
+                session().syncContext(),
+                1L);
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(replacementSession));
 
@@ -520,7 +524,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
 
         verify(ledger).reconcileRepository(SCOPE_ID, 42L);
         verify(syncTargetProvider, never()).isRepositoryUnavailable(SCOPE_ID, 8L);
-        verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId("acme/other", 20L);
+        verify(repositoryRepository, never()).findByNativeIdAndProviderId(2L, 20L);
     }
 
     private void firstRepositoryCompleted() {
@@ -538,6 +542,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         var otherTarget = SyncTargetTestBuilder.syncTarget()
                 .id(8L)
                 .scopeId(SCOPE_ID)
+                .nativeId(2L)
                 .repositoryNameWithOwner("acme/other")
                 .lastIssuesSyncedAt(Instant.now())
                 .issueBackfillHighWaterMark(500)
@@ -552,7 +557,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 null,
                 null,
                 List.of(target(), otherTarget),
-                session().syncContext());
+                session().syncContext(),
+                1L);
         when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(twoTargets));
     }
@@ -563,8 +569,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         other.setId(43L);
         other.setNameWithOwner("acme/other");
         var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/other", 20L))
-                .thenReturn(Optional.of(other));
+        when(repositoryRepository.findByNativeIdAndProviderId(2L, 20L)).thenReturn(Optional.of(other));
         return permit;
     }
 
@@ -585,7 +590,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
                 null,
                 null,
                 List.of(target()),
-                new SyncContext(SCOPE_ID, "acme", "Acme", null));
+                new SyncContext(SCOPE_ID, "acme", "Acme", null),
+                1L);
     }
 
     /** A target past initial sync with issue backfill still pending — the only shape that backfills. */

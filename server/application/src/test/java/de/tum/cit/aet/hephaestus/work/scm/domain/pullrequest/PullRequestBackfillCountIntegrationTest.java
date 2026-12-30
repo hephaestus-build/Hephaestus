@@ -7,6 +7,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyBypass;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -20,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubBackfillRepair;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -67,8 +68,9 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
     void shouldInspectACompletedRepositoryWhenTheCallersBypassStaysOnItsThread() throws Exception {
         Repository repository = repository();
         pullRequest(repository);
-        var actors = mock(WorkspaceActorSelector.class);
-        when(actors.connectedProviderId(SCOPE_ID)).thenReturn(Optional.ofNullable(repository.getProviderId()));
+        var repositorySources = mock(RepositorySources.class);
+        when(repositorySources.providerId(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(Optional.ofNullable(repository.getProviderId()));
         var repair = new GitHubBackfillRepair(
                 repositories,
                 pullRequests,
@@ -83,9 +85,11 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
                         10),
                 mock(BackfillRestartProvider.class),
                 mock(ActivityLedgerRepair.class),
-                actors,
+                repositorySources,
+                mock(),
                 mock(GitHubIssueCommentSyncService.class));
         var target = SyncTargetTestBuilder.syncTarget()
+                .nativeId(repository.getNativeId())
                 .id(1L)
                 .scopeId(SCOPE_ID)
                 .repositoryNameWithOwner(repository.getNameWithOwner())

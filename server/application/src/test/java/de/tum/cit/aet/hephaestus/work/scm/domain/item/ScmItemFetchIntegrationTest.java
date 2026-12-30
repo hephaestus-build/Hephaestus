@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -117,7 +118,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -933,6 +933,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var item = mergeRequest ? pullRequestItem(fixture) : issueItem(fixture);
         var project = admission.capture(workspaceId, repository).orElseThrow();
         var target = SyncTargetTestBuilder.syncTarget()
+                .nativeId(repository.getNativeId())
                 .id(project.monitorId())
                 .scopeId(workspaceId)
                 .repositoryNameWithOwner(path)
@@ -940,13 +941,13 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .pullRequestBackfillCheckpoint(0)
                 .build();
         var targets = mock(SyncTargetProvider.class);
-        var actors = mock(WorkspaceActorSelector.class);
+        var repositorySources = mock(RepositorySources.class);
         var mergeRequests = mock(GitLabMergeRequestSyncService.class);
         var handle = mock(SyncExecutionHandle.class);
         var repair = new GitLabHistoricalBackfillService(
                 targets,
                 repositories,
-                actors,
+                repositorySources,
                 null,
                 mergeRequests,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
@@ -955,7 +956,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 issues,
                 admission);
         int total = mergeRequest ? 1 : 0;
-        when(actors.connectedProviderId(workspaceId))
+        when(repositorySources.providerId(workspaceId, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(project.connection().providerId()));
         when(mergeRequests.countMergeRequests(workspaceId, path)).thenReturn(total);
         when(targets.getSyncSession(workspaceId, IntegrationKind.GITLAB))
@@ -968,7 +969,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         URL,
                         List.of(target),
                         new SyncContext(workspaceId, "group", "Group", null),
-                        fixture.connectionId())));
+                        project.connection().connectionId())));
         when(targets.restartCompletedBackfill(workspaceId, target.id(), total, total, true))
                 .thenReturn(Optional.of(target));
         repair.repairCompletedRepositories(workspaceId, handle);

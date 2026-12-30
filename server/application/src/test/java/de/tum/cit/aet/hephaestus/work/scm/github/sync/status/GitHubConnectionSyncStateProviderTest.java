@@ -118,7 +118,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     }
 
     private void active(ActiveConnection connection) {
-        when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(connection));
+        when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(recorded.find(WORKSPACE_ID, connection.connectionId()))
                 .thenReturn(Optional.of(recorded(connection, ConnectionState.ACTIVE)));
     }
@@ -147,7 +147,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void theSuspensionOfTheActiveInstallation_saysNothingAboutAnEndedOne() {
-            when(sources.findActive(WORKSPACE_ID))
+            when(sources.findActive(WORKSPACE_ID, CONNECTION_ID))
                     .thenReturn(Optional.of(
                             gitHubApp(CONNECTION_ID + 1, INSTALLATION_ID, ConnectionProblemType.PROVIDER_SUSPENDED)));
 

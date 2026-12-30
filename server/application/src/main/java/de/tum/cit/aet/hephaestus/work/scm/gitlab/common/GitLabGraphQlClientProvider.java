@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import java.time.Duration;
@@ -43,6 +44,10 @@ public class GitLabGraphQlClientProvider {
      */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
         return gitlab.ofWorkspace(workspaceId).graphQl(longest);
+    }
+
+    public HttpGraphQlClient forConnection(long workspaceId, ConnectionFencingToken grant, Duration longest) {
+        return gitlab.ofWorkspace(workspaceId, grant).graphQl(longest);
     }
 
     /** As {@link #forScope(Long, Duration)}, with the time of each answer: {@link GitLabCalls.Access#datedGraphQl}. */

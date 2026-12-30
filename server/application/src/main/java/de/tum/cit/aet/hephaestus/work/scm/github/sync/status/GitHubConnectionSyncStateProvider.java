@@ -90,7 +90,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                         .isPresent()
                 ? Boolean.TRUE
                 : null;
-        boolean vendorHealthDegraded = sources.findActive(workspaceId)
+        boolean vendorHealthDegraded = sources.findActive(workspaceId, connectionId)
                 .filter(source -> source.connectionId() == connectionId)
                 .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                 .isPresent();

@@ -214,7 +214,12 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     }
 
     private void deliver(GitHubPushEventDTO event) {
-        TestEventAttempt.handleIn(deliveryWorkspace, handler, event, TestEventAttempt.receivedAt(Instant.now()));
+        TestEventAttempt.handleIn(
+                deliveryWorkspace,
+                deliveryWorkspace == null ? null : GRANT.connection().connectionId(),
+                handler,
+                event,
+                TestEventAttempt.receivedAt(Instant.now()));
     }
 
     private void mockActiveScope() {
@@ -223,7 +228,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
     }
 
     private void mockWorkspaceAccess() {
-        when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.find(1L, 5L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
     }
 
     @Nested
@@ -529,7 +534,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
         @ParameterizedTest
         @MethodSource("failures")
         void shouldStoreThePayloadCommitsWithoutAFetchWhenNoCredentialCanBeRead(RuntimeException failure) {
-            when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenThrow(failure);
+            when(credentials.find(1L, 5L, IntegrationKind.GITHUB, CLONE_URL)).thenThrow(failure);
 
             handlePushOfActiveScope();
 
@@ -538,7 +543,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
         @Test
         void shouldStoreThePayloadCommitsWithoutAFetchWhenTheWorkspaceHasNoAccess() {
-            when(credentials.find(1L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.empty());
+            when(credentials.find(1L, 5L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.empty());
 
             handlePushOfActiveScope();
 
@@ -621,7 +626,15 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             });
 
             assertThatThrownBy(() -> RejectedInboxWrite.during(
-                            refused, attempt -> TestEventAttempt.handleIn(deliveryWorkspace, handler, event, attempt)))
+                            refused,
+                            attempt -> TestEventAttempt.handleIn(
+                                    deliveryWorkspace,
+                                    deliveryWorkspace == null
+                                            ? null
+                                            : GRANT.connection().connectionId(),
+                                    handler,
+                                    event,
+                                    attempt)))
                     .isSameAs(refused);
 
             verify(persister).persist(any(), any(), any(), any());

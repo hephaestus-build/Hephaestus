@@ -4,8 +4,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionCl
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -16,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -36,7 +38,8 @@ public class GitHubBackfillRepair {
     private final GitHubSyncProperties properties;
     private final BackfillRestartProvider backfillState;
     private final ActivityLedgerRepair ledger;
-    private final WorkspaceActorSelector actors;
+    private final RepositorySources repositorySources;
+    private final SourceWrites sourceWrites;
     private final GitHubIssueCommentSyncService comments;
     // Tracks the cooldown for automatic provider probes. Manual repair bypasses it.
     private final Cache<Long, Boolean> inspections = Caffeine.newBuilder()
@@ -67,10 +70,12 @@ public class GitHubBackfillRepair {
         try {
             var name = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
             if (name.isEmpty()) return target;
-            var response = ScmGraphQlRead.execute(clients.forScope(target.scopeId(), properties.graphqlTimeout())
-                    .documentName("GetRepositoryPullRequestLatestUpdate")
-                    .variable("owner", name.get().owner())
-                    .variable("name", name.get().name()));
+            var grant = sourceWrites.begin(target.scopeId(), IntegrationKind.GITHUB);
+            var response = ScmGraphQlRead.execute(
+                    clients.forConnection(target.scopeId(), grant.connection(), properties.graphqlTimeout())
+                            .documentName("GetRepositoryPullRequestLatestUpdate")
+                            .variable("owner", name.get().owner())
+                            .variable("name", name.get().name()));
             if (response == null || !response.isValid()) {
                 if (manual) throw new IllegalStateException("Provider coverage check returned no valid response");
                 return target;
@@ -109,9 +114,9 @@ public class GitHubBackfillRepair {
     }
 
     public Optional<Repository> findRepository(SyncTarget target) {
-        return actors.connectedProviderId(target.scopeId())
-                .flatMap(providerId ->
-                        repositories.findByNameWithOwnerAndProviderId(target.repositoryNameWithOwner(), providerId));
+        return repositorySources
+                .providerId(target.scopeId(), IntegrationKind.GITHUB)
+                .flatMap(providerId -> repositories.findByNativeIdAndProviderId(target.nativeId(), providerId));
     }
 
     private boolean isSuspicious(SyncTarget target, Repository repo) {

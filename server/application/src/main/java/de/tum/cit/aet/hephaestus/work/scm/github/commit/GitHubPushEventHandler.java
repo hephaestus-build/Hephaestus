@@ -168,7 +168,12 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
         Long scopeId = delivery.workspaceId();
         SourceGrant grant = !gitRepositoryManager.isEnabled() || scopeId == null
                 ? null
-                : sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+                : sourceWrites
+                        .find(scopeId, IntegrationKind.GITHUB)
+                        .filter(current -> delivery.connectionId() != null
+                                && delivery.connectionId()
+                                        == current.connection().connectionId())
+                        .orElse(null);
         if (grant == null) {
             log.debug(
                     "Skipped local git processing: reason=noActiveConnectionOrDisabled, scopeId={}, repoName={}",
@@ -199,7 +204,7 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
             // The repository row is of github.com, so access to another server cannot fetch it.
             String cloneUrl =
                     GitCloneUrl.require(PersonSourceNamespace.GITHUB_DEFAULT_URL, repository.getNameWithOwner());
-            credential = credentials.find(scopeId, IntegrationKind.GITHUB, cloneUrl);
+            credential = credentials.find(scopeId, grant.connection().connectionId(), IntegrationKind.GITHUB, cloneUrl);
             if (credential.isPresent()) gitRepositoryManager.ensureRepository(key, cloneUrl, credential.get());
         } catch (GitOperationException
                 | CredentialUnreadableException

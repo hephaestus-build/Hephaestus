@@ -77,7 +77,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
-        var active = sources.findActive(workspaceId).filter(source -> source.connectionId() == connectionId);
+        var active =
+                sources.findActive(workspaceId, connectionId).filter(source -> source.connectionId() == connectionId);
         Boolean webhookRegistered = active.map(ignored -> sources.hasWebhook(workspaceId, connectionId))
                 .orElse(null);
 

@@ -22,14 +22,15 @@ public class GitLabRepositoryFetch {
      * @return the server that the project was fetched from
      * @throws IllegalStateException if the workspace has no active GitLab connection that Git can sign in with
      */
-    public String fetch(RepositoryKey key, String projectPath) {
+    public String fetch(RepositoryKey key, String projectPath, long connectionId) {
         long workspaceId = key.workspaceId();
-        String serverUrl = sources.findActive(workspaceId, IntegrationKind.GITLAB)
+        String serverUrl = sources.findForRequests(workspaceId, connectionId)
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
                 .map(ActiveConnection::serverUrl)
                 .orElseThrow(() -> noAccess(workspaceId));
         String cloneUrl = GitCloneUrl.require(serverUrl, projectPath);
         var credential = credentials
-                .find(workspaceId, IntegrationKind.GITLAB, cloneUrl)
+                .find(workspaceId, connectionId, IntegrationKind.GITLAB, cloneUrl)
                 .orElseThrow(() -> noAccess(workspaceId));
         git.ensureRepository(key, cloneUrl, credential);
         return serverUrl;

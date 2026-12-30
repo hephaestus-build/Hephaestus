@@ -91,8 +91,8 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
         provider = new GitLabCommitIdentityProvider(
                 new GitLabGraphQlClientProvider(gitlab), properties, users, removals, connections, pauses);
         credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
-        lenient().when(connections.findForRequests(9L)).thenReturn(Optional.of(connection));
-        lenient().when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenReturn(true);
+        lenient().when(connections.findForRequests(9L, 10L)).thenReturn(Optional.of(connection));
+        lenient().when(connections.hasToken(9L, 10L)).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
     }
 
@@ -179,8 +179,20 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotAskAReplacementCredentialOnTheSameServer() {
+        var changed = withGrant(connection, new ConnectionFencingToken(10L, IntegrationKind.GITLAB, 1L, 3L));
+        when(connections.findForRequests(9L, 10L)).thenReturn(Optional.of(changed));
+
+        var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
+
+        assertThat(batch.stop()).isEqualTo(new CredentialLost());
+        assertThat(calls).hasValue(0);
+        verifyNoInteractions(users);
+    }
+
+    @Test
     void shouldReportALostCredentialWhenItBecomesUnreadable() {
-        when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenThrow(new MissingCredentialKeyException("no key"));
+        when(connections.hasToken(9L, 10L)).thenThrow(new MissingCredentialKeyException("no key"));
 
         var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
 

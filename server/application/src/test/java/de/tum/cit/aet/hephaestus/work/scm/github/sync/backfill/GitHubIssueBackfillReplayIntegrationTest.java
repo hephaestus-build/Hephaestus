@@ -165,7 +165,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                             .body(body)
                             .build();
                 }));
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
         assertThat(service().backfillRepository(target, 1, BackfillPageObserver.NOOP))
                 .isTrue();
@@ -208,7 +208,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                                                 """.formatted(
                                                         "b".repeat(40), "a".repeat(40))))
                         .build()));
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
         assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
                         .backfillRepository(target, 1, BackfillPageObserver.NOOP))
