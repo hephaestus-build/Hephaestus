@@ -149,6 +149,7 @@ class PinnedReadTest {
                                 List.of(),
                                 new SourceOperations.Tree(kind, "head"))),
                         "proof"),
+                1,
                 tree -> commit,
                 null);
     }
