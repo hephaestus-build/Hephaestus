@@ -25,7 +25,7 @@ export interface TimelineEvent {
 	ink?: string;
 	reviewId?: string;
 	reviewedPerson?: NonNullable<ActivityWork["outcome"]>["reviewedPerson"];
-	person?: { login: string; source: string };
+	person?: { id: number; source: string };
 }
 
 export interface TimelineRow {
@@ -113,7 +113,7 @@ export function timelineRow(
 			isAvailableReference(event.actor?.reference) &&
 			personSource === event.actor.reference.origin.sourceKey
 		) {
-			event.person = { login: credited.login, source: personSource };
+			event.person = { id: credited.id, source: personSource };
 		}
 		return event;
 	});

@@ -448,7 +448,7 @@ export const RestrictedMember = meta.story({
 		const actor = await canvas.findByRole("link", { name: /Chen Wei/u });
 		const address = new URL(actor.getAttribute("href") ?? "", window.location.href);
 		await expect(address.searchParams.get("source")).toBe("GITLAB/gitlab.example.com");
-		await expect(address.searchParams.get("detail")).toBe("person:chen");
+		await expect(address.pathname).toBe(`/w/atlas/people/${chen.id}`);
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });
