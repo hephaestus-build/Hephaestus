@@ -60,31 +60,6 @@ function fileOf(patch: Patch, partial = false): WorkFile {
 	};
 }
 
-/** The batch writer after the second commit: the check is at line 44. */
-const WRITER_SECOND: Patch = {
-	path: "src/ingest/batch_writer.py",
-	status: "modified",
-	text: `@@ 36,36
-     def write_batch(self, batch: Batch) -> int:
-         """Store the readings of one batch and return how many were stored."""
-         stored = 0
-+        seen: set[tuple[str, datetime]] = set()
-+        dropped = 0
-         for reading in batch.readings:
-+            key = (reading.gauge_id, reading.measured_at)
-+            # The batch already holds this reading: keep the first one.
-+            if key in seen:
-+                dropped += 1
-+                continue
-+            seen.add(key)
-             self._session.add(reading.to_row())
-             stored += 1
-         self._session.commit()
-+        if dropped:
-+            log.info("batch %s: dropped %d readings", batch.id, dropped)
-         return stored`,
-};
-
 /** The batch writer at the head: fourteen lines came in above, and the check is at line 58. */
 const WRITER_HEAD: Patch = {
 	path: "src/ingest/batch_writer.py",
@@ -165,81 +140,6 @@ const CHANGELOG: Patch = {
 +- Ingest no longer stores a reading twice when a gauge sends a batch again after a reconnect.
  - The station page loads the last 24 hours first.
  `,
-};
-
-const STATION_GROUPS: Patch = {
-	path: "src/ui/map/StationGroups.tsx",
-	status: "added",
-	text: `@@ 0,26
-+export function StationGroups({ groups, onSelect }: StationGroupsProps) {
-+	const map = useMap();
-+	const visible = useMemo(
-+		() => groups.filter((group) => map.bounds.intersects(group.bounds)),
-+		[groups, map.bounds],
-+	);
-+
-+	return (
-+		<LayerGroup>
-+			{visible.map((group) => (
-+				<GroupMarker
-+					key={group.id}
-+					position={group.center}
-+					count={group.stations.length}
-+					onClick={() => onSelect(group)}
-+				/>
-+			))}
-+			{visible.length === 0 ? <EmptyMapHint>No station group in this area.</EmptyMapHint> : null}
-+		</LayerGroup>
-+	);
-+}`,
-};
-const STATION_GROUPS_TEST: Patch = {
-	path: "src/ui/map/StationGroups.test.tsx",
-	status: "added",
-	text: `@@ 0,1
-+import { render, screen } from "@testing-library/react";
-+
-+import { StationGroups } from "./StationGroups";
-+import { harborGroups } from "./test-data";
-+
-+it("shows one marker for each group in view", () => {
-+	render(<StationGroups groups={harborGroups} onSelect={() => undefined} />);
-+
-+	expect(screen.getAllByRole("button", { name: /stations/u })).toHaveLength(3);
-+});`,
-};
-
-const STATION_LIST: Patch = {
-	path: "src/ui/stations/StationList.tsx",
-	status: "modified",
-	text: `@@ 22,22
- 			<Table.Head>
- 				<Table.Column>Station</Table.Column>
- 				<Table.Column>Gauges</Table.Column>
-+				<Table.Column>Last reading</Table.Column>
- 			</Table.Head>
- 			<Table.Body>
- 				{stations.map((station) => (
- 					<Table.Row key={station.id}>
- 						<Table.Cell>{station.name}</Table.Cell>
- 						<Table.Cell>{station.gauges.length}</Table.Cell>
-+						<Table.Cell>
-+							{station.lastReadingAt === null ? "No reading yet" : <RelativeTime date={station.lastReadingAt} />}
-+						</Table.Cell>
- 					</Table.Row>
- 				))}`,
-};
-const STATION_API: Patch = {
-	path: "src/api/stations.ts",
-	status: "modified",
-	text: `@@ 9,9
- export interface Station {
- 	id: string;
- 	name: string;
- 	gauges: Gauge[];
-+	/** Null for a station that never sent a reading. */
-+	lastReadingAt: Date | null;
- }`,
 };
 
 /** The shelf for every other change. */
@@ -386,12 +286,6 @@ function patchesOf(world: World, item: WorldItem): { patches: Patch[]; whole: bo
 	if (item.id === picks.mondayPullRequest) {
 		return { patches: [WRITER_HEAD, WRITER_TEST, CHANGELOG], whole: true };
 	}
-	if (item.id === picks.feedbackPullRequest) {
-		return { patches: [STATION_GROUPS, STATION_GROUPS_TEST], whole: false };
-	}
-	if (item.id === picks.mondaySecondPullRequest) {
-		return { patches: [STATION_LIST, STATION_API], whole: true };
-	}
 	const random = createRandom(world.seed).fork(`files:${item.id}`);
 	const first = random.int(0, SHELF.length - 1);
 	const count = Math.min(item.changedFiles, random.int(1, 2));
@@ -417,33 +311,18 @@ export function changesOf(world: World, item: WorldItem): WorkChanges | undefine
 	};
 }
 
-/** The changed files of the Monday pull request at an earlier commit: the file where the line was at 44. */
-export function changesAt(world: World, item: WorldItem, sha: string): WorkChanges | undefined {
-	if (item.id !== world.picks.mondayPullRequest || sha !== commitSha(world, item.id, 2)) {
-		return undefined;
+const MONDAY_FILES = [WRITER_HEAD, WRITER_TEST, CHANGELOG].map((patch) => fileOf(patch));
+const sum = (values: (number | undefined)[]) => {
+	let total = 0;
+	for (const value of values) {
+		total += value ?? 0;
 	}
-	return {
-		baseSha: commitSha(world, item.id, 0),
-		headSha: sha,
-		files: [fileOf(WRITER_SECOND)],
-		partial: false,
-	};
-}
+	return total;
+};
 
 /** The sums of the handwritten code, for the row of the change. */
-export function sizeOf(patches: "monday" | "second"): {
-	additions: number;
-	deletions: number;
-	changedFiles: number;
-} {
-	const files = (
-		patches === "monday" ? [WRITER_HEAD, WRITER_TEST, CHANGELOG] : [STATION_LIST, STATION_API]
-	).map((patch) => fileOf(patch));
-	let additions = 0;
-	let deletions = 0;
-	for (const file of files) {
-		additions += file.additions ?? 0;
-		deletions += file.deletions ?? 0;
-	}
-	return { additions, deletions, changedFiles: files.length };
-}
+export const MONDAY_SIZE = {
+	additions: sum(MONDAY_FILES.map((file) => file.additions)),
+	deletions: sum(MONDAY_FILES.map((file) => file.deletions)),
+	changedFiles: MONDAY_FILES.length,
+};

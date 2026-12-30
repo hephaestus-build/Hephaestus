@@ -50,14 +50,14 @@ const PATHS = [
 ] as const;
 
 /** A version of a merge request in GitLab: one push. GitHub has commits and no versions. */
-export interface WorldVersion {
+interface WorldVersion {
 	number: number;
 	sha: string;
 	at: Date;
 }
 
 /** Where a result that was not met points to, and since when. The API has no read for this place yet. */
-export interface WorldPoint {
+interface WorldPoint {
 	resultId: string;
 	practiceName: string;
 	path: string;
@@ -75,7 +75,7 @@ export interface WorldPoint {
 	threadId?: string;
 }
 
-export interface WorldPracticeReview {
+interface WorldPracticeReview {
 	outcome: ActivityOutcome;
 	results: WorkResult[];
 	points: WorldPoint[];
@@ -98,9 +98,6 @@ interface Fixed {
 export const MONDAY_POINT = { path: "src/ingest/batch_writer.py", line: 58, lineBefore: 44 };
 
 function fixedFor(world: World, item: WorldItem): Fixed | undefined {
-	if (item.id === world.picks.feedbackPullRequest) {
-		return { first: 2, path: "src/ui/map/StationGroups.tsx", line: 44, firstSeenCommit: 1 };
-	}
 	if (item.id === world.picks.mondayPullRequest) {
 		return {
 			first: 2,
@@ -123,9 +120,6 @@ function uuid(random: Random): string {
 
 function isReviewed(world: World, item: WorldItem, random: Random): boolean {
 	if (item.kind !== "scm.pull_request" || !item.readable || item.authorId === undefined) {
-		return false;
-	}
-	if (item.id === world.picks.mondaySecondPullRequest) {
 		return false;
 	}
 	if (fixedFor(world, item) !== undefined || item.id === world.picks.hugePullRequest) {

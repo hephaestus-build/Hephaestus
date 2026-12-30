@@ -118,8 +118,7 @@ export function buildWorld(options: WorldOptions = {}): World {
 	}
 	const scene = sceneOf(draft, cast);
 	const picks = addStories(scene, away);
-	const { mondayReader, weeklyLead, weeklyMember, busyReviewer, outsider, ...journeys } =
-		addJourneys(scene);
+	const { mondayReader, outsider, ...journeys } = addJourneys(scene);
 	addLinks(draft);
 	const milestones = buildMilestones(draft);
 
@@ -146,13 +145,7 @@ export function buildWorld(options: WorldOptions = {}): World {
 		releases: buildReleases(draft),
 		milestones,
 		visits: VISITS_AGO.map((ago) => new Date(draft.now - ago)),
-		cast: castOf(draft, away, left, {
-			mondayReader,
-			weeklyLead,
-			weeklyMember,
-			busyReviewer,
-			outsider,
-		}),
+		cast: castOf(draft, mondayReader, outsider),
 		viewer: { kind: "MEMBER", personId: mondayReader.id },
 		picks: { ...picks, ...journeys },
 	};

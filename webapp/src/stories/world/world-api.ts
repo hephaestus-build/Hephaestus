@@ -35,7 +35,7 @@ import type {
 import { isAvailableReference } from "@/lib/item-reference";
 import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
-import { changesAt, changesOf, commitSha, commitsOf } from "./world-code";
+import { changesOf, commitSha, commitsOf } from "./world-code";
 import { worldFace } from "./world-faces";
 import {
 	buildWorld,
@@ -55,7 +55,6 @@ import {
 import { MONDAY_POINT, practiceReview } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
 import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReplies } from "./world-text";
-import { seenBy, viewersOf } from "./world-viewer";
 
 /**
  * The story world in the types of the API, and the selectors that a story starts from:
@@ -86,21 +85,16 @@ const UNAVAILABLE: ProviderReference = { availability: "UNAVAILABLE" };
 const DAY = 24 * 3_600_000;
 const WEEK = 7 * DAY;
 
-const worlds = new Map<string, World>();
+const worlds = new Map<WorldSize, World>();
 /** The world of one size with the fixed seed and clock, built once. */
-export function storyWorld(
-	size: WorldSize = "normal",
-	viewer: "member" | "admin" = "member",
-): World {
-	const key = `${size}:${viewer}`;
-	const known = worlds.get(key);
+export function storyWorld(size: WorldSize = "normal"): World {
+	const known = worlds.get(size);
 	if (known !== undefined) {
 		return known;
 	}
 	const built = buildWorld({ size });
-	const seen = seenBy(built, viewersOf(built)[viewer]);
-	worlds.set(key, seen);
-	return seen;
+	worlds.set(size, built);
+	return built;
 }
 
 function need<T>(value: T | undefined, what: string): T {
@@ -123,7 +117,7 @@ export function findPerson(world: World, personId: number): WorldPerson {
 		`person ${personId}`,
 	);
 }
-export function findItem(world: World, itemId: string): WorldItem {
+function findItem(world: World, itemId: string): WorldItem {
 	return need(
 		world.items.find((item) => item.id === itemId),
 		`item ${itemId}`,
@@ -182,7 +176,7 @@ export function placeReference(place: WorldPlace): ProviderPlace {
 }
 
 /** The tool where a person is shown when the caller names none: the first one with an account. */
-export function homeTool(person: WorldPerson): Tool {
+function homeTool(person: WorldPerson): Tool {
 	return need(
 		TOOLS.find((tool) => person.handles[tool] !== undefined),
 		`account of person ${person.id}`,
@@ -289,7 +283,7 @@ function labelInfo(item: WorldItem, name: string): LabelInfo {
 	};
 }
 
-export function repositoryInfo(world: World, place: WorldPlace): RepositoryInfo {
+function repositoryInfo(world: World, place: WorldPlace): RepositoryInfo {
 	return {
 		id: world.places.indexOf(place) + 1,
 		description: place.description,
@@ -299,8 +293,8 @@ export function repositoryInfo(world: World, place: WorldPlace): RepositoryInfo 
 }
 
 /** When a review was asked for and by whom. The generated `Reviewer` of this branch does not carry it yet. */
-export type RequestedReviewer = Reviewer & { requestedAt?: Date; requestedBy?: UserInfo };
-export type WorldWorkItem = Omit<WorkItem, "reviewers"> & {
+type RequestedReviewer = Reviewer & { requestedAt?: Date; requestedBy?: UserInfo };
+type WorldWorkItem = Omit<WorkItem, "reviewers"> & {
 	reviewers?: RequestedReviewer[];
 	milestone?: string;
 	assignees: UserInfo[];
@@ -425,7 +419,7 @@ function actionsOf(events: WorldEvent[]): { kind: string; count: number }[] {
 }
 
 /** A readable piece of work of any tool, as the activity list reads it. At most 20 occurrences. */
-export function sourceActivity(world: World, item: WorldItem): SourceActivity {
+function sourceActivity(world: World, item: WorldItem): SourceActivity {
 	const events = eventsOf(world, item.id);
 	const shown = events.slice(-20);
 	return {
@@ -451,7 +445,7 @@ export function sourceActivity(world: World, item: WorldItem): SourceActivity {
 	};
 }
 
-export function admittedItem(world: World, item: WorldItem): AdmittedWorkItem {
+function admittedItem(world: World, item: WorldItem): AdmittedWorkItem {
 	const last = eventsOf(world, item.id).at(-1);
 	return {
 		id: item.id,
@@ -798,7 +792,7 @@ function figJamDetail(world: World, item: WorldItem): FigJamDetail {
 	};
 }
 
-export interface WorldLink {
+interface WorldLink {
 	kind: WorldLinkKind | "LINKED_FROM";
 	item: WorldItem;
 	reference: ProviderReference;
@@ -809,7 +803,7 @@ export interface WorldLink {
 }
 
 /** Everything that a piece of work is connected to, in both directions and across tools. */
-export function linksOf(world: World, item: WorldItem): WorldLink[] {
+function linksOf(world: World, item: WorldItem): WorldLink[] {
 	const out = item.links.map((link) => {
 		const target = findItem(world, link.itemId);
 		return {
@@ -1118,7 +1112,7 @@ export function activityPeople(world: World, scope: WorldScope = {}): ActivityPe
 }
 
 /** One person's read: counts, weeks and repositories. */
-export function activityPersonDetail(
+function activityPersonDetail(
 	world: World,
 	personId: number,
 	scope: WorldScope = {},
@@ -1166,7 +1160,7 @@ export function activityPersonDetail(
 	};
 }
 
-export interface WorldWeek {
+interface WorldWeek {
 	start: Date;
 	opened: number;
 	merged: number;
@@ -1210,7 +1204,7 @@ function medianWait(
 	return waits[Math.floor((waits.length - 1) / 2)];
 }
 
-export function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
+function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 	const items = itemsIn(world, { ...scope, personId: undefined });
 	const itemById = new Map(items.map((item) => [item.id, item]));
 	const events = world.events.filter(
@@ -1267,7 +1261,7 @@ function itemPlaceIn(scope: WorldScope, world: World, placeId: string): boolean 
 
 // Selectors for a story
 
-export interface WorldTotals {
+interface WorldTotals {
 	open: number;
 	openOlderThan30Days: number;
 	waitingForReview: number;
@@ -1313,7 +1307,7 @@ function totals(world: World, items: WorldItem[]): WorldTotals {
 	};
 }
 
-export interface WorldPlaceNode {
+interface WorldPlaceNode {
 	place: WorldPlace;
 	reference: ProviderPlace;
 	children: WorldPlaceNode[];
@@ -1323,7 +1317,7 @@ export interface WorldPlaceNode {
 }
 
 /** The places of one tool, or of all, as a tree with the amount of work below each node. */
-export function placeTree(world: World, tool?: Tool): WorldPlaceNode[] {
+function placeTree(world: World, tool?: Tool): WorldPlaceNode[] {
 	const node = (place: WorldPlace): WorldPlaceNode => {
 		const items = itemsIn(world, { placeId: place.id });
 		return {
@@ -1340,7 +1334,7 @@ export function placeTree(world: World, tool?: Tool): WorldPlaceNode[] {
 		.map(node);
 }
 
-export function teamInfo(world: World, place: WorldPlace): TeamInfo {
+function teamInfo(world: World, place: WorldPlace): TeamInfo {
 	const parent = place.parentId === undefined ? undefined : findPlace(world, place.parentId);
 	const organization = world.places.find(
 		(other) => other.kind === "scm.organization" && place.id.startsWith(`${other.id}@`),
@@ -1384,7 +1378,6 @@ export function selectWorkspace(world: World) {
 		})),
 		weeks: weeklyFlow(world),
 		viewer: world.viewer,
-		visits: world.visits,
 		releases: releasesIn(world),
 		goodFirstIssues: goodFirstIssues(world),
 		reviewResults: reviewResults(world),
@@ -1517,14 +1510,11 @@ export function selectItem(world: World, itemId: string) {
 		links: linksOf(world, item),
 		/** What Hephaestus said about it, with the place of each open point. */
 		practice: item.readable ? practiceReview(world, item) : undefined,
-		/** The commits of a change, the oldest first, and its files at an earlier commit where a journey reads them. */
-		commits: item.readable ? commitsOf(world, item) : [],
-		changesAt: (commit: string) => changesAt(world, item, commit),
 		place: selectPlace(world, item.placeId).path,
 	};
 }
 
-export interface WorldRequest {
+interface WorldRequest {
 	item: WorldWorkItem;
 	reviewer: UserInfo;
 	requestedAt: Date;
@@ -1558,7 +1548,7 @@ export function waitingForReview(world: World, scope: WorldScope = {}): WorldReq
 }
 
 /** Open work of people from outside the organization that no person answered, the oldest first. */
-export function waitingForFirstAnswer(world: World, scope: WorldScope = {}): WorldWorkItem[] {
+function waitingForFirstAnswer(world: World, scope: WorldScope = {}): WorldWorkItem[] {
 	const outside = new Set(
 		world.people.filter((person) => person.outside).map((person) => person.id),
 	);
@@ -1586,7 +1576,7 @@ export function waitingForFirstAnswer(world: World, scope: WorldScope = {}): Wor
 }
 
 /** A release with what went in. */
-export function releaseNotes(world: World, release: WorldRelease) {
+function releaseNotes(world: World, release: WorldRelease) {
 	const place = findPlace(world, release.placeId);
 	return {
 		tag: release.tag,
@@ -1609,7 +1599,7 @@ export function releasesIn(world: World, scope: WorldScope = {}) {
 		.map((release) => releaseNotes(world, release));
 }
 
-export function milestonesIn(world: World, scope: WorldScope = {}) {
+function milestonesIn(world: World, scope: WorldScope = {}) {
 	return world.milestones
 		.filter((milestone) => itemPlaceIn(scope, world, milestone.placeId))
 		.map((milestone) => ({
@@ -1660,7 +1650,7 @@ const middle = (values: number[]) => {
 };
 
 /** What a lead reads before the weekly meeting: the open work of a team, and this period against the one before. */
-export function teamTotals(world: World, placeId: string, days = 7) {
+function teamTotals(world: World, placeId: string, days = 7) {
 	const items = itemsIn(world, { placeId, readableOnly: true }).filter(
 		(item) => item.kind === "scm.pull_request",
 	);
@@ -1689,7 +1679,7 @@ export function teamTotals(world: World, placeId: string, days = 7) {
 }
 
 /** Open issues that a newcomer can take. */
-export function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWorkItem[] {
+function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWorkItem[] {
 	return itemsIn(world, { ...scope, readableOnly: true })
 		.filter((item) => item.state === "OPEN" && item.labels.includes("good first issue"))
 		.map((item) => workItem(world, item));

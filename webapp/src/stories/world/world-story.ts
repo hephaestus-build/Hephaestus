@@ -262,20 +262,6 @@ function addRelease(scene: Scene, huge: WorldItem): Release {
 	return { checklist, retro };
 }
 
-function oldestOpenChange(items: readonly WorldItem[], fallback: WorldItem): WorldItem {
-	let oldest = fallback;
-	for (const item of items) {
-		if (
-			item.kind === "scm.pull_request" &&
-			item.state === "OPEN" &&
-			item.createdAt < oldest.createdAt
-		) {
-			oldest = item;
-		}
-	}
-	return oldest;
-}
-
 function longestTitle(items: readonly WorldItem[], fallback: WorldItem): WorldItem {
 	let longest = fallback;
 	for (const item of items) {
@@ -286,17 +272,9 @@ function longestTitle(items: readonly WorldItem[], fallback: WorldItem): WorldIt
 	return longest;
 }
 
-export type StoryPicks = Pick<
+type StoryPicks = Pick<
 	WorldPicks,
-	| "hugePullRequest"
-	| "oldestOpenPullRequest"
-	| "waitingForAwayReviewer"
-	| "incidentThread"
-	| "postmortem"
-	| "releaseChecklist"
-	| "retroBoard"
-	| "closedToReader"
-	| "longestTitle"
+	"hugePullRequest" | "incidentThread" | "releaseChecklist" | "retroBoard" | "longestTitle"
 >;
 
 export function sceneOf(draft: Draft, cast: GitHubCast): Scene {
@@ -320,18 +298,14 @@ export function sceneOf(draft: Draft, cast: GitHubCast): Scene {
 export function addStories(scene: Scene, away: WorldPerson): StoryPicks {
 	const { draft } = scene;
 	const huge = addHugePullRequest(scene);
-	const waiting = addWaitingPullRequest(scene, away);
+	addWaitingPullRequest(scene, away);
 	const incident = addIncident(scene);
 	const release = addRelease(scene, huge);
 	return {
 		hugePullRequest: huge.id,
-		oldestOpenPullRequest: oldestOpenChange(draft.items, waiting).id,
-		waitingForAwayReviewer: waiting.id,
 		incidentThread: incident.thread.id,
-		postmortem: incident.postmortem.id,
 		releaseChecklist: release.checklist.id,
 		retroBoard: release.retro.id,
-		closedToReader: (draft.items.find((item) => !item.readable) ?? huge).id,
 		longestTitle: longestTitle(draft.items, huge).id,
 	};
 }
@@ -374,44 +348,16 @@ export function addLinks(draft: Draft): void {
 }
 
 /** The people that a story asks for by what they are. */
-export function castOf(
-	draft: Draft,
-	away: WorldPerson,
-	left: WorldPerson,
-	journeys: Record<
-		"mondayReader" | "weeklyLead" | "weeklyMember" | "busyReviewer" | "outsider",
-		WorldPerson
-	>,
-): WorldCast {
+export function castOf(draft: Draft, mondayReader: WorldPerson, outsider: WorldPerson): WorldCast {
 	const maintainer = need(
 		draft.people.find((person) => person.role === "maintainer"),
 		"maintainer",
 	);
-	const firstOf = (test: (person: WorldPerson) => boolean) =>
-		(draft.people.find(test) ?? maintainer).id;
-	let longName = maintainer;
-	for (const person of draft.people) {
-		if ((person.name ?? "").length > (longName.name ?? "").length) {
-			longName = person;
-		}
-	}
 	return {
 		maintainer: maintainer.id,
-		newcomer: firstOf((person) => person.role === "newcomer"),
-		away: away.id,
-		left: left.id,
-		dependencyBot: draft.bots.dependency.id,
 		reviewBot: draft.bots.review.id,
-		oneToolOnly: firstOf(
-			(person) => person.kind === "PERSON" && Object.keys(person.handles).length === 1,
-		),
-		longName: longName.id,
-		noName: firstOf((person) => person.name === undefined && person.kind === "PERSON"),
-		student: firstOf((person) => person.role === "student"),
-		mondayReader: journeys.mondayReader.id,
-		weeklyLead: journeys.weeklyLead.id,
-		weeklyMember: journeys.weeklyMember.id,
-		busyReviewer: journeys.busyReviewer.id,
-		outsider: journeys.outsider.id,
+		student: (draft.people.find((person) => person.role === "student") ?? maintainer).id,
+		mondayReader: mondayReader.id,
+		outsider: outsider.id,
 	};
 }

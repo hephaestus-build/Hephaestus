@@ -1,4 +1,4 @@
-import { MONDAY_PUSHES, sizeOf } from "./world-code";
+import { MONDAY_PUSHES, MONDAY_SIZE } from "./world-code";
 import { addSharedDocument, link, type Scene } from "./world-story";
 import { DAY, HOUR, need, type WorldItem, type WorldPerson, type WorldSpot } from "./world-types";
 import { addChange, addIssue, emit, newItem, placesOf } from "./world-work";
@@ -17,10 +17,7 @@ export const VISITS_AGO = [
 /** Monday morning: two requests wait for the reader, and one of them leads across three tools. */
 export interface Monday {
 	mondayPullRequest: string;
-	mondaySecondPullRequest: string;
 	mondayIssue: string;
-	mondayThread: string;
-	mondayPassage: string;
 }
 
 const slackId = (at: number) => (at / 1000).toFixed(6);
@@ -160,7 +157,7 @@ function addThread(scene: Scene, speakers: Record<Voice, WorldPerson>, at: numbe
 }
 
 /** The id of a comment in the detail of an issue or a pull request. */
-export const commentId = (item: WorldItem, at: number) => `${item.id}-n${at}`;
+const commentId = (item: WorldItem, at: number) => `${item.id}-n${at}`;
 
 export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 	const { draft, random, cast, maintainer, voices } = scene;
@@ -226,7 +223,7 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 		"fix(ingest): drop a reading that the batch already holds",
 		2 * DAY + 17 * HOUR + 10 * MINUTE,
 	);
-	Object.assign(change, sizeOf("monday"));
+	Object.assign(change, MONDAY_SIZE);
 	change.commits = MONDAY_PUSHES.length;
 	change.labels = ["bug", "ingest"];
 	change.assigneeIds = [author.id];
@@ -259,7 +256,6 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 		"Show the time of the last reading in the station list",
 		10 * HOUR + 20 * MINUTE,
 	);
-	Object.assign(second2, sizeOf("second"));
 	second2.labels = ["enhancement", "ui"];
 	second2.checks = "PENDING";
 	second2.checkRunCount = 6;
@@ -310,9 +306,6 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 	});
 	return {
 		mondayPullRequest: change.id,
-		mondaySecondPullRequest: second2.id,
 		mondayIssue: issue.id,
-		mondayThread: thread.id,
-		mondayPassage: document.id,
 	};
 }
