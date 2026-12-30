@@ -1382,6 +1382,7 @@ export function selectWorkspace(world: World) {
 		visits: world.visits,
 		releases: releasesIn(world),
 		goodFirstIssues: goodFirstIssues(world),
+		reviewResults: reviewResults(world),
 		milestones: milestonesIn(world),
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
@@ -1421,6 +1422,7 @@ export function selectPlace(world: World, placeId: string) {
 		weeks: weeklyFlow(world, { placeId }),
 		releases: releasesIn(world, { placeId }),
 		goodFirstIssues: goodFirstIssues(world, { placeId }),
+		reviewResults: reviewResults(world, { placeId }),
 		milestones: milestonesIn(world, { placeId }),
 		waitingForReview: waitingForReview(world, { placeId }),
 		waitingForFirstAnswer: waitingForFirstAnswer(world, { placeId }),
@@ -1686,4 +1688,58 @@ export function goodFirstIssues(world: World, scope: WorldScope = {}): WorldWork
 	return itemsIn(world, { ...scope, readableOnly: true })
 		.filter((item) => item.state === "OPEN" && item.labels.includes("good first issue"))
 		.map((item) => workItem(world, item));
+}
+
+/** The review results of a workspace or a place by practice and by place. It names no person. */
+export function reviewResults(world: World, scope: WorldScope = {}) {
+	const practices = new Map<
+		string,
+		{ practiceName: string; met: number; openProblems: number; closedProblems: number }
+	>();
+	const places = new Map<
+		string,
+		{ placeId: string; reviewed: number; met: number; openProblems: number }
+	>();
+	let reviewed = 0;
+	for (const item of itemsIn(world, { ...scope, readableOnly: true })) {
+		const found = practiceReview(world, item);
+		if (found !== undefined) {
+			reviewed += 1;
+			const place = places.get(item.placeId) ?? {
+				placeId: item.placeId,
+				reviewed: 0,
+				met: 0,
+				openProblems: 0,
+			};
+			place.reviewed += 1;
+			for (const result of found.results) {
+				const practice = practices.get(result.practiceName) ?? {
+					practiceName: result.practiceName,
+					met: 0,
+					openProblems: 0,
+					closedProblems: 0,
+				};
+				const problem = result.outcome === "NOT_MET";
+				const open = problem && item.state === "OPEN";
+				practice.met += result.outcome === "MET" ? 1 : 0;
+				practice.openProblems += open ? 1 : 0;
+				practice.closedProblems += problem && !open ? 1 : 0;
+				place.met += result.outcome === "MET" ? 1 : 0;
+				place.openProblems += open ? 1 : 0;
+				practices.set(result.practiceName, practice);
+			}
+			places.set(item.placeId, place);
+		}
+	}
+	return {
+		/** The pieces of work with a review. */
+		reviewed,
+		/** A problem is open while its work is open. Most open problems first. */
+		byPractice: [...practices.values()].sort(
+			(first, second) => second.openProblems - first.openProblems,
+		),
+		byPlace: [...places.values()]
+			.sort((first, second) => second.openProblems - first.openProblems)
+			.map((entry) => ({ ...entry, reference: placeReference(findPlace(world, entry.placeId)) })),
+	};
 }

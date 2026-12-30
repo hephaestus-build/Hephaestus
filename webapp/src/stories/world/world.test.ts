@@ -250,9 +250,18 @@ const undeclaredKinds = (world: World) => {
 			!declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
 	).length;
 };
-const personalFor = (world: World, itemId: string, readerId?: number) =>
-	practiceReview(world, selectItem(world, itemId).item, readerId)?.personalResultIds.length;
-const authorOf = (world: World, itemId: string) => selectItem(world, itemId).item.authorId;
+const resultSums = (world: World) => {
+	const results = selectWorkspace(world).reviewResults;
+	let open = 0;
+	let inPlaces = 0;
+	for (const practice of results.byPractice) {
+		open += practice.openProblems;
+	}
+	for (const place of results.byPlace) {
+		inPlaces += place.openProblems;
+	}
+	return { open, inPlaces, reviewed: results.reviewed, text: JSON.stringify(results) };
+};
 const admin = seenBy(normal, viewersOf(normal).admin);
 /** What the page of one viewer shows, with the numbers next to the lists they count. */
 const pageOf = (world: World) => {
@@ -450,13 +459,10 @@ describe("the story world", () => {
 			second: undefined,
 		});
 		expect(chain.decided).toBe(true);
-		// The same work with and without the result that only its author reads.
-		expect(personalFor(normal, picks.mondayPullRequest)).toBe(0);
-		expect(
-			personalFor(normal, picks.mondayPullRequest, authorOf(normal, picks.mondayPullRequest)),
-		).toBe(1);
-		expect(personalFor(normal, picks.feedbackPullRequest)).toBe(1);
-		expect(personalFor(normal, picks.feedbackPullRequest, normal.cast.maintainer)).toBe(0);
+		// Every reader who may open the work reads the same results about it.
+		expect(JSON.stringify(selectItem(admin, picks.mondayPullRequest).practice)).toBe(
+			JSON.stringify(selectItem(normal, picks.mondayPullRequest).practice),
+		);
 		expect(mondayChain(small).kinds).toStrictEqual(["CLOSES", "DISCUSSED_IN", "DESCRIBED_IN"]);
 	});
 
@@ -479,6 +485,17 @@ describe("the story world", () => {
 		expect(selectPlace(normal, picks.weeklyTeam).repositories.length).toBeGreaterThan(0);
 		expect(selectPlace(normal, picks.weeklyTeam).members.map((member) => member.id)).toContain(
 			cast.weeklyLead,
+		);
+	});
+
+	it("sums the review results by practice and by place, without a person", () => {
+		const sums = resultSums(normal);
+		expect(sums.open).toBeGreaterThan(5);
+		expect(sums.inPlaces).toBe(sums.open);
+		expect(sums.reviewed).toBe(reviewed(normal));
+		expect(sums.text).not.toMatch(/login|displayName|authorId|personId/u);
+		expect(selectPlace(normal, "gh:a/tidewater").reviewResults.reviewed).toBeLessThan(
+			sums.reviewed,
 		);
 	});
 
