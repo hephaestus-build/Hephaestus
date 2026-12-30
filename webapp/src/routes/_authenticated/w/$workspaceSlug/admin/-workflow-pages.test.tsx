@@ -158,9 +158,9 @@ it("sends the question of Run again with the request for a new review", async ()
 	);
 	renderRouteAtWithRouter(route);
 	await userEvent.click(
-		await screen.findByRole("button", { name: "Run again" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("button", { name: "Run again with a question" }, ROUTE_RENDER_WAIT),
 	);
-	const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
+	const dialog = within(await screen.findByRole("dialog", { name: "Run again with a question" }));
 	// Blank space around the question is not part of it.
 	await userEvent.type(dialog.getByRole("textbox"), " Is the arrival date tested? ");
 	await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
@@ -170,6 +170,9 @@ it("sends the question of Run again with the request for a new review", async ()
 			question: "Is the arrival date tested?",
 		}),
 	);
+	// One press of Run again asks without a question.
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	await waitFor(() => expect(asked).toStrictEqual({ itemId: review.item.id }));
 });
 
 const view = {

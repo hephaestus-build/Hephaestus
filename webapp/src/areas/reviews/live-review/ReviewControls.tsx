@@ -64,7 +64,20 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 					/>
 				</AlertDialog>
 			)}
-			{repeat && hasEnded(state) && <RepeatWithQuestion repeat={repeat} />}
+			{repeat && hasEnded(state) && (
+				<>
+					<Button
+						variant="outline"
+						size="sm"
+						pending={repeat.pending}
+						data-agent-confirm="Starts a new review of this work."
+						onClick={() => repeat.run()}
+					>
+						{repeat.pending ? "Starting…" : "Run again"}
+					</Button>
+					<RepeatWithQuestion repeat={repeat} />
+				</>
+			)}
 			{[cancel?.failed, repeat?.failed].map(
 				(text) =>
 					text !== undefined && (
@@ -90,23 +103,26 @@ function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogTrigger
 				render={
-					<Button variant="outline" size="sm" pending={repeat.pending}>
-						{repeat.pending ? "Starting…" : "Run again"}
+					<Button variant="ghost" size="sm" disabled={repeat.pending}>
+						Run again with a question
 					</Button>
 				}
 			/>
 			<DialogContent>
 				<DialogForm onSubmit={submit}>
 					<DialogHeader>
-						<DialogTitle>Run again</DialogTitle>
-						<DialogDescription>The new review continues this one.</DialogDescription>
+						<DialogTitle>Run again with a question</DialogTitle>
+						<DialogDescription>
+							The new review continues this one and answers your question.
+						</DialogDescription>
 					</DialogHeader>
 					<DialogBody className="py-1">
 						<Field>
-							<FieldLabel>Question for the new review (optional)</FieldLabel>
+							<FieldLabel>Question for the new review</FieldLabel>
 							<Textarea
 								value={question}
 								rows={3}
+								required
 								maxLength={QUESTION_LIMIT}
 								onChange={(event) => setQuestion(event.target.value)}
 							/>

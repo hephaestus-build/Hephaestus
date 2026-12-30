@@ -185,13 +185,15 @@ export const Canceled = meta.story({
 	},
 });
 
-/** Run again asks for a question first. The question is optional. */
+/** Run again starts with one press. Beside it, a reader can give the new review a question. */
 export const RunAgainWithQuestion = meta.story({
 	args: { state: ready(exampleReview({ at: 128, state: "stopped" })) },
 	play: async ({ args, canvas, userEvent, step }) => {
 		await step("Ask a question for the new review", async () => {
-			await userEvent.click(canvas.getByRole("button", { name: "Run again" }));
-			const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
+			await userEvent.click(canvas.getByRole("button", { name: "Run again with a question" }));
+			const dialog = within(
+				await screen.findByRole("dialog", { name: "Run again with a question" }),
+			);
 			await userEvent.type(
 				dialog.getByRole("textbox", { name: /Question for the new review/u }),
 				"Is the arrival date tested?",

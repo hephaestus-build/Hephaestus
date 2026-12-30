@@ -33,17 +33,21 @@ export const Running = meta.story({
 	},
 });
 
-/** A review that failed has nothing to cancel. It can run again, with or without a question. */
+/** A review that failed has nothing to cancel. One press runs it again, and a question is a second choice. */
 export const Failed = meta.story({
 	args: { state: "failed" },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Cancel review" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: "Run again" }));
-		const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
-		await expect(dialog.getByRole("textbox")).toHaveAttribute("maxlength", "4000");
-		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
 		await expect(args.repeat.run).toHaveBeenCalledOnce();
-		await expect(args.repeat.run).toHaveBeenCalledWith(undefined);
+		await expect(args.repeat.run).toHaveBeenLastCalledWith();
+		await userEvent.click(canvas.getByRole("button", { name: "Run again with a question" }));
+		const dialog = within(await screen.findByRole("dialog", { name: "Run again with a question" }));
+		const field = dialog.getByRole("textbox", { name: "Question for the new review" });
+		await expect(field).toHaveAttribute("maxlength", "4000");
+		await userEvent.type(field, "Is the arrival date tested?");
+		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
+		await expect(args.repeat.run).toHaveBeenLastCalledWith("Is the arrival date tested?");
 	},
 });
 
