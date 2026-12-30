@@ -3,6 +3,11 @@ import { Mark } from "@/integrations/gitlab/components/Mark";
 import { mergeRequest, project, group } from "./vocabulary";
 
 export const adapter = {
+	activityMeasures: [
+		{ kind: "scm.pull_request", label: "Merge requests", state: "OPEN" },
+		{ kind: "scm.pull_request_review", label: "Approvals", state: "APPROVED" },
+		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
+	],
 	provider: "GITLAB",
 	publicHost: "gitlab.com",
 	scopeKind: "scm.project",

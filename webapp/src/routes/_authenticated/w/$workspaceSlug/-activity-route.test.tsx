@@ -664,7 +664,7 @@ describe("Your activity", () => {
 			}),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work");
-		await screen.findByText("No activity in this range", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole("tab", { name: "People", selected: true }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.view).toBe("workspace");
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
 		expect(readsOf("/activity/me/by-source")).toHaveLength(1);
@@ -1941,7 +1941,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline");
 		await user.click(
 			await screen.findByRole("button", { name: /Events for.*Pull request 2/u }, ROUTE_RENDER_WAIT),
 		);
@@ -1991,7 +1991,7 @@ describe("Workspace activity", () => {
 			),
 		);
 		const user = userEvent.setup();
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline");
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("Keep routes offline");
 		await user.click(screen.getByRole("button", { name: "Show earlier activity" }));
@@ -2047,7 +2047,7 @@ describe("Workspace activity", () => {
 		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&team=team%3A7&from=2026-12-07&to=2026-12-13",
+			"/w/acme/work?view=workspace&list=timeline&team=team%3A7&from=2026-12-07&to=2026-12-13",
 		);
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Copy as text" }));
@@ -2103,7 +2103,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline");
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("Which map should we cache offline?");
 		screen.getByText("Keep routes offline");
@@ -2167,7 +2167,7 @@ describe("Workspace activity", () => {
 				expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:17"]),
 			);
 		}
-		await user.click(screen.getByRole("tab", { name: "By item" }));
+		await user.click(screen.getByRole("tab", { name: "Items" }));
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "All tools" }));
 		await waitFor(() =>
@@ -2458,18 +2458,18 @@ describe("Workspace activity", () => {
 	it("opens the timeline independently and retains the scope and sort when switching views", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc&list=people",
+			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc",
 		);
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("tab", { name: "By item" }));
-		await screen.findByRole("tabpanel", { name: "By item" });
+		await user.click(screen.getByRole("tab", { name: "Items" }));
+		await screen.findByRole("tabpanel", { name: "Items" });
 		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
 		expect(readsOf("/activity/work")[0]?.searchParams.get("range")).toBe("30d");
 		expect(readsOf("/activity/work")[0]?.searchParams.get("team")).toBe("core");
 		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual(["acme/api"]);
 		// The people already read hold the pickers' options.
 		expect(readsOf("/activity/facets")).toStrictEqual([]);
-		expect(router.state.location.search.list).toBeUndefined();
+		expect(router.state.location.search.list).toBe("timeline");
 		await user.click(screen.getByRole("tab", { name: "Trends" }));
 		await screen.findByRole("tabpanel", { name: "Trends" });
 		expect(router.state.location.search.list).toBe("trends");
@@ -2486,8 +2486,10 @@ describe("Workspace activity", () => {
 
 	it("opens by item without counting people and reads its filter options once", async () => {
 		const user = userEvent.setup();
-		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
-		await screen.findByRole("tab", { name: "By item", selected: true }, ROUTE_RENDER_WAIT);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=timeline",
+		);
+		await screen.findByRole("tab", { name: "Items", selected: true }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 		expect(screen.getByRole("main").querySelector('[data-slot="skeleton"]')).toBeNull();
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));

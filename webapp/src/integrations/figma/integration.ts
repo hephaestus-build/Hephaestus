@@ -6,6 +6,7 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	activityMeasures: [{ kind: "design.board", label: "Boards" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "FIGMA",
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : undefined),

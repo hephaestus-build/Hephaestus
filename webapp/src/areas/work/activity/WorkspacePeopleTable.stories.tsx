@@ -1,0 +1,1144 @@
+import { BuildingIcon, HashIcon, FolderGit2Icon, FolderIcon, BookOpenIcon } from "lucide-react";
+import { useState, type ComponentProps } from "react";
+import { expect, screen, within, fn } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import type { VisibleReference } from "@/api/types.gen";
+import type { LibraryAdapter } from "@/integrations/define-integration";
+import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
+import { placeName, refKey } from "@/integrations/items/ladder";
+import type { WherePlace } from "@/integrations/places/Where";
+import { adapters } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { isAvailableReference } from "@/lib/item-reference";
+import {
+	board,
+	issue,
+	merge,
+	notes,
+	pull,
+	thread,
+	quillroom,
+} from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
+import { settledDrawerPanel } from "@/stories/overlay";
+import { storyAvatar } from "@/stories/people-story-data";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
+import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { ACTIVITY_RANGE_DEFS } from "./activity-range";
+import { weekStarts } from "./activity-tally";
+import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
+
+const names = [
+	"Maya Chen",
+	"Jo Kim",
+	"Ari Patel",
+	"Sam Reed",
+	"Lena Ortiz",
+	"Noah Klein",
+	"Imani Cole",
+	"Finn Weber",
+	"Zoe Tran",
+	"Emil Bauer",
+	"Sara Ali",
+	"Leo Silva",
+	"Jo Kim",
+	"Alexandra Papadopoulou",
+	"Luis Rios",
+	"Tara Singh",
+	"Nora Albers",
+	"Yuki Mori",
+	"Clara Kent",
+	"Theo Meyer",
+];
+const changes = [
+	"Save offline routes",
+	"Keep the last stop",
+	"Retry interrupted downloads",
+	"Skip duplicate waypoints",
+	"Cache the elevation profile",
+	"Restore saved places",
+	"Show a detour",
+	"Import ferry timetables",
+	"Preview the route",
+	"Handle missing coordinates",
+	"Simplify the map legend",
+	"Add cycle routes",
+	"Improve stop search",
+	"Display distance in miles",
+	"Validate survey entries",
+	"Export GPS tracks",
+	"Read cached landmarks",
+	"Test the map projection",
+	"Reduce tile size",
+	"Repair broken route links",
+	"Load contours in parallel",
+	"Flag missing consent",
+	"Add accessible station labels",
+	"Support overnight journeys",
+	"Handle circular routes",
+];
+const threads = [
+	"Which tiles should we cache?",
+	"Who can test the ferry route?",
+	"Can we share the GPS tracks?",
+	"Where should we run the pilot?",
+	"Which phones support offline maps?",
+];
+const documents = [
+	"Offline maps guide",
+	"Field study protocol",
+	"Interview notes",
+	"Participant consent",
+	"Map data dictionary",
+];
+const boards = [
+	"Journey map",
+	"Study planning",
+	"Workshop sketches",
+	"Survey flow",
+	"Map legend variants",
+];
+const issues = [
+	"Route disappears after a restart",
+	"Ferry times use UTC",
+	"Map labels overlap",
+	"Missing cycle paths",
+	"Zoom resets on rotation",
+];
+const offlineComment =
+	"The route still loads after I switch off Wi-Fi. Can we keep the elevation profile too?";
+const range = "30d";
+const from = daysBefore(ACTIVITY_RANGE_DEFS[range].days);
+const to = minutesBefore(0);
+const tools = [pull, merge, thread, notes, board];
+const article = exampleReference({
+	provider: quillroom.provider,
+	id: "article-1",
+	kind: "docs.article",
+	title: "A field guide to offline navigation",
+	path: "Research bulletin",
+	url: "https://quill.example.org/articles/1",
+});
+const quill: LibraryAdapter = {
+	...quillroom,
+	activityMeasures: [
+		{
+			kind: article.kind,
+			label: "Articles",
+			icon: quillroom.mark,
+			eventLabels: { PUBLISHED: "Published" },
+		},
+	],
+};
+const repositories = ["atlas-lab/maps", "field-research/surveys", "open-mobility/routing"];
+const projects = ["geo-lab/tiles", "transit-models/routes"];
+const requestStates = new Map([
+	[4, { code: "DRAFT", name: "Draft" }],
+	[9, { code: "MERGED", name: "Merged" }],
+	[13, { code: "CLOSED", name: "Closed" }],
+	[14, { code: "MERGED", name: "Merged" }],
+	[17, { code: "CLOSED", name: "Closed" }],
+]);
+function codeItem(source: VisibleReference, index: number, problem = false): VisibleReference {
+	const paths = source === merge ? projects : repositories;
+	const path = paths[index % paths.length] ?? "atlas-lab/maps";
+	const id = String((problem ? 41 : 124) + index);
+	const original = problem ? issue : source;
+	const { origin } = source;
+	const gitLabPath = problem ? "-/issues" : "-/merge_requests";
+	const gitHubPath = problem ? "issues" : "pull";
+	const titleList = problem ? issues : changes;
+	return {
+		...original,
+		id,
+		origin,
+		place: exampleReference({
+			...origin,
+			kind: source === merge ? "scm.project" : "scm.repository",
+			id: path,
+			nativeLabel: path,
+		}),
+		title: titleList[index % titleList.length],
+		nativeLabel: original.nativeLabel?.replace(/\d+$/u, id),
+		state: (problem || (source === merge && index === 9)
+			? undefined
+			: requestStates.get(index)) ?? { code: "OPEN", name: "Open" },
+		url: `https://${origin.host ?? "git.example.org"}/${path}/${source === merge ? gitLabPath : gitHubPath}/${id}`,
+	};
+}
+function nativeItem(base: VisibleReference, index: number): VisibleReference {
+	const titles =
+		new Map([
+			[thread, threads],
+			[notes, documents],
+			[board, boards],
+			[
+				article,
+				[
+					"A field guide to offline navigation",
+					"Publishing map data",
+					"Anonymizing field notes",
+					"Using the field kit",
+				],
+			],
+		]).get(base) ?? documents;
+	return {
+		...base,
+		id: String(index % titles.length),
+		title: titles[index % titles.length],
+		url: `${base.url ?? "https://work.example.org"}/${index % titles.length}`,
+	};
+}
+interface SamplePlace extends WherePlace {
+	provider: string;
+	path?: string;
+	children?: SamplePlace[];
+}
+function samplePlaces(connected: LibraryAdapter[]): SamplePlace[] {
+	return connected.flatMap((tool): SamplePlace[] => {
+		const { provider, mark } = tool;
+		const root = { provider, mark, icon: BuildingIcon };
+		const paths = new Map([
+			[pull.origin.provider, repositories],
+			[merge.origin.provider, projects],
+		]).get(provider);
+		if (paths) {
+			return paths.map((path, index) => {
+				const [org, repo] = path.split("/");
+				const key = `connection:${provider}/${index}`;
+				return {
+					...root,
+					key,
+					name: org ?? path,
+					path,
+					children: [
+						{ key: `location:${key}`, provider, path, name: repo ?? path, icon: FolderGit2Icon },
+					],
+				};
+			});
+		}
+		if (provider === thread.origin.provider) {
+			return [
+				{
+					...root,
+					key: "workspace:s",
+					name: "Atlas chat",
+					children: [{ key: "channel:124", name: "#maps", icon: HashIcon, provider }],
+				},
+			];
+		}
+		if (provider === notes.origin.provider) {
+			return [
+				{
+					...root,
+					key: "workspace:o",
+					name: "Atlas library",
+					children: [{ key: "collection:45", name: "Field notes", icon: FolderIcon, provider }],
+				},
+			];
+		}
+		if (provider === article.origin.provider) {
+			return [
+				{
+					...root,
+					key: "workspace:q",
+					name: "Quillroom",
+					children: [
+						{ key: "publication:15", name: "Research bulletin", icon: BookOpenIcon, provider },
+					],
+				},
+			];
+		}
+		return [
+			{
+				key: `source:${provider}`,
+				provider,
+				name: tool.openIn?.(board.kind) ?? tool.name,
+				icon: mark,
+			},
+		];
+	});
+}
+
+function scopedRows(rows: WorkspacePeople["people"], place?: SamplePlace) {
+	if (!place) {
+		return rows;
+	}
+	const { provider, path } = place;
+	function matches(item: VisibleReference) {
+		return item.origin.provider === provider && (path === undefined || placeName(item) === path);
+	}
+	return rows
+		.flatMap((row) => {
+			const events = row.events.filter((event) => matches(event.reference));
+			const cells = row.cells
+				.map((cell) => ({
+					...cell,
+					items: cell.items.filter((item) => isAvailableReference(item) && matches(item)),
+				}))
+				.filter((cell) => cell.items.length > 0);
+			const current = row.current.filter((item) => matches(item.reference));
+			if (events.length === 0 && cells.length === 0 && current.length === 0) {
+				return [];
+			}
+			return [
+				{
+					...row,
+					accounts: row.accounts.filter((account) => account.origin.provider === place.provider),
+					events,
+					cells,
+					current,
+					lastWork: events[0],
+					linkAccount: undefined,
+				},
+			];
+		})
+		.sort(
+			(a, b) => (b.lastWork?.occurredAt.getTime() ?? 0) - (a.lastWork?.occurredAt.getTime() ?? 0),
+		);
+}
+function sample(
+	sources: VisibleReference[],
+	size = names.length,
+	place?: SamplePlace,
+): WorkspacePeople {
+	const connectedTools = [...adapters, quill].filter(
+		(tool) =>
+			sources.some((source) => source.origin.provider === tool.provider) &&
+			(!place || place.provider === tool.provider),
+	);
+	function person(index: number, name: string): WorkspacePeople["people"][number] {
+		const base = sources[index % sources.length] ?? pull;
+		const { provider } = base.origin;
+		const code = base.kind === ITEM_KIND.pullRequest;
+		const account = (ref: VisibleReference, handle: string) =>
+			exampleReference({
+				...ref.origin,
+				id: String(index),
+				title: name,
+				kind: "account",
+				nativeLabel: `@${handle}`,
+				avatarUrl: storyAvatar(index),
+			});
+		const linked = index === 0 && sources.includes(merge) && sources.includes(pull);
+		const accounts = [account(base, `${(name.split(" ")[0] ?? name).toLowerCase()}${index}`)];
+		if (linked) {
+			accounts.push(account(merge, "mchen"));
+		}
+		const occurredAt = minutesBefore(5 + index * Math.min(index, 60) * 8);
+		const reviewOnly = code && index === 1;
+		const changesNow =
+			code && !reviewOnly
+				? Array.from({ length: index === 6 ? 5 : 1 }, (_, i) => codeItem(base, index + i))
+				: [];
+		const reference = changesNow[0] ?? nativeItem(base, Math.floor(index / sources.length));
+		const cells = [
+			{
+				provider,
+				kind: base.kind,
+				items: code
+					? changesNow
+					: Array.from({ length: 1 + (index % 4) }, (_, offset) =>
+							nativeItem(base, Math.floor(index / sources.length) + offset),
+						),
+			},
+		];
+		const reviewItems = Array.from(
+			{ length: [3, 1, 2, 4, 5, 7, 14][index] ?? 1 + (index % 5) },
+			(_, i) => codeItem(base, index + i + 7),
+		);
+		if (code) {
+			cells.push({ provider, kind: ITEM_KIND.pullRequestReview, items: reviewItems });
+			if (index % 3 !== 1 && !reviewOnly) {
+				cells.push({ provider, kind: ITEM_KIND.issue, items: [codeItem(base, index, true)] });
+			}
+		}
+		if (linked) {
+			cells.push({
+				provider: merge.origin.provider,
+				kind: merge.kind,
+				items: [codeItem(merge, 4)],
+			});
+		}
+		if (sources.includes(thread) && sources.includes(notes) && (index === 3 || index === 5)) {
+			accounts.push(account(thread, `atlas-${index}`));
+			cells.push({
+				provider: thread.origin.provider,
+				kind: thread.kind,
+				items: [nativeItem(thread, 1), nativeItem(thread, 3)],
+			});
+		}
+		if (index === 19) {
+			return {
+				key: String(index + 1),
+				name,
+				own: false,
+				accounts,
+				cells: [],
+				current: [],
+				events: [],
+			};
+		}
+		const lastReview = code && index % 2 === 1 ? reviewItems[0] : undefined;
+		const native = new Map([
+			[thread, "REPLIED"],
+			[board, "SUBMITTED"],
+			[notes, "REVISED"],
+			[article, "PUBLISHED"],
+		]);
+		const opened = index % 5 === 0 ? "CODE_COMMENTED" : "PULL_REQUEST_OPENED";
+		const lastKind = lastReview ? "REVIEW_APPROVED" : opened;
+		const lastWork = {
+			provider,
+			kind: native.get(base) ?? lastKind,
+			occurredAt,
+			reference: lastReview ?? reference,
+		};
+		const history = cells.flatMap((cell, position) =>
+			cell.items.map((item, offset) => {
+				const days = 2 + ((index * 3 + position * 13 + offset * 7) % 28);
+				const action = cell.kind === ITEM_KIND.issue ? "ISSUE_OPENED" : "PULL_REQUEST_OPENED";
+				const review =
+					cell.provider === merge.origin.provider ? "REVIEW_APPROVED" : "REVIEW_COMMENTED";
+				return {
+					provider: cell.provider,
+					kind:
+						native.get(
+							sources.find((source) => source.origin.provider === cell.provider) ?? base,
+						) ?? (cell.kind === ITEM_KIND.pullRequestReview ? review : action),
+					occurredAt: daysBefore(days),
+					reference: item,
+				};
+			}),
+		);
+
+		const events = [
+			lastWork,
+			...(index === 0 && code ? [{ ...lastWork, kind: "COMMENTED" }] : []),
+			...history
+				.filter(
+					(event) =>
+						(refKey(event.reference) !== refKey(lastWork.reference) ||
+							lastKind === "CODE_COMMENTED") &&
+						event.occurredAt < occurredAt,
+				)
+				.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
+		];
+		const current = changesNow
+			.filter((item) => item.state?.code === "OPEN" || item.state?.code === "DRAFT")
+			.map((item, i) => ({
+				reference: item,
+				reviewer: index === 0 && i === 0 ? "Jo Kim" : undefined,
+				waitingSince: index % 5 === 0 && i === 0 && index < 20 ? daysBefore(2) : undefined,
+			}));
+		return {
+			key: String(index + 1),
+			name,
+			own: index === 1,
+			linkAccount: index === 1 && sources.includes(thread) ? "Slack" : undefined,
+			accounts,
+			lastWork,
+			cells: cells.filter((cell) => cell.items.length > 0),
+			current,
+			events,
+		};
+	}
+	const members = Array.from({ length: size }, (_, index) =>
+		person(
+			index,
+			(names[index % names.length] ?? "Ari") + (index >= names.length ? ` ${index}` : ""),
+		),
+	);
+	if (sources.includes(pull) && sources.includes(merge) && sources.length === tools.length) {
+		const actor = members[5];
+		if (actor) {
+			const merged = {
+				provider: pull.origin.provider,
+				kind: "PULL_REQUEST_MERGED",
+				occurredAt: minutesBefore(215),
+				reference: codeItem(pull, 9),
+			};
+			actor.events.splice(1, 0, merged);
+		}
+		const closer = members[10];
+		if (closer) {
+			closer.events.splice(1, 0, {
+				provider: pull.origin.provider,
+				kind: "PULL_REQUEST_CLOSED",
+				occurredAt: minutesBefore(870),
+				reference: codeItem(pull, 13),
+			});
+		}
+	}
+	const people = scopedRows(members, place);
+	const linked = members.slice(0, 4);
+	const references = [
+		...linked.flatMap((row) => (row.lastWork ? [row.lastWork.reference] : [])),
+		codeItem(sources[0] ?? pull, 0, true),
+	];
+	const events = people
+		.flatMap((row) => row.events.map((event) => ({ ...event, name: row.name, personKey: row.key })))
+		.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+	const byItem = new Map<string, typeof events>();
+	for (const event of events) {
+		const key = refKey(event.reference);
+		byItem.set(key, [...(byItem.get(key) ?? []), event]);
+	}
+	const participants = (reference: VisibleReference) => {
+		const actions = byItem.get(refKey(reference)) ?? [];
+		return [...new Set(actions.map((event) => event.personKey))].flatMap((key) => {
+			const row = people.find((candidate) => candidate.key === key);
+			return row
+				? [
+						{
+							name: row.name,
+							key,
+							avatarUrl: row.accounts[0]?.avatarUrl,
+							actions: actions.filter((event) => event.personKey === key),
+						},
+					]
+				: [];
+		});
+	};
+	const groups = [references];
+	if (
+		sources.includes(notes) &&
+		sources.includes(thread) &&
+		sources.includes(pull) &&
+		sources.includes(merge)
+	) {
+		for (const [index, extra] of [5, 10, 15, 12].entries()) {
+			groups.push([
+				codeItem(pull, extra),
+				nativeItem(thread, index + 1),
+				nativeItem(notes, index + 1),
+			]);
+		}
+	}
+	const connected = groups
+		.map((group) => group.filter((item) => byItem.has(refKey(item))))
+		.filter((group) => group.length > 1);
+	const linkedKeys = new Set(connected.flatMap((group) => group.slice(1).map(refKey)));
+	const current = people.flatMap((row) => row.current);
+	const words = new Map([
+		[
+			refKey(codeItem(pull, 9)),
+			"Keep the last known position when the device loses its GPS signal.",
+		],
+		[refKey(codeItem(pull, 13)), "We’ll keep kilometres as the default after the pilot."],
+		[refKey(codeItem(merge, 4)), "Read the elevation profile from the same cache as the route."],
+		[refKey(codeItem(pull, 0)), offlineComment],
+		[refKey(codeItem(merge, 8)), "The preview now matches the saved route."],
+		[
+			refKey(codeItem(pull, 5)),
+			"Restore saved places from the local cache when the network is down.",
+		],
+		[refKey(codeItem(pull, 12)), "The station name now matches even when the query omits accents."],
+		[
+			refKey(codeItem(merge, 6)),
+			"Show the detour before the next turn and keep the original route visible.",
+		],
+		[refKey(codeItem(pull, 10)), "Remove duplicate symbols from the legend on narrow screens."],
+		[refKey(codeItem(pull, 15)), "Export only the points that participants agreed to share."],
+		[
+			refKey(nativeItem(board, 0)),
+			"Added the steps between planning a trip and boarding the ferry.",
+		],
+	]);
+	const messages = [
+		"Let’s keep the tiles for the whole route.",
+		"I can test the ferry crossing on Friday.",
+		"Please remove the home coordinates first.",
+		"The pilot starts at the north entrance.",
+		"The shared phones have limited storage.",
+	];
+	const paragraphs = [
+		"Save a route before leaving the network.",
+		undefined,
+		"Two participants searched by station name.",
+		"Participants can withdraw their tracks.",
+		"Distances are stored in metres.",
+	];
+	const items = [...byItem.values()].flatMap(([latest]) => {
+		if (!latest || linkedKeys.has(refKey(latest.reference))) {
+			return [];
+		}
+		const group = connected.find(
+			(set) => set[0] !== undefined && refKey(set[0]) === refKey(latest.reference),
+		);
+		const related =
+			group?.slice(1).map((reference) => {
+				const common = { reference, participants: participants(reference) };
+				const target = latest.reference.noun.one;
+				if (reference.kind === ITEM_KIND.issue) {
+					return { ...common, label: `This ${target} closes the issue` };
+				}
+				if (reference.url === undefined) {
+					return { ...common, label: `Links to this ${target}` };
+				}
+				if (reference.kind === thread.kind) {
+					return {
+						...common,
+						label: `Slack message links to this ${target}`,
+						url: `${reference.url}#message-${reference.id}`,
+						excerpt: messages[Number(reference.id)],
+					};
+				}
+				if (reference.kind === notes.kind) {
+					return {
+						...common,
+						label: `Outline document links to this ${target}`,
+						url: reference.url,
+						excerpt: paragraphs[Number(reference.id)],
+					};
+				}
+				return {
+					...common,
+					label: `${reference.origin.name} ${reference.noun.one} links to this ${target}`,
+					url: `${reference.url}#description`,
+					excerpt: words.get(refKey(reference)),
+				};
+			}) ?? [];
+		return [
+			{
+				latest,
+				participants: participants(latest.reference),
+				excerpt: words.get(refKey(latest.reference)),
+				related,
+				waitingSince: current.find((item) => refKey(item.reference) === refKey(latest.reference))
+					?.waitingSince,
+			},
+		];
+	});
+	const starts = weekStarts(from, to);
+	const weeks = starts.flatMap((start, i) =>
+		connectedTools.flatMap((tool) =>
+			(tool.activityMeasures ?? []).map(({ kind }) => {
+				const next = starts[i + 1];
+				const work = events.filter(
+					(event) =>
+						event.provider === tool.provider &&
+						event.occurredAt >= start &&
+						(!next || event.occurredAt < next) &&
+						(event.kind.startsWith("REVIEW_")
+							? ITEM_KIND.pullRequestReview
+							: event.reference.kind) === kind,
+				);
+				return {
+					start,
+					provider: tool.provider,
+					kind,
+					items: [
+						...new Map(work.map((event) => [refKey(event.reference), event.reference])).values(),
+					],
+				};
+			}),
+		),
+	);
+	const timings = connectedTools.flatMap((tool) => {
+		const source = [pull, merge].find((candidate) => candidate.origin.provider === tool.provider);
+		if (!source || size === 0) {
+			return [];
+		}
+		const samples =
+			source === pull
+				? [
+						[6, null, 9, 16, 5, 12],
+						[23, 32, 28, 40, 18, 29],
+					]
+				: [
+						[11, 8, 7, 14, 9, 6],
+						[28, 19, 21, 30, 26, 17],
+					];
+		return samples.map((hours, index) => ({
+			tool,
+			measure: {
+				kind: index === 0 ? "first-review" : "merge",
+				label: index === 0 ? "Time to first review" : "Time to merge",
+			},
+			points: starts.map((start, position) => {
+				const incomplete = source === merge && position === 0;
+				const value = incomplete ? null : (hours[position] ?? null);
+				const paths = source === pull ? repositories : projects;
+				const offset =
+					place?.path === undefined
+						? position
+						: paths.indexOf(place.path) + position * paths.length;
+				const request = codeItem(source, 48 + offset);
+				const reference = { ...request, state: { code: "MERGED", name: "Merged" } };
+				return { start, value, incomplete, items: value === null ? [] : [reference] };
+			}),
+		}));
+	});
+	return {
+		range,
+		timings,
+		from,
+		to,
+		tools: connectedTools,
+		showPlaces: true,
+		people,
+		connected,
+		items,
+		weeks,
+		automation: size > 0 ? scopedRows([person(25, "Atlas CI")], place) : [],
+		latest: people
+			.slice(0, 3)
+			.flatMap((row) => (row.lastWork ? [{ ...row.lastWork, name: row.name }] : [])),
+	};
+}
+const data = { ...sample(tools), since: minutesBefore(300) };
+const github = sample([pull]);
+function itemPath(item: VisibleReference) {
+	return `/w/atlas/work/items/${item.origin.provider}-${item.kind}-${item.id}`;
+}
+function sampleItem(
+	reference: VisibleReference,
+	workspace: WorkspacePeople,
+): ReturnType<ComponentProps<typeof WorkspacePeopleTable>["itemAt"]> {
+	const item = { status: "ready", reference, asOf: workspace.to } as const;
+	if (refKey(reference) !== refKey(codeItem(pull, 0))) {
+		return item;
+	}
+	const author = workspace.people[0]?.accounts.find(
+		(account) => account.origin.provider === reference.origin.provider,
+	);
+	if (!author) {
+		return item;
+	}
+	const detail = {
+		work: {
+			id: 124,
+			type: "PULL_REQUEST",
+			state: "OPEN",
+			isDraft: false,
+			reference,
+			author: { id: 1, login: "maya0", reference: author },
+			createdAt: daysBefore(2),
+			updatedAt: minutesBefore(5),
+		},
+		sourceBranch: "offline-routes",
+		targetBranch: "main",
+		labels: [],
+		body: "Save the route on the device so you can open it without a connection.",
+		discussions: {
+			partial: false,
+			threads: [
+				{
+					id: "1",
+					comments: [
+						{
+							id: "12",
+							author,
+							createdAt: minutesBefore(5),
+							body: offlineComment,
+							url: reference.url === undefined ? undefined : `${reference.url}#discussion_r12`,
+						},
+					],
+				},
+			],
+		},
+	} satisfies WorkContentProps["detail"];
+	return {
+		...item,
+		work: detail.work,
+		content: (feedback) => <WorkContent detail={detail} level={3} afterSummary={feedback} />,
+		review: {
+			recordedAt: minutesBefore(15),
+			reviewedPerson: { id: "1", displayName: "Maya Chen" },
+			counts: { NOT_MET: 1 },
+			results: [
+				{
+					resultId: "144",
+					practiceName: "Test offline use",
+					outcome: "NOT_MET",
+					explanation:
+						"The test saves a route while connected. Turn off the network and check that the saved route still opens.",
+				},
+			],
+			link: <a href="#result-144" />,
+		},
+	};
+}
+function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
+	const [where, setWhere] = useState(args.where.value);
+	const places = samplePlaces(args.data.tools);
+	const selected = places
+		.flatMap((root) => [root, ...(root.children ?? [])])
+		.find((place) => place.key === where);
+	const sources = [...tools, article].filter((source) =>
+		args.data.tools.some((tool) => tool.provider === source.origin.provider),
+	);
+	const result = selected ? sample(sources, args.data.people.length, selected) : args.data;
+	const references = [
+		...result.items.flatMap((entry) => [
+			entry.latest.reference,
+			...entry.related.map((link) => link.reference),
+		]),
+		...[...result.people, ...result.automation].flatMap((row) => [
+			...row.events.map((event) => event.reference),
+			...row.current.map((entry) => entry.reference),
+			...row.cells.flatMap((cell) => cell.items.filter(isAvailableReference)),
+		]),
+		...result.timings.flatMap((series) => series.points.flatMap((point) => point.items)),
+	];
+	const byPath = new Map(references.map((reference) => [itemPath(reference), reference]));
+	const { since } = args.data;
+	const recent = result.latest.filter((event) => since === undefined || event.occurredAt > since);
+	return (
+		<Stateful initial={args.view ?? "people"}>
+			{(view, setView) => (
+				<WorkspacePeopleTable
+					{...args}
+					itemAt={(path) => {
+						const reference = byPath.get(path);
+						return reference && sampleItem(reference, result);
+					}}
+					data={{
+						...result,
+						since: recent.length === 0 ? undefined : since,
+						latest: recent.length === 0 ? result.latest : recent,
+					}}
+					where={{
+						places,
+						value: where,
+						onChange: (key) => {
+							setWhere(key);
+							args.where.onChange(key);
+						},
+					}}
+					view={view}
+					onViewChange={setView}
+				/>
+			)}
+		</Stateful>
+	);
+}
+const whereProps = { places: samplePlaces(data.tools), onChange: fn() };
+const meta = preview.meta({
+	component: WorkspacePeopleTable,
+	parameters: { router: { initialUrl: "/w/atlas/work" } },
+	args: {
+		data,
+		where: whereProps,
+		workspaceSlug: "atlas",
+		itemPath,
+		itemAt: () => undefined,
+	},
+	render: (args) => <WorkspaceExample {...args} />,
+});
+export const AllFiveTools = meta.story({
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table", { name: "People" });
+		await expect(table).toBeVisible();
+		await expect(within(table).getAllByRole("row")).toHaveLength(21);
+		await expect(within(table).getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(
+			within(canvas.getByRole("table", { name: "Automation" })).getByRole("columnheader", {
+				name: "Account",
+			}),
+		).toBeVisible();
+	},
+});
+export const ActivityColumn = meta.story({
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(table.getAllByRole("columnheader")).toHaveLength(4);
+		await expect(table.getByText("No activity in the last 30 days")).toBeVisible();
+		const last = table.getAllByRole("row")[2];
+		if (!last) {
+			throw new Error("Missing reviewer");
+		}
+		await expect(last).toHaveTextContent(/Preview the route.*Approved · .* · geo-lab\/tiles/u);
+	},
+});
+export const MoreOpenWork = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "+4 more open items" }));
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("heading", { name: "Imani Cole" })).toBeVisible();
+		await expect(panel.getByText("Places")).toBeVisible();
+	},
+});
+export const WeekDetails = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Activity by week")).toBeVisible();
+		await expect(panel.getAllByText(/Week of/u).length).toBeGreaterThan(1);
+		await expect(panel.queryByText("Items by tool")).toBeNull();
+		const entry = panel
+			.getAllByRole("listitem")
+			.find((row) => row.textContent.includes("Save offline routes"));
+		if (!entry) {
+			throw new Error("Missing weekly pull request");
+		}
+		await expect(within(entry).getAllByRole("button")).toHaveLength(1);
+		await expect(within(entry).getByRole("img", { name: /Commented on code$/u })).toBeVisible();
+		await expect(within(entry).getByRole("img", { name: /· Commented$/u })).toBeVisible();
+	},
+});
+export const PersonDrawer = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
+		await expect(canvas.getByRole("button", { name: "Since you last looked" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText(/Waiting for Jo Kim/u)).toBeVisible();
+		if (window.innerWidth >= 1152) {
+			await expect(canvas.getByRole("row", { name: /Maya Chen Selected person/u })).toBeVisible();
+			await expect(canvas.queryByRole("columnheader", { name: "Activity" })).toBeNull();
+		}
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(await panel.findByRole("heading", { name: "Jo Kim" })).toBeVisible();
+		await userEvent.keyboard("{ArrowUp}");
+		await expect(await panel.findByRole("heading", { name: "Maya Chen" })).toBeVisible();
+	},
+});
+export const DrawerPhone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await expect(within(await settledDrawerPanel()).getByText("Last action")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const ItemInDrawer = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		const panel = within(await settledDrawerPanel());
+		const first = panel.getAllByRole("button", { name: /Save offline routes/u })[0];
+		if (!first) {
+			throw new Error("Missing current work");
+		}
+		await userEvent.click(first);
+		await expect(await panel.findByText("Test offline use")).toBeVisible();
+		await expect(panel.getByText(offlineComment)).toBeVisible();
+		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
+		await expect(panel.getByRole("heading", { name: /^Save offline routes/u })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const ConnectedWork = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		const panel = within(await settledDrawerPanel());
+		const first = panel.getAllByRole("button", { name: /Save offline routes/u })[0];
+		if (!first) {
+			throw new Error("Missing current work");
+		}
+		await userEvent.click(first);
+		await panel.findByText("Test offline use");
+		await userEvent.click(panel.getByText("Offline maps guide"));
+		await expect(await panel.findByRole("heading", { name: /^Offline maps guide/u })).toBeVisible();
+		await userEvent.click(panel.getByRole("button", { name: "Back" }));
+		await expect(
+			await panel.findByRole("heading", { name: /^Save offline routes/u }),
+		).toBeVisible();
+		await userEvent.click(panel.getByRole("button", { name: "Back" }));
+		await expect(await panel.findByText("Activity by week")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+	},
+});
+export const WaitingForReview = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const filter = canvas.getByRole("button", { name: "Waiting for a review" });
+		await userEvent.click(filter);
+		await expect(canvas.getByRole("status")).toHaveTextContent("4 of 20 people");
+		await userEvent.click(filter);
+		await expect(canvas.getByRole("status")).toHaveTextContent("20 people");
+	},
+});
+export const Quillroom = meta.story({ args: { data: sample([...tools, article]) } });
+export const GitHubOnly = meta.story({ args: { data: github } });
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async () => expectNoPageOverflow(),
+});
+export const GitLabOnly = meta.story({ args: { data: sample([merge]) } });
+export const TwoAccounts = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const field = canvas.getByLabelText("Search people");
+		await userEvent.type(field, "mchen");
+		await expect(canvas.getByRole("status")).toHaveTextContent("1 of 20 people");
+		await userEvent.clear(field);
+		await userEvent.type(field, "Jo Kim");
+		await expect(canvas.getByRole("status")).toHaveTextContent("2 of 20 people");
+	},
+});
+export const NobodyActive = meta.story({ args: { data: sample(tools, 0) } });
+export const ManyPeople = meta.story({ args: { data: sample(tools, 84) } });
+export const Dark = meta.story({ globals: { theme: "dark" } });
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async () => expectNoPageOverflow(),
+});
+export const ReviewsOpen = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
+		const popup = await screen.findByRole("dialog");
+		await expect(within(popup).getByRole("button", { name: "Copy items" })).toBeVisible();
+		await expect(within(popup).getAllByRole("listitem")).toHaveLength(3);
+	},
+});
+
+export const ReviewItem = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
+		const popup = within(await screen.findByRole("dialog"));
+		await userEvent.click(popup.getByRole("button", { name: /Import ferry timetables/u }));
+		await expect(
+			await screen.findByRole("dialog", { name: /Import ferry timetables/u }),
+		).toBeVisible();
+		await expect(screen.queryByRole("button", { name: "Copy items" })).toBeNull();
+	},
+});
+
+export const Items = meta.story({
+	args: { view: "timeline" },
+	play: async ({ canvas, userEvent }) => {
+		const list = within(canvas.getByRole("list", { name: "Work items" }));
+		const more = canvas.getByRole("button", { name: "Show more" });
+		await expect(
+			list
+				.getAllByRole("listitem")
+				.filter((item) => item.parentElement?.getAttribute("aria-label") === "Work items"),
+		).toHaveLength(15);
+		await userEvent.click(more);
+		await userEvent.click(more);
+		await expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull();
+		await expect(list.getByText("This pull request closes the issue")).toBeVisible();
+		await expect(list.getByText("Offline maps guide")).toBeVisible();
+		await expect(
+			list.getAllByRole("link", { name: /Slack message links to this pull request/u }),
+		).toHaveLength(5);
+		await expect(list.getAllByText("New", { exact: true }).length).toBeGreaterThan(1);
+		const documentLinks = list.getAllByRole("link", {
+			name: "Outline document links to this pull request",
+		});
+		await expect(
+			documentLinks
+				.map((link) => link.getAttribute("href") ?? "")
+				.sort((a, b) => a.localeCompare(b)),
+		).toEqual([0, 1, 2, 3, 4].map((id) => `https://notes.example.org/river/${id}`));
+		const firstMessage = list.getAllByRole("link", {
+			name: /Slack message links to this pull request/u,
+		})[0];
+		await expect(firstMessage).toHaveAttribute(
+			"href",
+			"https://chat.example.org/maps/p41/0#message-0",
+		);
+		const author = list.getAllByRole("button", { name: "Maya Chen" })[0];
+		if (!author) {
+			throw new Error("Missing participant");
+		}
+		await userEvent.hover(author);
+		await expect(await screen.findByRole("tooltip")).toHaveTextContent("Commented on code");
+		await userEvent.unhover(author);
+		await expect(list.getAllByTitle("Merged")[0]).toBeVisible();
+		await expect(list.getAllByTitle("Closed")[0]).toBeVisible();
+		await expect(list.getAllByTitle("Draft")[0]).toBeVisible();
+		const waiting = canvas.getByRole("button", { name: "Waiting for a review" });
+		await userEvent.click(waiting);
+		await expect(canvas.getByRole("status")).toHaveTextContent("4 of");
+		await userEvent.click(waiting);
+	},
+});
+export const Trends = meta.story({
+	args: { view: "trends" },
+	play: async ({ canvas, userEvent }) => {
+		const pulls = within(canvas.getByRole("group", { name: "GitHub · Pull requests" }));
+		await expect(canvas.getByRole("group", { name: "GitLab · Approvals" })).toBeVisible();
+		const reviews = within(canvas.getByRole("group", { name: "GitHub · Time to first review" }));
+		await expect(
+			reviews.getByText(weekStarts(from, to).length === 5 ? "10.3 h" : "9 h"),
+		).toBeVisible();
+		await expect(reviews.getByRole("button", { name: /No events/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		const merges = within(canvas.getByRole("group", { name: "GitLab · Time to merge" }));
+		await expect(merges.getByText("Partial")).toBeVisible();
+		await expect(merges.getByRole("button", { name: /Partial/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		const buttons = pulls.getAllByRole("button");
+		const index = buttons.findIndex((button) => button.getAttribute("aria-disabled") !== "true");
+		const week = buttons[index];
+		if (!week) {
+			throw new Error("Missing current week");
+		}
+		await userEvent.hover(week);
+		await expect(week).toHaveTextContent(/\d/u);
+		week.focus();
+		await expect(pulls.getByText(/Scale 0/u)).toBeVisible();
+		await expect(merges.getByText(/Scale 0/u)).not.toBeVisible();
+		const approvals = within(canvas.getByRole("group", { name: "GitLab · Approvals" }));
+		await expect(approvals.getAllByRole("button")[index]).toHaveTextContent(/\d/u);
+		await userEvent.click(week);
+		await expect(await screen.findByRole("button", { name: "Copy items" })).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+	},
+});
+
+export const Repository = meta.story({
+	args: { where: { ...whereProps, value: "location:connection:GITHUB/0" } },
+	play: async ({ canvas, userEvent }) => {
+		const people = within(canvas.getByRole("table", { name: "People" }));
+		await expect(people.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(people.queryByText("geo-lab/tiles")).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Maya Chen · GitHub · Reviews, 1" }),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("button", { name: "maps" })).toBeVisible();
+		await expect(canvas.getByRole("list", { name: "Work items" })).not.toHaveTextContent(
+			"open-mobility/routing",
+		);
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByRole("group", { name: "GitHub · Pull requests" })).toBeVisible();
+		await expect(canvas.queryByRole("group", { name: "GitLab · Approvals" })).toBeNull();
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+	},
+});
+export const ChoosePlace = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		async function tree(current: string) {
+			const nav = canvas.queryByRole("navigation", { name: "Where" });
+			if (nav) {
+				return within(nav);
+			}
+			await userEvent.click(canvas.getByRole("button", { name: current }));
+			return within(await settledDrawerPanel());
+		}
+		const all = await tree("Everything");
+		await userEvent.click(all.getByRole("button", { name: "Expand atlas-lab" }));
+		await userEvent.click(all.getByRole("button", { name: "maps" }));
+		await expect(
+			await canvas.findByRole("button", { name: "Maya Chen · GitHub · Reviews, 1" }),
+		).toBeVisible();
+		const scoped = await tree("maps");
+		await userEvent.click(scoped.getByRole("button", { name: "Everything" }));
+		const restored = within(await canvas.findByRole("table", { name: "People" }));
+		await expect(restored.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+	},
+});

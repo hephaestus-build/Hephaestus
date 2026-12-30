@@ -182,8 +182,8 @@ export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
 /** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
-	// Both views open by item. The workspace also lists people and Yours lists open work.
-	list: z.enum(["timeline", "trends", "people", "open"]).default("timeline").catch("timeline"),
+	// Each tab supplies its own default when the address omits the list.
+	list: z.enum(["timeline", "trends", "people", "open"]).optional().catch(undefined),
 	// Members have the weeks in a person's level, not as a column.
 	sort: z
 		.enum(PEOPLE_SORTS)
@@ -205,8 +205,9 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 });
 
 export type WorkSearch = z.infer<typeof workSearchSchema>;
-export type WorkspaceActivityView = Exclude<WorkSearch["list"], "open">;
-export type PersonalActivityView = Exclude<WorkSearch["list"], "people">;
+export type ActivityList = NonNullable<WorkSearch["list"]>;
+export type WorkspaceActivityView = Exclude<ActivityList, "open">;
+export type PersonalActivityView = Exclude<ActivityList, "people">;
 
 /** Whether a column first lists newest or most first: only a name runs A to Z. */
 function sortsDescFirst(sort: PeopleSort): boolean {
