@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -104,6 +103,12 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectTheTeamsOfAnotherOrganizationEvenWithTheSameRootPath() {
+        adapter.onTeamMembershipsSynced(new TeamsSyncedEvent(GRANT, WORKSPACE_ID, 6L, ROOT, PROVIDER_ID, false));
+        verify(locks, never()).applyRoster(any(), any(), any());
+    }
+
+    @Test
     void shouldOnlyAddMembersFromAPartialPassOfItsOwnTeams() {
         grantsOwnTeams();
 
@@ -125,7 +130,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
 
     /** The workspace may take members from the teams of its own root group on its connected instance. */
     private void grantsOwnTeams() {
-        when(organizationAdapter.mayApplyGroupGrants(sync, IdentityProviderType.GITLAB, PROVIDER_ID, ROOT, null))
+        when(organizationAdapter.mayApplyGroupGrants(eq(sync), eq(GRANT), any()))
                 .thenReturn(true);
     }
 }

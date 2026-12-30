@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -15,12 +14,10 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -68,64 +65,13 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.fence = fence;
     }
 
-    /**
-     * Whether members may come into the sync's workspace from the roster or the teams of the group {@code root} on the
-     * provider {@code providerId}, and keeps that answer true until the caller's transaction ends. Call it before the
-     * first membership write.
-     *
-     * <p>A GitLab group grants nobody while the workspace follows only the projects it selected: its members then
-     * come from those projects (the GitLab selected-membership projection). The sync locked the workspace before the
-     * connection's lifecycle lock, which also guards a selection change, Stop and a disconnect, so none of them can
-     * change the answer before the caller's writes commit. A workspace without an active GitLab connection, or whose connection,
-     * instance or group changed while this waited, takes nobody. Other providers are not affected.
-     *
-     * <p>When the connection names its group by id, a group known by another id grants nobody: the source is a group
-     * the connection no longer reads. {@code groupId} is the source group's id when the source names it; a linked
-     * workspace's organization must have that id too. Only a source that names no id is known by the linked
-     * organization. A connection that names no group id, or a source whose group id is not known, is not compared.
-     */
-    boolean mayApplyGroupGrants(
-            ProviderSync sync, IdentityProviderType sourceType, long providerId, String root, @Nullable Long groupId) {
-        if (sourceType != IdentityProviderType.GITLAB) {
-            return true;
-        }
-        long workspaceId = sync.workspaceId();
-        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB);
-        if (held.isEmpty()) {
-            return false;
-        }
-        // Read what the lock now guards, not what this transaction loaded before it.
-        var workspace = workspaceLookup.refreshTeam(workspaceId).orElseThrow();
-        Long linked = workspace.organizationId();
-        Organization linkedGroup = linked == null
-                ? null
-                : organizationRepository
-                        .findById(linked)
-                        .filter(organization -> Objects.equals(organization.getProviderId(), providerId)
-                                && organization.getLogin().equalsIgnoreCase(root))
-                        .orElse(null);
-        boolean ownsGroup = linked == null ? root.equalsIgnoreCase(workspace.accountLogin()) : linkedGroup != null;
-        Long linkedGroupId = linkedGroup != null ? linkedGroup.getNativeId() : null;
-        return ownsGroup
-                && connections.matchesGroup(workspaceId, providerId, groupId, linkedGroupId)
-                && !states.followsSelectedOnly(
-                        workspaceId, held.get().fencingToken().connectionId());
-    }
-
-    /** A whole roster decides who belongs to the workspace only while the workspace is connected to its provider. */
-    private boolean holdConnection(long workspaceId, Organization organization) {
-        IdentityProviderType provider = connections.providerType(organization.getProviderId());
-        return locks.holdActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(provider)))
-                .isPresent();
-    }
-
-    private boolean mayApplyGroupGrants(ProviderSync sync, Organization organization) {
-        return mayApplyGroupGrants(
-                sync,
-                connections.providerType(organization.getProviderId()),
-                organization.getProviderId(),
-                organization.getLogin(),
-                organization.getNativeId());
+    /** Under the workspace and grant locks, reject a former roster, a changed root or a group in project-only mode. */
+    boolean mayApplyGroupGrants(ProviderSync sync, ConnectionFencingToken grant, Organization organization) {
+        if (!sync.follows(grant.connectionId())
+                || locks.hold(sync.workspaceId(), grant).isEmpty()) return false;
+        return connections.matches(sync, grant, organization)
+                && !(grant.kind().equals(IntegrationKind.GITLAB)
+                        && states.followsSelectedOnly(sync.workspaceId(), grant.connectionId()));
     }
 
     @Transactional
@@ -140,7 +86,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     @Transactional
     public void onOrganizationMembershipsSynced(OrganizationSyncedEvent event) {
-        Optional<SyncedWorkspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
+        var workspaceOpt = workspaceLookup.findRosterWorkspaceId(event.grant().connectionId());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -148,11 +94,9 @@ public class WorkspaceOrganizationMembershipAdapter {
             return;
         }
 
-        long workspaceId = workspaceOpt.get().id();
+        long workspaceId = workspaceOpt.get();
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, grantedUsers(event.organizationId()));
-        if (sync.isEmpty()
-                || !holdConnection(workspaceId, organization.get())
-                || !mayApplyGroupGrants(sync.get(), organization.get())) {
+        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), event.grant(), organization.get())) {
             log.debug("Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}", workspaceId);
             return;
         }
@@ -183,7 +127,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     // A one-person roster event must not remove other workspace members.
     private void syncWorkspaceFromOrganization(MembershipChangedEvent event, String action) {
-        Optional<SyncedWorkspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
+        var workspaceOpt = workspaceLookup.findRosterWorkspaceId(event.grant().connectionId());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -194,11 +138,11 @@ public class WorkspaceOrganizationMembershipAdapter {
             return;
         }
 
-        long workspaceId = workspaceOpt.get().id();
+        long workspaceId = workspaceOpt.get();
         // Read the grants under the lock that the membership write takes, so a roster sync cannot end the membership
         // between this read and the write.
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, List.of(event.userId()));
-        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), organization.get())) {
+        if (sync.isEmpty() || !mayApplyGroupGrants(sync.get(), event.grant(), organization.get())) {
             log.debug(
                     "Skipped member sync: reason=noGroupGrantAuthority, workspaceId={}, action={}",
                     workspaceId,
@@ -220,10 +164,7 @@ public class WorkspaceOrganizationMembershipAdapter {
                         event.userId());
                 return;
             }
-            // The workspace can be paused or disconnected while this event is handled. The event then adds no member
-            // and raises no role.
-            boolean onlyLowers =
-                    role.isPresent() && !(sync.get().active() && holdConnection(workspaceId, organization.get()));
+            boolean onlyLowers = role.isPresent() && !sync.get().active();
             locks.applyRoster(
                     sync.get(),
                     event.grant(),
@@ -277,24 +218,6 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     private Set<Long> teamMembers(Organization organization) {
         return teamMembershipRepository.findDistinctUserIdsOfTeams(organization.getId());
-    }
-
-    // Disconnected or re-bound organization events cannot grant workspace membership.
-    private Optional<SyncedWorkspace> findWorkspace(Long organizationId, String organizationLogin) {
-        Optional<Long> organizationProvider =
-                organizationRepository.findById(organizationId).map(organization -> organization.getProviderId());
-        if (organizationProvider.isEmpty()) {
-            return Optional.empty();
-        }
-        Optional<SyncedWorkspace> linked = workspaceLookup.findByOrganization(organizationId);
-        if (linked.isPresent()) {
-            return linked.filter(workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()));
-        }
-        List<SyncedWorkspace> unlinked = workspaceLookup.findByAccountLogin(organizationLogin).stream()
-                .filter(workspace -> workspace.organizationId() == null)
-                .filter(workspace -> connections.matchesProvider(workspace.id(), organizationProvider.get()))
-                .toList();
-        return unlinked.size() == 1 ? Optional.of(unlinked.getFirst()) : Optional.empty();
     }
 
     /**

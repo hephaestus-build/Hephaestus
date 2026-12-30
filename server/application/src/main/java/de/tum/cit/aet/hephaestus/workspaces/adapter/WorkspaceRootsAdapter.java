@@ -68,17 +68,8 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncedWorkspace> findByOrganization(long organizationId) {
-        return links.workspaceOf(organizationId)
-                .flatMap(workspaces::findById)
-                .filter(workspace -> !workspace.isPersonal())
-                .map(this::synced);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<SyncedWorkspace> findByAccountLogin(String accountLogin) {
-        return SyncedWorkspacesAdapter.synced(workspaces.findAllByAccountLoginIgnoreCase(accountLogin), links);
+    public Optional<Long> findRosterWorkspaceId(long connectionId) {
+        return workspaces.findRosterWorkspaceId(connectionId);
     }
 
     @Override

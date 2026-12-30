@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -77,11 +77,13 @@ public class WorkspaceTeamMembershipAdapter {
                         people.addAll(organizationMembershipAdapter.grantedUsers(organization.getId())));
         Optional<ProviderSync> sync = syncLocks.lockUsers(workspaceId, people);
 
-        // Teams of another instance or another root group, or of a workspace that selected its projects, grant
-        // nothing here, not even additions. Team events come only from GitLab and do not name the group's id.
+        Organization organization = organizations.find(event.organizationId()).orElse(null);
         if (sync.isEmpty()
-                || !organizationMembershipAdapter.mayApplyGroupGrants(
-                        sync.get(), IdentityProviderType.GITLAB, event.providerId(), event.rootGroupFullPath(), null)) {
+                || organization == null
+                || !event.grant().kind().equals(IntegrationKind.GITLAB)
+                || !event.providerId().equals(organization.getProviderId())
+                || !event.rootGroupFullPath().equalsIgnoreCase(organization.getLogin())
+                || !organizationMembershipAdapter.mayApplyGroupGrants(sync.get(), event.grant(), organization)) {
             log.info(
                     "Skipped team membership reconciliation: reason=noGroupGrantAuthority,"
                             + " workspaceId={}, rootGroupFullPath={}",
@@ -89,13 +91,12 @@ public class WorkspaceTeamMembershipAdapter {
                     event.rootGroupFullPath());
             return;
         }
-        Organization organization =
-                organizations.find(sync.get().organizationId()).orElse(null);
-
         // With the organization roster and a complete team list, a member who lost their last team and had
         // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
         // members and end an erased person's grant, but an omission alone ends no membership.
-        if (event.complete() && organization != null && sync.get().hasSyncedMembers()) {
+        if (event.complete()
+                && sync.get().organizationId() != null
+                && sync.get().hasSyncedMembers()) {
             int members = organizationMembershipAdapter.reconcileWorkspaceMembers(
                     sync.get(), event.grant(), organization.getId());
             log.info(

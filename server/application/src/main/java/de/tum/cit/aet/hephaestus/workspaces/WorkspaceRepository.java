@@ -161,6 +161,13 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id AND w.membershipConnectionId = :connectionId")
     Optional<String> findRosterLogin(@Param("id") long id, @Param("connectionId") long connectionId);
 
+    @Query("""
+        SELECT w.id FROM Workspace w WHERE w.membershipConnectionId = :connectionId
+          AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+          AND w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG
+        """)
+    Optional<Long> findRosterWorkspaceId(@Param("connectionId") long connectionId);
+
     @Query("SELECT w.membershipConnectionId FROM Workspace w WHERE w.id = :id")
     Optional<Long> findRosterConnection(@Param("id") long id);
 

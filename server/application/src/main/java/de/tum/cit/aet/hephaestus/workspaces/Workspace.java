@@ -12,6 +12,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -37,7 +38,9 @@ import org.jspecify.annotations.Nullable;
 @Entity
 // Sync timestamps must not restore administrative fields from an earlier managed snapshot.
 @DynamicUpdate
-@Table(name = "workspace")
+@Table(
+        name = "workspace",
+        indexes = @Index(name = "idx_workspace_membership_connection", columnList = "membership_connection_id"))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -241,7 +244,8 @@ public class Workspace {
         refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
-                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal account to reopen this workspace.");
+                    "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal"
+                            + " account to reopen this workspace.");
         }
         suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");

@@ -56,7 +56,7 @@ class ProviderMembershipService implements ProviderMembers {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int apply(ProviderSync sync, long connectionId, Update update) {
-        if (!Objects.equals(sync.workspace().getMembershipConnectionId(), connectionId)) return 0;
+        if (!sync.follows(connectionId)) return 0;
         if (!sync.active()) {
             boolean reduction = update instanceof AtMost
                     || (update instanceof One one && one.role().isEmpty());
