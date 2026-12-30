@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { Maximize2Icon } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 
@@ -11,7 +11,7 @@ import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { activityCategory } from "@/areas/work/activity/activity-kind-defs";
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
-import { openCategory, type WorkStackKind } from "@/areas/work/activity/activity-search";
+import { arrivalOf, openCategory, type WorkStackKind } from "@/areas/work/activity/activity-search";
 import { timelineItemIds } from "@/areas/work/activity/activity-timeline";
 import { ActivityCategoryLevel } from "@/areas/work/activity/ActivityCategoryLevel";
 import type { ActivityAbsence } from "@/areas/work/activity/ActivityEmpty";
@@ -22,6 +22,7 @@ import { memberRepositoryState } from "@/areas/work/activity/PersonActivitySecti
 import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useNow } from "@/hooks/use-now";
+import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
 import { itemLevel, partLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
@@ -82,6 +83,7 @@ export function WorkLevels({
 }: WorkLevelsProps) {
 	const grammar = useActivityGrammar();
 	const today = new Date(useNow());
+	const arrival = arrivalOf(useSearch({ strict: false, select: (search) => search.at }));
 	const { trail, backTo } = useWorkTrail(kinds);
 	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
 	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
@@ -147,6 +149,7 @@ export function WorkLevels({
 			part={part}
 			at={at}
 			step={part === undefined ? stepAt(itemId, at) : undefined}
+			arrival={part === undefined && at.depth === stack.length - 1 ? arrival : undefined}
 			name={labelOf(itemLevel(itemId))}
 			current={part === undefined ? undefined : labelOf(partLevel(part), at.depth)}
 		/>
@@ -216,7 +219,9 @@ export function WorkLevels({
 }
 
 function stepLink(itemId: string | undefined) {
-	return itemId === undefined ? undefined : <WorkLevelLink level={itemLevel(itemId)} inPlace />;
+	return itemId === undefined ? undefined : (
+		<WorkLevelLink level={itemLevel(itemId)} levelSearch={{ at: undefined }} inPlace />
+	);
 }
 
 function ItemLevel({
@@ -225,6 +230,7 @@ function ItemLevel({
 	part,
 	at,
 	step,
+	arrival,
 	name,
 	current,
 }: {
@@ -233,6 +239,8 @@ function ItemLevel({
 	part?: string;
 	at: WorkLevelAt;
 	step?: LevelStep;
+	/** What the link that opened the item points at inside it. */
+	arrival?: Arrival;
 	name: string;
 	/** The part's name, where the level is a part. */
 	current?: string;
@@ -269,6 +277,7 @@ function ItemLevel({
 					itemId={itemId}
 					panel
 					part={part}
+					at={arrival}
 					partLink={(anchor) => <WorkLevelLink level={partLevel(anchor)} />}
 				/>
 			</DrawerBody>

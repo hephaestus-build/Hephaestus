@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+	arrivalOf,
 	openCategory,
 	SELF_WORK_LEVEL_KINDS,
 	workStack,
@@ -50,3 +51,11 @@ it.each(["", "work:123", "0", "12345678901234567890"])(
 		).toStrictEqual(["activity:reviews"]);
 	},
 );
+
+it("reads what a link points at inside the work, and nothing from a value that names none", () => {
+	expect(arrivalOf("COMMENT:rev:12")).toStrictEqual({ part: "COMMENT", id: "rev:12" });
+	expect(arrivalOf(undefined)).toBeUndefined();
+	expect(arrivalOf("COMMENT")).toBeUndefined();
+	expect(arrivalOf("COMMENT: ")).toBeUndefined();
+	expect(arrivalOf("FILE:src/a.ts")).toBeUndefined();
+});

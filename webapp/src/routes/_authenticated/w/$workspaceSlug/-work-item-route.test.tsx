@@ -139,7 +139,7 @@ it("reads only the missing merger before the reader opens the other item and fol
 		"1 not met",
 	);
 	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
-	await screen.findAllByRole(
+	await screen.findByRole(
 		"heading",
 		{ level: 2, name: /Saved stops disappear/u },
 		ROUTE_RENDER_WAIT,
@@ -152,7 +152,7 @@ it("reads only the missing merger before the reader opens the other item and fol
 	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 	await user.click(await screen.findByRole("button", { name: /Back to.*Save the last stop/u }));
-	await screen.findAllByRole("heading", { level: 2, name: /Save the last stop/u });
+	await screen.findByRole("heading", { level: 2, name: /Save the last stop/u });
 	await user.click(screen.getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(router.state.location.search.detail).toBeUndefined();
@@ -182,7 +182,7 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	);
 	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
 	// The level names itself for a screen reader, and the work shows its own title.
-	await screen.findAllByRole(
+	await screen.findByRole(
 		"heading",
 		{ level: 2, name: /Saved stops disappear/u },
 		ROUTE_RENDER_WAIT,
@@ -287,6 +287,23 @@ it("marks only the description on arrival", async () => {
 		targets.push(this);
 	});
 	renderRouteAt(`${page}#at:DESCRIPTION:description`);
+	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
+	expect(scroll).toHaveBeenCalledWith({ block: "center" });
+});
+
+it("marks in the level what its address points at", async () => {
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get(path, () => HttpResponse.json(detail)),
+	);
+	const targets: Element[] = [];
+	using scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+		this: Element,
+	) {
+		targets.push(this);
+	});
+	renderRouteAt(`${timeline}&detail=item:${request.id}&at=DESCRIPTION:description`);
 	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
 	expect(scroll).toHaveBeenCalledWith({ block: "center" });
