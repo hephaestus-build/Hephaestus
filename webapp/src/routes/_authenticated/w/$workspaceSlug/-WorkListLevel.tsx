@@ -9,7 +9,6 @@ import { ChartDetail } from "@/areas/work/overview/ChartDetail";
 import { chartTitle } from "@/areas/work/overview/overview-order";
 import { narrow, type WorkQuery } from "@/areas/work/work-address";
 import { filterLink } from "@/areas/work/work-pages";
-import { typeOfKey } from "@/areas/work/work-types";
 import { WorkList } from "@/areas/work/WorkList";
 import { WorkIcon } from "@/components/icons/concept-icons";
 import { detailStackKey, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -22,6 +21,7 @@ import { LevelBlock, LevelBody } from "@/integrations/levels/LevelBody";
 import { ListLevelHeader } from "@/integrations/levels/ListLevelHeader";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { WorkLevelAt } from "@/integrations/levels/WorkLevelStack";
+import { workTypeOfKey } from "@/integrations/registry";
 import { useSearchState } from "@/lib/search-params";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -34,7 +34,7 @@ const NO_SITES = { activitySources: [], workSources: [] };
  */
 export function listTitle(id: string) {
 	const { chart, query } = chartLevelOf(id);
-	const types = (query.type ?? []).flatMap((key) => typeOfKey(key)?.label ?? []);
+	const types = (query.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);
 	if (types.length > 0) {
 		return types.join(", ");
 	}
@@ -94,8 +94,8 @@ export function listItemIds({ list }: ListLevelRead) {
 		: [];
 }
 
-function tableFilters({ connection, type, status, place, person }: WorkQuery) {
-	return { connection, type, status, place, person };
+function tableFilters({ tool, type, status, place, person }: WorkQuery) {
+	return { tool, type, status, place, person };
 }
 
 /**
