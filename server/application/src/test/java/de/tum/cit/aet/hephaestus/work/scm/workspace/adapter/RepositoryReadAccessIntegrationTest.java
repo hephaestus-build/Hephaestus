@@ -416,6 +416,45 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .getFirst()
                         .anchor())
                 .isNull();
+        jdbc.update("""
+            INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id,requested_at,requested_by_id)
+            VALUES (?,?,CAST(? AS timestamptz),?)
+            """, stored.getId(), id(merger), merged.minusSeconds(30).toString(), id(reader));
+        jdbc.update(
+                "UPDATE issue SET closed_at = CAST(? AS timestamptz), closed_by_id = ? WHERE id = ?",
+                merged.plusMillis(100).toString(),
+                id(merger),
+                stored.getId());
+        for (var at : List.of(merged.minusSeconds(1), merged)) {
+            jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id)
+                VALUES (gen_random_uuid(),?,?,?,'PULL_REQUEST_CLOSED',CAST(? AS timestamptz),?,?,'pull_request',?)
+                """, space, connection, "close-" + at, at.toString(), id(reader), id(repo), stored.getId());
+        }
+        long group = requestTeam(workspace, stored, merged);
+        requestTeam(other, stored, merged);
+        var updated = details.read(item, account, ref, revision).orElseThrow();
+        assertThat(updated.work().requestedTeams()).singleElement().satisfies(request -> {
+            assertThat(request.id()).isEqualTo(group);
+            assertThat(request.requestedAt()).isEqualTo(merged);
+            assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
+        });
+        jdbc.update("INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)", space, group);
+        assertThat(details.read(item, account, ref, revision)
+                        .orElseThrow()
+                        .work()
+                        .requestedTeams())
+                .isEmpty();
+        assertThat(updated.work().reviewers()).singleElement().satisfies(request -> {
+            assertThat(request.requestedAt()).isEqualTo(merged.minusSeconds(30));
+            assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
+        });
+        assertThat(updated.history())
+                .filteredOn(event -> event.kind().equals("PULL_REQUEST_CLOSED"))
+                .extracting(
+                        event -> event.actor() == null ? null : event.actor().id())
+                .containsExactly(merger.getId().toString(), null);
         assertThatThrownBy(() -> details.read(item, account, ref, "b".repeat(40)))
                 .isInstanceOf(EntityNotFoundException.class);
         listed(workspace, repo);
@@ -428,6 +467,34 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         reader = user("reader");
         workspace = createWorkspace("readers", "Readers", "readers", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
+    }
+
+    private long requestTeam(Workspace owner, PullRequest pull, Instant requested) {
+        long nativeId = nativeIds.incrementAndGet();
+        long organization = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,?) RETURNING id",
+                Long.class,
+                pull.getProviderId(),
+                nativeId,
+                "owner-" + nativeId));
+        long source = WorkspaceTestFixtures.sourceId(id(owner));
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                id(owner),
+                bound -> bound.update(
+                        "INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)",
+                        id(owner),
+                        source,
+                        organization));
+        long team = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO team(provider_id,native_id,organization_id,name,slug) VALUES (?,?,?,'App','app') RETURNING id
+                """, Long.class, pull.getProviderId(), nativeIds.incrementAndGet(), organization));
+        jdbc.update("""
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id,requested_at,requested_by_id)
+                VALUES (?,?,CAST(? AS timestamptz),?)
+                """, pull.getId(), team, requested.toString(), id(reader));
+        return team;
     }
 
     private User user(String login) {

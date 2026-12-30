@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -51,6 +52,27 @@ public class ScmWorkDetail {
     private final ReviewedDiff diffs;
     private final ScmLinks links;
     private final IntegrationManifestRegistry manifests;
+
+    private List<TeamRefDTO> requestedTeams(ItemRef item, long connection, long provider, ScmReferences.Page page) {
+        return rows.requestedTeams(item.workspaceId(), item.itemId(), connection, provider).stream()
+                .map(request -> new TeamRefDTO(
+                        request.id(),
+                        page.team(provider, request.id(), request.name(), request.slug()),
+                        request.at(),
+                        request.askerId() == null || request.login() == null
+                                ? null
+                                : new UserInfoDTO(
+                                        request.askerId(),
+                                        request.login(),
+                                        page.person(
+                                                provider,
+                                                request.askerId(),
+                                                request.login(),
+                                                request.askerName(),
+                                                request.avatar(),
+                                                request.profile()))))
+                .toList();
+    }
 
     private boolean keepsReviewersListed(ItemRef item) {
         return item.sourceTool() != null
@@ -188,7 +210,7 @@ public class ScmWorkDetail {
                                         User.Type.USER),
                                 keepsReviewersListed(item))
                         : null,
-                null,
+                pull ? requestedTeams(item, connection, row.providerId(), page) : null,
                 reference);
         var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository, false))

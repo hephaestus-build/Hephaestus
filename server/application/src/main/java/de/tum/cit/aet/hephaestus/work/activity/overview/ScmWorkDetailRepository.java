@@ -85,14 +85,47 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
             long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
 
     @Query("""
-        SELECT p.id AS pullRequestId, a AS reviewer, request.reviewState AS reviewState
+        SELECT p.id AS pullRequestId, a AS reviewer, request.reviewState AS reviewState, request.requestedAt AS requestedAt, asker AS requestedBy
         FROM Item i JOIN PullRequest p ON p.id=i.sourceId JOIN RequestedReviewer request ON request.pullRequest=p JOIN request.user a
+        LEFT JOIN request.requestedBy asker ON asker.providerId=p.providerId
+            AND FUNCTION('person_identity_erased', asker.providerId, CAST(asker.nativeId AS String), '') = FALSE
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
         AND a.providerId=p.providerId AND (p.author IS NULL OR a<>p.author) AND a.type=:userType
         AND FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE
         """)
     List<WorkItemQueryRepository.ReviewRequest> requests(
             long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
+
+    record TeamRequest(
+            long id,
+            String name,
+            @Nullable String slug,
+            @Nullable Instant at,
+            @Nullable Long askerId,
+            @Nullable String login,
+            @Nullable String askerName,
+            @Nullable String avatar,
+            @Nullable String profile) {}
+
+    @NativeQuery("""
+        WITH RECURSIVE hidden AS (
+            SELECT team_id FROM workspace_team_settings WHERE workspace_id=:workspaceId AND hidden
+            UNION
+            SELECT t.id FROM team t JOIN hidden h ON t.parent_id=h.team_id
+        )
+        SELECT t.id,t.name,t.slug,r.requested_at,a.id,a.login,a.name,a.avatar_url,a.html_url
+        FROM item i
+        JOIN pull_request_requested_team r ON r.pull_request_id=i.source_id
+        JOIN team t ON t.id=r.team_id AND t.provider_id=:providerId
+        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=i.connection_id
+            AND link.organization_id=t.organization_id
+        LEFT JOIN "user" a ON a.id=r.requested_by_id AND a.provider_id=t.provider_id
+            AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+            AND i.removed_at IS NULL AND t.id NOT IN (SELECT team_id FROM hidden)
+        ORDER BY t.name,t.id
+        """)
+    List<TeamRequest> requestedTeams(long workspaceId, long itemId, long connectionId, long providerId);
 
     record Tag(long itemId, long id, String name, String color) {}
 
