@@ -15,6 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class RuntimePackages {
     private final WorkflowVersionRepository versions;
 
+    @NamedInterface(name = "version", propagate = false)
     public record Published(long id, String workflow, JsonNode content) {
         public ObjectNode version() {
             return JsonNodeFactory.instance
@@ -27,6 +28,7 @@ public class RuntimePackages {
         }
     }
 
+    @NamedInterface(name = "version", propagate = false)
     public record Selection(Optional<Published> version, String reason) {}
 
     public Selection active(long workspaceId, long practiceVersionId) {

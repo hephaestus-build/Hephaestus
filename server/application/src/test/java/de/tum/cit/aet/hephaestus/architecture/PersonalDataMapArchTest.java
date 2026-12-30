@@ -164,6 +164,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
+            // RunSelection stores workflow version references or a refusal code, plus the dispatch state.
+            "review_assignment",
             "catalog_entry",
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
@@ -172,6 +174,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_version_use",
             // Programs and prompts that check practices. It records no author; practice_version records its own.
             "workflow_version",
+            // Version pointers, the revision and conversion refusal codes keyed by version.
+            "workflow_head",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
@@ -322,7 +326,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        Set<String> declared = cataloguedTables();
+        var inventory = PersonalDataInventoryArchTest.inventory();
+        Set<String> declared = cataloguedTables(inventory);
+        assertThat(inventory.dependents().keySet()).isSubsetOf(tableNames());
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
@@ -358,37 +364,46 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                 .as("Register a contributor for each personal table (docs/contributor/database-migration.mdx)")
                 .containsAll(required);
         // By store id or by the table that a store erases: a store can carry another id than its table.
-        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs)))
+        assertThat(withoutRuntimeStore(required, TestDataOwner.contributors(catalogs), inventory.dependents()))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
     }
 
     /** A store keeps its id across table renames so already frozen erasures can still call it. */
-    private Set<String> cataloguedTables() throws IOException {
-        var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+    private Set<String> cataloguedTables(PersonalDataInventoryArchTest.Inventory inventory) {
+        var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
         for (var store : TestDataOwner.contributors(catalogs)) {
             if (declared.contains(store.store()))
                 jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
         }
+        tables.addAll(inventory.dependents().keySet());
         return tables;
     }
 
     @Test
     void aTableThatOnlyADeclarationNamesHasNoRuntimeStore() {
         var stores = List.<PersonDataContributor>of(store("t.account_id = :account", ""));
-        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores))
+        assertThat(withoutRuntimeStore(Set.of("conversation", "export_blob"), stores, Map.of()))
                 .containsExactly("export_blob");
+        var dependents = Map.of("export_blob", "account_export");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, dependents))
+                .containsExactly("export_blob");
+        assertThat(withoutRuntimeStore(Set.of("export_blob"), stores, Map.of("export_blob", "conversation")))
+                .isEmpty();
     }
 
     /** The required tables that no store in the registry erases: a declaration alone erases nothing. */
     private static List<String> withoutRuntimeStore(
-            Set<String> required, List<? extends PersonDataContributor> stores) {
+            Set<String> required, List<? extends PersonDataContributor> stores, Map<String, String> dependents) {
         var covered = new TreeSet<String>();
         for (var store : stores) {
             covered.add(store.store());
             jdbcStore(store, 3).ifPresent(jdbc -> covered.add(storeField(jdbc, "table")));
         }
+        dependents.forEach((table, parent) -> {
+            if (stores.stream().anyMatch(store -> store.store().equals(parent))) covered.add(table);
+        });
         return required.stream()
                 .filter(table -> !covered.contains(table))
                 .sorted()
@@ -406,7 +421,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(TestDataOwner.contributors(catalogs), catalogs);
-        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
+        var unerased =
+                unerasedColumns(personColumns(), cataloguedTables(PersonalDataInventoryArchTest.inventory()), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();

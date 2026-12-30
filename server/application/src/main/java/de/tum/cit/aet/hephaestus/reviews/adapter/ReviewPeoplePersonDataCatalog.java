@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -26,7 +27,10 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
-@PersonDataStores({"review_person", "review_target"})
+@PersonDataStores(
+        value = {"review_person", "review_target"},
+        dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
+@ErasesColumns("review_target.person_account_id")
 public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;

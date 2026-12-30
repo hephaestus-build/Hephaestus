@@ -2730,6 +2730,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 onWork.getId());
         allStores.seed(subject);
         long otherId = Objects.requireNonNull(otherAccount.getId());
+        allStores.seedRuntime(subject, otherId);
         var author = new PersonIdentity(
                 Objects.requireNonNull(other.getProviderId()),
                 other.getNativeId().toString(),
@@ -3006,6 +3007,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
+        assertThat(export.path("stores").path("review_target")).singleElement().satisfies(row -> {
+            assertThat(row.path("person_account_id").asLong()).isEqualTo(targetId);
+            assertThat(row.path("result_id").asString())
+                    .isEqualTo(subject.result().toString());
+            assertThat(row.propertyNames()).doesNotContain("closure", "closure_digest");
+        });
+        assertThat(export.path("stores").path("artifact")).singleElement().satisfies(row -> {
+            assertThat(row.propertyNames()).containsExactlyInAnyOrder("workspace_id", "id", "created_at", "expires_at");
+        });
+        assertThat(export.path("stores").propertyNames()).doesNotContain("run_event", "artifact_dependency");
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
@@ -3237,6 +3248,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        assertThat(ownerJdbc.queryForList("""
+                SELECT reason FROM review_target WHERE workspace_id=? AND review_id=? AND person_account_id=?
+                    AND closure IS NULL AND closure_digest IS NULL AND closed_at IS NOT NULL
+                """, String.class, firstWorkspace, subject.review(), otherId))
+                .as("The other person's target keeps its status and loses the shared observations")
+                .containsExactly("WITHHELD");
         assertThat(allStores.completeCasesOf(otherId))
                 .as("another person's saved cases in both workspaces")
                 .hasSize(2)

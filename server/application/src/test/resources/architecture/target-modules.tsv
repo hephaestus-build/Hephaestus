@@ -77,6 +77,7 @@ mentor.slack.thread	Work
 operations	Instance
 platform	platform
 practices	Practices
+practices.version.RuntimePackages	Practices	published
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.events	Mentor

@@ -29,6 +29,10 @@ final class PersonErasureAllStoresFixture {
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
+            "artifact",
+            "artifact_dependency",
+            "review_target",
+            "run_event",
             "comment_placement",
             "account_export",
             "card_command",
@@ -699,6 +703,68 @@ final class PersonErasureAllStoresFixture {
                 "reason",
                 CANARY,
                 "note",
+                CANARY);
+    }
+
+    void seedRuntime(Subject person, long otherAccount) {
+        long workspace = person.workspace();
+        var run = UUID.randomUUID();
+        var target = UUID.randomUUID();
+        String shared = "{\"text\":\"" + CANARY + "\"}";
+        owner.update("""
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                    queued_at,ended_at,last_position) VALUES (?,?,?,'{"id":"1","workflow":"default","digest":"fixture"}','[]',now(),now(),1)
+                """, workspace, person.review(), run);
+        owner.update("""
+                INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
+                    item_id,person_account_id,role,closed_at,closure_digest,closure,result_id)
+                SELECT ?,workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),?,
+                    CAST(? AS jsonb),id FROM result WHERE workspace_id=? AND id=?
+                """, target, run, person.account(), CANARY, shared, workspace, person.result());
+        seeded.add(new SeededRow("review_target", Map.of("id", target)));
+        owner.update("""
+                INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
+                    item_id,person_account_id,role,closed_at,closure_digest,closure,reason)
+                SELECT gen_random_uuid(),workspace_id,review_id,run_id,practice_version_id,practice_id,
+                    item_id,?,role,closed_at,closure_digest,closure,'WITHHELD'
+                FROM review_target WHERE workspace_id=? AND id=?
+                """, otherAccount, workspace, target);
+        row("run_event", "workspace_id", workspace, "run_id", run, "position", 1L, "event", shared);
+        // Keep this copy independent of the run. Its withdrawal must not erase the events on the target store's behalf.
+        var artifact = UUID.randomUUID();
+        row(
+                "artifact",
+                "workspace_id",
+                workspace,
+                "id",
+                artifact,
+                "state",
+                "ready",
+                "expires_at",
+                Timestamp.from(Instant.now().plusSeconds(86400)),
+                "object_version",
+                CANARY,
+                "metadata",
+                shared);
+        row(
+                "artifact_dependency",
+                "workspace_id",
+                workspace,
+                "artifact_id",
+                artifact,
+                "ordinal",
+                -1,
+                "account_id",
+                person.account());
+        row(
+                "artifact_dependency",
+                "workspace_id",
+                workspace,
+                "artifact_id",
+                artifact,
+                "ordinal",
+                1,
+                "source_key",
                 CANARY);
     }
 
@@ -1482,6 +1548,16 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (Set.of("review_target", "run_event", "artifact_dependency").contains(row.table()))
+                assertThat(remaining).as("erased %s", row.table()).isEmpty();
+            if (row.table().equals("artifact")) {
+                assertThat(remaining).singleElement().satisfies(json -> {
+                    var artifact = mapper.readTree(json);
+                    assertThat(artifact.path("state").asString()).isEqualTo("deleted");
+                    assertThat(artifact.path("metadata").isNull()).isTrue();
+                    assertThat(artifact.path("object_version").isNull()).isTrue();
+                });
+            }
             if (row.table().equals("thread_message"))
                 assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
