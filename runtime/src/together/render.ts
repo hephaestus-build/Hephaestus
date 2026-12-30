@@ -194,7 +194,7 @@ export function pictureText(picture: Picture, session?: Address) {
 						about.length === 0 ? "" : `it is about ${about.join(", ")}`,
 						problem?.personal === true ? "for this person only" : "",
 						problem?.serious === true && entry.place === "work" && entry.state === "planned"
-							? "serious: it must be said on the work, whatever the person prefers; their wish decides how"
+							? "serious: a talk in private does not close it here and quiet does not delay it; if you leave it out, give the reason"
 							: "",
 						problem !== undefined && problem.state !== "open"
 							? `the result is ${problem.state}`

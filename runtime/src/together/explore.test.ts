@@ -50,6 +50,11 @@ const holds: Record<string, Scenario> = {
 		serious: true,
 		budget: { fail: 1, crashWork: 1 },
 	},
+	"a serious finding that the work session leaves out, quiet, and a crash": {
+		problems: 1,
+		serious: true,
+		budget: { leave: 1, quiet: 1, crashWork: 1 },
+	},
 	"one voice, a tool that refuses and a Mentor whose answer never comes": {
 		problems: 1,
 		budget: { refuse: 1, fail: 1 },
@@ -96,7 +101,11 @@ for (const [name, scenario] of Object.entries({
 const faults: [Fault, Scenario["budget"], RegExp][] = [
 	["two voices", {}, /two voices on one point/u],
 	["quiet is only a wish", { quiet: 1 }, /wants quiet/u],
-	["a preference keeps it off the work", { quiet: 1 }, /serious and was never told/u],
+	[
+		"a preference keeps it off the work",
+		{ quiet: 1 },
+		/serious, was never told on the work, and nobody decided/u,
+	],
 	["no door", { push: 1 }, /sent on an outdated state/u],
 	["check and intent in two steps", { push: 1 }, /sent on an outdated state/u],
 	["no check before a repeat", { push: 1, lose: 1 }, /sent on an outdated state/u],

@@ -53,6 +53,8 @@ export interface World {
 		reviewed: number;
 		/** Texts that were let through although their person wanted quiet. */
 		disturbed: string[];
+		/** What the work session decided not to say. */
+		leftOut: string[];
 		/** Who wants quiet now. */
 		quiet?: string;
 	};
@@ -76,6 +78,8 @@ export interface Budget {
 	refuse: number;
 	/** The sender stops looking and nobody can prove what the try did. */
 	unproven: number;
+	/** The work session leaves a finding out, with a reason. */
+	leave: number;
 	/** A person says "not now"; the time ends later. */
 	quiet: number;
 }
@@ -143,6 +147,7 @@ const none: Budget = {
 	timeout: 0,
 	refuse: 0,
 	unproven: 0,
+	leave: 0,
 	quiet: 0,
 };
 
@@ -181,7 +186,7 @@ function start(scenario: Scenario): World {
 				{ alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
 			]),
 		),
-		truth: { decisions: {}, toldPrivately: {}, reviewed: 1, disturbed: [] },
+		truth: { decisions: {}, toldPrivately: {}, reviewed: 1, disturbed: [], leftOut: [] },
 		left: { ...none, ...scenario.budget },
 	};
 }
@@ -442,6 +447,15 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		add("the work session's reminder fires", true, (next) => {
 			next.work.waiting = [];
 			next.work.reminded = true;
+		});
+	}
+	const planned = work.view.find((key) => db.entries[key]?.state === "planned");
+	if (planned !== undefined) {
+		spend("leave", `the work session leaves out ${planned}`, (next) => {
+			if (protocol.leave(next.db, writer, planned, "it is known").ok) {
+				next.truth.leftOut.push(problemOf(planned));
+				next.work.view = next.work.view.filter((key) => key !== planned);
+			}
 		});
 	}
 	// One text for each thread. A thread whose person is waited for stays until the reminder.
@@ -724,11 +738,11 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 
 /** The sentence for an open problem that has no text on the work, if that is wrong. */
 function untold(world: World, problem: protocol.Problem): string | undefined {
-	if (problem.state !== "open") {
+	if (problem.state !== "open" || world.truth.leftOut.includes(problem.id)) {
 		return undefined;
 	}
 	if (problem.serious === true) {
-		return `lost: ${problem.id} is serious and was never told on the work`;
+		return `lost: ${problem.id} is serious, was never told on the work, and nobody decided that`;
 	}
 	const inPrivate = protocol.entryKey(problem.id, problem.people[0] ?? "", "private");
 	return problem.version === 1 && world.truth.toldPrivately[inPrivate] === undefined
