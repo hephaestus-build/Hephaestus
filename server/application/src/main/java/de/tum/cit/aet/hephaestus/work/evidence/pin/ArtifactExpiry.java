@@ -4,7 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.List;
+import java.util.ArrayList;
+import java.util.TreeSet;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,9 +34,14 @@ class ArtifactExpiry {
         int deleted = 0;
         try {
             // A capture holds admission through its PUT. Wait for it before listing even an erased address.
-            List<ArtifactRecords.Address> batch;
-            try (var ignored = fence.erase()) {
-                batch = records.due();
+            var workspaces = new TreeSet<>(records.workspaces());
+            if (objects != null) workspaces.addAll(objects.captureWorkspaces());
+            var batch = new ArrayList<ArtifactRecords.Address>();
+            for (long workspace : workspaces) {
+                try (var ignored = fence.erase()) {
+                    batch.addAll(records.due(workspace, 20 - batch.size()));
+                }
+                if (batch.size() == 20) break;
             }
             for (var address : batch) {
                 if (objects == null) throw new IllegalStateException("Evidence bucket unavailable");

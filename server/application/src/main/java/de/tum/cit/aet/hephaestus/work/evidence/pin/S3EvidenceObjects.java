@@ -5,6 +5,8 @@ import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,6 +93,29 @@ final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
         } catch (IOException failure) {
             throw new IllegalStateException("Evidence object unavailable", failure);
         }
+    }
+
+    /** A personal workspace row can disappear before its last object is removed. Only enumerate workspace prefixes. */
+    @Override
+    public Set<Long> captureWorkspaces() {
+        var ids = new HashSet<Long>();
+        var request = ListObjectVersionsRequest.builder()
+                .bucket(bucket)
+                .prefix("captures/")
+                .delimiter("/")
+                .build();
+        for (var page : client.listObjectVersionsPaginator(request)) {
+            for (var prefix : page.commonPrefixes()) {
+                var value = prefix.prefix();
+                if (!value.matches("captures/[1-9][0-9]{0,18}/")) continue;
+                try {
+                    ids.add(Long.parseLong(value.substring("captures/".length(), value.length() - 1)));
+                } catch (NumberFormatException ignored) {
+                    // A prefix outside the range of workspace ids cannot name one of our captures.
+                }
+            }
+        }
+        return ids;
     }
 
     @Override

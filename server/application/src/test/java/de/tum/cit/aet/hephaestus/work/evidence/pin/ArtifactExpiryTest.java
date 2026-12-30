@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -11,10 +12,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CommonPrefix;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
@@ -32,7 +35,9 @@ class ArtifactExpiryTest {
         var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence);
         var address = new ArtifactRecords.Address(4, UUID.randomUUID());
         when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));
-        when(records.due()).thenReturn(List.of(address));
+        when(records.workspaces()).thenReturn(List.of(3L));
+        when(objects.captureWorkspaces()).thenReturn(Set.of(4L));
+        when(records.due(4, 20)).thenReturn(List.of(address));
         doThrow(new IllegalStateException()).doNothing().when(objects).erase(4, address.id());
 
         assertThatThrownBy(expiry::sweep).isInstanceOf(IllegalStateException.class);
@@ -41,6 +46,32 @@ class ArtifactExpiryTest {
         expiry.sweep();
         verify(records).removed(address);
         verify(cleanup).ended(1, true);
+    }
+
+    @Test
+    void shouldRecoverTheWorkspaceOfAnOrphanedCaptureWithoutListingItsContents() {
+        var client = mock(S3Client.class);
+        var request = ListObjectVersionsRequest.builder()
+                .bucket("evidence")
+                .prefix("captures/")
+                .delimiter("/")
+                .build();
+        var versions = ListObjectVersionsResponse.builder()
+                .commonPrefixes(
+                        CommonPrefix.builder().prefix("captures/4/").build(),
+                        CommonPrefix.builder().prefix("captures/0/").build(),
+                        CommonPrefix.builder()
+                                .prefix("captures/9999999999999999999/")
+                                .build(),
+                        CommonPrefix.builder().prefix("captures/42/extra/").build(),
+                        CommonPrefix.builder().prefix("other/9/").build())
+                .isTruncated(false)
+                .build();
+        when(client.listObjectVersionsPaginator(request)).thenReturn(new ListObjectVersionsIterable(client, request));
+        when(client.listObjectVersions(any(ListObjectVersionsRequest.class))).thenReturn(versions);
+        try (var objects = new S3EvidenceObjects(client, "evidence")) {
+            assertThat(objects.captureWorkspaces()).containsExactly(4L);
+        }
     }
 
     @Test

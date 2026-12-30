@@ -8,8 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -21,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores("artifact")
-class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor {
+class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeContributor, WorkspaceBoundPurge {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ArtifactRecords records;
@@ -35,15 +38,66 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
                         "artifact",
                         "artifact",
                         """
-                EXISTS (SELECT 1 FROM artifact_dependency d
+                t.workspace_id=public.current_owner_workspace() AND EXISTS (SELECT 1 FROM artifact_dependency d
                         WHERE d.workspace_id=t.workspace_id AND d.artifact_id=t.id AND d.account_id=:account)
                 """,
                         "workspace_id,id,created_at,expires_at",
                         "workspace_id,id",
                         "") {
+                    private boolean authorized(PersonScope scope) {
+                        if (scope.accountId() == null) return false;
+                        if (!scope.accountId()
+                                .equals(jdbc.getJdbcOperations()
+                                        .queryForObject("SELECT public.current_owner_account()", Long.class)))
+                            throw new SecurityException();
+                        return true;
+                    }
+
+                    @Override
+                    public PersonDataSelection select(PersonScope scope) {
+                        var rows = new ArrayList<PersonDataSelection.RowKey>();
+                        if (authorized(scope)) {
+                            for (long workspace : records.workspaces())
+                                rows.addAll(records.inWorkspace(
+                                        workspace, () -> super.select(scope).rows()));
+                        }
+                        return new PersonDataSelection(rows);
+                    }
+
+                    private List<Long> workspaces(PersonDataSelection selection) {
+                        return selection.rows().stream()
+                                .map(row -> Long.parseLong(
+                                        Objects.requireNonNull(row.columns().get("workspace_id"))))
+                                .distinct()
+                                .sorted()
+                                .toList();
+                    }
+
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
-                        return exportMatchingScope(selection, scope);
+                        var result = new ArrayList<JsonNode>();
+                        if (authorized(scope)) {
+                            for (long workspace : workspaces(selection))
+                                result.addAll(
+                                        records.inWorkspace(workspace, () -> exportMatchingScope(selection, scope)));
+                        }
+                        return result;
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        long erased = 0;
+                        if (authorized(scope)) {
+                            for (long workspace : workspaces(selection))
+                                erased += records.inWorkspace(
+                                        workspace, () -> eraseSelectedStillMatching(selection, scope));
+                        }
+                        return erased;
+                    }
+
+                    @Override
+                    public boolean reapplyOnRetry() {
+                        return true;
                     }
 
                     @Override
@@ -60,6 +114,23 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
+        Long account = jdbc.getJdbcOperations().queryForObject("SELECT public.current_owner_account()", Long.class);
+        if (account != null) {
+            if (!Boolean.TRUE.equals(jdbc.getJdbcOperations()
+                    .queryForObject(
+                            "SELECT EXISTS(SELECT 1 FROM workspace WHERE id=? AND personal_account_id=?)",
+                            Boolean.class,
+                            workspaceId,
+                            account))) throw new SecurityException();
+            records.inWorkspace(workspaceId, () -> {
+                records.purge(workspaceId);
+                return true;
+            });
+        }
+    }
+
+    @Override
+    public void deleteBoundRows(long workspaceId) {
         records.purge(workspaceId);
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -9,14 +10,19 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
+@Transactional
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ArtifactRecords implements ArtifactIndex {
@@ -52,9 +58,31 @@ class ArtifactRecords implements ArtifactIndex {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final OwnerScope owners;
+
+    // A board transaction already carries its workspace. Keep that narrower binding and never switch owners.
+    private void bind(long workspaceId) {
+        if (workspaceId <= 0) throw new SecurityException();
+        if (!Long.valueOf(workspaceId)
+                .equals(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class)))
+            owners.ofWorkspaceJob(workspaceId);
+    }
+
+    /** Keep the caller's account transaction suspended, with its binding intact. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public <T> T inWorkspace(long workspaceId, Supplier<T> action) {
+        bind(workspaceId);
+        return action.get();
+    }
+
+    List<Long> workspaces() {
+        // A former contributor need not have a current membership. Purged workspaces can still owe object deletion.
+        return jdbc.query("SELECT id FROM workspace ORDER BY id", (rs, row) -> rs.getLong(1));
+    }
 
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
+        bind(workspaceId);
         return jdbc
                 .query(
                         """
@@ -85,6 +113,7 @@ class ArtifactRecords implements ArtifactIndex {
 
     @Override
     public Optional<String> requestFor(long workspaceId, UUID id) {
+        bind(workspaceId);
         return jdbc
                 .query(
                         "SELECT request_key FROM artifact WHERE workspace_id=? AND id=?",
@@ -97,6 +126,7 @@ class ArtifactRecords implements ArtifactIndex {
 
     @Override
     public boolean hold(long workspaceId, UUID id) {
+        bind(workspaceId);
         return !jdbc.query("""
                 SELECT id FROM artifact WHERE workspace_id=? AND id=? AND state='ready'
                 AND expires_at>clock_timestamp() FOR SHARE
@@ -106,6 +136,7 @@ class ArtifactRecords implements ArtifactIndex {
 
     @Override
     public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
+        bind(workspaceId);
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         // One statement makes the copy discoverable by all its contributors before the object write can start.
         return jdbc.update(
@@ -135,6 +166,7 @@ class ArtifactRecords implements ArtifactIndex {
 
     @Override
     public boolean publish(long workspaceId, UUID id, String version) {
+        bind(workspaceId);
         return jdbc.update("""
                 UPDATE artifact SET state='ready',object_version=?
                 WHERE workspace_id=? AND id=? AND state='pending' AND expires_at>now()
@@ -142,6 +174,7 @@ class ArtifactRecords implements ArtifactIndex {
     }
 
     void retire(long workspaceId, String dependency) {
+        bind(workspaceId);
         jdbc.update(retireWhere("""
                 t.workspace_id=? AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
@@ -151,20 +184,22 @@ class ArtifactRecords implements ArtifactIndex {
     }
 
     void purge(long workspaceId) {
+        bind(workspaceId);
         jdbc.update(retireWhere("t.workspace_id=?"), workspaceId);
     }
 
     record Address(long workspaceId, UUID id) {}
 
     /** Invalidate before any network call, including after a crash between PUT and publication. */
-    List<Address> due() {
+    List<Address> due(long workspaceId, int limit) {
+        bind(workspaceId);
         return jdbc.query(
                 """
                 WITH due AS (
                   SELECT workspace_id,id FROM artifact
-                  WHERE erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
+                  WHERE workspace_id=? AND erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
                     OR (state='pending' AND created_at<now()-interval '5 minutes'))
-                  ORDER BY expires_at,workspace_id,id LIMIT 20 FOR UPDATE SKIP LOCKED
+                  ORDER BY expires_at,workspace_id,id LIMIT ? FOR UPDATE SKIP LOCKED
                 )
                 """ + DROP_DEPENDENCIES + """
                 UPDATE artifact a SET state=CASE WHEN a.state='deleted' THEN 'deleted' ELSE 'expired' END,
@@ -172,10 +207,13 @@ class ArtifactRecords implements ArtifactIndex {
                 FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
                 RETURNING a.workspace_id,a.id
                 """,
-                (rs, row) -> new Address(rs.getLong(1), Objects.requireNonNull(rs.getObject(2, UUID.class))));
+                (rs, row) -> new Address(rs.getLong(1), Objects.requireNonNull(rs.getObject(2, UUID.class))),
+                workspaceId,
+                limit);
     }
 
     void removed(Address address) {
+        bind(address.workspaceId());
         jdbc.update("""
                 UPDATE artifact SET erased_at=now()
                 WHERE workspace_id=? AND id=? AND metadata IS NULL
