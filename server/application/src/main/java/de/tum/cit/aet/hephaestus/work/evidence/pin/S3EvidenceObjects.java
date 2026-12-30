@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,28 @@ final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
         if (version == null || version.isBlank() || version.equals("null"))
             throw new IllegalStateException("Evidence bucket requires versioning");
         return version;
+    }
+
+    @Override
+    public Optional<String> recover(long workspace, UUID id) {
+        String key = key(workspace, id);
+        var request =
+                ListObjectVersionsRequest.builder().bucket(bucket).prefix(key).build();
+        String version = null;
+        for (var page : client.listObjectVersionsPaginator(request)) {
+            for (var object : page.versions()) {
+                if (!key.equals(object.key())) continue;
+                if (version != null
+                        || object.versionId() == null
+                        || object.versionId().isBlank()
+                        || "null".equals(object.versionId()))
+                    throw new IllegalStateException("Ambiguous historical object version");
+                version = object.versionId();
+            }
+            if (page.deleteMarkers().stream().anyMatch(marker -> key.equals(marker.key())))
+                throw new IllegalStateException("Historical object was deleted");
+        }
+        return Optional.ofNullable(version);
     }
 
     @Override

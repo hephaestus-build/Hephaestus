@@ -1,0 +1,240 @@
+package de.tum.cit.aet.hephaestus.work.evidence.pin;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+@Tag("database")
+class StoppedEvidenceImportTest {
+    @Test
+    void shouldRequireTheBarrierAndRecoverTheExactVersionAfterALostReply() throws SQLException {
+        var db = PostgreSQLTestContainer.createDatabase("hephaestus_evidence_transfer");
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var objects = mock(EvidenceObjects.class);
+            var importer = new StoppedEvidenceImport(connection, objects);
+            assertThatThrownBy(() -> importer.inspect(7)).isInstanceOf(IllegalStateException.class);
+            jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
+            seed(jdbc);
+            var copy = new UUID(0, 1);
+            var report = importer.inspect(7);
+            assertThat(report.copies()).isEqualTo(5);
+            assertThat(report.ready()).isEqualTo(1);
+            assertThat(report.expired()).isEqualTo(1);
+            assertThat(report.erased()).isEqualTo(1);
+            assertThat(report.missingBytes()).isEqualTo(1);
+            assertThat(report.unresolved()).isEqualTo(1);
+            assertThat(report.orphanResults()).isEqualTo(1);
+            assertThat(report.orphanSteps()).isEqualTo(1);
+            assertThat(report.orphanFiles()).isEqualTo(1);
+            assertThat(report.backupOnly()).isEqualTo(5);
+            verifyNoInteractions(objects);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM artifact", Long.class))
+                    .isZero();
+
+            var uploaded = new AtomicReference<byte[]>();
+            when(objects.put(anyLong(), any(), any())).thenAnswer(call -> {
+                assertThat(jdbc.queryForObject(
+                                "SELECT state FROM artifact WHERE workspace_id=7 AND id=?", String.class, copy))
+                        .isEqualTo("pending");
+                assertThat(jdbc.queryForList(
+                                "SELECT account_id FROM artifact_dependency WHERE workspace_id=7 AND artifact_id=? AND account_id IS NOT NULL",
+                                Long.class,
+                                copy))
+                        .containsExactlyInAnyOrder(11L, 12L, 13L, 14L);
+                uploaded.set(call.getArgument(2));
+                throw new IllegalStateException("reply lost");
+            });
+            assertThatThrownBy(() -> importer.transfer(7, report)).hasMessage("reply lost");
+            when(objects.recover(7, copy)).thenReturn(Optional.of("stored"));
+            when(objects.get(anyLong(), any(), anyString(), anyInt())).thenAnswer(_ -> uploaded.get());
+            assertThat(importer.transfer(7, report)).isEqualTo(report);
+            assertThat(importer.transfer(7, report)).isEqualTo(report);
+            verify(objects, times(1)).put(anyLong(), any(), any());
+            assertThat(jdbc.queryForObject(
+                            "SELECT object_version FROM artifact WHERE workspace_id=7 AND id=?", String.class, copy))
+                    .isEqualTo("stored");
+            assertThat(jdbc.queryForList(
+                            "SELECT source_key FROM artifact_dependency WHERE workspace_id=7 AND artifact_id=? AND source_key IS NOT NULL",
+                            String.class,
+                            copy))
+                    .containsExactlyInAnyOrder(
+                            SourceDependencies.item(7, 42), SourceDependencies.connection(7, 18, "GITHUB"));
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM artifact WHERE state='expired' AND metadata IS NULL AND review_id IS NOT NULL",
+                            Long.class))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM artifact WHERE workspace_id=8", Long.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM person_evidence_copy", Long.class))
+                    .isEqualTo(6);
+            jdbc.update("UPDATE review_attempt_input SET content='tampered' WHERE workspace_id=7 AND copy_id=?", copy);
+            assertThatThrownBy(() -> importer.transfer(7, report)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void shouldBindCalibrationFilesAndSubmittedBoardsToTheExactAccountAndOrigin() throws SQLException {
+        var db = PostgreSQLTestContainer.createDatabase("hephaestus_evidence_owners");
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var objects = mock(EvidenceObjects.class);
+            var importer = new StoppedEvidenceImport(connection, objects);
+            jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
+            seed(jdbc);
+            jdbc.execute("""
+                CREATE TEMP TABLE captured_version(workspace_id bigint,id uuid,work_id bigint,account_id bigint);
+                INSERT INTO item VALUES(9,43,123,NULL,NULL,NULL),(9,42,99,19,'GITHUB',NULL);
+                INSERT INTO connection VALUES(9,19,'GITHUB');
+                """);
+            UUID board = UUID.randomUUID();
+            UUID job = UUID.randomUUID();
+            UUID review = UUID.randomUUID();
+            UUID copy = UUID.randomUUID();
+            UUID calibration = UUID.randomUUID();
+            jdbc.update("INSERT INTO review VALUES(9,?,43,?,22,'BOARD')", review, board.toString());
+            jdbc.update("INSERT INTO review_job VALUES(9,?,?)", job, review);
+            jdbc.update("INSERT INTO captured_version VALUES(9,?,123,22)", board);
+            jdbc.update(
+                    "INSERT INTO person_evidence_copy SELECT 9,?,?,created_at,state,payload FROM person_evidence_copy WHERE workspace_id=7 AND id=?",
+                    copy,
+                    job,
+                    new UUID(0, 1));
+            jdbc.update(
+                    "INSERT INTO review_attempt_input SELECT 9,?,?,path,sha256,permissions,content FROM review_attempt_input WHERE workspace_id=7 AND copy_id=?",
+                    job,
+                    copy,
+                    new UUID(0, 1));
+            jdbc.update("""
+              INSERT INTO calibration_capture
+              SELECT 9,?,23,42,'doc',payload->'copy'->>'digest',created_at,now()+interval '1 hour',
+                '{"identities":[],"writers":[],"roles":[],"repositories":[],"sourceRepositories":[],"connection":19}'::jsonb
+              FROM person_evidence_copy WHERE workspace_id=7 AND id=?
+              """, calibration, new UUID(0, 1));
+            jdbc.update(
+                    "INSERT INTO calibration_file SELECT 9,?,23,path,sha256,permissions,content FROM review_attempt_input WHERE workspace_id=9",
+                    calibration);
+            var report = importer.inspect(9);
+            assertThat(report.ready()).isEqualTo(2);
+            var bytes = new HashMap<UUID, byte[]>();
+            when(objects.put(anyLong(), any(), any())).thenAnswer(call -> {
+                bytes.put(call.getArgument(1), call.getArgument(2));
+                return "fixed";
+            });
+            when(objects.get(anyLong(), any(), anyString(), anyInt()))
+                    .thenAnswer(call -> bytes.get(call.getArgument(1, UUID.class)));
+            importer.transfer(9, report);
+            assertThat(jdbc.queryForList(
+                            "SELECT account_id FROM artifact_dependency WHERE workspace_id=9 AND artifact_id=? AND account_id IS NOT NULL",
+                            Long.class,
+                            calibration))
+                    .containsExactly(23L);
+            assertThat(jdbc.queryForList(
+                            "SELECT source_key FROM artifact_dependency WHERE workspace_id=9 AND artifact_id=? AND source_key IS NOT NULL",
+                            String.class,
+                            copy))
+                    .contains(SourceDependencies.boardSender(9, 123, 22));
+            assertThat(jdbc.queryForObject(
+                            "SELECT review_id FROM artifact WHERE workspace_id=9 AND id=?", UUID.class, calibration))
+                    .isNull();
+            jdbc.update(
+                    "UPDATE calibration_capture SET dependencies=jsonb_set(dependencies,'{connection}','18') WHERE workspace_id=9");
+            jdbc.update("UPDATE captured_version SET account_id=25 WHERE workspace_id=9");
+            assertThat(importer.inspect(9).unresolved()).isEqualTo(2);
+            assertThatThrownBy(() -> importer.transfer(9, report)).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    private static void seed(JdbcTemplate jdbc) {
+        jdbc.execute("""
+                CREATE TEMP TABLE artifact(workspace_id bigint,id uuid,request_key text,state text,created_at timestamptz,expires_at timestamptz,metadata jsonb,review_id uuid,object_version text,erased_at timestamptz,PRIMARY KEY(workspace_id,id), UNIQUE(workspace_id,request_key));
+                CREATE TEMP TABLE artifact_dependency(workspace_id bigint,artifact_id uuid,ordinal int,source_key text,account_id bigint,PRIMARY KEY(workspace_id,artifact_id,ordinal));
+                CREATE TEMP TABLE person_evidence_copy(workspace_id bigint,id uuid,job_id uuid,created_at timestamptz,state text,payload jsonb);
+                CREATE TEMP TABLE review_job(workspace_id bigint,id uuid,review_id uuid);
+                CREATE TEMP TABLE review(workspace_id bigint,id uuid,item_id bigint,item_version text,requested_by_id bigint,audience text);
+                CREATE TEMP TABLE review_person(workspace_id bigint,review_id uuid,account_id bigint);
+                CREATE TEMP TABLE review_item_copied_identity(workspace_id bigint,review_id uuid,item_id bigint,provider_type text,provider_origin text,subject text,team_id text);
+                CREATE TEMP TABLE result(workspace_id bigint,id uuid,review_id uuid,evidence_copy_id uuid,person_account_id bigint);
+                CREATE TEMP TABLE review_attempt_input(workspace_id bigint,job_id uuid,copy_id uuid,path text,sha256 text,permissions text,content bytea);
+                CREATE TEMP TABLE review_step(workspace_id bigint,id uuid,job_id uuid,evidence_copy_id uuid,content jsonb,content_bytes int,reader_id bigint,reader_key uuid);
+                CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
+                CREATE TEMP TABLE connection(workspace_id bigint,id bigint,kind text);
+                CREATE TEMP TABLE identity_provider_view(id bigint,type text,server_url text);
+                CREATE TEMP TABLE identity(account_id bigint,provider_id bigint,provider_user_key text,provider_team_id text);
+                CREATE TEMP TABLE calibration_capture(workspace_id bigint,id uuid,account_id bigint,item_id bigint,item_version text,digest text,captured_at timestamptz,expires_at timestamptz,dependencies jsonb);
+                CREATE TEMP TABLE calibration_file(workspace_id bigint,capture_id uuid,account_id bigint,path text,sha256 text,permissions text,content bytea);
+                INSERT INTO item VALUES(7,42,99,18,'GITHUB',NULL),(8,42,99,28,'GITHUB',NULL);
+                INSERT INTO connection VALUES(7,18,'GITHUB'),(8,28,'GITHUB');
+                INSERT INTO identity_provider_view VALUES(61,'GITHUB','https://example.test/'),(62,'GITHUB','https://other.test');
+                INSERT INTO identity VALUES(13,61,'99',''),(88,62,'99','');
+                """);
+        var job = UUID.randomUUID();
+        var review = UUID.randomUUID();
+        jdbc.update("INSERT INTO review VALUES(7,?,42,'sha',11,'PERSONAL')", review);
+        jdbc.update("INSERT INTO review_job VALUES(7,?,?)", job, review);
+        jdbc.update("INSERT INTO review_person VALUES(7,?,12)", review);
+        var hash = CanonicalDigest.sha256Hex("file");
+        var digest = CanonicalDigest.sha256Hex("item/description.md\0" + hash + "\0r--------\n");
+        for (int i = 1; i <= 5; i++) {
+            jdbc.update(
+                    """
+                INSERT INTO person_evidence_copy VALUES(7,?,?,now()-interval '2 days',?,
+                  jsonb_build_object('dependencies','COMPLETE','identities','[]'::jsonb,
+                  'repositories','[]'::jsonb,'copiedJobs','[]'::jsonb,
+                  'writers',jsonb_build_array(jsonb_build_object('providerType','GITHUB','providerOrigin','https://example.test','subject',?::text)),
+                  'copy',jsonb_build_object('digest',?::text,'expiresAt',?::text)))
+                """,
+                    new UUID(0, i),
+                    job,
+                    i == 3 ? "ERASED" : "READY",
+                    i == 5 ? "unknown" : "99",
+                    digest,
+                    Instant.now().plusSeconds(i == 2 ? -60 : 3600).toString());
+        }
+        var copy = new UUID(0, 1);
+        jdbc.update(
+                "INSERT INTO person_evidence_copy SELECT 8,id,job_id,created_at,state,payload FROM person_evidence_copy WHERE id=?",
+                copy);
+        jdbc.update(
+                "INSERT INTO review_attempt_input VALUES(7,?,?,'item/description.md',?,'r--------','file'),(7,?,gen_random_uuid(),'lost',?,'r--------','lost')",
+                job,
+                copy,
+                hash,
+                job,
+                hash);
+        jdbc.update(
+                "INSERT INTO result VALUES(7,gen_random_uuid(),?,?,12),(7,gen_random_uuid(),?,gen_random_uuid(),12)",
+                review,
+                copy,
+                review);
+        jdbc.update(
+                "INSERT INTO review_step VALUES(7,gen_random_uuid(),?,?,jsonb_build_object('feedbackReader',jsonb_build_object('person',14)),32,NULL,gen_random_uuid()),(7,gen_random_uuid(),?,gen_random_uuid(),NULL,0,NULL,NULL)",
+                job,
+                copy,
+                job);
+    }
+}

@@ -128,13 +128,26 @@ class ArtifactRecords implements ArtifactIndex {
     @Override
     public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
         bind(workspaceId);
+        return reserve(jdbc, mapper, workspaceId, request, id, null, expires, metadata, false);
+    }
+
+    static boolean reserve(
+            JdbcTemplate jdbc,
+            ObjectMapper mapper,
+            long workspaceId,
+            String request,
+            UUID id,
+            @Nullable Instant created,
+            Instant expires,
+            Metadata metadata,
+            boolean unavailable) {
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         // One statement makes the copy discoverable by all its contributors before the object write can start.
         return jdbc.update(
                         """
                 WITH inserted AS (
-                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id)
-                    VALUES (?,?,?,'pending',now(),?,CAST(? AS jsonb),?)
+                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id,erased_at)
+                    VALUES (?,?,?,?,coalesce(?,now()),?,CAST(? AS jsonb),?,CASE WHEN ? THEN now() END)
                     ON CONFLICT (workspace_id,request_key) DO NOTHING
                     RETURNING workspace_id,id
                 )
@@ -148,9 +161,12 @@ class ArtifactRecords implements ArtifactIndex {
                         workspaceId,
                         id,
                         request,
+                        unavailable ? "expired" : "pending",
+                        created == null ? null : Timestamp.from(created),
                         Timestamp.from(expires),
-                        mapper.writeValueAsString(details),
+                        unavailable ? null : mapper.writeValueAsString(details),
                         metadata.reviewId(),
+                        unavailable,
                         new SqlArrayValue("text", metadata.dependencies().toArray()),
                         new SqlArrayValue("bigint", metadata.accounts().toArray()))
                 > 0;
