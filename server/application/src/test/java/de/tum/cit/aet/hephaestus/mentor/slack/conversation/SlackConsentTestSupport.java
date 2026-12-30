@@ -5,10 +5,12 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
@@ -26,6 +28,8 @@ public final class SlackConsentTestSupport {
             SlackMessageService client, SlackChannelActivation activation, Workspaces workspaces, ObjectMapper mapper) {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         return new SlackMessageContent(
+                        mock(AgentActions.class),
+                        mock(FeedbackCopyLocations.class),
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
                         mock(ConversationSlackMessages.class),

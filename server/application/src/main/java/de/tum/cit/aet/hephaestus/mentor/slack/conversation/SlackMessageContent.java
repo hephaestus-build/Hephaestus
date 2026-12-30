@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.S
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -74,6 +76,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         this.mentor = runtime;
     }
 
+    private final AgentActions actions;
+    private final FeedbackCopyLocations locations;
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -564,12 +568,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
         if (ended.kind() == ActionKind.SLACK_NOTICE) {
-            if (mentor != null && ended.idempotencyKey().contains(":mentor:")) {
-                var ts = ended.state() == ActionState.DONE && ended.readbackRef() != null
-                        ? Receipt.from(mapper, ended.readbackRef()).ts()
-                        : null;
-                mentor.ended(ended, ts);
-            }
+            if (ended.idempotencyKey().contains(":mentor:")) endMentorNotice(ended);
             return;
         }
         if (ended.kind() == ActionKind.SLACK_CONSENT) {
@@ -587,6 +586,34 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         replies.forgetRedacted(
                 Objects.requireNonNull(ended.workspaceId()),
                 List.of(ConversationSlackReplies.entryOf(ended.idempotencyKey())));
+    }
+
+    /** The delivery key stays with the original account. The subject follows a verified account claim. */
+    private void endMentorNotice(ActionEnded ended) {
+        long workspace = Objects.requireNonNull(ended.workspaceId());
+        var key = ended.idempotencyKey().split(":", -1);
+        if (key.length != 8
+                || !"slack_notice".equals(key[0])
+                || !Long.toString(workspace).equals(key[1])
+                || !"mentor".equals(key[5])) throw new IllegalStateException("Invalid mentor notice key");
+        var receipt = ended.state() == ActionState.DONE && ended.readbackRef() != null
+                ? Receipt.from(mapper, ended.readbackRef())
+                : null;
+        if (ended.state() == ActionState.DONE || ended.state() == ActionState.UNCERTAIN) {
+            var owner = actions.subjectAccount(workspace, ended.id());
+            if (owner.isPresent()) {
+                locations.keepSlackAnswer(
+                        workspace,
+                        owner.orElseThrow(),
+                        ended.id(),
+                        key[2],
+                        receipt == null ? key[3] : receipt.channelId(),
+                        key[4],
+                        receipt == null ? null : receipt.ts());
+            }
+        }
+        if (mentor != null)
+            mentor.ended(ended, Long.parseLong(key[6]), Long.parseLong(key[7]), receipt == null ? null : receipt.ts());
     }
 
     private void settle(ActionEnded ended) {

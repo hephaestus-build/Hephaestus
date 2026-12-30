@@ -53,23 +53,12 @@ public class MentorSlack implements MentorCallbacks.Messaging {
             @ContentFree String state,
             @ContentFree @Nullable String ts) {}
 
-    public void ended(ActionEnded ended, @Nullable String ts) {
-        String key = ended.idempotencyKey();
-        int marker = key.lastIndexOf(":mentor:");
-        if (marker < 0) return;
-        String[] parts = key.substring(marker + 8).split(":", -1);
-        if (parts.length != 2) return;
+    public void ended(ActionEnded ended, long account, long decision, @Nullable String ts) {
         String state = ended.state() == ActionState.DONE && ts != null
                 ? "confirmed"
                 : ended.state() == ActionState.UNCERTAIN || ended.state() == ActionState.DONE ? "uncertain" : "failed";
         events.publishEvent(new Settlement(
-                Objects.requireNonNull(ended.workspaceId()),
-                Long.parseLong(parts[0]),
-                Long.parseLong(parts[1]),
-                ended.id(),
-                Instant.now(),
-                state,
-                ts));
+                Objects.requireNonNull(ended.workspaceId()), account, decision, ended.id(), Instant.now(), state, ts));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

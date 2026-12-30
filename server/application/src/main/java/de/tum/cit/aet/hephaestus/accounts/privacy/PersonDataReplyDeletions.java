@@ -307,7 +307,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
         var known = request == null ? Map.<String, Reply>of() : recorded(request);
         var messages = replies.stream().map(PersonDataReplyDeletions::message).collect(Collectors.toUnmodifiableSet());
         var copies = new ArrayList<ListedCopy>();
-        for (var copy : deliveries)
+        for (var copy : SlackReplyDeletion.grouped(deliveries))
             if (!messages.contains(message(copy)))
                 copies.add(new ListedCopy(copy.workspaceId(), copy.locator(), CopyHandler.ADMINISTRATOR));
         for (var reply : replies) {

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -18,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Where the copies of deleted feedback still hold the person's words outside Hephaestus (#5584). An erasure lists these
+ * Where the account received Slack answers and where deleted feedback still has copies (#5584). An erasure lists these
  * places as it lists the copies that still exist, and deletes the rows once they are resolved. A request spans
  * workspaces and keeps its account binding, so it reaches the rows only through the functions that compare the person:
  * the bound account, and the provider identities of the request.
@@ -57,15 +56,17 @@ record FeedbackCopyLocationPersonDataStore(
     }
 
     /**
-     * The place of the person's own feedback, as the export of its copy gave it. A place in a colleague's work, or of a
-     * Slack reply, which can be in a colleague's DM, is only named by its keys.
+     * Only the account's own answers have no deletion date. A Slack copy of deleted feedback can name a colleague's
+     * DM even when the account owns the feedback. Export only the keys for those copies and for a colleague's work.
      */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         if (selection.rows().isEmpty()) return List.of();
         return jdbc.query(
                 "SELECT (jsonb_build_object('id', p.id, 'workspace_id', p.workspace_id)"
-                        + " || CASE WHEN p.own AND NOT starts_with(p.locator, 'slack:') THEN jsonb_build_object("
+                        + " || CASE WHEN p.own AND p.recorded_at IS NULL THEN jsonb_build_object("
+                        + "'question_id', p.copy_id, 'locator', p.locator)"
+                        + " WHEN p.own AND NOT starts_with(p.locator, 'slack:') THEN jsonb_build_object("
                         + "'copy_id', p.copy_id, 'locator', p.locator, 'recorded_at', p.recorded_at)"
                         + " ELSE '{}'::jsonb END)::text FROM " + PLACES + " p WHERE p.id = ANY(:ids) ORDER BY p.id",
                 ofRows(frozenScope, selection),
@@ -80,13 +81,6 @@ record FeedbackCopyLocationPersonDataStore(
                         Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
                         Objects.requireNonNull(row.get("locator"))))
                 .distinct()
-                .toList();
-    }
-
-    /** The Slack replies that Hephaestus can delete itself. */
-    List<ExternalDelivery> deletableSlackReplies(PersonDataSelection selection) {
-        return externalDeliveries(selection).stream()
-                .filter(place -> SlackReplyDeletion.namesMessage(place.locator()))
                 .toList();
     }
 
@@ -109,7 +103,9 @@ record FeedbackCopyLocationPersonDataStore(
         if (copyIds.isEmpty()) return;
         var parameters = new HashMap<>(bindings.of(person, mapper));
         parameters.put("copyIds", new SqlArrayValue("uuid", copyIds.toArray()));
-        erase("SELECT p.id FROM " + PLACES + " p WHERE p.copy_id = ANY(:copyIds)", parameters);
+        erase(
+                "SELECT p.id FROM " + PLACES + " p WHERE p.recorded_at IS NOT NULL AND p.copy_id = ANY(:copyIds)",
+                parameters);
     }
 
     private long erase(String ids, Map<String, Object> parameters) {

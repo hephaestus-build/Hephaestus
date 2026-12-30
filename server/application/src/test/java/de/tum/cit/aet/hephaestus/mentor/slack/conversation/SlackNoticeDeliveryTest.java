@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
@@ -18,9 +19,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
@@ -28,10 +32,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
@@ -70,12 +76,20 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
     @Mock
     private MessageTeams connections;
 
+    @Mock
+    private AgentActions actions;
+
+    @Mock
+    private FeedbackCopyLocations locations;
+
     private SlackMessageAdapter adapter;
 
     @BeforeEach
     void setUp() {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackMessageContent(
+                        actions,
+                        locations,
                         beans.getBeanProvider(SlackMessageService.class),
                         mock(ConversationSlackReplies.class),
                         mock(ConversationSlackMessages.class),
@@ -89,6 +103,64 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                         connections,
                         mock(SlackChannelActivation.class))
                 .adapter(ActionKind.SLACK_NOTICE);
+    }
+
+    @Test
+    void shouldKeepConfirmedAndUncertainRepliesForTheCurrentOwnerEvenWithoutTheRuntime() {
+        when(actions.subjectAccount(WORKSPACE, ACTION)).thenReturn(Optional.of(17L));
+        var key = "slack_notice:42:T1:D9:100.1:mentor:8:3";
+        var ref = mapper.writeValueAsString(new SlackMessageContent.Receipt(CHANNEL, "102.2", null));
+        adapter.ended(new ActionEnded(
+                ACTION,
+                WORKSPACE,
+                ActionKind.SLACK_NOTICE,
+                key,
+                Wanted.PRESENT,
+                ActionState.UNCERTAIN,
+                ActionStopReason.WRITE_UNCONFIRMED,
+                null,
+                null,
+                false));
+        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "T1", CHANNEL, "100.1", null);
+        adapter.ended(new ActionEnded(
+                ACTION,
+                WORKSPACE,
+                ActionKind.SLACK_NOTICE,
+                key,
+                Wanted.PRESENT,
+                ActionState.DONE,
+                ActionStopReason.COMPLETED,
+                ref,
+                null,
+                true));
+        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "T1", CHANNEL, "100.1", "102.2");
+    }
+
+    @Test
+    void shouldNotKeepARefusedReplyOrAnUnrelatedNotice() {
+        adapter.ended(new ActionEnded(
+                ACTION,
+                WORKSPACE,
+                ActionKind.SLACK_NOTICE,
+                "slack_notice:42:T1:D9:100.1:mentor:8:3",
+                Wanted.PRESENT,
+                ActionState.FAILED,
+                ActionStopReason.REJECTED,
+                null,
+                null,
+                false));
+        adapter.ended(new ActionEnded(
+                ACTION,
+                WORKSPACE,
+                ActionKind.SLACK_NOTICE,
+                "slack_notice:42:T1:D9:100.1:support",
+                Wanted.PRESENT,
+                ActionState.UNCERTAIN,
+                ActionStopReason.WRITE_UNCONFIRMED,
+                null,
+                null,
+                false));
+        verifyNoInteractions(locations, actions);
     }
 
     private void connected() {

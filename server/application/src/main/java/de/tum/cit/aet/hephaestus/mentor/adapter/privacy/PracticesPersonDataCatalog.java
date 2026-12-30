@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -261,7 +260,6 @@ public class PracticesPersonDataCatalog
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
-    private final PersonConversationReplies replies;
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
     private final ScanReferenceErasure reports;
@@ -434,7 +432,7 @@ public class PracticesPersonDataCatalog
                                         .toList();
                             }
                         },
-                        new SlackReplyDeletionPersonDataStore(copies, replies, places, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, places, slackReplyDeletion),
                         copies,
                         places,
                         new FeedbackPersonDataStore(

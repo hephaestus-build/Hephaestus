@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
@@ -30,6 +32,8 @@ public final class SlackPostTestSupport {
         var beans = new StaticListableBeanFactory(Map.of("deletion", slack));
         var client = beans.getBeanProvider(SlackMessageService.class);
         return new SlackMessageContent(
+                        mock(AgentActions.class),
+                        mock(FeedbackCopyLocations.class),
                         client,
                         context.getBean(ConversationSlackReplies.class),
                         context.getBean(ConversationSlackMessages.class),

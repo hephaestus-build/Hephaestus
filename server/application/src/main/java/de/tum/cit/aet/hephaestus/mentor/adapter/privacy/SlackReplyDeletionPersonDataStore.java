@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -22,17 +21,14 @@ import tools.jackson.databind.JsonNode;
  */
 final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final ExternalFeedbackPersonDataStore copies;
-    private final PersonConversationReplies replies;
     private final FeedbackCopyLocationPersonDataStore places;
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     SlackReplyDeletionPersonDataStore(
             ExternalFeedbackPersonDataStore copies,
-            PersonConversationReplies replies,
             FeedbackCopyLocationPersonDataStore places,
             ObjectProvider<SlackReplyDeletion> deletion) {
         this.copies = copies;
-        this.replies = replies;
         this.places = places;
         this.deletion = deletion;
     }
@@ -46,11 +42,10 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
         var messages = Stream.concat(
-                        copies.deletableSlackReplies(copies.select(person)).stream(),
-                        places.deletableSlackReplies(places.select(person)).stream())
-                .distinct()
+                        copies.slackReplies(copies.select(person)).stream(),
+                        places.externalDeliveries(places.select(person)).stream())
                 .toList();
-        return new PersonDataSelection(replies.answersForErasure(person.accountId(), messages).stream()
+        return new PersonDataSelection(SlackReplyDeletion.grouped(messages).stream()
                 .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
                         || SlackReplyDeletion.listsUnconfirmed(answer.locator()))
                 .map(reply -> new PersonDataSelection.RowKey(
@@ -59,7 +54,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     }
 
     /**
-     * It holds no row of its own. A reply that is left is named by a feedback copy, a place of one, or an entry, and
+     * It holds no row of its own. A reply that is left is named by a feedback copy, a place of one, or an answer location, and
      * their stores count it. This step then runs again before them.
      */
     @Override
@@ -76,7 +71,7 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
         return false;
     }
 
-    /** The copies and the answers are exported with {@code feedback_copy} and {@code conversation_entry}. */
+    /** The copy and location stores control what the export can show. */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         return List.of();

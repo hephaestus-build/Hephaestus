@@ -28,8 +28,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
@@ -71,9 +72,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -262,6 +265,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         var beans = new StaticListableBeanFactory(Map.of("slack", transport));
         return new SlackMessageContent(
+                mock(AgentActions.class),
+                mock(FeedbackCopyLocations.class),
                 beans.getBeanProvider(SlackMessageService.class),
                 replies,
                 messages,
@@ -586,8 +591,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 }))
                 .isTrue();
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .isEmpty();
+        assertThat(answersForErasure()).isEmpty();
         ActionTestSupport.record(
                 context,
                 claim,
@@ -2134,11 +2138,18 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return asked;
     }
 
+    private List<ExternalDelivery> answersForErasure() {
+        var entries = context.getBean(ConversationPersonDataCatalog.class).contributors().stream()
+                .filter(store -> store.store().equals("conversation_entry"))
+                .findFirst()
+                .orElseThrow();
+        return entries.externalDeliveries(entries.select(new PersonScope(account, List.of(), List.of())));
+    }
+
     private void assertListedForErasure(ConversationTurnService.Submission asked) {
         var dm = new ExternalDelivery(
                 workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .containsExactly(dm);
+        assertThat(answersForErasure()).containsExactly(dm);
     }
 
     @Test
@@ -2146,19 +2157,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var ts = answered(asked, "200.1");
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
-                .containsExactly(new ExternalDelivery(workspace.getId(), locator(asked, ts)));
-    }
-
-    @Test
-    void shouldKeepTheSelectedReceiptWhenTheQuestionIsNoLongerStored() {
-        var receipt = new ExternalDelivery(
-                workspace.getId(),
-                SlackReplyDeletion.locator(
-                        "T1", "D9", "200.1", UUID.randomUUID().toString()));
-
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(null, List.of(receipt)))
-                .containsExactly(receipt);
+        assertThat(answersForErasure()).containsExactly(new ExternalDelivery(workspace.getId(), locator(asked, ts)));
     }
 
     @Test
@@ -2170,9 +2169,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var receipt = new ExternalDelivery(workspace.getId(), locator(asked, "200.1"));
         var dm = new ExternalDelivery(
                 workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
-        var repliesForErasure = context.getBean(PersonConversationReplies.class);
-        assertThat(repliesForErasure.answersForErasure(account, List.of())).containsExactly(receipt, dm);
-        assertThat(repliesForErasure.answersForErasure(null, List.of(receipt))).containsExactly(receipt, dm);
+        assertThat(answersForErasure()).containsExactly(receipt, dm);
     }
 
     @Test
@@ -2184,7 +2181,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         entries.deleteMessage(workspace.getId(), asked.question().getId());
         deleteFromSlack(new ArrayList<>(List.of(ts)), new ActionResult.Done(null));
 
-        assertThat(context.getBean(PersonConversationReplies.class).answersForErasure(account, List.of()))
+        assertThat(answersForErasure())
                 .containsExactlyInAnyOrder(
                         new ExternalDelivery(workspace.getId(), locator(asked, ts)),
                         new ExternalDelivery(
