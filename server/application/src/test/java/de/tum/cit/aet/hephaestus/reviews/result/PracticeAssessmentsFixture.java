@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.util.HashMap;
 import java.util.List;
