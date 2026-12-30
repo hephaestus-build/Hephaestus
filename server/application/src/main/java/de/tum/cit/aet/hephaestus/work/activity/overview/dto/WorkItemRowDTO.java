@@ -11,23 +11,17 @@ import org.jspecify.annotations.Nullable;
 public record WorkItemRowDTO(
         @NonNull String id,
 
-        @NonNull @Schema(description = "The stored kind of the item")
-        String kind,
-
-        @NonNull @Schema(description = "The tool that holds the item")
-        String tool,
+        @NonNull
+        @Schema(description = "The type of the work: its tool and the tool's name, such as `github.pull_request`")
+        String type,
 
         ProviderReference.@NonNull Visible reference,
 
         @Nullable @Schema(description = "Key of the place that holds the item, as the list of places gives it")
-        String place,
+        String placeKey,
 
-        @Nullable
-        @Schema(description = "The tool's own state code in lower case; absent for a thread, document or board")
-        String state,
-
-        @Nullable @Schema(description = "Absent for an issue")
-        Boolean draft,
+        @Nullable @Schema(description = "The one status of the item, as its tool lists it; absent if its type has none")
+        String status,
 
         @NonNull List<WorkLabelDTO> labels,
 
@@ -51,7 +45,10 @@ public record WorkItemRowDTO(
 
         @Nullable Instant mergedAt,
 
-        @Nullable @Schema(description = "When the tool last recorded a change of the item")
+        @Nullable
+        @Schema(
+                description =
+                        "When the tool last recorded a change. For activity, when the latest event of the query was")
         Instant lastEventAt,
 
         @Nullable @Schema(description = "What that change was, where the tool told it")
@@ -60,8 +57,30 @@ public record WorkItemRowDTO(
         @Nullable
         @Schema(
                 description =
-                        "The earliest open review request with a stored time; absent if none is open or no time is stored")
+                        "When the reader's own review was requested; absent if it is not, or if no time is stored."
+                                + " The time of a request to somebody else is only in the item")
         Instant reviewRequestedAt) {
+    /** The same row in a list of activity, with the latest event that the question selects. */
+    public WorkItemRowDTO withLast(Instant at, String event) {
+        return new WorkItemRowDTO(
+                id,
+                type,
+                reference,
+                placeKey,
+                status,
+                labels,
+                commentCount,
+                sourceBranch,
+                targetBranch,
+                milestone,
+                people,
+                openedAt,
+                closedAt,
+                mergedAt,
+                at,
+                event,
+                reviewRequestedAt);
+    }
 
     @Schema(name = "WorkLabel")
     public record WorkLabelDTO(

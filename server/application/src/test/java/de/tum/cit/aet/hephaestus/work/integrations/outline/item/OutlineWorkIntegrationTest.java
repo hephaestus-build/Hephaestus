@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -96,7 +97,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(connection, accountId(peer), "peer");
         var id = listedDocument(connection);
 
-        get("?tool=OUTLINE", true)
+        get("?type=outline.document", true)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -116,7 +117,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(TITLE)
                 .jsonPath("$.revision")
                 .isEqualTo("3");
-        get("?tool=OUTLINE", false)
+        get("?type=outline.document", false)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -266,6 +267,29 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         assertThat(reader.activity(new Query(space, theirs, range, false, source, null, 1)))
                 .isEmpty();
+        var happened = reader.activity(space, mine, range.from(), range.to());
+        assertThat(happened.incomplete()).isEmpty();
+        assertThat(happened.events())
+                .allSatisfy(event -> {
+                    assertThat(event.item()).isEqualTo(item);
+                    assertThat(event.place()).isEqualTo("outline.collection." + place.getId());
+                })
+                .extracting(
+                        event -> event.actor() == null ? null : event.actor().accountId(), event -> event.kind())
+                // Outline does not say who clicked Publish, so a publication names nobody.
+                .containsExactlyInAnyOrder(tuple(theirs, "REVISED"), tuple(mine, "REVISED"), tuple(null, "PUBLISHED"));
+        assertThat(reader.activity(space, theirs, range.from(), range.to()).events())
+                .isEmpty();
+        // A list of readers that is too old proves nothing, so the missing documents are a gap and not a zero.
+        jdbc.update(
+                "UPDATE outline_collection SET readers_synced_at=readers_synced_at-interval '9 hours' WHERE id=?",
+                place.getId());
+        var stale = reader.activity(space, mine, range.from(), range.to());
+        assertThat(stale.events()).isEmpty();
+        assertThat(stale.incomplete()).hasSize(1);
+        jdbc.update(
+                "UPDATE outline_collection SET readers_synced_at=readers_synced_at+interval '9 hours' WHERE id=?",
+                place.getId());
         assertThat(reader.forMember(space, theirs)).isEmpty();
         var visible = visible(item, mine);
         assertThat(reader.forMember(space, mine)).containsExactly(visible.origin());

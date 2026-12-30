@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Set;
@@ -36,13 +37,43 @@ public class WorkItemController {
      * instead, so that it can refuse a key that is not listed here.
      */
     public record WorkItemQueryParams(
-            @Nullable @Schema(description = "Key of a place; includes the places inside it")
-            String place,
+            @Nullable
+            @Schema(
+                    allowableValues = {"items", "activity"},
+                    description =
+                            "`items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool")
+            String of,
 
-            @Nullable @Schema(description = "Key of a person, or `me`")
-            String person,
+            @Nullable @Schema(description = "Tools, such as `github`: the work of all their connections")
+            List<String> tool,
 
-            @Nullable @Schema(allowableValues = {"author", "reviewer", "reviewed", "assignee"})
+            @Nullable @Schema(description = "Types of work: the tool and its name, such as `github.pull_request`")
+            List<String> type,
+
+            @Nullable
+            @ArraySchema(
+                    schema =
+                            @Schema(
+                                    allowableValues = {
+                                        "draft", "changes", "failed", "review", "merge", "open", "merged", "closed"
+                                    }),
+                    arraySchema =
+                            @Schema(
+                                    description =
+                                            "Each item has exactly one. `open` is open work that waits for nothing known"))
+            List<String> status,
+
+            @Nullable @Schema(description = "Keys of places; each includes the places inside it")
+            List<String> place,
+
+            @Nullable @Schema(description = "Keys of people, or `me`")
+            List<String> person,
+
+            @Nullable
+            @Schema(
+                    allowableValues = {"author", "reviewer", "reviewed", "assignee"},
+                    description =
+                            "What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested")
             String role,
 
             @Nullable @Schema(description = "First UTC day of the period")
@@ -51,35 +82,8 @@ public class WorkItemController {
             @Nullable @Schema(description = "The UTC day after the last day of the period")
             String to,
 
-            @Nullable @Schema(description = "Key of a tool, as the list of tools gives it")
-            String tool,
-
-            @Nullable @Schema(description = "A kind of work, as the list of tools gives it")
-            String kind,
-
-            @Nullable @Schema(description = "The tool's own state code in lower case")
-            String state,
-
             @Nullable @Schema(allowableValues = {"opened", "review", "merged"})
             String stage,
-
-            @Nullable @Schema(allowableValues = {"review", "author", "checks"})
-            String waits,
-
-            @Nullable @Schema(description = "Key of the person whose review is requested, with waits=review")
-            String waitsFor,
-
-            @Nullable @Schema(description = "An ISO 8601 duration such as P7D, with waits=review")
-            String olderThan,
-
-            @Nullable
-            @Schema(
-                    allowableValues = {"draft", "changes", "failed", "review", "merge", "none", "open"},
-                    description = "The one thing an open pull or merge request waits for; `open` is every open one")
-            String lane,
-
-            @Nullable @Schema(description = "The address of the item in its tool")
-            String url,
 
             @Nullable
             @Schema(
@@ -94,7 +98,7 @@ public class WorkItemController {
             operationId = "listWorkItems",
             summary = "List the work that a query selects and that you can open in its tool",
             description =
-                    "Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.")
+                    "It needs a tool, a type, a status, a person or a place. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
     public CursorPageDTO<WorkItemRowDTO> listWorkItems(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,
@@ -105,7 +109,7 @@ public class WorkItemController {
                                     "`-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first")
                     String sort,
             @RequestParam(required = false) @Nullable String cursor,
-            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "50") int size,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.list(
                 workspace.id(),
@@ -127,12 +131,14 @@ public class WorkItemController {
             @ParameterObject WorkItemQueryParams keys,
             @RequestParam(required = false)
                     @Nullable
-                    @Parameter(description = "One or two of person, place, tool, kind, state, stage, lane, day, week")
+                    @Parameter(
+                            description =
+                                    "One or two of type, status, place, person, stage, day, week. Activity has no status and no stage")
                     List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.counts(
                 workspace.id(),
-                PersonAct.fromPrincipal().requireSelf(),
+                PersonAct.fromPrincipal(),
                 WorkItemQuery.parse(parameters, Set.of("by")),
                 by == null ? List.of() : by);
     }
@@ -146,7 +152,7 @@ public class WorkItemController {
     public WorkDurationsDTO getWorkDurations(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,
-            @RequestParam(required = false) @Nullable @Parameter(description = "One or two of place, tool, kind")
+            @RequestParam(required = false) @Nullable @Parameter(description = "One or two of type, place")
                     List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.durations(
