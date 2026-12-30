@@ -149,7 +149,7 @@ export function WorkspaceActivityPage({
 						<WorkspaceTrends people={people} period={period} />
 					</Section>
 				</TabsContent>
-				<TabsContent value="people" keepMounted>
+				<TabsContent value="people" keepMounted={people.status === "ready"}>
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
 						{view === "people" && <LatestActivity state={timeline} />}

@@ -1890,8 +1890,10 @@ describe("Workspace activity", () => {
 
 	it("opens by item without counting people and reads its filter options once", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
 		await screen.findByRole("tab", { name: "By item", selected: true }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(screen.getByRole("main").querySelector('[data-slot="skeleton"]')).toBeNull();
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
 		await user.click(await screen.findByRole("option", { name: "Core / Backend" }));
 		await waitFor(() =>
