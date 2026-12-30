@@ -90,3 +90,16 @@
 		translate: 1px -1px;
 	}
 }
+
+.pairs {
+	display: grid;
+	gap: 1rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 36rem), 1fr));
+}
+.pairs .sample {
+	padding: 0;
+}
+
+.tile[data-wide="true"] {
+	grid-column: 1 / -1;
+}

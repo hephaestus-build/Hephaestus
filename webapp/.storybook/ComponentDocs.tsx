@@ -11,7 +11,7 @@ import {
 	Unstyled,
 } from "@storybook/addon-docs/blocks";
 import { ArrowUpRightIcon } from "lucide-react";
-import { lazy, Suspense, useContext, useRef } from "react";
+import { lazy, Suspense, useContext, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -20,14 +20,18 @@ import {
 	CollapsibleSummary,
 	CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { ToastHost } from "@/components/ui/ToastHost";
+import { reviewIds } from "@/stories/review-ids";
+import { ReviewFrame } from "@/stories/ReviewFrame";
 
 import { startCase, storyName } from "./component-name";
 import { editableArgs, type ExampleArgs } from "./docs-controls";
 import { groupExamples, type Example } from "./docs-examples";
 
+declare const __COMPONENT_MODULES__: Readonly<Record<string, string>>;
 const ComponentUsage = lazy(async () => import("./ComponentUsage"));
 
 function JumpToExample({ items }: { items: { value: string; label: string }[] }) {
@@ -83,12 +87,17 @@ function CanvasLink({ story: { id, name, playFunction } }: { story: DocsStory })
 
 export default function ComponentDocs() {
 	const { componentStories } = useContext(DocsContext);
+	const [comparison, setComparison] = useState<string>();
 	const stories: DocsStory[] = componentStories();
 	const first = stories[0];
 	if (!first) {
 		return <DocsPage />;
 	}
 	const title = first.title.split("/").at(-1) ?? first.title;
+	const reviewId = /^(?:ui|patterns|design-system)\//u.test(first.title)
+		? reviewIds[title]
+		: undefined;
+	const modulePath = __COMPONENT_MODULES__[first.title];
 	const groups = groupExamples(stories);
 	const items = groups
 		.flatMap(({ story, interactions }) => [story, ...interactions])
@@ -100,10 +109,22 @@ export default function ComponentDocs() {
 			<Description of="meta" />
 			<Unstyled>
 				<ToastHost />
+				{modulePath !== undefined && (
+					<div className="flex items-center gap-2 font-sans text-sm">
+						<code className="min-w-0 wrap-anywhere select-all">{modulePath}</code>
+						<CopyButton value={modulePath} aria-label="Copy import path" />
+					</div>
+				)}
 				<Suspense fallback={null}>
 					<ComponentUsage title={first.title} />
 				</Suspense>
 				<div className="my-4 flex flex-wrap items-start gap-3 font-sans text-sm text-foreground">
+					{reviewId !== undefined && (
+						<span className="flex items-center gap-1">
+							<code className="text-xs text-muted-foreground select-all">{reviewId}</code>
+							<CopyButton value={reviewId} aria-label={`Copy ${reviewId}`} />
+						</span>
+					)}
 					{items.length > 1 && <JumpToExample items={items} />}
 					<Collapsible className="min-w-0 data-open:w-full">
 						<CollapsibleSummary>All props</CollapsibleSummary>
@@ -133,16 +154,42 @@ export default function ComponentDocs() {
 								>
 									{storyName(name)}
 								</h2>
-								{include.length > 0 && (
+								{comparison !== id && include.length > 0 && (
 									<CollapsibleTrigger render={<Button size="sm" variant="outline" />}>
 										Controls
 									</CollapsibleTrigger>
+								)}
+								{reviewId !== undefined && (
+									<Button
+										size="sm"
+										variant="outline"
+										aria-pressed={comparison === id}
+										onClick={() => setComparison(comparison === id ? undefined : id)}
+									>
+										Compare themes<span className="sr-only"> for {storyName(name)}</span>
+									</Button>
 								)}
 								<CanvasLink story={story} />
 							</div>
 						</Unstyled>
 						<Description of={moduleExport} />
-						{isolated ? (
+						{comparison === id && reviewId !== undefined && (
+							<Unstyled>
+								<ReviewFrame id={reviewId} label={`${startCase(title)} · ${storyName(name)}`}>
+									{(theme) => (
+										// oxlint-disable-next-line react/iframe-missing-sandbox -- Each theme runs the same trusted preview with its own portal root.
+										<iframe
+											data-docs-example=""
+											data-review-theme={theme}
+											title={`${startCase(title)} – ${storyName(name)}, ${theme}`}
+											className="h-80 w-full"
+											src={`./iframe.html?viewMode=story&embed=true&id=${encodeURIComponent(id)}`}
+										/>
+									)}
+								</ReviewFrame>
+							</Unstyled>
+						)}
+						{comparison !== id && isolated && (
 							<>
 								{/* Embed mode skips the play. This frame runs the same trusted code as an inline example. */}
 								{/* oxlint-disable-next-line react/iframe-missing-sandbox -- Vite modules require the preview origin. The frame separates focus, not trust. */}
@@ -161,7 +208,8 @@ export default function ComponentDocs() {
 									</CollapsibleContent>
 								</Collapsible>
 							</>
-						) : (
+						)}
+						{comparison !== id && !isolated && (
 							<>
 								<Canvas of={moduleExport} story={{ autoplay: false }} />
 								{include.length > 0 && (

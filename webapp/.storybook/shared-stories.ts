@@ -95,6 +95,7 @@ export function componentIndex(shared: ReadonlyMap<string, string>) {
 		}
 	}
 	const graph: Record<string, string[]> = {};
+	const modules: Record<string, string> = {};
 	const parts: Record<string, string[]> = {};
 	for (const [stem, title] of titles) {
 		const source = [".tsx", ".ts"]
@@ -102,6 +103,9 @@ export function componentIndex(shared: ReadonlyMap<string, string>) {
 			.find((file) => existsSync(file));
 		if (source === undefined) {
 			continue;
+		}
+		if (shared.has(stem)) {
+			modules[title] = `@/${stem}`;
 		}
 		const imports = new Set<string>();
 		const { staticImports, staticExports } = parseSync(source, readFileSync(source, "utf8")).module;
@@ -127,5 +131,5 @@ export function componentIndex(shared: ReadonlyMap<string, string>) {
 		}
 		graph[title] = [...imports];
 	}
-	return { graph, parts };
+	return { graph, parts, modules };
 }
