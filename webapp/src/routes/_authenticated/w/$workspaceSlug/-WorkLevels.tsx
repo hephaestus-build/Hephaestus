@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
 import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { UserInfo } from "@/api/types.gen";
@@ -27,13 +27,14 @@ import { refText } from "@/integrations/items/ladder";
 import { itemLevel, partLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelBar } from "@/integrations/levels/LevelBar";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { isVisibleReference } from "@/lib/item-reference";
 
-import { WorkItem } from "./-WorkItem";
 import { listItemIds, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
+import { WorkItem } from "./-workspace-details";
 
 /** One person's reads for the levels: the period's overview, the timeline, and one category's. */
 export interface WorkLevelReads {
@@ -278,14 +279,16 @@ function ItemLevel({
 				}
 			/>
 			<DrawerBody>
-				<WorkItem
-					workspaceSlug={workspaceSlug}
-					itemId={itemId}
-					panel
-					part={part}
-					at={arrival}
-					partLink={(anchor) => <WorkLevelLink level={partLevel(anchor)} />}
-				/>
+				<Suspense fallback={<LevelLoading label="Loading work…" />}>
+					<WorkItem
+						workspaceSlug={workspaceSlug}
+						itemId={itemId}
+						panel
+						part={part}
+						at={arrival}
+						partLink={(anchor) => <WorkLevelLink level={partLevel(anchor)} />}
+					/>
+				</Suspense>
 			</DrawerBody>
 		</>
 	);
