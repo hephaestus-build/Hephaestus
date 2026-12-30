@@ -1114,24 +1114,18 @@ export const zErasureRequest = z.object({
 	externalCopiesUnconfirmed: z.boolean().optional(),
 });
 
-export const zEvidenceCitation = z.object({
-	commit: z.string().nullable(),
-	endLine: z
+export const zEvidenceLine = z.object({
+	newLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	path: z.string().nullable(),
-	quote: z.string().nullable(),
-	side: zCitationSide.nullable(),
-	sourceKind: z.string(),
-	sourcePath: z.string().nullable(),
-	startLine: z
+		.optional(),
+	oldLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	verification: zCitationProof.nullable(),
+		.optional(),
+	text: z.string(),
 });
 
 /**
@@ -2854,12 +2848,6 @@ export const zOpenEvidencePiece = z.enum([
 	"HEADER",
 	"COMMENT",
 ]);
-
-export const zOpenQuestion = z.object({
-	citation: zEvidenceCitation.nullable(),
-	openQuestion: z.string(),
-	wouldSettleIt: z.string(),
-});
 
 /**
  * What the operator of this server says about itself, for every person who uses it. A null value
@@ -4598,11 +4586,6 @@ export const zResultEndReason = z.enum([
 	"REMOVED",
 ]);
 
-export const zResultExample = z.object({
-	citation: zEvidenceCitation,
-	note: z.string(),
-});
-
 /**
  * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
  */
@@ -5794,13 +5777,6 @@ export const zSearchWarrant = z.object({
 	lookedFor: z.string().optional(),
 });
 
-export const zResultEvidence = z.object({
-	citations: z.array(zEvidenceCitation),
-	inapplicability: zInapplicabilityWarrant.nullable(),
-	openQuestions: z.array(zOpenQuestion),
-	search: zSearchWarrant.nullable(),
-});
-
 export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({
@@ -5973,6 +5949,24 @@ export const zSourceAction = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	kind: z.string(),
+});
+
+export const zSourceActivityCount = z.object({
+	count: z.int(),
+	day: z.iso.date().pipe(z.coerce.date()),
+	kind: z.string(),
+	origin: zProviderOrigin,
+});
+
+export const zSourceActivityPeriod = z.object({
+	counts: z.array(zSourceActivityCount),
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zSourceActivitySummary = z.object({
+	current: zSourceActivityPeriod,
+	previous: zSourceActivityPeriod.optional(),
 });
 
 export const zStanding = z.enum([
@@ -6952,6 +6946,8 @@ export const zFigJamDetail = z.object({
 
 export const zOutlineDetail = z.object({
 	author: zVisibleReference.optional(),
+	collectionColor: z.string().optional(),
+	collectionIcon: z.string().optional(),
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	revision: z.string().optional(),
 	text: z.string().optional(),
@@ -7111,30 +7107,10 @@ export const zEvidenceSection = z.object({
 
 export const zEvidenceTurn = z.object({
 	author: zProviderReference,
+	edited: z.boolean().optional(),
 	message: zProviderReference,
 	sentAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	text: z.string(),
-});
-
-export const zEvidenceDiff = z.object({
-	comment: zEvidenceTurn.optional(),
-	endLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	hunk: z.string(),
-	kind: z.enum(["DIFF"]),
-	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	omissions: z.array(z.string()),
-	path: z.string(),
-	side: zCitationSide,
-	source: zProviderReference,
-	startLine: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	suggestion: z.string().optional(),
-	version: z.string().optional(),
 });
 
 export const zEvidenceMessage = z.object({
@@ -7152,15 +7128,45 @@ export const zEvidenceMessage = z.object({
 
 export const zEvidenceThread = z.object({
 	kind: z.enum(["THREAD"]),
+	line: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	omissions: z.array(z.string()),
+	path: z.string().optional(),
 	resolved: z.boolean().optional(),
 	selected: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	side: zCitationSide.optional(),
 	source: zProviderReference,
 	turns: z.array(zEvidenceTurn),
+	version: z.string().optional(),
+});
+
+export const zEvidenceDiff = z.object({
+	comment: zEvidenceTurn.optional(),
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	hunk: z.string(),
+	kind: z.enum(["DIFF"]),
+	lines: z.array(zEvidenceLine),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	omissions: z.array(z.string()),
+	path: z.string(),
+	side: zCitationSide,
+	source: zProviderReference,
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	suggestion: z.string().optional(),
+	thread: zEvidenceThread.optional(),
 	version: z.string().optional(),
 });
 
@@ -7178,6 +7184,27 @@ export const zEvidencePiece = z.discriminatedUnion("kind", [
 	zEvidenceHeader.extend({ kind: z.literal("HEADER") }),
 	zEvidenceComment.extend({ kind: z.literal("COMMENT") }),
 ]);
+
+export const zEvidenceCitation = z.object({
+	commit: z.string().nullable(),
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	path: z.string().nullable(),
+	piece: zEvidencePiece.readonly().nullable(),
+	quote: z.string().nullable(),
+	side: zCitationSide.nullable(),
+	sourceKind: z.string(),
+	sourcePath: z.string().nullable(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	verification: zCitationProof.nullable(),
+});
 
 /**
  * A contributor hidden from workspace activity
@@ -7339,6 +7366,12 @@ export const zOffsetPageDtoItemRef = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zOpenQuestion = z.object({
+	citation: zEvidenceCitation.nullable(),
+	openQuestion: z.string(),
+	wouldSettleIt: z.string(),
 });
 
 /**
@@ -7698,6 +7731,18 @@ export const zPublicActivityPersonDetail = z.object({
 export const zRemovalCard = z.object({
 	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
 	item: zItemRef,
+});
+
+export const zResultEvidence = z.object({
+	citations: z.array(zEvidenceCitation),
+	inapplicability: zInapplicabilityWarrant.nullable(),
+	openQuestions: z.array(zOpenQuestion),
+	search: zSearchWarrant.nullable(),
+});
+
+export const zResultExample = z.object({
+	citation: zEvidenceCitation,
+	note: z.string(),
 });
 
 export const zResultList = z.object({
@@ -8443,31 +8488,17 @@ export const zSlackMonitoredChannel = z.object({
 
 export const zSourceOccurrence = z.object({
 	actor: zVisibleReference.optional(),
+	decision: z.string().optional(),
 	kind: z.string(),
-	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	text: z.string().optional(),
-});
-
-export const zSourceActivity = z.object({
-	actions: z.array(zSourceAction),
-	author: zVisibleReference.optional(),
-	hasLinkedWork: z.boolean(),
-	itemId: z.string(),
-	occurrences: z.array(zSourceOccurrence),
-	omitted: z
+	line: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	outcome: zActivityOutcome.optional(),
-	reference: zVisibleReference,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoSourceActivity = z.object({
-	content: z.array(zSourceActivity),
-	nextCursor: z.string().optional(),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	path: z.string().optional(),
+	text: z.string().optional(),
+	threadId: z.string().optional(),
 });
 
 /**
@@ -8771,6 +8802,22 @@ export const zWorkAttachment = z.object({
 	type: z.string(),
 });
 
+export const zWorkCheckRun = z.object({
+	finished: z.boolean(),
+	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	group: z.string().optional(),
+	name: z.string(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	state: z.string(),
+});
+
+export const zWorkCheckRuns = z.object({
+	complete: z.boolean(),
+	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	runs: z.array(zWorkCheckRun),
+	sha: z.string(),
+});
+
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
@@ -8814,6 +8861,11 @@ export const zActivityPeople = z.object({
 	repositories: z.array(zActivityRepository),
 	teams: z.array(zActivityTeam),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+export const zActivitySourcePeople = z.object({
+	people: zActivityPeople,
+	source: zProviderReference,
 });
 
 export const zPublicActivityWorkSummary = z.object({
@@ -9910,6 +9962,197 @@ export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zRemovalCard.extend({ copyState: z.literal("REMOVED") }),
 ]);
 
+export const zEvidenceCitationWritable = z.object({
+	commit: z.string().nullable(),
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	path: z.string().nullable(),
+	piece: z.null(),
+	quote: z.string().nullable(),
+	side: zCitationSide.nullable(),
+	sourceKind: z.string(),
+	sourcePath: z.string().nullable(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	verification: zCitationProof.nullable(),
+});
+
+export const zOpenQuestionWritable = z.object({
+	citation: zEvidenceCitationWritable.nullable(),
+	openQuestion: z.string(),
+	wouldSettleIt: z.string(),
+});
+
+export const zProblemWritable = z.object({
+	basis: z.union([zDutyBasis, zIntroducedBasis, zStateBasis, zWorsenedBasis]).nullable(),
+	citations: z.array(zEvidenceCitationWritable),
+	explanation: z.string().nullable(),
+	id: z.uuid(),
+	key: z.string().nullable(),
+	nextStep: z.string().nullable(),
+	position: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	resultId: z.uuid(),
+	severity: zSeverity,
+	summary: z.string(),
+});
+
+export const zResultEvidenceWritable = z.object({
+	citations: z.array(zEvidenceCitationWritable),
+	inapplicability: zInapplicabilityWarrant.nullable(),
+	openQuestions: z.array(zOpenQuestionWritable),
+	search: zSearchWarrant.nullable(),
+});
+
+export const zResultExampleWritable = z.object({
+	citation: zEvidenceCitationWritable,
+	note: z.string(),
+});
+
+export const zResultDetailWritable = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	endReason: zResultEndReason.nullable(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	evidence: zResultEvidenceWritable.nullable(),
+	example: zResultExampleWritable.nullable(),
+	explanation: z.string().nullable(),
+	facts: zWorkflowFacts.nullable(),
+	feedback: z.array(zOwnFeedbackRef),
+	followUps: z.array(zResultFollowUp),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	markedIncorrectReason: z.string().nullable(),
+	notRead: z.string().nullable(),
+	origin: zReviewOrigin,
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	practiceVersionId: z
+		.string()
+		.regex(/^[1-9][0-9]*$/)
+		.nullable(),
+	practiceVersionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	problems: z.array(zProblemWritable),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	reviewedHead: z.string().nullable(),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+export const zReviewProblemDetailWritable = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	evidenceHidden: z.boolean(),
+	group: zGroupRef.nullable(),
+	id: z.uuid(),
+	item: zItemRef,
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	path: z.string().nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	problem: zProblemWritable,
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	result: zReviewBoundResult,
+	resultId: z.uuid(),
+	reviewId: z.uuid(),
+	severity: zSeverity,
+	side: zCitationSide.nullable(),
+	sourceKind: z.string().nullable(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	summary: z.string(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+export const zReviewResultDetailWritable = z.object({
+	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	currentness: zCurrentness,
+	endReason: zResultEndReason.nullable(),
+	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	evidence: zResultEvidenceWritable.nullable(),
+	evidenceHidden: z.boolean(),
+	evidenceVersion: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	example: zResultExampleWritable.nullable(),
+	explanation: z.string().nullable(),
+	facts: zWorkflowFacts.nullable(),
+	feedback: z.array(zReviewBoundFeedback),
+	id: z.uuid(),
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	marks: z.array(zResultMark),
+	notRead: z.string().nullable(),
+	origin: zReviewOrigin,
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	practiceVersionId: z
+		.string()
+		.regex(/^[1-9][0-9]*$/)
+		.nullable(),
+	practiceVersionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	problems: z.array(zProblemWritable),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+	unverifiableReason: zUnverifiableReason.nullable(),
+});
+
+export const zScanReportProblemWritable = z.object({
+	absentReason: z.enum(["REPAIRED"]).nullable(),
+	baselineState: zProblemBaselineState.nullable(),
+	item: zItemRef,
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	previousProblemId: z.uuid().nullable(),
+	problem: zProblemWritable,
+	resultId: z.uuid(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoScanReportProblemWritable = z.object({
+	content: z.array(zScanReportProblemWritable),
+	nextCursor: z.string().optional(),
+});
+
 /**
  * The activity on one pull request or issue in a time range
  */
@@ -9964,8 +10207,32 @@ export const zCursorPageDtoActivityWork = z.object({
 	nextCursor: z.string().optional(),
 });
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSourceActivity = z.object({
+	content: z.array(z.lazy((): any => zSourceActivity)),
+	nextCursor: z.string().optional(),
+});
+
 export const zGitHubDetail = z.object({
+	additions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	body: z.string().optional(),
+	changedFiles: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	checkRuns: zWorkCheckRuns.optional(),
+	deletions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
 	sourceBranch: z.string().optional(),
 	targetBranch: z.string().optional(),
@@ -9973,7 +10240,23 @@ export const zGitHubDetail = z.object({
 });
 
 export const zGitLabDetail = z.object({
+	additions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	body: z.string().optional(),
+	changedFiles: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	checkRuns: zWorkCheckRuns.optional(),
+	deletions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
 	pipelineStatus: z.string().optional(),
 	sourceBranch: z.string().optional(),
@@ -10002,6 +10285,13 @@ export const zOpenWork = z.object({
 	viewerId: z.int(),
 });
 
+export const zOwnActivitySource = z.object({
+	current: zActivityPersonDetail,
+	openWork: zOpenWork,
+	previous: zActivityPersonDetail.optional(),
+	source: zProviderReference,
+});
+
 /**
  * Information about a git repository
  */
@@ -10011,6 +10301,21 @@ export const zRepositoryInfo = z.object({
 	id: z.int(),
 	labels: z.array(zLabelInfo).optional(),
 	reference: zProviderReference,
+});
+
+export const zSourceActivity = z.object({
+	actions: z.array(zSourceAction),
+	author: zVisibleReference.optional(),
+	hasLinkedWork: z.boolean(),
+	itemId: z.string(),
+	occurrences: z.array(zSourceOccurrence),
+	omitted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	outcome: zActivityOutcome.optional(),
+	reference: zVisibleReference,
+	scm: zActivityWork.optional(),
 });
 
 /**
