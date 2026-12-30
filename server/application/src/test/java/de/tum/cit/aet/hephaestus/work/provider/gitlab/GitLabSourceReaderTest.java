@@ -14,8 +14,10 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -35,6 +37,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class GitLabSourceReaderTest extends BaseUnitTest {
@@ -43,7 +46,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Access ACCESS = new Access(1, 6, "mentor", "conversation", 1, "PERSONAL");
     private static final String HOST = "https://gitlab.example.test";
     private final GitLabWorkRepository work = mock(GitLabWorkRepository.class);
-    private final SyncConnections connections = mock(SyncConnections.class);
+    private final ActiveConnections connections = mock(ActiveConnections.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final RepositoryReadAccess readers = mock(RepositoryReadAccess.class);
     private final ScmItemSourceAccess permissions = mock(ScmItemSourceAccess.class);
@@ -66,9 +69,20 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private void connect(String host) {
-        when(connections.findForSync(1, 5))
-                .thenReturn(Optional.of(new SyncConnections.Source(
-                        1, 5, IntegrationKind.GITLAB, ConnectionState.ACTIVE, "42", 1, host)));
+        connect(host, 5, 1);
+    }
+
+    private void connect(String host, long id, long credential) {
+        when(connections.findActive(1, 5))
+                .thenReturn(Optional.of(new ActiveConnection(
+                        new ConnectionFencingToken(id, IntegrationKind.GITLAB, 1, credential),
+                        1,
+                        AuthMode.ACCESS_TOKEN,
+                        host,
+                        "42",
+                        null,
+                        Set.of(),
+                        null)));
         when(work.origin(1, 2, 5, 3, ITEM.kind().value()))
                 .thenReturn(Optional.of(new GitLabWorkRepository.Origin(7, 8, 42, 99, 18, 55)));
         when(providers.findById(8))
@@ -77,6 +91,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
 
     @Test
     void sameProjectAndIidOnAnotherInstanceCannotUseThisReaderGrant() {
+        connect(HOST, 6, 1);
+        assertThat(reader.authorize(ACCESS, ITEM, "revision")).isEmpty();
         connect("https://peer.example.test");
         assertThat(reader.authorize(ACCESS, ITEM, "revision")).isEmpty();
         verifyNoInteractions(readers, people, items, rows);
@@ -113,6 +129,15 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var record = reader.read(ACCESS, pinned).getFirst();
         assertThat(record.status()).isEqualTo("partial");
         assertThat(record.entries()).extracting(entry -> entry.text()).containsExactly("A title", "Description");
+        var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
+        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .thenReturn(true);
+        var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
+        connect(HOST, 5, 2);
+        assertThat(reader.authorize(calibration, ITEM, version.value())
+                        .orElseThrow()
+                        .dependencies())
+                .isNotEqualTo(original.dependencies());
         when(removals.isRemoved(8, "55", null)).thenReturn(true);
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         assertThat(reader.authorize(ACCESS, ITEM, version.value())).isEmpty();

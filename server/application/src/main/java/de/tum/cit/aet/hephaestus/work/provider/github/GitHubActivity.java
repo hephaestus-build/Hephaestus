@@ -179,7 +179,8 @@ public class GitHubActivity {
                 || !ScmItemEvents.ALL.contains(item.kind())
                 || !access.permits(item, purpose)) return Optional.empty();
         var active = connections
-                .findActive(item.workspaceId(), IntegrationKind.GITHUB)
+                .findActive(item.workspaceId(), connection)
+                .filter(row -> row.kind().equals(IntegrationKind.GITHUB))
                 .orElse(null);
         if (active == null || active.connectionId() != connection) return Optional.empty();
         var work = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)

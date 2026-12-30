@@ -8,8 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
@@ -45,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class GitLabSourceReader implements SourceOperationManifest.Reader {
     private final GitLabWorkRepository work;
-    private final SyncConnections connections;
+    private final ActiveConnections connections;
     private final IdentityProviderLookup providers;
     private final RepositoryReadAccess readers;
     private final ScmItemSourceAccess permissions;
@@ -72,14 +71,15 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                 || source == null
                 || access.workspaceId() != workspace
                 || !IntegrationKind.GITLAB.name().equals(item.sourceTool())
-                || !access.audience().equals("PERSONAL")
+                || !(access.ownerKind().equals("calibration")
+                        ? access.audience().equals("OPERATIONAL")
+                        : access.audience().equals("PERSONAL"))
                 || access.accountId() <= 0
                 || !(item.kind().equals(ScmItemEvents.PULL_REQUEST)
                         || item.kind().equals(ScmItemEvents.ISSUE))) return Optional.empty();
         var active = connections
-                .findForSync(workspace, connection)
-                .filter(row ->
-                        row.state() == ConnectionState.ACTIVE && row.kind().equals(IntegrationKind.GITLAB))
+                .findActive(workspace, connection)
+                .filter(row -> row.connectionId() == connection && row.kind().equals(IntegrationKind.GITLAB))
                 .orElse(null);
         if (active == null || active.origin() == null) return Optional.empty();
         var origin = work.origin(
@@ -119,7 +119,9 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                         revision,
                         origin.toString(),
                         active.origin(),
-                        Long.toString(active.generation()),
+                        Long.toString(active.fencingToken().lifecycleGeneration()),
+                        Long.toString(active.fencingToken().credentialGeneration()),
+                        Long.toString(active.version()),
                         Long.toString(author.id()),
                         String.valueOf(author.aiChoiceAt()),
                         purpose.name())
