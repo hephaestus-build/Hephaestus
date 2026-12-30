@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestComm
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusState;
+import java.util.Arrays;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -80,6 +81,10 @@ class GitHubPullRequestDTOHeadChecksTest extends BaseUnitTest {
         GHPageInfo pageInfo = new GHPageInfo();
         pageInfo.setHasNextPage(true);
         references.setPageInfo(pageInfo);
+        assertThat(GitHubPullRequestDTO.extractClosingIssueNumbers(pr)).isNull();
+
+        pageInfo.setHasNextPage(false);
+        references.setNodes(Arrays.asList(issue(12, "acme/web"), null));
         assertThat(GitHubPullRequestDTO.extractClosingIssueNumbers(pr)).isNull();
     }
 

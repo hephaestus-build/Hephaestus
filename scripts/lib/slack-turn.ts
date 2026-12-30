@@ -9,6 +9,7 @@ import { asArray, asRecord, asString, parseJson } from "./json.ts";
 
 /** One call that reached the fake, with what the drill asserts on. */
 export interface ReceivedCall {
+	peer?: string;
 	/** When the fake answered the call, as an ISO 8601 instant. */
 	at: string;
 	method: string;
@@ -98,6 +99,7 @@ export function receivedCalls(text: string): ReceivedCall[] {
 			blocksText: optional("blocksText"),
 			ts: optional("ts"),
 			error: optional("error"),
+			...(call.peer === undefined ? {} : { peer: asString(call.peer, "peer") }),
 		};
 	});
 }
@@ -285,6 +287,7 @@ async function evidenceLine(name: string, read: () => Promise<string>): Promise<
  */
 export async function slackFailureEvidence(read: {
 	calls: () => Promise<ReceivedCall[]>;
+	servers: ReadonlyMap<string, string>;
 	/** The row of `agent_action` as JSON, without its payload. */
 	action: () => Promise<string>;
 }): Promise<string[]> {
@@ -292,7 +295,15 @@ export async function slackFailureEvidence(read: {
 		evidenceLine("the fake Slack received", async () => {
 			const calls = await read.calls();
 			return JSON.stringify(
-				calls.map(({ at, method, authorized, error }) => ({ at, method, authorized, error })),
+				calls.map(({ at, method, authorized, error, peer }) => ({
+					at,
+					method,
+					authorized,
+					error,
+					...(method === "chat.postMessage" && error !== null
+						? { senderPod: read.servers.get(peer ?? "") ?? "unknown" }
+						: {}),
+				})),
 			);
 		}),
 		evidenceLine("the reply's agent_action", async () => {

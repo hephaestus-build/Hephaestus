@@ -142,9 +142,9 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(named(waiting.path("pendingReviewRequests")))
                 .containsExactlyInAnyOrder("team/public", "team/listed");
         assertThat(waiting.path("coverage").asString()).contains("does not prove that nothing exists");
-        assertThat(counts.path("thisWeek").path("pendingReviewRequests").asInt())
+        assertThat(counts.at("/openWork/openPullRequestsAwaitingYourReview").asInt())
                 .isEqualTo(2);
-        assertThat(counts.path("thisWeek").path("reviewsGiven").asInt()).isEqualTo(2);
+        assertThat(counts.at("/recentPeriod/reviewsByYou").asInt()).isEqualTo(2);
         assertThat(done.path("reviewsGiven")
                         .valueStream()
                         .map(review ->
@@ -190,12 +190,10 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         });
 
         assertThat(ownWork()).allSatisfy(names -> assertThat(names).containsExactlyInAnyOrderElementsOf(all.keySet()));
-        JsonNode thisWeek = userContext
-                .buildPayload(workspace.getId(), accountId(developer))
-                .path("thisWeek");
-        assertThat(thisWeek.path("prsOpen").asInt()).isEqualTo(all.size());
-        assertThat(thisWeek.path("issuesOpen").asInt()).isEqualTo(all.size());
-        assertThat(thisWeek.path("reviewsReceived").asInt()).isEqualTo(all.size());
+        JsonNode counts = userContext.buildPayload(workspace.getId(), accountId(developer));
+        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isEqualTo(all.size());
+        assertThat(counts.at("/openWork/openAuthoredIssues").asInt()).isEqualTo(all.size());
+        assertThat(counts.at("/recentPeriod/reviewsOnYourPullRequests").asInt()).isEqualTo(all.size());
         assertThat(named(workspaceContext
                         .buildPayload(workspace.getId(), accountId(developer))
                         .path("assignedIssues")))

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -136,10 +137,16 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                         a.unresolvedThreads() + b.unresolvedThreads()));
     }
 
+    private List<Actors> readable(long workspaceId, long accountId) {
+        var scopes = actors(workspaceId, accountId);
+        if (reachOf(scopes) != Reach.READABLE) throw new NoSuchElementException();
+        return scopes;
+    }
+
     @Override
     public List<AssignedIssue> findAssignedOpenIssues(Long workspaceId, Long accountId) {
         return recent(
-                        actors(workspaceId, accountId),
+                        readable(workspaceId, accountId),
                         Integer.MAX_VALUE,
                         scope -> queries.findAssignedOpenIssues(
                                 workspaceId, scope.providerId(), scope.userIds(), scope.confirmed()),
@@ -152,7 +159,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
     @Override
     public List<RequestedReview> findPendingReviewRequestPrs(Long workspaceId, Long accountId) {
         return recent(
-                actors(workspaceId, accountId),
+                readable(workspaceId, accountId),
                 Integer.MAX_VALUE,
                 scope -> queries.findPendingReviewRequestPrs(
                         workspaceId,

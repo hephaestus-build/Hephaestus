@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -14,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
@@ -33,6 +34,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
@@ -64,25 +67,21 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.Limit;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.ClientResponseField;
-import org.springframework.graphql.client.GraphQlClient.RequestSpec;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -124,6 +123,12 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SourceWrites sourceWrites;
+
+    @Autowired
+    private RepositorySources sources;
+
+    @Autowired
+    private GitHubGraphQlConfig model;
 
     @Autowired
     private GitHubSyncProperties syncProperties;
@@ -433,7 +438,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                     read_whole_at = NULL WHERE id = ?
                 """, stored().getId());
         assertThat(mergedFlag()).isFalse();
-        RequestSpec request = requestAnsweredWith(readFromGitHub());
+        GitHubContent request = requestAnsweredWith(readFromGitHub());
         var service = syncServiceReading(request);
 
         service.readUnknownCounts(workspace.getId(), repository);
@@ -441,7 +446,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
         assertThat(mergedFlag()).isTrue();
         assertCounts(3, 20, 9, 4);
-        verify(request, times(1)).execute();
+        verify(request, times(1)).read(any(), any(), any(), any());
     }
 
     /** Twenty rows that GitHub never answers fill a whole pass. The row behind them must still have its turn. */
@@ -451,17 +456,11 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
             sync(merged(VERSION).put("id", 9_000L + number).put("number", number));
         }
         sync(merged(VERSION));
-        var asked = new AtomicInteger();
-        RequestSpec request = mock(RequestSpec.class);
-        when(request.variable(anyString(), any())).thenAnswer(call -> {
-            if (call.getArgument(1) instanceof Integer number) asked.set(number);
-            return request;
-        });
-        ClientGraphQlResponse answer = answer(readFromGitHub());
-        when(request.execute())
-                .thenAnswer(call -> asked.get() == 1
-                        ? Mono.just(answer)
-                        : Mono.error(new IllegalStateException("GitHub does not know this pull request")));
+        var answer = answer(readFromGitHub());
+        GitHubContent request = (grant, document, args, waiter) ->
+                Integer.valueOf(1).equals(args.numbers().get("number"))
+                        ? answer
+                        : new GitHubContent.Failed(GitHubContent.Failure.NOT_FOUND);
         var service = syncServiceReading(request);
 
         // One pass leaves out one of the 21 rows at random, so the row stays unread in all passes only by a chance of
@@ -493,6 +492,55 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 .extracting(Issue::getNumber)
                 .containsExactly(3);
         assertThat(edits()).isEqualTo(fill ? 0 : 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,false", "false,false", "true,true", "false,true"})
+    void shouldKeepClosingLinksAndStoreThePullWhenAReferenceIsNull(boolean embedded, boolean forbidden)
+            throws Exception {
+        receive(Partial.REVIEW, merged(VERSION));
+        saveIssue(3);
+        var pull = readFromGitHub();
+        pull.setClosingIssuesReferences(closing(3));
+        assertThat(syncServiceReading(requestAnsweredWith(pull))
+                        .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
+                .isTrue();
+        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+                .extracting(Issue::getNumber)
+                .containsExactly(3);
+
+        pull.setTitle("Updated title");
+        pull.setUpdatedAt(OffsetDateTime.parse(VERSION).plusHours(1));
+        var references = closing(4);
+        if (embedded) {
+            references.setNodes(Collections.singletonList(null));
+        } else {
+            references.getPageInfo().setHasNextPage(true);
+            references.getPageInfo().setEndCursor("next");
+        }
+        pull.setClosingIssuesReferences(references);
+        var request = mock(GitHubContent.class);
+        var path = (embedded ? "repository.pullRequest" : "node") + ".closingIssuesReferences.nodes[0]";
+        var gap = new GitHubContent.Gap(path, GitHubContent.Failure.FORBIDDEN);
+        when(request.read(any(), eq("GetPullRequestByNumber"), any(), any()))
+                .thenReturn(
+                        new GitHubContent.Data(answer(pull).text(), embedded && forbidden ? List.of(gap) : List.of()));
+        if (!embedded) {
+            var quota = new GitHubContent.Gap("rateLimit", GitHubContent.Failure.FORBIDDEN);
+            when(request.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
+                    .thenReturn(new GitHubContent.Data("""
+                        {"node":{"closingIssuesReferences":{"nodes":[null],"pageInfo":{"hasNextPage":false}}}}
+                        """, forbidden ? List.of(gap, quota) : List.of()));
+        }
+
+        assertThat(syncServiceReading(request)
+                        .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked()))
+                .isTrue();
+        verify(request, times(embedded ? 1 : 2)).read(any(), any(), any(), any());
+        assertThat(stored().getTitle()).isEqualTo("Updated title");
+        assertThat(pullRequests.findClosingIssuesById(stored().getId()))
+                .extracting(Issue::getNumber)
+                .containsExactly(3);
     }
 
     /** Another write stored the row while GitHub answered, so the row keeps its text and takes only what it lacks. */
@@ -631,17 +679,15 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The service of the sync, with GitHub's side replaced by {@code request}. */
-    private GitHubPullRequestSyncService syncServiceReading(RequestSpec request) {
-        HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(client.documentName("GetPullRequestByNumber")).thenReturn(request);
+    private GitHubPullRequestSyncService syncServiceReading(GitHubContent request) {
         GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        var reads = new GitHubReads(sources, request, model, mock(GitHubGraphQlSyncCoordinator.class));
         return new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
                 clients,
                 processor,
-                mock(GitHubClosingIssueClient.class),
+                new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 mock(GitHubIssueCommentProcessor.class),
@@ -650,24 +696,19 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 syncProperties,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),
-                mock(GitHubGraphQlSyncCoordinator.class));
+                mock(GitHubGraphQlSyncCoordinator.class),
+                reads);
     }
 
-    private static RequestSpec requestAnsweredWith(GHPullRequest pullRequest) {
-        ClientGraphQlResponse answer = answer(pullRequest);
-        RequestSpec request = mock(RequestSpec.class);
-        when(request.variable(anyString(), any())).thenReturn(request);
-        when(request.execute()).thenReturn(Mono.just(answer));
+    private GitHubContent requestAnsweredWith(GHPullRequest pullRequest) {
+        var request = mock(GitHubContent.class);
+        when(request.read(any(), any(), any(), any())).thenReturn(answer(pullRequest));
         return request;
     }
 
-    private static ClientGraphQlResponse answer(GHPullRequest pullRequest) {
-        ClientResponseField field = mock(ClientResponseField.class);
-        when(field.toEntity(GHPullRequest.class)).thenReturn(pullRequest);
-        ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-        when(response.isValid()).thenReturn(true);
-        when(response.field("repository.pullRequest")).thenReturn(field);
-        return response;
+    private GitHubContent.Data answer(GHPullRequest pullRequest) {
+        var data = Map.of("repository", Map.of("pullRequest", pullRequest));
+        return new GitHubContent.Data(model.mapper().writeValueAsString(data), List.of());
     }
 
     private static GHIssueConnection closing(int number) {

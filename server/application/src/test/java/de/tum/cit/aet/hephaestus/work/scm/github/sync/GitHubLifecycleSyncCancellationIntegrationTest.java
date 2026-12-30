@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -57,6 +59,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
@@ -280,31 +284,35 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 targetId,
                 SyncCursorKind.ISSUE,
                 new SyncTargetProvider.RecentWindow("next-page", Instant.now().minusSeconds(10)));
-        var client = mock(HttpGraphQlClient.class);
-        var page = mock(RequestSpec.class);
-        when(graphQlClients.forScope(eq(workspace.getId()), any())).thenReturn(client);
-        when(client.documentName("GetRepositoryIssues")).thenReturn(page);
-        when(page.variable(anyString(), any())).thenReturn(page);
-        var response = GitHubGraphQlTestResponses.decode("""
-                {"data":{"repository":{"issues":{"totalCount":1,
+        var response = new GitHubContent.Data("""
+                {"repository":{"issues":{"totalCount":1,
                   "nodes":[{"id":"I_sync","fullDatabaseId":"391001","number":1,"title":"Continued",
                     "state":"OPEN","url":"https://github.com/initial-group/a/issues/1",
                     "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}],
-                  "pageInfo":{"hasNextPage":false}}}}}
-                """);
+                  "pageInfo":{"hasNextPage":false}}}}
+                """, List.of());
         var firstRead = new AtomicBoolean(true);
-        when(page.execute()).thenAnswer(invocation -> {
-            if (firstRead.getAndSet(false)) {
-                loseJob(run);
-                assertThatThrownBy(() -> syncTargets.updateRecentWindow(targetId, SyncCursorKind.ISSUE, null))
-                        .isInstanceOf(SyncRunLostException.class);
-                old.stop();
-            }
-            return Mono.just(response);
-        });
+        var content = mock(GitHubContent.class);
+        when(content.read(any(), eq("GetRepositoryIssues"), any(), eq(GitHubContent.Waiter.SYNC)))
+                .thenAnswer(invocation -> {
+                    GitHubContent.Arguments args = invocation.getArgument(2);
+                    assertThat(args.text()).containsEntry("after", "next-page");
+                    if (firstRead.getAndSet(false)) {
+                        loseJob(run);
+                        assertThatThrownBy(() -> syncTargets.updateRecentWindow(targetId, SyncCursorKind.ISSUE, null))
+                                .isInstanceOf(SyncRunLostException.class);
+                        old.stop();
+                    }
+                    return response;
+                });
+        var coordinator = new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier);
         var reader = new GitHubIssueSyncService(
                 repositoryRepository,
-                graphQlClients,
+                new GitHubReads(
+                        application.getBean(RepositorySources.class),
+                        content,
+                        application.getBean(GitHubGraphQlConfig.class),
+                        coordinator),
                 application.getBean(GitHubIssueProcessor.class),
                 application.getBean(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
@@ -312,7 +320,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 application.getBean(GitHubSyncProperties.class),
                 application.getBean(SyncSchedulerProperties.class),
                 exceptionClassifier,
-                new GitHubGraphQlSyncCoordinator(graphQlClients, exceptionClassifier));
+                coordinator);
         doAnswer(invocation -> reader.syncForRepository(
                         workspace.getId(), first.getId(), invocation.getArgument(2), invocation.getArgument(3)))
                 .when(issues)
@@ -334,7 +342,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         server(jobs, run.runner()).tick();
 
-        verify(page, times(2)).variable("after", "next-page");
+        verify(content, times(2)).read(any(), eq("GetRepositoryIssues"), any(), eq(GitHubContent.Waiter.SYNC));
         assertThat(lastJob(run.connection()).getId()).isEqualTo(waiting.getId());
         assertSuccessful(run);
         assertThat(issueRows.findByRepositoryIdAndNumber(first.getId(), 1)).isPresent();

@@ -45,4 +45,11 @@ public interface RepositorySources {
             return !syncBlocked && requestedGeneration != null && generation == requestedGeneration;
         }
     }
+    /** Requires an active workspace and access that the provider has not suspended. */
+    Optional<Connection.Grant> requestGrant(long workspaceId);
+
+    Optional<Connection.Grant> requestGrant(long workspaceId, long connectionId);
+
+    /** Only a newer credential of the same active connection and lifecycle. */
+    Optional<Connection.Grant> renewed(Connection.Grant start);
 }

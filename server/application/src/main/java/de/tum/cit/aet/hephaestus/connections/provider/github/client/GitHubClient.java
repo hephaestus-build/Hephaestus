@@ -95,17 +95,17 @@ public class GitHubClient implements GitHubCalls {
         return new Access() {
             @Override
             public HttpGraphQlClient graphQl(Duration longest) {
-                return graphQl.client(longest, credential, null, null);
+                return graphQl.bound(longest, credential, null, null).client();
             }
 
             @Override
             public HttpGraphQlClient graphQl(Duration longest, ProviderWriteGuard guard) {
-                return graphQl.client(longest, credential, guard, null);
+                return graphQl.bound(longest, credential, guard, null).client();
             }
 
             @Override
             public HttpGraphQlClient graphQlAnswers(Duration longest, Consumer<ProviderReply.Exchange> seen) {
-                return graphQl.client(longest, credential, null, seen);
+                return graphQl.bound(longest, credential, null, seen).client();
             }
 
             @Override

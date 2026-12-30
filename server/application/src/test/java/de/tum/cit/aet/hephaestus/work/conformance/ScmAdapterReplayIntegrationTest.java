@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
@@ -42,10 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
@@ -324,20 +317,14 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
 
         private Supplier<Object> githubListing(GraphQlReplay pages) {
             long scope = workspace.getId();
-            var clients = mock(GitHubGraphQlClientProvider.class);
-            when(clients.forScope(eq(scope), any()))
-                    .thenReturn(pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
-                            .graphQl(Duration.ofSeconds(30))));
-            when(clients.getRateLimitRemaining(scope)).thenReturn(5000);
+            var client = pages.client(GitHubCallsFixture.ofToken(context.getBean(GitHubCalls.class), "test")
+                    .graphQl(Duration.ofSeconds(30)));
             var service = new GitHubMilestoneSyncService(
-                    milestones,
                     repositories,
-                    clients,
+                    GitHubRepositoryPagesFixture.over(context, client),
                     context.getBean(GitHubMilestoneProcessor.class),
-                    context.getBean(GitHubSyncProperties.class),
-                    context.getBean(GitHubExceptionClassifier.class),
-                    context.getBean(GitHubGraphQlSyncCoordinator.class),
-                    SourceWritesFixture.over(transactions));
+                    SourceWritesFixture.over(transactions),
+                    milestones);
             return () -> service.syncMilestonesForRepository(scope, repository.getId());
         }
 

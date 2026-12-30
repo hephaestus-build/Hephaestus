@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -53,7 +55,8 @@ class ScmConversationWorkQueryTest extends BaseUnitTest {
         when(sources.providerIds(1L)).thenReturn(Map.of(11L, 5L, 12L, 5L));
         when(actors.accountActors(2L)).thenReturn(List.of(actor(21L, 6L, IntegrationKind.GITLAB)));
         assertThat(work.reach(1L, 2L)).isEqualTo(ConversationWorkQuery.Reach.NOT_LINKED);
-        assertThat(work.findAssignedOpenIssues(1L, 2L)).isEmpty();
+        assertThatThrownBy(() -> work.findAssignedOpenIssues(1L, 2L)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> work.findPendingReviewRequestPrs(1L, 2L)).isInstanceOf(NoSuchElementException.class);
         verifyNoInteractions(queries, access);
     }
 

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import java.util.HashMap;
 import java.util.Map;
@@ -90,5 +92,30 @@ class RepositorySourceQuery implements RepositorySources {
         if (provider == null) return Missing.UNREGISTERED_PROVIDER;
         var matches = connections.repositoryAccess(workspaceId, provider.kind().name(), provider.serverUrl());
         return matches.size() == 1 ? matches.getFirst() : Missing.NO_ACTIVE_SOURCE;
+    }
+
+    @Override
+    public Optional<Grant> renewed(Grant start) {
+        return requestGrant(start.connection().workspaceId(), start.connection().connectionId())
+                .filter(next -> next.connection().equals(start.connection())
+                        && next.lifecycleGeneration() == start.lifecycleGeneration()
+                        && next.credentialGeneration() > start.credentialGeneration());
+    }
+
+    @Override
+    public Optional<Grant> requestGrant(long workspaceId) {
+        return sources.findForRequests(workspaceId).map(source -> grant(workspaceId, source));
+    }
+
+    @Override
+    public Optional<Grant> requestGrant(long workspaceId, long connectionId) {
+        return sources.findForRequests(workspaceId, connectionId).map(source -> grant(workspaceId, source));
+    }
+
+    private static Grant grant(long workspaceId, ActiveConnection source) {
+        var fence = source.fencingToken();
+        var connection =
+                new Connection(workspaceId, source.connectionId(), source.kind().path(), source.providerAccountId());
+        return new Grant(connection, fence.lifecycleGeneration(), fence.credentialGeneration());
     }
 }

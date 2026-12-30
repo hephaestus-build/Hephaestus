@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.Install
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -51,6 +53,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     private final Workspaces workspaces = WorkspaceSummaryFixtures.active(42L);
     private final SourceConnectionReader sources = new SourceConnectionReader(
             connections, TestTool.catalog(), credentials, workspaces, mock(ConnectionWebhooks.class));
+    private final RepositorySourceQuery repositories =
+            new RepositorySourceQuery(sources, mock(IdentityProviderLookup.class), connections, TestTool.catalog());
 
     @Test
     void shouldSelectOnlyTheRequestedKindWhenTwoCodeHostsAreActive() {
@@ -121,6 +125,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
 
         assertThat(sources.findForRequests(42L)).isEmpty();
         assertThat(sources.findActive(42L)).isPresent();
+        assertThat(repositories.requestGrant(42L)).isEmpty();
         verifyNoInteractions(credentials);
     }
 
@@ -128,13 +133,34 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     void shouldGiveNoConnectionForRequestsWhileTheProviderSuspendsTheApp() {
         active(row(IntegrationKind.GITHUB, APP, null));
         assertThat(sources.findForRequests(42L)).isPresent();
+        var grant = repositories.requestGrant(42L).orElseThrow();
+        assertThat(grant.connection().workspaceId()).isEqualTo(42L);
+        assertThat(grant.connection().providerAccountId()).isEqualTo("instance");
+        assertThat(ConnectionFencingToken.from(grant))
+                .isEqualTo(new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 3L));
         assertThat(sources.providerSuspended(42L)).isFalse();
 
         active(row(IntegrationKind.GITHUB, APP, ConnectionProblemType.PROVIDER_SUSPENDED));
 
         assertThat(sources.findForRequests(42L)).isEmpty();
         assertThat(sources.findActive(42L)).isPresent();
+        assertThat(repositories.requestGrant(42L)).isEmpty();
         assertThat(sources.providerSuspended(42L)).isTrue();
+    }
+
+    @Test
+    void shouldRenewOnlyAnOlderCredentialOfThisConnectionAndLifecycle() {
+        active(row(IntegrationKind.GITHUB, PAT, null));
+        when(connections.findActiveOrNamed(42L, 7L)).thenReturn(List.of(row(IntegrationKind.GITHUB, PAT, null)));
+        var current = repositories.requestGrant(42L).orElseThrow();
+        var identity = current.connection();
+        assertThat(repositories.renewed(new Grant(identity, 2L, 2L))).contains(current);
+        assertThat(repositories.renewed(current)).isEmpty();
+        assertThat(repositories.renewed(new Grant(identity, 2L, 4L))).isEmpty();
+        assertThat(repositories.renewed(new Grant(identity, 1L, 2L))).isEmpty();
+        var other = new de.tum.cit.aet.hephaestus.connections.contract.Connection(42L, 8L, identity.tool(), "instance");
+        assertThat(repositories.renewed(new Grant(other, 2L, 2L))).isEmpty();
+        verifyNoInteractions(credentials);
     }
 
     @Test

@@ -91,11 +91,21 @@ public class StoredCredentials {
             IntegrationKind client,
             ConnectionPurpose purpose,
             Predicate<StoredConnection> sameDestination) {
+        return Optional.ofNullable(
+                require(grant, client, purpose, sameDestination).token());
+    }
+
+    /** The grant must still name this client, credential and destination. */
+    public StoredCredential require(
+            Grant grant,
+            IntegrationKind client,
+            ConnectionPurpose purpose,
+            Predicate<StoredConnection> sameDestination) {
         var source = grant.connection();
         if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
         var stored = require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose);
         if (!sameDestination.test(stored.connection())) throw new ConnectionEndedException(source.workspaceId());
-        return Optional.ofNullable(stored.token());
+        return stored;
     }
 
     private StoredCredential next(
