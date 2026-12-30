@@ -243,9 +243,10 @@ const opened = `SET session_replication_role = replica;
 			'00000000-0000-4000-8000-0000000097c1', 1);
 	INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, stop_reason, started_at, ended_at)
 		VALUES ('00000000-0000-4000-8000-0000000097c6', 9801, 'REVIEW', 'BATCH', 'review:9871', 'ENDED', 1, 1, 'COMPLETED', now(), now());
-	INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, completed_at, trace_id, input, config_snapshot, run_id)
+	INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, processing_status, completed_at, trace_id, input, config_snapshot, run_id, capture)
 		VALUES ('00000000-0000-4000-8000-0000000097c7', '00000000-0000-4000-8000-0000000097e1', 9801, now(), 'COMPLETED', 'PENDING',
-			now(), 'invented', '{}', '{}', '00000000-0000-4000-8000-0000000097c6');
+			now(), 'invented', '{}', '{}', '00000000-0000-4000-8000-0000000097c6',
+			'{"copiesExpireAt": "2027-01-13T00:00:00Z", "unreadIssues": [{"reference": "invented/work#1", "reason": "NO_ACCESS"}]}');
 	INSERT INTO review_step (id, workspace_id, job_id, kind, evidence_copy_id, job_attempt, run_id, lease_epoch, status, content_bytes, call_key, asked_at)
 		VALUES ('00000000-0000-4000-8000-0000000097c8', 9801, '00000000-0000-4000-8000-0000000097c7', 'WORKFLOW',
 			'00000000-0000-4000-8000-0000000097c9', 1, '00000000-0000-4000-8000-0000000097c6', 1, 'RUNNING', 0, repeat('b', 64), now());
@@ -641,6 +642,11 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 						{ job: "CANCELLED", settled: "DONE", step: "STOPPED" },
 						{ job: "COMPLETED", settled: "FAILED", step: "STOPPED" },
 					],
+				);
+				// The move would copy the capture to the archive. The rest of it stays.
+				assert.deepEqual(
+					await run.query("SELECT capture FROM review_job WHERE capture IS NOT NULL"),
+					[{ capture: { copiesExpireAt: "2027-01-13T00:00:00Z" } }],
 				);
 				await run.migrate();
 				assert.deepEqual(await states(), ended);
