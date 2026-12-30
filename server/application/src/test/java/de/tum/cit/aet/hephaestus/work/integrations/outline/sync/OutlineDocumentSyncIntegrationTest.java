@@ -280,7 +280,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     private Access grant() {
-        return access.access(workspaceId).orElseThrow();
+        return access.access(workspaceId, connectionId).orElseThrow();
     }
 
     @AfterEach
@@ -372,7 +372,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         long other = otherTeam(ConnectionState.ACTIVE);
 
         assertThat(access.accepts(held, Outline.Check.CURRENT)).isFalse();
-        assertThat(access.access(workspaceId).map(Access::connectionId)).contains(other);
+        assertThat(access.access(workspaceId, connectionId)).isEmpty();
+        assertThat(access.access(workspaceId, other).map(Access::connectionId)).contains(other);
     }
 
     @Test
@@ -1193,7 +1194,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         verify(outlineApiClient).text(any(), eq(Part.MARKDOWN), eq(DOC_ONE), any());
         if (disconnect) {
-            assertThat(access.access(workspaceId)).isEmpty();
+            assertThat(access.access(workspaceId, connectionId)).isEmpty();
         } else {
             verify(outlineApiClient, never()).text(eq(grant()), eq(Part.MARKDOWN), eq(DOC_ONE), any());
             assertThat(grant().grant().credentialGeneration())

@@ -156,7 +156,7 @@ public class SlackChannelErasure {
 
     /** Ends the stored events of one deleted message that no server handled yet, so none of them stores it later. */
     void endWaiting(long workspaceId, String channelId, String ts) {
-        providerEvents.endAbout(workspaceId, IntegrationKind.SLACK, SlackEventResources.source(channelId, ts));
+        providerEvents.endAbout(workspaceId, IntegrationKind.SLACK, null, SlackEventResources.source(channelId, ts));
     }
 
     /** Orders the erasure after the turn writes in flight and revokes the workspace's turns when it commits. */

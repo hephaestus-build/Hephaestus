@@ -13,7 +13,7 @@ import {
 	periodQuery,
 	periodFromSearch,
 	periodSearch,
-	previousPeriodName,
+	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 import {
 	combineReadFailures,
@@ -382,7 +382,7 @@ function useOwnCharts({
 		overview: overviewFromReads({
 			period: {
 				label: periodLabel(period),
-				previous: capitalise(previousPeriodName(period) ?? ""),
+				previous: previousPeriodLabel(period),
 			},
 			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
 			summary: onCharts ? countsOfSources(summary.data, selection.otherSources) : undefined,

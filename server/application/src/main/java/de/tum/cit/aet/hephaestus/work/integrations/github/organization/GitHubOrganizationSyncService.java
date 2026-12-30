@@ -1,32 +1,24 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
-import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubListedPage;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Query;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Read;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHOrganization;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHOrganizationMemberConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHOrganizationMemberEdge;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHOrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -34,17 +26,19 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 
 /**
@@ -62,42 +56,33 @@ public class GitHubOrganizationSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationSyncService.class);
     private static final String GET_ORGANIZATION_DOCUMENT = "GetOrganization";
-    private static final String GET_ORGANIZATION_MEMBERS_DOCUMENT = "GetOrganizationMembers";
+    private static final ListQuery<GHOrganizationMemberEdge> MEMBERS =
+            ListQuery.edges("GetOrganizationMembers", "organization.membersWithRole", GHOrganizationMemberEdge.class);
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubOrganizationProcessor organizationProcessor;
     private final GitHubUserProcessor userProcessor;
     private final ErasedScmPeople erased;
     private final OrganizationMembershipRepository organizationMembershipRepository;
-    private final GitHubSyncProperties syncProperties;
-    private final GitHubExceptionClassifier exceptionClassifier;
-    private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final IdentityProviderLookup identityProviders;
     private final SourceWrites sourceWrites;
-    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private final GitHubReads reads;
 
     public GitHubOrganizationSyncService(
-            GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubOrganizationProcessor organizationProcessor,
             GitHubUserProcessor userProcessor,
             ErasedScmPeople erased,
             OrganizationMembershipRepository organizationMembershipRepository,
-            GitHubSyncProperties syncProperties,
-            GitHubExceptionClassifier exceptionClassifier,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             IdentityProviderLookup identityProviders,
-            SourceWrites sourceWrites) {
-        this.graphQlClientProvider = graphQlClientProvider;
+            SourceWrites sourceWrites,
+            GitHubReads reads) {
         this.organizationProcessor = organizationProcessor;
         this.userProcessor = userProcessor;
         this.erased = erased;
         this.organizationMembershipRepository = organizationMembershipRepository;
-        this.syncProperties = syncProperties;
-        this.exceptionClassifier = exceptionClassifier;
-        this.graphQlSyncHelper = graphQlSyncHelper;
         this.identityProviders = identityProviders;
         this.sourceWrites = sourceWrites;
+        this.reads = reads;
     }
 
     /**
@@ -118,80 +103,37 @@ public class GitHubOrganizationSyncService {
         }
         String logScopeId = scopeId.toString();
 
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
-
-        try {
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    client.documentName(GET_ORGANIZATION_DOCUMENT).variable("login", organizationLogin));
-
-            if (graphQlResponse == null || !graphQlResponse.isValid()) {
-                ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
-                if (classification != null) {
-                    if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                            classification, 0, MAX_RETRY_ATTEMPTS, "organization sync", "scopeId", logScopeId, log))) {
-                        return syncOrganization(scopeId, organizationLogin);
-                    }
-                    return null;
-                }
-                log.warn(
-                        "Received invalid GraphQL response: scopeId={}, errorCount={}",
-                        logScopeId,
-                        graphQlResponse != null ? graphQlResponse.getErrors().size() : 0);
-                return null;
-            }
-
-            // Check if we should pause due to rate limiting
-            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
-                        scopeId, "organization sync", "scopeId", logScopeId, log)) {
-                    return null;
-                }
-            }
-
-            GHOrganization graphQlOrg = graphQlResponse.field("organization").toEntity(GHOrganization.class);
-
-            if (graphQlOrg == null) {
-                log.warn("Skipped organization sync: reason=notFound, scopeId={}", logScopeId);
-                return null;
-            }
-
-            // Resolve GitHub provider ID
-            Long providerId = identityProviders
-                    .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
-                    .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
-
-            // Convert GraphQL response to DTO and process
-            GitHubOrganizationEventDTO.GitHubOrganizationDTO dto = convertToDTO(graphQlOrg);
-            Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, providerId));
-
-            if (organization == null) return null;
-
-            // Sync organization memberships with full pagination
-            SyncedOrganization synced = syncOrganizationMemberships(
-                    client,
-                    organization,
-                    graphQlOrg,
-                    GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole"),
-                    grant);
-
-            // Mark sync timestamp - organization is managed entity, will be persisted at commit
-            organization.setLastSyncAt(Instant.now());
-
-            log.info(
-                    "Synced organization: orgId={}, organizationId={}, rosterComplete={}",
-                    organization.getNativeId(),
-                    organization.getId(),
-                    synced.rosterComplete());
-
-            return synced;
-        } catch (Exception e) {
-            rethrowIfStopped(e);
-            ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            graphQlSyncHelper.handleFinalGraphQlFailure(
-                    classification, "organization sync", "scopeId", logScopeId, log);
+        var source = reads.begin(scopeId);
+        SourceGrant grant = GitHubReads.writeGrant(source);
+        var read = reads.readRepeatedly(
+                source,
+                new Query<>(GET_ORGANIZATION_DOCUMENT, Waiter.SYNC, "organization", GHOrganization.class),
+                new Arguments(Map.of("login", organizationLogin), Map.of(), null));
+        GHOrganization answered = read.value();
+        if (answered == null) {
+            log.warn(
+                    "Skipped organization sync: reason={}, scopeId={}",
+                    read.failure() == null ? "notFound" : "requestFailed",
+                    logScopeId);
             return null;
         }
+
+        Long providerId = identityProviders
+                .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+                .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
+        var dto = convertToDTO(answered);
+        Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, providerId));
+        if (organization == null) return null;
+
+        SyncedOrganization synced = storeMembers(organization, grant, members(source, organization, answered, read));
+        organization.setLastSyncAt(Instant.now());
+
+        log.info(
+                "Synced organization: orgId={}, organizationId={}, rosterComplete={}",
+                organization.getNativeId(),
+                organization.getId(),
+                synced.rosterComplete());
+        return synced;
     }
 
     /**
@@ -201,215 +143,55 @@ public class GitHubOrganizationSyncService {
     public record SyncedOrganization(
             Organization organization, boolean rosterComplete, Set<Long> listedUserIds, SourceGrant grant) {}
 
-    /**
-     * Synchronizes organization memberships from the GraphQL response with full pagination.
-     * <p>
-     * For each member in the organization's membersWithRole connection, this method
-     * ensures the user exists and upserts an OrganizationMembership record.
-     * If there are more than 100 members, it paginates through all pages.
-     *
-     * @param client       the GraphQL client for pagination requests
-     * @param organization the Organization entity
-     * @param graphQlOrg   the GraphQL organization object containing initial members
-     * @param firstPageStatesItsEnd whether the initial members say if more pages follow
-     * @param grant        the connection that authorized the read
-     */
-    private SyncedOrganization syncOrganizationMemberships(
-            HttpGraphQlClient client,
-            Organization organization,
-            GHOrganization graphQlOrg,
-            boolean firstPageStatesItsEnd,
-            SourceGrant grant) {
-        long scopeId = grant.workspaceId();
-        var membersConnection = graphQlOrg.getMembersWithRole();
-        if (membersConnection == null || membersConnection.getEdges() == null) {
-            log.debug(
-                    "No members found for organization: orgId={}, organizationId={}",
-                    organization.getNativeId(),
-                    organization.getId());
-            return new SyncedOrganization(organization, false, Set.of(), grant);
-        }
+    /** Completes the members that came with the organization. */
+    private ListRead<GHOrganizationMemberEdge> members(
+            Grant source, Organization organization, GHOrganization answered, Read<GHOrganization> read) {
+        var first = answered.getMembersWithRole();
+        if (first == null || first.getEdges() == null) return new Incomplete<>(List.of(), Stop.UNREADABLE);
+        var args = new Arguments(Map.of("login", organization.getLogin()), Map.of(), new Page(LARGE_PAGE_SIZE, true));
+        var listed = reads.rest(
+                source,
+                MEMBERS.of("organization.databaseId", organization.getNativeId()),
+                args,
+                first.getEdges(),
+                read.answer()
+                        .at("/organization/membersWithRole/pageInfo/hasNextPage")
+                        .isBoolean(),
+                first.getPageInfo());
+        if (listed instanceof Whole<GHOrganizationMemberEdge>(var members)
+                && read.unanswered().stream().anyMatch(gap -> gap.path().startsWith(MEMBERS.field() + ".")))
+            return new Incomplete<>(members, Stop.HIDDEN_ENTRY);
+        return listed;
+    }
 
-        // Collect all members with pagination, using a Set to track seen user IDs for deduplication
-        List<GHOrganizationMemberEdge> allMembers = new ArrayList<>(membersConnection.getEdges());
-        // Raw edges received across all pages; allMembers is post-dedup, so it would under-count and
-        // could mask a real truncation — the completeness check must compare the raw count.
-        int membersReceived = membersConnection.getEdges().size();
-        Set<Long> seenUserDatabaseIds = new HashSet<>();
-        for (GHOrganizationMemberEdge edge : membersConnection.getEdges()) {
-            if (edge != null && edge.getNode() != null && edge.getNode().getDatabaseId() != null) {
-                seenUserDatabaseIds.add(edge.getNode().getDatabaseId().longValue());
-            }
-        }
-
-        GHPageInfo pageInfo = membersConnection.getPageInfo();
-        boolean endStated = firstPageStatesItsEnd;
-        String cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
-        int pageCount = 0;
-        int latestTotalCount = membersConnection.getTotalCount();
-        int retryAttempt = 0;
-
-        // Paginate through all remaining members if there are more pages
-        while (pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage())) {
-            // Safety check: if cursor is null but hasNextPage is true, we have a problem
-            // This would cause re-fetching from the beginning, leading to duplicates
-            if (cursor == null) {
-                log.warn(
-                        "Missing pagination cursor while hasNextPage=true: organizationId={}, pageCount={}. "
-                                + "This indicates a bug - check that GetOrganization.graphql includes endCursor in pageInfo.",
-                        organization.getId(),
-                        pageCount);
-                break;
-            }
-            pageCount++;
-            if (pageCount >= MAX_PAGINATION_PAGES) {
-                log.warn(
-                        "Reached maximum pagination limit for organization members: organizationId={}, limit={}",
-                        organization.getId(),
-                        MAX_PAGINATION_PAGES);
-                break;
-            }
-
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
-                            GET_ORGANIZATION_MEMBERS_DOCUMENT)
-                    .variable("login", organization.getLogin())
-                    .variable(
-                            "first",
-                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                    .variable("after", cursor));
-
-            if (graphQlResponse == null || !graphQlResponse.isValid()) {
-                ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
-                if (classification != null) {
-                    if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                            classification,
-                            retryAttempt,
-                            MAX_RETRY_ATTEMPTS,
-                            "organization members sync",
-                            "orgLogin",
-                            Objects.requireNonNullElse(sanitizeForLog(organization.getLogin()), "unknown"),
-                            log))) {
-                        retryAttempt++;
-                        continue;
-                    }
-                    break;
-                }
-                log.warn(
-                        "Received invalid GraphQL response for members: organizationId={}, errorCount={}",
-                        organization.getId(),
-                        graphQlResponse != null ? graphQlResponse.getErrors().size() : 0);
-                break;
-            }
-
-            // Check if we should pause due to rate limiting
-            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
-                        scopeId,
-                        "organization members sync",
-                        "orgLogin",
-                        Objects.requireNonNullElse(sanitizeForLog(organization.getLogin()), "unknown"),
-                        log)) {
-                    break;
-                }
-            }
-
-            if (!GitHubListedPage.belongsTo(graphQlResponse, "organization.databaseId", organization.getNativeId())) {
-                log.warn(
-                        "Stopped organization member listing: reason=organizationIdNotConfirmed, organizationId={}, page={}",
-                        organization.getId(),
-                        pageCount);
-                break;
-            }
-
-            GHOrganizationMemberConnection nextPage = graphQlResponse
-                    .field("organization.membersWithRole")
-                    .toEntity(GHOrganizationMemberConnection.class);
-
-            if (nextPage == null || nextPage.getEdges() == null) {
-                break;
-            }
-
-            membersReceived += nextPage.getEdges().size();
-
-            // Add only members we haven't seen yet (deduplication safety)
-            for (GHOrganizationMemberEdge edge : nextPage.getEdges()) {
-                if (edge != null && edge.getNode() != null && edge.getNode().getDatabaseId() != null) {
-                    Long databaseId = edge.getNode().getDatabaseId().longValue();
-                    if (seenUserDatabaseIds.add(databaseId)) {
-                        allMembers.add(edge);
-                    }
-                }
-            }
-
-            // Track latest totalCount from pagination (may change if members join/leave during sync)
-            latestTotalCount = nextPage.getTotalCount();
-
-            pageInfo = nextPage.getPageInfo();
-            endStated = GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole");
-            cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
-            retryAttempt = 0;
-        }
-
-        // Only a page that says it is the last one ends a complete list.
-        boolean syncCompletedNormally =
-                endStated && pageInfo != null && !Boolean.TRUE.equals(pageInfo.getHasNextPage());
-
-        // Raw edges received vs members.totalCount (allMembers is post-dedup).
-        if (latestTotalCount >= 0) {
-            GraphQlConnectionOverflowDetector.checkPaginated(
-                    "members",
-                    membersReceived,
-                    latestTotalCount,
-                    !syncCompletedNormally,
-                    "orgLogin=" + Objects.requireNonNullElse(sanitizeForLog(organization.getLogin()), "unknown"));
-        }
-
+    /** Stores each listed member. Only a whole list removes the members that it does not name. */
+    private SyncedOrganization storeMembers(
+            Organization organization, SourceGrant grant, ListRead<GHOrganizationMemberEdge> listed) {
+        var members = switch (listed) {
+            case Whole<GHOrganizationMemberEdge>(var all) -> all;
+            case Incomplete<GHOrganizationMemberEdge>(var some, var _) -> some;
+        };
         // GitHub lists only the public members to a token without access to all of them, and then it names no role. An
         // organization always has an owner, so an empty list is not complete either.
-        boolean rosterComplete = syncCompletedNormally
-                && !allMembers.isEmpty()
-                && allMembers.stream().allMatch(edge -> edge != null && edge.getRole() != null);
-
-        log.debug(
-                "Fetched organization members: orgId={}, organizationId={}, fetchedCount={}, totalCount={}, pages={}, complete={}",
-                organization.getNativeId(),
-                organization.getId(),
-                allMembers.size(),
-                latestTotalCount,
-                pageCount + 1,
-                rosterComplete);
+        boolean rosterComplete = listed instanceof Whole
+                && !members.isEmpty()
+                && members.stream().allMatch(edge -> edge.getRole() != null);
 
         Set<Long> syncedUserIds = new HashSet<>();
-
-        for (GHOrganizationMemberEdge edge : allMembers) {
-            if (edge == null || edge.getNode() == null) {
-                continue;
-            }
-
-            var graphQlUser = edge.getNode();
-            if (graphQlUser.getDatabaseId() == null) {
-                continue;
-            }
-
-            // Convert GraphQL User to GitHubUserDTO and ensure user exists
-            GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            long providerId = organization.getProviderId();
+        Set<Long> seen = new HashSet<>();
+        for (var edge : members) {
+            var member = edge.getNode();
+            if (member == null || member.getDatabaseId() == null) continue;
+            if (!seen.add(member.getDatabaseId().longValue())) continue;
+            GitHubUserDTO userDTO = convertUserToDTO(member);
             long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
-            GHOrganizationMemberRole role = edge.getRole();
             Long keptUserId = sourceWrites.writeWithRetry(
-                    grant, () -> storeMembership(organization.getId(), userDTO, providerId, databaseId, role));
-            if (keptUserId == null) {
-                continue;
-            }
-            syncedUserIds.add(keptUserId);
-            log.debug(
-                    "Synced organization membership: orgId={}, userId={}, role={}",
-                    organization.getNativeId(),
-                    keptUserId,
-                    role);
+                    grant,
+                    () -> storeMembership(
+                            organization.getId(), userDTO, organization.getProviderId(), databaseId, edge.getRole()));
+            if (keptUserId != null) syncedUserIds.add(keptUserId);
         }
 
-        // An incomplete list omits people who are still members.
         if (rosterComplete) {
             sourceWrites.write(grant, () -> {
                 removeStaleMemberships(organization, syncedUserIds);
@@ -417,12 +199,10 @@ public class GitHubOrganizationSyncService {
             });
         } else {
             log.warn(
-                    "Skipped stale membership removal: reason={}, organizationId={}, pagesProcessed={}",
-                    syncCompletedNormally ? "publicMembersOnly" : "incompleteSync",
-                    organization.getId(),
-                    pageCount + 1);
+                    "Skipped stale membership removal: reason={}, organizationId={}",
+                    listed instanceof Whole ? "publicMembersOnly" : "incompleteList",
+                    organization.getId());
         }
-
         return new SyncedOrganization(organization, rosterComplete, syncedUserIds, grant);
     }
 

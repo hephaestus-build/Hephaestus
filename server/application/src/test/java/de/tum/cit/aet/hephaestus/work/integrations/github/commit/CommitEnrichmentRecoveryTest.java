@@ -17,21 +17,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,15 +56,6 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
 
     @Mock
     private CommitContributorRepository contributorRepository;
-
-    @Mock
-    private CommitIdentityResolutionRepository identityResolutions;
-
-    @Mock
-    private CommitAuthorResolver authorResolver;
-
-    @Mock
-    private GitHubUserProcessor userProcessor;
 
     @Mock
     private GitHubGraphQlSyncCoordinator coordinator;
@@ -156,48 +143,6 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 .isEqualTo(1);
         assertThat(service.enrichCommitMetadata(REPO_ID, "owner/repo", SCOPE_ID))
                 .isEqualTo(1);
-    }
-
-    @Test
-    void shouldRecoverAfterRefusedAuthorBatches() {
-        var service = new CommitAuthorEnrichmentService(
-                commitRepository,
-                mock(CommitContributorRepository.class),
-                identityResolutions,
-                authorResolver,
-                mock(CommitErasure.class),
-                provider,
-                coordinator,
-                exceptionClassifier,
-                userProcessor,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
-        when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
-                .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
-        when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
-                .thenReturn(List.of());
-        when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))
-                .thenReturn(List.<Object[]>of(new Object[] {"dev@example.com", SHA}));
-        ClientGraphQlResponse unavailable = unavailableAndRetried();
-        // The commit is answered, with no GitHub account matched to its author.
-        ClientGraphQlResponse answered = mock(ClientGraphQlResponse.class);
-        when(answered.isValid()).thenReturn(true);
-        when(answered.field("repository.commit0")).thenReturn(mock(ClientResponseField.class));
-        when(requestSpec.execute())
-                .thenReturn(Mono.just(unavailable))
-                .thenReturn(Mono.empty())
-                .thenReturn(Mono.empty())
-                .thenReturn(Mono.just(answered));
-
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
-        verify(authorResolver, never()).resolveByLogin(any(), any());
-
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
-
-        verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(any(), any(), any());
     }
 
     @Test
@@ -302,8 +247,6 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         data.put("committedDate", "2025-01-15T10:30:00Z");
         data.put("messageHeadline", "Add a feature");
         data.put("url", "https://github.com/owner/repo/commit/" + SHA);
-        data.put("authoredByCommitter", true);
-        data.put("committedViaWeb", false);
         data.put("parents", Map.of("totalCount", 1));
         data.put("authors", authors);
         data.put("committer", Map.of("name", "One", "email", "one@example.com"));

@@ -66,7 +66,9 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     }
 
     private void connected(StoredConnection connection) {
-        when(connections.findActive(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(Optional.of(connection));
+        when(connections.findActive(
+                        new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null, connection.id())))
+                .thenReturn(Optional.of(connection));
         credentials.connect(connection, "ol_key");
     }
 
@@ -187,7 +189,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         connected(SERVER_URL);
         credentials.suspend(WORKSPACE_ID);
 
-        assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
+        assertThat(resolver().findActive(WORKSPACE_ID, CONNECTION_ID)).isEmpty();
     }
 
     /** A grant names the team, and an old row can have none. */
@@ -195,14 +197,14 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     void shouldUseNoConnectionWithoutATeam() {
         connected(SERVER_URL, null);
 
-        assertThat(resolver().findActive(WORKSPACE_ID)).isEmpty();
+        assertThat(resolver().findActive(WORKSPACE_ID, CONNECTION_ID)).isEmpty();
     }
 
     /** The queued work of a key must not go on with the key that replaced it. */
     @Test
     void shouldRefuseTheGrantOfAKeyThatWasReplaced() {
         connected(SERVER_URL);
-        Access current = resolver().findActive(WORKSPACE_ID).orElseThrow();
+        Access current = resolver().findActive(WORKSPACE_ID, CONNECTION_ID).orElseThrow();
         Access earlier = OutlineClientFixture.access(
                 WORKSPACE_ID,
                 "team-1",
@@ -222,7 +224,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     void shouldGiveTheKeyOfTheGrantUntilTheWorkspaceStops() {
         connected(SERVER_URL);
         var resolver = resolver();
-        var admitted = resolver.require(WORKSPACE_ID);
+        var admitted = resolver.require(WORKSPACE_ID, CONNECTION_ID);
         assertThat(admitted.toString()).doesNotContain("ol_key");
         assertThat(credentials.tokenReads()).isZero();
         var otherAddress = new Access(admitted.grant(), admitted.teamId(), "https://other.example.com");
@@ -251,7 +253,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     @Test
     void shouldFindNoUsableKeyWhenNoneIsStored() {
         connected(SERVER_URL);
-        var grant = resolver().require(WORKSPACE_ID);
+        var grant = resolver().require(WORKSPACE_ID, CONNECTION_ID);
         credentials.connect(connection(SERVER_URL, "team-1"), null);
 
         assertThat(resolver().keyOf(grant)).isEmpty();

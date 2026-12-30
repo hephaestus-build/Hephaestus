@@ -23,11 +23,9 @@ public class OutlineSourceReader implements Outline {
 
     @Override
     public List<Server> active(long workspaceId) {
-        return connections
-                .findActive(workspaceId, IntegrationKind.OUTLINE)
+        return connections.active(workspaceId, IntegrationKind.OUTLINE).stream()
                 .filter(row -> row.config() instanceof OutlineConfig)
                 .map(row -> server(row, false))
-                .stream()
                 .toList();
     }
 
@@ -61,8 +59,8 @@ public class OutlineSourceReader implements Outline {
     }
 
     @Override
-    public Optional<Access> access(long workspaceId) {
-        return resolver.flatMap(reader -> reader.findActive(workspaceId));
+    public Optional<Access> access(long workspaceId, long connectionId) {
+        return resolver.flatMap(reader -> reader.findActive(workspaceId, connectionId));
     }
 
     @Override

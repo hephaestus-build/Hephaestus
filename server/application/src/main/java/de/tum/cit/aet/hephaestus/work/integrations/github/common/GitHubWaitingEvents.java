@@ -3,10 +3,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource;
-import org.springframework.modulith.NamedInterface;
 
 /** The events of the workspace that wait while the deletion of an item is handled. */
-@NamedInterface(name = "github-common", propagate = false)
 public interface GitHubWaitingEvents {
     /**
      * Ends the waiting events that have the words of the item, so none of them stores it later. The handler looks for

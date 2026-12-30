@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -291,15 +293,18 @@ class ConnectionErasuresTest extends BaseUnitTest {
     /** Connect refuses while an erasure is due, so this protects only the data of a race. */
     @Test
     void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
-        var ended = ended(NOW);
+        var ended = new Connection(7L, IntegrationKind.SLACK, new SlackConfig("team", null, null));
+        ReflectionTestUtils.setField(ended, "id", 55L);
+        ended(ended, NOW);
         when(connections.findViewsByWorkspaceId(7L))
                 .thenReturn(List.of(
-                        new ConnectionView(55L, IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED, "team", null),
-                        new ConnectionView(56L, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", null)));
-        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+                        new ConnectionView(55L, IntegrationKind.SLACK, ConnectionState.DISCONNECTED, "team", null),
+                        new ConnectionView(56L, IntegrationKind.SLACK, ConnectionState.ACTIVE, "team", null)));
+        var answers = new Owner("answers", ConnectionDataErasure.Rows.DERIVED, IntegrationKind.SLACK);
+        var erasures = erasures(List.of(IntegrationKind.SLACK), answers, messages);
 
         assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessageContaining("live connection");
-        assertThatThrownBy(() -> erasures.erase(REF)).hasMessageContaining("live connection");
+        assertThatThrownBy(() -> erasures.erase(ended.toRef())).hasMessageContaining("live connection");
 
         assertThat(steps).isEmpty();
         assertThat(ended.getEraseAfter()).isEqualTo(NOW);
@@ -375,7 +380,8 @@ class ConnectionErasuresTest extends BaseUnitTest {
                         new ConnectionChangeLogWriter(connections, audits),
                         mock(OpenProviderEvents.class),
                         clock,
-                        mock()),
+                        mock(),
+                        TestTool.catalog()),
                 clock);
     }
 

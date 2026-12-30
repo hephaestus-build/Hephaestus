@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import java.util.Optional;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -33,8 +33,8 @@ class GitHubFirstSourceRules implements FirstSourceRules {
 
     /** A person starts with the App, so its installation page is the setup. */
     @Override
-    public Optional<String> setupUrl() {
-        return settings.app().offeredInstallationUrl();
+    public List<String> setupUrls() {
+        return settings.app().offeredInstallationUrl().stream().toList();
     }
 
     @Override

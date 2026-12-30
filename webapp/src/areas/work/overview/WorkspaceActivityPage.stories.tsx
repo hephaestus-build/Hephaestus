@@ -6,17 +6,21 @@ import { PageSectionContext } from "@/components/patterns/page/page-section";
 import {
 	AUTOMATION,
 	elodie,
+	gitLabMergeRequest,
+	gitLabUser,
 	LARGE_PEOPLE,
 	lastWorkOn,
 	longTitlePullRequest,
 	PEOPLE,
 	peopleOf,
+	pipelinesProject,
 	readyPeople,
 	REPOSITORIES,
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { merge, pull } from "@/stories/integrations/examples";
 import { settledPopup } from "@/stories/overlay";
 import {
 	CHAT,
@@ -32,7 +36,7 @@ import {
 } from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
-import { daysBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
@@ -50,6 +54,26 @@ const copy: CopyWorkActionProps = {
 };
 
 const NORMAL_PEOPLE = peopleOf(PEOPLE, { automation: AUTOMATION });
+/** The read by connection of a workspace with two code tools: each has its own people and words. */
+const CODE_GROUPS = [
+	{ source: pull, people: NORMAL_PEOPLE },
+	{
+		source: merge,
+		people: {
+			...peopleOf(
+				LARGE_PEOPLE.slice(0, 2).map((row) => ({
+					...row,
+					person: gitLabUser(row.person),
+					lastWork: lastWorkOn(gitLabMergeRequest, hoursBefore(3)),
+				})),
+			),
+			repositories: [
+				{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
+			],
+			teams: [],
+		},
+	},
+];
 const codeSources = activitySources(REPOSITORIES.map((repository) => repository.reference));
 const chatSource = activitySources([
 	...REPOSITORIES.map((repository) => repository.reference),
@@ -201,18 +225,21 @@ async function expectOneBarAboveTheSections(canvasElement: HTMLElement) {
 	);
 }
 
+const FIVE_TOOLS = {
+	period: { kind: "preset", preset: "30d" },
+	overview: worldOverview(overviewWorld()),
+	toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
+	groups: { status: "ready", groups: CODE_GROUPS },
+} as const;
+
 /**
  * The page from top to bottom in a workspace with all five tools: the filters and the period, one
  * card per tool in the order of the registry, then one table of the people with their latest
- * work. Automation is a count under the table.
+ * work. Automation is a count under the table. The other charts stay closed.
  */
 export const Default = meta.story({
-	args: {
-		period: { kind: "preset", preset: "30d" },
-		overview: worldOverview(overviewWorld()),
-		toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
-	},
-	play: async ({ canvas, canvasElement, userEvent }) => {
+	args: FIVE_TOOLS,
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 		await expectOneBarAboveTheSections(canvasElement);
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
@@ -230,10 +257,27 @@ export const Default = meta.story({
 			canvas.getByRole("heading", { name: "Overview" }).compareDocumentPosition(people),
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Show all charts" })).toBeVisible();
+	},
+});
+
+/**
+ * The same page with every chart open. The trends of each code tool stand under the name of that
+ * tool, in its own words.
+ */
+export const AllCharts = meta.story({
+	args: FIVE_TOOLS,
+	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
-		await expect(await canvas.findByRole("heading", { name: "Trends" })).toBeVisible();
+		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
+		const first = within(trends.getByRole("region", { name: "GitHub" }));
+		await expect(first.getAllByText("Pull requests").length).toBeGreaterThan(0);
+		const second = within(trends.getByRole("region", { name: "GitLab" }));
+		await expect(second.getAllByText("Merge requests").length).toBeGreaterThan(0);
+		await expect(second.queryByText("Pull requests")).toBeNull();
 		const activity = within(canvas.getByRole("table", { name: "Activity" }));
 		await expect(activity.getByRole("columnheader", { name: "Last 30 days" })).toBeVisible();
+		await expect(activity.getByRole("columnheader", { name: "Previous 30 days" })).toBeVisible();
 		await expect(activity.getByText("Messages")).toBeVisible();
 	},
 });
@@ -258,6 +302,17 @@ export const OneTool = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).not.toHaveTextContent("All tools");
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(toolCardNames(canvasElement)).toEqual(TOOL_NAMES.slice(0, 1));
+	},
+});
+
+/** One tool with every chart open: its trends stand under its name. */
+export const OneToolAllCharts = meta.story({
+	args: OneTool.input.args,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		const trends = within(await canvas.findByRole("region", { name: "Trends" }));
+		await expect(trends.getByText(TOOL_NAMES[0] ?? "")).toBeVisible();
+		await expect(trends.getAllByText("Pull requests").length).toBeGreaterThan(0);
 	},
 });
 

@@ -381,7 +381,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .containsExactly(tuple("team-1", ConnectionState.ACTIVE));
     }
 
-    /** The row of a former team is written again, not inserted, so the index answers at a later write. */
+    /** The row of a former team is written again, not inserted, so no insert can refuse it. */
     @Test
     @WithAdminUser
     void shouldRefuseAFormerTeamWhileAnotherOneIsConnected() {
@@ -740,29 +740,28 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(stored.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration());
     }
 
-    /** Both requests are past the key check before either one writes, so only the database can choose. */
+    /** Both requests are past the key check before either one writes, so the lock of the workspace chooses. */
     @Test
     @WithAdminUser
     void shouldConnectOneTeamWhenTwoConnectAtOnce() throws Exception {
         ensureAdminMembership(workspace);
         disconnect();
         var bothChecked = new CyclicBarrier(2);
-        for (String team : List.of("team-2", "team-3")) {
-            lenient()
-                    .when(outlineApiClient.validateToken(SERVER_URL, team + "-key"))
-                    .thenAnswer(call -> {
-                        bothChecked.await(30, TimeUnit.SECONDS);
-                        return new OutlineIdentity(team, "Acme", "user-1");
-                    });
-        }
+        Map.of("team-2", SERVER_URL, "team-3", NEW_SERVER_URL)
+                .forEach((team, serverUrl) -> lenient()
+                        .when(outlineApiClient.validateToken(serverUrl, team + "-key"))
+                        .thenAnswer(call -> {
+                            bothChecked.await(30, TimeUnit.SECONDS);
+                            return new OutlineIdentity(team, "Acme", "user-1");
+                        }));
 
         List<HttpStatusCode> answers;
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             // The request threads have no security context.
             String token = TestAuthUtils.getCurrentUserToken();
             Consumer<HttpHeaders> headers = request -> request.setBearerAuth(token);
-            var second = executor.submit(() -> connectStatus("team-2", headers));
-            var third = executor.submit(() -> connectStatus("team-3", headers));
+            var second = executor.submit(() -> connectStatus(SERVER_URL, "team-2", headers));
+            var third = executor.submit(() -> connectStatus(NEW_SERVER_URL, "team-3", headers));
             answers = List.of(second.get(60, TimeUnit.SECONDS), third.get(60, TimeUnit.SECONDS));
         }
 
@@ -1141,8 +1140,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         return connectRequest(SERVER_URL, team, TestAuthUtils.withCurrentUser());
     }
 
-    private HttpStatusCode connectStatus(String team, Consumer<HttpHeaders> headers) {
-        return connectRequest(SERVER_URL, team, headers)
+    private HttpStatusCode connectStatus(String serverUrl, String team, Consumer<HttpHeaders> headers) {
+        return connectRequest(serverUrl, team, headers)
                 .expectBody(Void.class)
                 .returnResult()
                 .getStatus();

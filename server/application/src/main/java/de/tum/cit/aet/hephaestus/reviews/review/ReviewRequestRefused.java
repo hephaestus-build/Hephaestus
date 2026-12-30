@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 
 /**
- * A member's item review request that {@link ReviewRequestPolicy} refuses. The request answers with the reason, not
+ * An item review request that the workspace or {@link ReviewRequestPolicy} refuses. The request answers with the reason, not
  * with an error, and no review rows were written.
  */
 final class ReviewRequestRefused extends RuntimeException {

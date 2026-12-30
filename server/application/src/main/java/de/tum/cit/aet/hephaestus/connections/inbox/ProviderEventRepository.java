@@ -613,11 +613,13 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Modifying
     @Query(value = UNHANDLED + """
                 AND :resource = ANY(about) AND id <> :handledEvent
+                AND (CAST(:connectionId AS bigint) IS NULL OR connection_id IS NULL OR connection_id = :connectionId)
               ORDER BY id FOR UPDATE)
             """ + END_UNHANDLED, nativeQuery = true)
     int endAbout(
             @Param("workspaceId") long workspaceId,
             @Param("provider") String provider,
+            @Param("connectionId") @Nullable Long connectionId,
             @Param("resource") String resource,
             @Param("handledEvent") long handledEvent);
 
