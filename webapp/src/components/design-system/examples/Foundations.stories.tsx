@@ -275,7 +275,6 @@ function DesignGuide() {
 
 // This gallery shows the relationship between the theme and multiple controls.
 const meta = preview.meta({
-	tags: ["!autodocs", "!dev"],
 	parameters: { layout: "fullscreen" },
 	render: () => <DesignGuide />,
 });

@@ -142,7 +142,6 @@ function Guide() {
 }
 
 const meta = preview.meta({
-	tags: ["!autodocs", "!dev"],
 	component: Guide,
 	parameters: {
 		layout: "fullscreen",

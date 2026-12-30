@@ -11,7 +11,6 @@ declare const __PRIMITIVE_PARTS__: Record<string, string[]>;
 
 /** Live previews use the same controls, theme and overlay behavior as their individual stories. */
 const meta = preview.meta({
-	tags: ["!autodocs", "!dev"],
 	component: PrimitiveCatalog,
 	render: () => <PrimitiveCatalog exportsByFile={__PRIMITIVE_PARTS__} />,
 	parameters: {

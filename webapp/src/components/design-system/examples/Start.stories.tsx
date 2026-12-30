@@ -172,7 +172,6 @@ function StartGuide() {
 }
 
 const meta = preview.meta({
-	tags: ["!autodocs", "!dev"],
 	component: StartGuide,
 	parameters: { layout: "fullscreen" },
 });
