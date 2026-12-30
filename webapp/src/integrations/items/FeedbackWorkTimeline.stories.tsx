@@ -162,6 +162,10 @@ export const Reflow = meta.story({
 		await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 		await expect(scroller.scrollLeft).toBeGreaterThan(0);
 		await expect(getComputedStyle(scroller).maskImage).not.toBe("none");
+		within(timeline)
+			.getByRole("link", { name: /^#22\b/u })
+			.focus();
+		await expect(getComputedStyle(scroller).maskImage).toBe("none");
 
 		const work = within(timeline);
 		await expectReachableControls([

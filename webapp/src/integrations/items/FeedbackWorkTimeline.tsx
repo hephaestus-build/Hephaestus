@@ -226,7 +226,7 @@ export function FeedbackWorkTimeline({
 		<ItemScope items={references}>
 			<div
 				ref={keepNewestInView}
-				className="relative z-10 -mx-1 overflow-x-auto px-1 py-1 focus-within:mask-none ltr:data-earlier:mask-l-from-8 ltr:data-later:mask-r-from-8 rtl:data-earlier:mask-r-from-8 rtl:data-later:mask-l-from-8"
+				className="relative z-10 -mx-1 overflow-x-auto px-1 py-1 ltr:not-focus-within:data-earlier:mask-l-from-8 ltr:not-focus-within:data-later:mask-r-from-8 rtl:not-focus-within:data-earlier:mask-r-from-8 rtl:not-focus-within:data-later:mask-l-from-8"
 			>
 				<Timeline
 					orientation="horizontal"

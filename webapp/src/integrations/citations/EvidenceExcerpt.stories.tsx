@@ -190,6 +190,8 @@ export const EditorSelection = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const target = await canvas.findByText("Cited element");
+		await expect(target.closest("li")).not.toHaveTextContent(/\bIn\b/u);
+		await expect(canvas.getByText("Eastbound").closest("li")).toHaveTextContent(/In .+/u);
 		await expect(target.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
 		await expect(canvas.getByText("7 minutes").closest("li")).toHaveTextContent(
 			"From Depart 23:57 on Friday",

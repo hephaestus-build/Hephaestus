@@ -264,7 +264,7 @@ export const citations = {
 								return null;
 							}
 							const selected = element.id === selectedId;
-							const parent = parentId !== section.element.id && label(parentId);
+							const parent = parentId === section.element.id ? undefined : label(parentId);
 							const from = label(fromId);
 							const to = label(toId);
 							return (
