@@ -68,20 +68,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** When each of the reviews recorded its first result. A review without a result is absent. Nothing stores it. */
-    @Query(value = """
-        SELECT r.review_id AS "reviewId", min(r.recorded_at) AS "at" FROM result r
-        WHERE r.workspace_id = :workspaceId AND r.review_id IN (:reviewIds) GROUP BY r.review_id
-        """, nativeQuery = true)
-    List<FirstResult> firstResultTimes(
-            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
-
-    interface FirstResult {
-        UUID getReviewId();
-
-        Instant getAt();
-    }
-
     /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
      * already judged it, or it is still open with the practice selected. A later review that ended without

@@ -70,8 +70,6 @@
             "work::docs-item",
             "work::evidence",
             "work::evidence-capture",
-            "work::github-common",
-            "work::gitlab-common",
             "work::items",
             "work::registry",
             "work::spi",

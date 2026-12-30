@@ -9,12 +9,11 @@ import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
+import { loadActivityLists } from "./activity-lists";
 import { personLevel } from "./activity-search";
-import { ActivityTiles } from "./ActivityTiles";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { HidePersonAction } from "./HidePersonAction";
 import { PersonActivityLevel } from "./PersonActivityLevel";
-import { memberRepositoryState } from "./PersonActivitySections";
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
 const copy: CopyWorkActionProps = {
@@ -25,6 +24,8 @@ const copy: CopyWorkActionProps = {
 };
 
 const meta = preview.meta({
+	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
+	loaders: [loadActivityLists],
 	component: PersonActivityLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -37,8 +38,7 @@ const meta = preview.meta({
 		userId: ada.id,
 		user: ada,
 		period: { kind: "preset", preset: "90d" },
-		summary: <ActivityTiles state={readyOverview(OVERVIEW)} />,
-		repositories: memberRepositoryState(readyOverview(OVERVIEW)),
+		overview: readyOverview(OVERVIEW),
 		workLog: {
 			status: "ready",
 			stale: false,
@@ -104,8 +104,7 @@ export const Loading = meta.story({
 	args: {
 		user: undefined,
 		identityLoading: true,
-		summary: <ActivityTiles state={{ status: "loading" }} />,
-		repositories: undefined,
+		overview: { status: "loading" },
 		workLog: { status: "loading" },
 	},
 	play: async () => {
@@ -119,8 +118,7 @@ export const Loading = meta.story({
 
 export const UpdatingRepositories = meta.story({
 	args: {
-		summary: <ActivityTiles state={{ status: "ready", overview: OVERVIEW, stale: true }} />,
-		repositories: memberRepositoryState({ status: "ready", overview: OVERVIEW, stale: true }),
+		overview: { status: "ready", overview: OVERVIEW, stale: true },
 	},
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -148,17 +146,7 @@ const retry = fn();
 
 export const Failed = meta.story({
 	args: {
-		summary: (
-			<ActivityTiles
-				state={{
-					status: "error",
-					pending: false,
-					error: new Error("Network down"),
-					onRetry: retry,
-				}}
-			/>
-		),
-		repositories: undefined,
+		overview: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
 		workLog: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
 	},
 	play: async () => {

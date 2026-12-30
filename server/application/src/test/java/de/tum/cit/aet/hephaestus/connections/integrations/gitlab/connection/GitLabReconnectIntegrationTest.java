@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -175,8 +176,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
 
     /** What the check of the token at GitLab gives. */
     private CheckedConnect checked(Workspace workspace, long groupOfTheToken) {
-        var instance = mock(ConfiguredGitLabInstance.class);
-        when(instance.require(null)).thenReturn(SERVER);
+        var instance = mock(GitLabServers.class);
+        when(instance.find(SERVER)).thenReturn(Optional.of(SERVER));
         var reached = new GitLabConnectionStrategy(storedConnections, instance)
                         .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))
                         .candidates()

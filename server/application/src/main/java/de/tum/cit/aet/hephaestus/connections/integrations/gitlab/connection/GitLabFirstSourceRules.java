@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import java.util.Optional;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class GitLabFirstSourceRules implements FirstSourceRules {
 
-    private final ConfiguredGitLabInstance instance;
+    private final GitLabServers servers;
     private final AccountIdentityQuery accounts;
 
     @Override
@@ -27,13 +27,13 @@ class GitLabFirstSourceRules implements FirstSourceRules {
     }
 
     @Override
-    public Optional<String> setupUrl() {
-        return instance.setupUrl();
+    public List<String> setupUrls() {
+        return servers.setupUrls();
     }
 
     @Override
     public String serverUrl(@Nullable String requested) {
-        return instance.require(requested);
+        return servers.require(requested);
     }
 
     /**
@@ -42,7 +42,7 @@ class GitLabFirstSourceRules implements FirstSourceRules {
      */
     @Override
     public void requireLinkedPerson(@Nullable String requested) {
-        var origin = ScmOrigin.of(instance.require(requested));
+        var origin = ScmOrigin.of(servers.require(requested));
         long links = SecurityUtils.getCurrentAccountId().stream()
                 .flatMap(accountId -> accounts.linkedServers(accountId, IdentityProviderType.GITLAB).stream())
                 .filter(link -> ScmOrigin.serverUrl(link).equals(origin))

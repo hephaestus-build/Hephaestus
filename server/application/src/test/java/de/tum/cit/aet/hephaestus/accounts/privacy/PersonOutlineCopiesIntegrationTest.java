@@ -588,7 +588,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void tombstone(OutlineDocument document) {
-        var grant = outlineSources.access(document.getWorkspaceId()).orElseThrow();
+        var grant = outlineSources
+                .access(document.getWorkspaceId(), document.getConnectionId())
+                .orElseThrow();
         assertThat(retention.tombstone(
                         grant, document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked()))
                 .isTrue();
@@ -769,7 +771,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
-        // A workspace holds one Outline connection, so each example has a workspace of its own.
+        // Each example has a workspace of its own.
         var first = workspaceOf(colleagueId);
         var second = workspaceOf(colleagueId);
         var control = workspaceOf(colleagueId);

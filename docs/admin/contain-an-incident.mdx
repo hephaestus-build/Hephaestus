@@ -59,21 +59,29 @@ The server also refuses the next model call of a review that already runs.
 4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
    No new review starts. A running review ends before its next source read or model call.
 
-To stop all model calls at once, stop the reviews and conversations, as the next section describes.
+To stop all model calls, stop the reviews and conversations, as the next section describes.
 
 ## Stop reviews and conversations
 
-Reviews and conversations need a model. No single switch stops both and keeps the server running.
+Reviews and conversations need a model.
+No single switch stops both and keeps the server running.
+There are two ways to stop them:
+
+- Turn off each provider, as the steps below describe.
+  This stops new model calls. A call that already runs can finish.
+  Sync, provider deliveries, writes of feedback that is already prepared, and the web app continue.
+- [Stop the server](#stop-the-server) with `server.stopped: true`.
+  This also stops the API, sign-in, sync, provider deliveries and every write.
+  Only the web app and PostgreSQL keep running, and the web app cannot load data.
+
+To turn off each provider:
 
 1. Open **Instance administration → AI models**.
 2. For each provider, turn off **Active** and select **Turn off provider**.
 3. If a workspace uses its own provider, ask its admin to turn off that provider.
    The switch is on the AI models page of the workspace.
 
-   The server refuses each new model call. A call that already runs can finish.
-   Sync, provider deliveries and the web app continue.
-
-If you cannot turn off each provider, [stop the server](#stop-the-server).
+If you cannot turn off each provider, stop the server.
 To stop only Slack, set `config.slack.enabled: false` and run `helm upgrade`.
 
 ## Stop the server

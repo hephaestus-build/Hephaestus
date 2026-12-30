@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.integrations.gitlab.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,21 +14,15 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
-import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO.EmbeddedMergeRequest;
@@ -45,13 +39,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,7 +50,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -92,9 +81,6 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    @Mock
-    private PullRequestItems pullRequestItems;
-
     private GitLabNoteEventHandler handler;
 
     @BeforeEach
@@ -106,12 +92,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 contextResolver,
                 userService,
                 reviewReconciler,
-                new ReviewCommandPublisher(
-                        Optional.of(mock(StoredEvents.class)),
-                        mock(Removals.class),
-                        pullRequestItems,
-                        eventPublisher,
-                        mock(RepositoryMonitorQuery.class)));
+                eventPublisher);
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
@@ -346,18 +327,14 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
     @Nested
     class ReviewCommandNote {
 
-        /** The merge request has a workspace item, so only the grammar can stop a publish. */
+        /** The parent is a merge request, so only the note can stop a publish. */
         @BeforeEach
-        void workspaceItem() {
+        void mergeRequest() {
             PullRequest pullRequest = new PullRequest();
             pullRequest.setId(77L);
             pullRequest.setNativeId(334047L);
             pullRequest.setNumber(2);
             when(issueCommentProcessor.resolveParent(any(), any())).thenReturn(pullRequest);
-            lenient()
-                    .when(pullRequestItems.find(1L, 8L, 77L))
-                    .thenReturn(Optional.of(
-                            new ItemRef(1L, 88L, new ItemKind("scm.pull_request"), 77L, null, 8L, "GITLAB")));
         }
 
         @Test
@@ -372,17 +349,19 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     createMergeRequestNote(" /Hephaestus Review \n"),
                     TestEventAttempt.receivedAt(Instant.now()));
 
-            var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
-            verify(eventPublisher).publishEvent(published.capture());
-            assertThat(published.getValue())
-                    .isEqualTo(new BotCommandReceivedEvent(
+            verify(eventPublisher)
+                    .publishEvent(new ReviewCommandStored(
                             IntegrationKind.GITLAB,
                             1L,
-                            88L,
+                            8L,
                             1L,
+                            77L,
                             90001L,
                             4406174L,
-                            GitLabCommentReplySink.address(334047L, "abc123def456")));
+                            PROJECT_PATH,
+                            2,
+                            334047L,
+                            "abc123def456"));
         }
 
         @Test
@@ -398,7 +377,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     new TestEventAttempt(Instant.now(), new PassThroughTransactionTemplate(), true));
 
             verify(issueCommentProcessor).processNote(any(), any(), any());
-            verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
+            verify(eventPublisher, never()).publishEvent(any(ReviewCommandStored.class));
         }
 
         /** An erased person's note is stored nowhere, so their command asks for nothing (#6206). */
@@ -416,7 +395,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                     createMergeRequestNote("/hephaestus review"),
                     TestEventAttempt.receivedAt(Instant.now()));
 
-            verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
+            verify(eventPublisher, never()).publishEvent(any(ReviewCommandStored.class));
         }
 
         @ParameterizedTest
@@ -428,7 +407,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
             TestEventAttempt.handleIn(
                     1L, 8L, handler, createMergeRequestNote(body), TestEventAttempt.receivedAt(Instant.now()));
 
-            verify(eventPublisher, never()).publishEvent(any(BotCommandReceivedEvent.class));
+            verify(eventPublisher, never()).publishEvent(any(ReviewCommandStored.class));
             verify(issueCommentProcessor).processNote(any(), any(), any());
         }
     }

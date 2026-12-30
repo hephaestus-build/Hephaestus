@@ -16,7 +16,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/capture/ReviewThreadContentSource.java
 de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
-de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitRepository.java GITHUB | The write of a commit keeps the signature field that only GitHub fills.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITHUB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITLAB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.

@@ -133,6 +133,7 @@ hephaestus:
         gitlab:
             enabled: true
             default-server-url: https://gitlab.lrz.de
+            further-server-urls: https://gitlab.example.org
     cors:
         allowed-origins:
             - http://localhost:4200

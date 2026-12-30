@@ -46,8 +46,11 @@ class CommitMetadataEnrichmentServiceQueryTest extends BaseUnitTest {
                 .mapToObj(i -> String.format("%040x", i))
                 .toList();
 
-        String query = CommitMetadataEnrichmentService.buildBatchQuery("ls1intum", "Hephaestus", shas);
+        assertValid(CommitMetadataEnrichmentService.buildBatchQuery("ls1intum", "Hephaestus", shas));
+        assertValid(GitHubCommitQuery.of("ls1intum", "Hephaestus", shas, GitHubCommitActorReader.ACTORS));
+    }
 
+    private static void assertValid(String query) {
         ParseAndValidateResult result = ParseAndValidate.parseAndValidate(
                 SCHEMA, ExecutionInput.newExecutionInput(query).build());
 

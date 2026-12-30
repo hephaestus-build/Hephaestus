@@ -57,7 +57,6 @@ class RunAdmission {
                 .orElseThrow();
         var now = clock.instant();
         if (review.getAdmittedAt() == null) review.setAdmittedAt(now);
-        item.setAttemptedAt(now);
         if (review.getKind() == ReviewKind.TRIAL) {
             require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.TRIED, "stale");
             // The start of a test names no known problem.

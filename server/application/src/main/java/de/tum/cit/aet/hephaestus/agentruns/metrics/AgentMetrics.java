@@ -14,6 +14,11 @@ public final class AgentMetrics {
      */
     public static final String LLM_PERSONAL_GRANTS = "llm.personal.grants";
     /**
+     * Ended model calls, by {@code provider} (the slug of an instance connection, or {@code workspace_owned}) and
+     * {@code outcome} ({@code finished}, {@code throttled}, {@code failed} or {@code refused}).
+     */
+    public static final String LLM_PROVIDER_CALLS_ENDED = "llm.provider.calls.ended";
+    /**
      * This UTC month's calls of unknown cost, by {@code source}: {@code personal_conversation} or {@code probe}. One
      * personal call of unknown cost refuses every personal call until a trusted measurement prices it.
      */

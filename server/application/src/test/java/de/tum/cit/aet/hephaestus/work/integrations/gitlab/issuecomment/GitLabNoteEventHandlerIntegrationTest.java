@@ -1,9 +1,10 @@
-package de.tum.cit.aet.hephaestus.mentor.integrations.gitlab.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.RefusedPublication;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -38,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
@@ -1089,6 +1090,21 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(command.authorNativeId()).isEqualTo(NATIVE_USER_ID);
                 assertThat(command.commentId()).isEqualTo(NATIVE_MR_NOTE_ID);
             });
+        }
+
+        @Test
+        void shouldStoreTheNoteAndItsCommandTogetherWhenTheFirstAttemptFailsAtTheCommand() throws IOException {
+            registerMergeRequest();
+            try (var _ = new RefusedPublication(BotCommandReceivedEvent.class)) {
+                assertThatThrownBy(() -> deliver(command())).hasStackTraceContaining("refused by a test");
+            }
+            assertNoCommandOrComment();
+
+            deliver(command());
+
+            assertThat(commands()).hasSize(1);
+            assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_MR_NOTE_ID, providerId()))
+                    .isPresent();
         }
 
         @Test

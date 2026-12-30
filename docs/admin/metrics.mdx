@@ -777,6 +777,18 @@ A check that finds the row held by a write reads it again after a short pause, u
 | --- | --- | --- | --- |
 | `mentor_authority_busy_total` | Counter | `guard`, `outcome` | Checks that found a row held by a write. `guard` is `account` or `workspace`. `recovered`: a later read found the row free, and the check went on. `busy`: the row stayed held through every read, and the work runs again later. `retried`: the row stayed held through every read, and the caller tried again within its own short limit. An example is a live conversation frame that waits out a short write. A busy check refuses nothing. `HephaestusMentorAuthorityBusy` reads `busy` |
 
+## Model provider metrics
+
+Reviews, conversations and product feedback drafts call a model through the workflow runtime.
+The server counts each of these calls once, when the runtime reports its end.
+A server registers every series of a provider at start.
+A new connection gets its series within one minute.
+No series names a workspace, a person or a model.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `llm_provider_calls_ended_total` | Counter | `provider`, `outcome` | Model calls that ended. `provider` is the slug of an instance connection, `workspace_owned` for all providers of workspaces, or `no_longer_configured` for a model that an admin removed during the call. `finished`: the provider answered, also when the answer reached the output maximum. `throttled`: the provider was over its rate, and the call asks again after a pause. `failed`: the provider gave no usable answer, or the answer was lost, also when the person stopped the conversation. `refused`: the server granted the call, but the call did not go to the provider. `HephaestusModelProviderFailing` reads `throttled` and `failed` |
+
 ## Personal AI metrics
 
 Personal AI conversations run on the instance's personal model and spend from its personal purse.

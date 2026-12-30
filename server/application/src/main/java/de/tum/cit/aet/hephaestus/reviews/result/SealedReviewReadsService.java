@@ -18,13 +18,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -143,12 +141,5 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var ids = rows.stream().map(Result::getId).toList();
         return !removals.held(Removals.Held.RESULT, ids).isEmpty()
                 || results.findStoredIds(workspaceId, ids).size() != ids.size();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Instant> sealedAt(long workspaceId, long boardId, UUID reviewId) {
-        return Optional.ofNullable(item(workspaceId, boardId))
-                .flatMap(item -> results.findBoardReviewSeal(workspaceId, item, reviewId));
     }
 }

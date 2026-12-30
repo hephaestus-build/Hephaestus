@@ -2,7 +2,6 @@ import { isSameDay, startOfDay, subDays } from "date-fns";
 import { type ReactNode, useId, useState } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { Button } from "@/components/ui/button";
-import { LoadingRegion } from "@/components/ui/loading-region";
 import type { Source } from "@/integrations/items/grammar";
 import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
@@ -41,7 +40,8 @@ import { ActionChips } from "./ActionChip";
 import { useActivityGrammar } from "./activity-grammar";
 import { goneWork, requestNoun } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
-import type { CopyWorkActionProps } from "./CopyWorkAction";
+import { CopyWorkAction, type CopyWorkActionProps } from "./CopyWorkAction";
+import { WorkLogLoading, WorkLogRowsSkeleton } from "./WorkLogLoading";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<
@@ -92,8 +92,6 @@ const eventHeadings = {
 	several: "Latest event",
 };
 
-const SKELETON_ROWS = 4;
-
 /** Members see work by place. Public reads group work by the local day of its latest activity. */
 export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const nowMs = useNow();
@@ -108,14 +106,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 		);
 	}
 	if (state.status === "loading") {
-		return (
-			<LoadingRegion label="Loading activity…">
-				<div className="space-y-2">
-					<Skeleton className="h-4 w-24" />
-					<WorkLogRowsSkeleton rows={SKELETON_ROWS} />
-				</div>
-			</LoadingRegion>
-		);
+		return <WorkLogLoading />;
 	}
 	// The work already read stays, but a reader must know it may be out of date.
 	const refreshAlert =
@@ -221,6 +212,19 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	);
 }
 
+export interface WorkLogCopyProps {
+	state: ActivityWorkLogState;
+}
+
+/** The work log as text, beside its title. A log without work has nothing to copy. */
+export function WorkLogCopy({ state }: WorkLogCopyProps) {
+	if (state.status !== "ready" || !state.copy) {
+		return null;
+	}
+	const sourceItems = state.period ? (state.sourceItems ?? []) : [];
+	return state.items.length + sourceItems.length > 0 && <CopyWorkAction {...state.copy} />;
+}
+
 /** A day's label over its rows, in the shape of the log's own, while an earlier page loads. */
 function DayGroupSkeleton({ rows }: { rows: number }) {
 	return (
@@ -228,24 +232,6 @@ function DayGroupSkeleton({ rows }: { rows: number }) {
 			<Skeleton className="h-4 w-24" />
 			<WorkLogRowsSkeleton rows={rows} />
 		</div>
-	);
-}
-
-/** Rows in the shape of the log's own, while they load. */
-export function WorkLogRowsSkeleton({ rows }: { rows: number }) {
-	return (
-		<ItemGroup render={<ul />} variant="outline" aria-hidden>
-			{Array.from({ length: rows }, (_, index) => (
-				<Item render={<li />} key={index} variant="row" size="sm" className="items-start">
-					<Skeleton className="size-4 rounded-full" />
-					<div className="flex-1 space-y-2">
-						<Skeleton className="h-4 w-2/3" />
-						<Skeleton className="h-3 w-1/4" />
-					</div>
-					<Skeleton className="h-4 w-20" />
-				</Item>
-			))}
-		</ItemGroup>
 	);
 }
 

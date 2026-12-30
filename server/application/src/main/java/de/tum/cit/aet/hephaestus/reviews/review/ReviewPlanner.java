@@ -218,7 +218,9 @@ class ReviewPlanner {
                 })
                 .toList();
         if (refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
-        refuseWorkThatNoPracticeReviews(planned);
+        var reasons = new HashSet<@Nullable String>();
+        planned.forEach(plan -> reasons.add(plan.reason()));
+        refuseWorkThatNoPracticeReviews(reasons);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.kind() == ReviewKind.TRIAL && planned.getFirst().reason() != null) {
             var refusal =
@@ -370,14 +372,45 @@ class ReviewPlanner {
     }
 
     /**
+     * Refuses a member's request that {@link #plan} would refuse for the review scope, for work by a bot, for the
+     * member's own AI choice, or for the budget. It plans nothing and does not read the checks. It never depends on the
+     * AI choice of another person: where that choice withholds every practice, the request itself records a review.
+     */
+    void requireReviewable(
+            ReviewWorkspace workspace,
+            ItemSnapshot pinned,
+            List<PracticeFacts> matched,
+            long requester,
+            boolean budgetAvailable) {
+        var covered = coverage.whateverPeopleChose(workspace, pinned);
+        if (matched.stream().allMatch(p -> isAbout(definition(p.current()), requester, covered))
+                && bindings.choiceExcludesReadyModel(workspace.id(), List.<@Nullable Long>of(requester)))
+            throw ownAiChoiceRefusal();
+        var reasons = new HashSet<@Nullable String>();
+        matched.forEach(p ->
+                reasons.add(covered.holders(definition(p.current()).about()).reason()));
+        refuseWorkThatNoPracticeReviews(reasons);
+        if (budgetAvailable) return;
+        var packages = workflows.forVersions(
+                workspace.id(), matched.stream().map(p -> p.current().id()).collect(Collectors.toSet()));
+        if (matched.stream()
+                .anyMatch(p -> needsModel(packages.get(p.current().id()))
+                        && covered.holders(definition(p.current()).about()).reason() == null))
+            throw ReviewRequestRejected.budgetUnavailable();
+    }
+
+    private static boolean isAbout(PracticeDefinition practice, long account, ReviewItemCoverage.Covered covered) {
+        var role = practice.about();
+        return role != null && covered.accounts().getOrDefault(role, List.of()).contains(account);
+    }
+
+    /**
      * Selection that leaves no practice to run and none to carry to a later edge starts no review. When a bot holds the
      * role or the work is out of scope, the event or the request is refused with that reason, so the work does not read
      * as not ready. Withholdings that a later edge lifts, such as pending checks, still record a review, whose withheld
      * practices that edge carries.
      */
-    private static void refuseWorkThatNoPracticeReviews(List<SelectedPractice> planned) {
-        var reasons = new HashSet<@Nullable String>();
-        planned.forEach(plan -> reasons.add(plan.reason()));
+    private static void refuseWorkThatNoPracticeReviews(Set<@Nullable String> reasons) {
         if (reasons.contains(null) || reasons.stream().anyMatch(ReviewWithholdings.CARRIED::contains)) return;
         ReviewRequestReason refusal;
         if (reasons.contains(ReviewWithholdings.BOT_REVIEWER)) refusal = ReviewRequestReason.BOT_REVIEWER;

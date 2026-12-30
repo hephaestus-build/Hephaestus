@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
@@ -29,7 +29,7 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    public IntegrationManifest manifest() {
+    public ScmManifest manifest() {
         return new GitLabManifest();
     }
 

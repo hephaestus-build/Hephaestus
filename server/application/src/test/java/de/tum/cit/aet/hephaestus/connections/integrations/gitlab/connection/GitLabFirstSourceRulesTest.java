@@ -23,7 +23,7 @@ class GitLabFirstSourceRulesTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.com";
 
     @Mock
-    private ConfiguredGitLabInstance instance;
+    private GitLabServers instance;
 
     @Mock
     private AccountIdentityQuery accounts;

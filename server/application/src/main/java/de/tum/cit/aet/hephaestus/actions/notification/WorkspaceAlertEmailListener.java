@@ -104,7 +104,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         var tool = tools.stream()
                 .filter(candidate -> candidate.kind().equals(change.kind()))
                 .findFirst()
-                .orElseGet(() -> Tool.syncing(change.kind(), "", "token", "", ""));
+                .orElseGet(() -> Tool.syncing(change.kind(), "token", "", ""));
         // The outbox retains the key. Resolve the name against the installed catalog when sending.
         var declared = connections.tools().get(change.kind().path());
         String displayName = declared == null ? tool.kind().displayName() : declared.displayName();
@@ -119,7 +119,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                         "description",
                         description(change, action, tool, ended, displayName),
                         "path",
-                        path(tool),
+                        path(change),
                         "providerUrl",
                         restoresAtProvider(change, action) ? tool.providerUrl() : "",
                         "workspaceSlug",
@@ -240,9 +240,12 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         return new IllegalArgumentException("No email announces " + problem);
     }
 
-    /** The page with the control that fixes the problem, below the workspace address. */
-    private static String path(Tool tool) {
-        return "/admin/integrations" + tool.page();
+    /**
+     * The connection with the control that fixes the problem, below the workspace address. A workspace can have
+     * several connections of one tool, so the address names the connection and not the tool.
+     */
+    private static String path(ConnectionProblemChangedEvent change) {
+        return "/admin/integrations?detail=connection:" + change.connectionId();
     }
 
     private static boolean restoresAtProvider(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
@@ -261,19 +264,16 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     public record Tool(
             IntegrationKind kind,
             String providerUrl,
-            String page,
             String credential,
             String webhookAccess,
             String refused,
             String ended,
             String erased,
             String afterReconnect) {
-        public static Tool syncing(
-                IntegrationKind kind, String page, String credential, String webhookAccess, String providerUrl) {
+        public static Tool syncing(IntegrationKind kind, String credential, String webhookAccess, String providerUrl) {
             return new Tool(
                     kind,
                     providerUrl,
-                    page,
                     credential,
                     webhookAccess,
                     "Nothing syncs from %1$s while it refuses the " + credential + ".",

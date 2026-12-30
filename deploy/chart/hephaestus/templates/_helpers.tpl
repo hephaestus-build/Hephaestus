@@ -375,6 +375,10 @@ stop a Pod before the server can say that the Secret has old names.
   value: {{ .Values.config.gitlab.enabled | quote }}
 - name: GITLAB_DEFAULT_SERVER_URL
   value: {{ .Values.config.gitlab.oauthBaseUrl | quote }}
+{{- $servers := list }}
+{{- range .Values.config.gitlab.servers }}{{ $servers = append $servers .baseUrl }}{{ end }}
+- name: GITLAB_FURTHER_SERVER_URLS
+  value: {{ $servers | join "," | quote }}
 - name: HEPHAESTUS_FABRIC_ROOT
   value: /data/git-repos
 {{- end -}}

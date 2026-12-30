@@ -3,28 +3,22 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubListedPage;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -32,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
@@ -45,12 +40,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,44 +79,39 @@ public class GitHubIssueDependencySyncService {
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueDependencySyncService.class);
 
     /** Document name for graphql-documents/GetIssueDependencies.graphql */
-    private static final String GET_DEPENDENCIES_DOCUMENT = "GetIssueDependencies";
+    private static final ListQuery<GHIssue> ISSUES = ListQuery.nodes(
+                    "GetIssueDependencies", "repository.issues", GHIssue.class)
+            .allCounted();
 
     private final IssueRepository issueRepository;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
-    private final GitHubGraphQlClientProvider graphQlClientProvider;
-    private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubIssueProcessor issueProcessor;
     private final SourceWrites sourceWrites;
-    private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private final GitHubReads reads;
 
     public GitHubIssueDependencySyncService(
             IssueRepository issueRepository,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             SyncTargetProvider syncTargetProvider,
-            GitHubGraphQlClientProvider graphQlClientProvider,
-            GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
             SourceWrites sourceWrites,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper) {
+            GitHubReads reads) {
+        this.reads = reads;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.issueProcessor = issueProcessor;
         this.sourceWrites = sourceWrites;
-        this.graphQlSyncHelper = graphQlSyncHelper;
     }
 
     // WEBHOOK EVENT PROCESSING
@@ -179,7 +168,8 @@ public class GitHubIssueDependencySyncService {
      * @return Total relationships synced, or -1 if skipped due to cooldown
      */
     public int syncDependenciesForScope(Long scopeId) {
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        var source = reads.begin(scopeId);
+        SourceGrant grant = GitHubReads.writeGrant(source);
         Optional<SyncMetadata> metadataOpt = syncTargetProvider.getSyncMetadata(scopeId, grant.connection());
         if (metadataOpt.isEmpty()) {
             throw new IllegalArgumentException("Scope not found: " + scopeId);
@@ -202,20 +192,12 @@ public class GitHubIssueDependencySyncService {
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
         int totalSynced = 0;
         int completeRepos = 0;
 
         for (var target : targets) {
             if (syncTargetProvider.isRepositoryUnavailable(scopeId, target.id())) continue;
             String repoNameWithOwner = target.repositoryNameWithOwner();
-            // Check if rate limit is critically low before making API calls for next repo
-            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                if (!graphQlSyncHelper.waitForRateLimitIfNeeded(scopeId, "dependency sync", "scopeId", scopeId, log)) {
-                    break;
-                }
-            }
-
             Optional<Repository> repoOpt =
                     repositoryRepository.findByNativeIdAndProviderId(target.nativeId(), providerId);
             if (repoOpt.isEmpty()) {
@@ -226,18 +208,16 @@ public class GitHubIssueDependencySyncService {
             }
 
             try {
-                var result = syncRepositoryDependencies(grant, client, repoOpt.get(), scopeId, providerId);
+                var result = syncRepositoryDependencies(source, repoOpt.get(), scopeId, providerId);
                 totalSynced += result.count();
                 if (result.isCompleted()) completeRepos++;
             } catch (Exception e) {
                 rethrowIfStopped(e);
-                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                graphQlSyncHelper.handleFinalGraphQlFailure(
-                        classification,
-                        "dependency sync",
-                        "repoName",
-                        Objects.requireNonNullElse(sanitizeForLog(repoNameWithOwner), "<unknown>"),
-                        log);
+                exceptionClassifier.recordFailure(e);
+                log.warn(
+                        "Failed to store dependency page: repoId={}",
+                        repoOpt.get().getId(),
+                        e);
             }
         }
 
@@ -254,141 +234,43 @@ public class GitHubIssueDependencySyncService {
         return totalSynced;
     }
 
-    private SyncResult syncRepositoryDependencies(
-            SourceGrant grant, HttpGraphQlClient client, Repository repo, Long scopeId, Long providerId) {
-        String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(repo.getNameWithOwner()), "<unknown>");
-        Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
-        if (parsedName.isEmpty()) {
-            log.warn("Skipped dependency sync: reason=invalidNameFormat, repoName={}", safeNameWithOwner);
+    private SyncResult syncRepositoryDependencies(Grant source, Repository repository, Long scopeId, Long providerId) {
+        var path =
+                GitHubRepositoryNameParser.parse(repository.getNameWithOwner()).orElse(null);
+        if (path == null) {
+            log.warn("Skipped dependency sync: reason=invalidNameFormat, repoId={}", repository.getId());
             return SyncResult.abortedError(0);
         }
-        String owner = parsedName.get().owner();
-        String name = parsedName.get().name();
-        String after = null;
-        boolean hasNextPage = true;
-        int totalSynced = 0;
-        // Raw issue nodes received across all pages — apples-to-apples with issues.totalCount.
-        // (totalSynced counts dependency relationships, which most issues don't have at all.)
-        int issuesReceived = 0;
-        int reportedTotalCount = -1;
-        int pageCount = 0;
-        int retryAttempt = 0;
-
-        while (hasNextPage) {
-            pageCount++;
-            if (pageCount >= MAX_PAGINATION_PAGES) {
-                log.warn(
-                        "Reached maximum pagination limit for dependency sync: repoName={}, limit={}",
-                        safeNameWithOwner,
-                        MAX_PAGINATION_PAGES);
-                break;
-            }
-
-            // GraphQL call OUTSIDE of @Transactional to avoid blocking DB connection
-
-            SourceGrant pageGrant = sourceWrites.renewed(grant);
-            ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
-                            GET_DEPENDENCIES_DOCUMENT)
-                    .variable("owner", owner)
-                    .variable("name", name)
-                    .variable(
-                            "first",
-                            adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                    .variable("after", after));
-
-            if (graphQlResponse == null || !graphQlResponse.isValid()) {
-                ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
-                if (classification != null) {
-                    if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                            classification,
-                            retryAttempt,
-                            MAX_RETRY_ATTEMPTS,
-                            "dependency repository sync",
-                            "repoName",
-                            safeNameWithOwner,
-                            log))) {
-                        retryAttempt++;
-                        continue;
-                    }
-                    break;
-                }
-                log.warn(
-                        "Received invalid GraphQL response: repoName={}, errors={}",
-                        safeNameWithOwner,
-                        graphQlResponse != null ? graphQlResponse.getErrors() : "null");
-                break;
-            }
-
-            if (!graphQlResponse.getErrors().isEmpty()) break;
-
-            // Check if we should pause due to rate limiting
-            if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
-                        scopeId, "dependency repository sync", "repoName", safeNameWithOwner, log)) {
-                    break;
-                }
-            }
-
-            // A different repository can take this name between pages.
-            Object answeredId = graphQlResponse.field("repository.databaseId").getValue();
-            if (!(answeredId instanceof Number number) || number.longValue() != repo.getNativeId()) {
-                log.warn("Stopped dependency sync: reason=repositoryIdNotConfirmed, repositoryId={}", repo.getId());
-                break;
-            }
-
-            GHIssueConnection issueConnection =
-                    graphQlResponse.field("repository.issues").toEntity(GHIssueConnection.class);
-
-            if (issueConnection == null || issueConnection.getNodes() == null) {
-                log.warn("Skipped dependency sync: reason=emptyGraphQLResponse, repoName={}", safeNameWithOwner);
-                break;
-            }
-
-            if (issueConnection.getNodes().stream().anyMatch(issue -> {
-                var blockers = issue.getBlockedBy();
-                return blockers == null
-                        || blockers.getNodes() == null
-                        || blockers.getNodes().size() != blockers.getTotalCount();
-            })) break;
-            if (reportedTotalCount < 0) {
-                reportedTotalCount = issueConnection.getTotalCount();
-            }
-
-            var pageInfo = issueConnection.getPageInfo();
-            if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "repository.issues")) break;
-            boolean more = Boolean.TRUE.equals(pageInfo.getHasNextPage());
-            String next = pageInfo.getEndCursor();
-            if (more && (next == null || next.isBlank() || next.equals(after))) break;
-            totalSynced += sourceWrites.write(
-                    pageGrant, () -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
-            issuesReceived += issueConnection.getNodes().size();
-            hasNextPage = more;
-            after = next;
-            retryAttempt = 0;
-        }
-
-        // Raw issue nodes received (not dependency relationships synced) vs issues.totalCount.
-        if (reportedTotalCount >= 0) {
-            GraphQlConnectionOverflowDetector.checkPaginated(
-                    "issues", issuesReceived, reportedTotalCount, hasNextPage, "repoName=" + safeNameWithOwner);
-        }
-
-        return !hasNextPage && issuesReceived == reportedTotalCount
-                ? SyncResult.completed(totalSynced)
-                : SyncResult.abortedError(totalSynced);
+        var stored = new AtomicInteger();
+        var stop = reads.pages(
+                source,
+                ISSUES.of("repository.databaseId", repository.getNativeId()),
+                new Arguments(
+                        Map.of("owner", path.owner(), "name", path.name()), Map.of(), new Page(LARGE_PAGE_SIZE, true)),
+                page -> {
+                    // A page with a hidden part would clear a relationship that still exists.
+                    if (page.hidden()) return Stop.HIDDEN_ENTRY;
+                    if (!page.items().stream().allMatch(GitHubIssueDependencySyncService::hasAllBlockers))
+                        return Stop.UNREADABLE;
+                    stored.addAndGet(sourceWrites.write(
+                            GitHubReads.writeGrant(page.grant()),
+                            () -> processIssueDependencies(page.items(), repository, scopeId, providerId)));
+                    return null;
+                });
+        return stop == null ? SyncResult.completed(stored.get()) : SyncResult.abortedError(stored.get());
     }
 
-    /** Processes a page of issue dependencies. The caller runs each page in its own transaction. */
-    private int processIssueDependencies(
-            GHIssueConnection issueConnection, Repository repo, Long scopeId, Long providerId) {
-        if (issueConnection.getNodes() == null) {
-            return 0;
-        }
+    private static boolean hasAllBlockers(GHIssue issue) {
+        var blockers = issue.getBlockedBy();
+        return blockers != null
+                && blockers.getNodes() != null
+                && blockers.getNodes().size() == blockers.getTotalCount();
+    }
 
+    /** Stores one page of issues. The caller runs it in one transaction. */
+    private int processIssueDependencies(List<GHIssue> issues, Repository repo, Long scopeId, Long providerId) {
         int synced = 0;
-        for (var graphQlIssue : issueConnection.getNodes()) {
-            synced += processIssueDependencies(graphQlIssue, repo, scopeId, providerId);
-        }
+        for (var issue : issues) synced += processIssueDependencies(issue, repo, scopeId, providerId);
         return synced;
     }
 

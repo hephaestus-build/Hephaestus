@@ -246,6 +246,21 @@ spec:
               value: {{ $config.gitlab.oauthBaseUrl | quote }}
             - name: GITLAB_OAUTH_DISPLAY_NAME
               value: {{ $config.gitlab.oauthDisplayName | quote }}
+            {{- range $id, $server := $config.gitlab.servers }}
+            {{- if hasKey $config.auth.oidcProviders $id }}
+            {{- fail (printf "config.gitlab.servers and config.auth.oidcProviders both name %s: each login provider needs its own ID" $id) }}
+            {{- end }}
+            {{- $prefix := printf "HEPHAESTUS_AUTH_LOGINPROVIDERS_%s" (upper $id) }}
+            - name: {{ $prefix }}_TYPE
+              value: "GITLAB"
+            - name: {{ $prefix }}_BASEURL
+              value: {{ $server.baseUrl | quote }}
+            - name: {{ $prefix }}_CLIENTID
+              value: {{ $server.oauthClientId | quote }}
+            - name: {{ $prefix }}_DISPLAYNAME
+              value: {{ $server.displayName | quote }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" (printf "%s_CLIENTSECRET" $prefix) "key" (printf "GITLAB_%s_CLIENT_SECRET" (upper $id))) | nindent 12 }}
+            {{- end }}
             {{- range $id, $provider := $config.auth.oidcProviders }}
             {{- $prefix := printf "HEPHAESTUS_AUTH_LOGINPROVIDERS_%s" (upper $id) }}
             - name: {{ $prefix }}_TYPE

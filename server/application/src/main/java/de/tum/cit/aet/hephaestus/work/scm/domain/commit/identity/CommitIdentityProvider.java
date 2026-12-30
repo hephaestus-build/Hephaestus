@@ -10,8 +10,11 @@ import org.jspecify.annotations.Nullable;
 public interface CommitIdentityProvider {
     IntegrationKind kind();
 
-    /** Whether the correction also asks about the authors of new commits, because no sync of this provider does. */
-    default boolean asksAboutNewAuthors() {
+    /**
+     * Whether the correction asks about the committer and the co-authors of new commits too, and asks again after a day
+     * whether an account owns an email that had none. {@code false} when the provider answers about an author only.
+     */
+    default boolean asksAboutEveryActor() {
         return false;
     }
 

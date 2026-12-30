@@ -554,7 +554,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,evidence_version,recorded_at",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,outcome,summary,explanation,warrants,example_note,facts,evidence_version,recorded_at,replaced_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "") {
                             // The problems and the quotes of a result belong to its record. They go with its row.
@@ -616,6 +616,7 @@ public class PracticesPersonDataCatalog
                                             group.getKey(),
                                             deleted.getOrDefault(group.getKey(), Set.of()),
                                             group.getValue());
+                                deleted.forEach(lateFeedback::keepReplaced);
                                 return late + super.erase(selection, frozenScope);
                             }
                         },

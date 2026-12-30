@@ -18,6 +18,7 @@ class GitHubConnectConfiguration {
                 true,
                 Set.of("/webhooks/github"),
                 new ConnectableTool.ScopeWordsDTO("repository", "repositories"),
+                true,
                 true);
     }
 

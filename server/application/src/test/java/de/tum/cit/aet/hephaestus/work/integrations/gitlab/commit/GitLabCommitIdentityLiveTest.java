@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -52,7 +52,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabCalls gitlab;
+    private GitLabServers gitlab;
 
     @Autowired
     private CommitIdentityResolutionProperties properties;
@@ -173,7 +173,8 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
                     .forRepository(fixture.projectId());
             var discovered = projects.fetchProjectById(scope.workspaceId(), fixture.projectId())
                     .orElseThrow();
-            Repository moved = projects.persistProject(discovered, metadata).orElseThrow();
+            Repository moved = projects.persistProject(discovered, scope.providerId(), metadata)
+                    .orElseThrow();
             assertThat(moved.getId()).isEqualTo(scope.repositoryId());
             assertThat(moved.getNativeId()).isEqualTo(fixture.projectId());
             targets.reconcileSyncTargetIdentity(scope.monitorId(), moved.getNativeId(), moved.getNameWithOwner());
@@ -188,7 +189,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
 
     private Scope scope(GitLabIdentityFixture fixture) {
         assertThat(properties.enabled()).isTrue();
-        assertThat(gitlab.defaultServerUrl()).isEqualTo(fixture.server());
+        assertThat(gitlab.require(null)).isEqualTo(fixture.server());
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, fixture.server())
                 .orElseGet(() ->
@@ -205,8 +206,8 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);
-        Repository repository =
-                projects.syncProject(workspace.getId(), fixture.projectPath()).orElseThrow();
+        Repository repository = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
+                .orElseThrow();
         repositoryIds.add(repository.getId());
         var monitor = monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));

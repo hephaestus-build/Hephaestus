@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -43,11 +44,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @RequiredArgsConstructor
 @RequireAtLeastWorkspaceAdmin
 public class CalibrationController {
+    private static final String STARTS_NO_MODEL = "reads what is stored, or stops, and starts no model";
+
     private final CalibrationOperations operations;
     private final TestCaseOperations testCases;
 
     @GetMapping("/workflows")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "listWorkflows", summary = "List workflows in this workspace")
     public List<CalibrationDTO.WorkflowSummaryDTO> listWorkflows(WorkspaceContext workspace) {
@@ -56,7 +59,7 @@ public class CalibrationController {
     }
 
     @PostMapping("/workflow")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationWorkflow", summary = "Open the workflow and adoption history")
     public CalibrationDTO.WorkflowViewDTO workflow(
@@ -96,7 +99,7 @@ public class CalibrationController {
     }
 
     @GetMapping("/test-cases")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @Operation(operationId = "listTestCases", summary = "List the test cases of this workspace that you may open")
     public CursorPageDTO<CalibrationDTO.TestCaseDTO> listTestCases(
             WorkspaceContext workspace,
@@ -155,7 +158,7 @@ public class CalibrationController {
     }
 
     @GetMapping("/tests")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "A read of tests changes nothing")
     @Operation(
             operationId = "getWorkflowTestReport",
@@ -181,7 +184,7 @@ public class CalibrationController {
     }
 
     @GetMapping("/cases/{caseId}/reports")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(
             operationId = "listCalibrationReports",
@@ -193,7 +196,7 @@ public class CalibrationController {
     }
 
     @PostMapping("/report")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationReport", summary = "Inspect your trial")
     public CalibrationDTO.TrialViewDTO report(
@@ -211,7 +214,7 @@ public class CalibrationController {
     }
 
     @PostMapping("/session")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationSession", summary = "Read your session")
     public CalibrationDTO.CalibrationSessionViewDTO session(
@@ -229,7 +232,7 @@ public class CalibrationController {
     }
 
     @PostMapping("/stop")
-    @RateLimited(RateLimit.START_WORK)
+    @RateLimitExempt(reason = STARTS_NO_MODEL)
     @AuditExempt(reason = "Private calibration work changes no workspace settings")
     @Operation(operationId = "calibrationStop", summary = "Stop this session and its trials")
     public CalibrationDTO.CalibrationSessionViewDTO stop(

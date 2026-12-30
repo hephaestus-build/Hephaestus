@@ -24,23 +24,28 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSy
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.MissingNode;
 
 /** A Work reader chooses the field and the type. The grant of that page also fences its write. */
 @Component
@@ -79,19 +84,35 @@ public class GitHubReads {
     public record Query<T>(String document, Waiter waiter, String field, Class<T> type) {}
 
     public record Read<T>(
-            @Nullable T value, @Nullable ClassificationResult failure, boolean missingItem, List<Gap> unanswered) {}
+            @Nullable T value,
+            @Nullable ClassificationResult failure,
+            boolean missingItem,
+            List<Gap> unanswered,
+            JsonNode answer) {
+        private static <T> Read<T> failed(ClassificationResult failure) {
+            return new Read<>(null, failure, false, List.of(), MissingNode.getInstance());
+        }
+    }
+
+    /** As {@link #read}, and once more after each error that can pass. */
+    public <T> Read<T> readRepeatedly(Grant grant, Query<T> query, Arguments args) {
+        for (int attempt = 0; ; attempt++) {
+            Read<T> read = read(grant, query, args);
+            if (read.failure() == null || !again(query.field(), query.waiter(), read.failure(), attempt, grant))
+                return read;
+        }
+    }
 
     public <T> Read<T> read(Grant grant, Query<T> query, Arguments args, String... completeLists) {
         var field = query.field();
         var answer = content.read(grant, query.document(), args, query.waiter());
         long workspace = grant.connection().workspaceId();
-        if (answer instanceof GitHubContent.Failed failed)
-            return new Read<>(null, classify(workspace, failed.reason()), false, List.of());
+        if (answer instanceof GitHubContent.Failed failed) return Read.failed(classify(workspace, failed.reason()));
         var data = (GitHubContent.Data) answer;
         // Like Spring's toEntity, keep a non-null parent when only a child could not be read.
         for (var gap : data.unanswered()) {
             if (field.equals(gap.path()) || field.startsWith(gap.path() + "."))
-                return new Read<>(null, classify(workspace, gap.reason()), false, List.of());
+                return Read.failed(classify(workspace, gap.reason()));
         }
         var root = model.mapper().readTree(data.text());
         // An unreadable entry leaves the parent usable but cannot authorize replacement of its links.
@@ -100,210 +121,290 @@ public class GitHubReads {
             for (var gap : data.unanswered()) {
                 if (gap.path().startsWith(list + ".nodes[")) missingItem = true;
                 else if (gap.path().equals(list) || gap.path().startsWith(list + "."))
-                    return new Read<>(null, classify(workspace, gap.reason()), false, List.of());
+                    return Read.failed(classify(workspace, gap.reason()));
             }
             var connection = root.at("/" + list.replace('.', '/'));
             if (connection.isObject() && !connection.at("/pageInfo/hasNextPage").isBoolean())
-                return new Read<>(null, classify(workspace, GitHubContent.Failure.INVALID), false, List.of());
+                return Read.failed(classify(workspace, GitHubContent.Failure.INVALID));
         }
         var node = root.at("/" + field.replace('.', '/'));
         T value = node.isMissingNode() || node.isNull() ? null : model.mapper().treeToValue(node, query.type());
-        return new Read<>(value, null, missingItem, data.unanswered());
+        return new Read<>(value, null, missingItem, data.unanswered(), root);
     }
 
-    public enum Coverage {
-        REQUIRE_COMPLETE,
-        KEEP_PARTIAL
-    }
+    /** Where every page names the resource that holds the list, and the ID that the stored one has. */
+    public record Owner(String idPath, @Nullable Long nativeId) {}
 
-    public record Listing<T>(
-            SourceGrant grant,
-            List<T> nodes,
-            boolean complete,
-            boolean missingItem,
-            Instant observedAt,
-            @Nullable ClassificationResult missingField,
-            @Nullable ClassificationResult failedRequest,
-            @Nullable Refused refusal) {
-        public boolean rateLimited() {
-            return failedRequest != null && failedRequest.category() == Category.RATE_LIMITED;
+    /**
+     * One list of an answer. {@code entries} is the array of the connection that is read: {@code edges} where the edge
+     * says more than its node, such as a role.
+     *
+     * @param owner what each page must name, because a query by name can reach another resource between two pages
+     * @param counted whether the entries must reach GitHub's {@code totalCount}. Some connections count more than they
+     *     list, such as the members of a team
+     */
+    public record ListQuery<T>(
+            String document,
+            String field,
+            String entries,
+            Class<T> type,
+            Waiter waiter,
+            @Nullable Owner owner,
+            boolean counted) {
+        public static <T> ListQuery<T> nodes(String document, String field, Class<T> type) {
+            return new ListQuery<>(document, field, "nodes", type, Waiter.SYNC, null, false);
+        }
+
+        public static <T> ListQuery<T> edges(String document, String field, Class<T> type) {
+            return new ListQuery<>(document, field, "edges", type, Waiter.SYNC, null, false);
+        }
+
+        public ListQuery<T> of(String idPath, @Nullable Long nativeId) {
+            return new ListQuery<>(document, field, entries, type, waiter, new Owner(idPath, nativeId), counted);
+        }
+
+        public ListQuery<T> allCounted() {
+            return new ListQuery<>(document, field, entries, type, waiter, owner, true);
+        }
+
+        public ListQuery<T> waitedForBy(Waiter who) {
+            return new ListQuery<>(document, field, entries, type, who, owner, counted);
+        }
+
+        private String parent() {
+            return field.substring(0, field.lastIndexOf('.'));
+        }
+
+        /** Whether the refused path is the resource with the list. A query of one resource is refused as a whole too. */
+        private boolean asksFor(@Nullable String refused) {
+            return parent().equals(refused) || ("".equals(refused) && !parent().contains("."));
         }
     }
 
-    /** A repository list can remove rows. Require its owner and an explicit end before any write. */
-    public <T> Optional<Listing<T>> completeRepositoryList(
-            long workspaceId, Repository repository, String document, String field, Page size, Class<T> type) {
+    /**
+     * @param grant the grant that read this page and fences its write
+     * @param hidden whether GitHub kept an entry, or a part of one, from us
+     * @param answer the whole answer, for what it says beside the list
+     */
+    public record ListPage<T>(Grant grant, List<T> items, boolean hidden, JsonNode answer) {}
+
+    /** Takes one page outside a transaction. A stop ends the read, null goes on. */
+    @FunctionalInterface
+    public interface PageReader<T> {
+        @Nullable
+        Stop read(ListPage<T> page);
+    }
+
+    /** Reads a list of a repository by its stored name. Every page must be of the stored repository. */
+    public <T> ListRead<T> repositoryList(
+            Grant grant, Repository repository, String document, String field, Page size, Class<T> type) {
         var path =
                 GitHubRepositoryNameParser.parse(repository.getNameWithOwner()).orElse(null);
-        if (path == null || repository.getNativeId() == null) return Optional.empty();
-        var args = new Arguments(Map.of("owner", path.owner(), "name", path.name()), Map.of(), size);
-        var result = collect(
-                begin(workspaceId),
-                new Query<>(document, Waiter.SYNC, "repository." + field, type),
-                args,
-                Coverage.REQUIRE_COMPLETE,
-                repository.getNativeId());
-        if (result.missingItem()) invalid("repository." + field, workspaceId);
-        // The repository pass moves on to another list, so keep its final pause before that request.
-        var failure = result.failedRequest();
-        if (failure != null && failure.category() == Category.RATE_LIMITED)
-            coordinator.handleFinalGraphQlFailure(failure, "repository." + field, "workspaceId", workspaceId, log);
-        return result.complete() ? Optional.of(result) : Optional.empty();
+        if (path == null) return new Incomplete<>(List.of(), Stop.UNREADABLE);
+        return list(
+                grant,
+                ListQuery.nodes(document, "repository." + field, type)
+                        .of("repository.databaseId", repository.getNativeId()),
+                new Arguments(Map.of("owner", path.owner(), "name", path.name()), Map.of(), size));
     }
 
-    /** Fetch the list outside the write transaction. The caller chooses whether it can store a prefix. */
-    public <T> Listing<T> collect(
-            Grant grant, Query<T> query, Arguments args, Coverage coverage, @Nullable Long repositoryNativeId) {
-        return collect(grant, query, args, coverage, repositoryNativeId, (node, head) -> node);
+    /**
+     * Reads all pages before the caller writes. It writes what the whole list proves with the grant that it gave here,
+     * so a token that was renewed meanwhile refuses that write.
+     */
+    public <T> ListRead<T> list(Grant grant, ListQuery<T> query, Arguments args) {
+        var items = new ArrayList<T>();
+        var stop = pages(grant, query, args, page -> {
+            items.addAll(page.items());
+            return null;
+        });
+        return stop == null ? new Whole<>(items) : new Incomplete<>(items, stop);
     }
 
-    public <T, R> Listing<R> collect(
+    /**
+     * Continues a list whose first page came with another answer.
+     *
+     * @param first the entries of that page, with null for a hidden one
+     * @param endStated whether it said if more pages follow. The generated {@code GHPageInfo} reads a missing flag as
+     *     {@code false}
+     */
+    public <T> ListRead<T> rest(
             Grant grant,
-            Query<T> query,
+            ListQuery<T> query,
             Arguments args,
-            Coverage coverage,
-            @Nullable Long repositoryNativeId,
-            BiFunction<T, @Nullable String, R> withHead) {
-        var field = query.field();
-        Refused refusal = null;
-        boolean strict = coverage == Coverage.REQUIRE_COMPLETE;
-        var variables = new HashMap<>(args.text());
-        var cursors = new HashSet<String>();
-        if (variables.containsKey("after")) cursors.add(variables.get("after"));
-        var nodes = new ArrayList<R>();
-        int total = -1;
+            List<? extends @Nullable T> first,
+            boolean endStated,
+            @Nullable GHPageInfo info) {
+        var items = new ArrayList<T>();
+        for (var entry : first) if (entry != null) items.add(entry);
+        boolean hidden = items.size() < first.size();
+        if (info == null || !endStated) return new Incomplete<>(items, Stop.UNREADABLE);
+        Stop stop = null;
+        if (info.getHasNextPage()) {
+            String cursor = info.getEndCursor();
+            if (cursor == null || cursor.isBlank()) return new Incomplete<>(items, Stop.UNREADABLE);
+            var text = new HashMap<>(args.text());
+            text.put("after", cursor);
+            var more = new Arguments(Map.copyOf(text), args.numbers(), args.first(), args.timeout());
+            stop = pages(grant, query, more, page -> {
+                items.addAll(page.items());
+                return null;
+            });
+        }
+        if (stop == null && hidden) stop = Stop.HIDDEN_ENTRY;
+        return stop == null ? new Whole<>(items) : new Incomplete<>(items, stop);
+    }
+
+    /**
+     * Hands on each page before it asks for the next one, for a list that is stored page by page. A token that was
+     * renewed meanwhile reads the next page, and a reconnect ends the read.
+     *
+     * @return why the list is not whole, or null after its last page
+     */
+    public <T> @Nullable Stop pages(Grant grant, ListQuery<T> query, Arguments args, PageReader<T> reader) {
+        long workspace = grant.connection().workspaceId();
+        var stop = readPages(grant, query, args, reader);
+        if (stop != null)
+            log.warn("Incomplete GitHub list: field={}, workspaceId={}, reason={}", query.field(), workspace, stop);
+        return stop;
+    }
+
+    private <T> @Nullable Stop readPages(Grant start, ListQuery<T> query, Arguments args, PageReader<T> reader) {
+        long workspace = start.connection().workspaceId();
+        var grant = start;
+        var text = new HashMap<>(args.text());
+        var cursors = new HashSet<@Nullable String>();
+        cursors.add(text.get("after"));
         int received = 0;
         int attempt = 0;
-        boolean complete = false;
-        boolean missingItem = false;
-        ClassificationResult failedRequest = null;
-        ClassificationResult missingField = null;
-        long workspace = grant.connection().workspaceId();
-        Instant observedAt = Instant.now();
-        // Keep each reader's original page limit, including retries at the same cursor.
-        int maxRequests = field.equals("repository.labels") ? MAX_PAGINATION_PAGES : MAX_PAGINATION_PAGES - 1;
-        for (int requestNumber = 1; requestNumber <= maxRequests; requestNumber++) {
-            if (Thread.currentThread().isInterrupted()) break;
-            var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
-            var answer = content.read(grant, query.document(), request, query.waiter());
-            if (answer instanceof GitHubContent.Failed failed) {
-                if (!strict && failed.reason() instanceof Refused refused) {
-                    refusal = refused;
-                    break;
-                }
-                if (!strict && missingParent(field, failed.path(), failed.reason())) {
-                    complete = true;
-                    break;
-                }
-                var reason = classify(workspace, failed.reason());
-                if (!(strict && reason.category() == Category.RATE_LIMITED)
-                        && coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
-                                reason, attempt++, 3, field, "workspaceId", workspace, log))) continue;
-                failedRequest = reason;
-                break;
+        boolean hidden = false;
+        // A repeat counts too, so that a list never takes more requests than this.
+        for (int request = 0; request < MAX_PAGINATION_PAGES; request++) {
+            if (Thread.currentThread().isInterrupted()) return Stop.CANCELLED;
+            grant = next(grant);
+            var arguments = new Arguments(Map.copyOf(text), args.numbers(), args.first(), args.timeout());
+            var page = page(content.read(grant, query.document(), arguments, query.waiter()), query);
+            if (page instanceof Unanswered<T>(var reason, var parent)) {
+                if (parent && (reason == Failure.NOT_FOUND || reason == Failure.FORBIDDEN)) return Stop.NOT_VISIBLE;
+                var failure = classify(workspace, reason);
+                if (again(query.field(), query.waiter(), failure, attempt++, grant)) continue;
+                if (Thread.currentThread().isInterrupted()) return Stop.CANCELLED;
+                return failure.category() == Category.RATE_LIMITED ? Stop.RATE_LIMITED : Stop.FAILED;
             }
-            var data = (GitHubContent.Data) answer;
-            try {
-                var root = model.mapper().readTree(data.text());
-                var list = root.at("/" + field.replace('.', '/'));
-                var gaps = data.unanswered();
-                if (repositoryNativeId != null && !gaps.isEmpty()) break;
-                if (!gaps.isEmpty())
-                    gaps = gaps.stream()
-                            .filter(gap -> field.equals(gap.path())
-                                    || field.startsWith(gap.path() + ".")
-                                    || gap.path().startsWith(field + "."))
-                            .toList();
-                // Spring reports a field error to the enclosing read only when the field has no value.
-                // Never replay a page merely because one of its children could not be read.
-                if (list.isNull() || list.isMissingNode()) {
-                    if (!gaps.isEmpty()) {
-                        var gap = gaps.getFirst();
-                        missingField = classify(workspace, gap.reason());
-                        if (!strict && data.unanswered().size() == 1 && missingParent(field, gap.path(), gap.reason()))
-                            complete = true;
-                    }
-                    break;
-                }
-                var info = list.path("pageInfo");
-                var more = info.path("hasNextPage");
-                if (strict && !more.isBoolean()) break;
-                if (strict && !gaps.isEmpty()) {
-                    missingItem = gaps.stream().allMatch(gap -> gap.path().startsWith(field + ".nodes["));
-                    break;
-                }
-                if (repositoryNativeId != null) {
-                    var id = root.at("/repository/databaseId");
-                    if (!id.isIntegralNumber() || !id.canConvertToLong() || id.longValue() != repositoryNativeId) break;
-                }
-                var items = list.path("nodes");
-                if (!items.isArray()) break;
-                if (total < 0) total = list.path("totalCount").asInt(-1);
-                // The overflow check counts raw entries, including nulls that a partial list can skip.
-                received += items.size();
-                var decoded = new ArrayList<R>();
-                int skipped = 0;
-                var head = root.at("/repository/pullRequest/headRefOid");
-                String sha = head.isString()
-                                && data.unanswered().stream()
-                                        .noneMatch(gap -> gap.path().equals("repository.pullRequest.headRefOid"))
-                        ? head.stringValue()
-                        : null;
-                for (var item : items) {
-                    if (item.isNull()) {
-                        skipped++;
-                        continue;
-                    }
-                    if (!item.isObject()) break;
-                    decoded.add(withHead.apply(model.mapper().treeToValue(item, query.type()), sha));
-                }
-                if (decoded.size() + skipped != items.size()) {
-                    failedRequest = invalid(field, workspace);
-                    break;
-                }
-                if (strict && skipped > 0) {
-                    missingItem = true;
-                    break;
-                }
-                nodes.addAll(decoded);
-                if (!more.isBoolean() || !more.booleanValue() || (!strict && items.isEmpty())) {
-                    complete = true;
-                    break;
-                }
-                var next = info.path("endCursor");
-                if (!next.isString() || next.stringValue().isBlank() || !cursors.add(next.stringValue())) break;
-                variables.put("after", next.stringValue());
-                attempt = 0;
-            } catch (JacksonException exception) {
-                failedRequest = invalid(field, workspace);
-                break;
+            if (page instanceof Stopped<T>(var stop)) return stop;
+            var read = (Answered<T>) page;
+            hidden |= read.hidden();
+            received += read.size();
+            var stop = reader.read(new ListPage<>(grant, read.items(), read.hidden(), read.answer()));
+            if (stop != null) return stop;
+            if (read.next() == null) {
+                GraphQlConnectionOverflowDetector.checkPaginated(
+                        query.field(), received, read.total(), false, query.document());
+                if (hidden) return Stop.HIDDEN_ENTRY;
+                return query.counted() && received != read.total() ? Stop.UNREADABLE : null;
             }
+            if (!cursors.add(read.next())) return Stop.UNREADABLE;
+            text.put("after", read.next());
+            attempt = 0;
         }
-        if (total >= 0)
-            GraphQlConnectionOverflowDetector.checkPaginated(field, received, total, !complete, query.document());
-        if (!complete) log.warn("Incomplete GitHub list: field={}, workspaceId={}", field, workspace);
-        return new Listing<>(
-                writeGrant(grant),
-                strict && !complete ? List.of() : nodes,
-                complete,
-                missingItem,
-                observedAt,
-                missingField,
-                failedRequest,
-                refusal);
+        return Stop.UNREADABLE;
     }
 
-    /** A deleted issue has no more comments. A missing pull request keeps its discussion partial. */
-    private static boolean missingParent(String field, @Nullable String path, Reason reason) {
-        return reason == Failure.NOT_FOUND
-                && "repository.issue".equals(path)
-                && field.equals("repository.issue.comments");
+    private sealed interface PageAnswer<T> {}
+
+    /** @param parent whether GitHub refused the resource that holds the list, and not the whole request */
+    private record Unanswered<T>(Reason reason, boolean parent) implements PageAnswer<T> {}
+
+    private record Stopped<T>(Stop stop) implements PageAnswer<T> {}
+
+    /**
+     * @param size the entries of the page, also those that GitHub hid
+     * @param next the cursor of the next page, or null after the last one
+     */
+    private record Answered<T>(
+            List<T> items,
+            int size,
+            int total,
+            boolean hidden,
+            @Nullable String next,
+            JsonNode answer) implements PageAnswer<T> {}
+
+    private <T> PageAnswer<T> page(GitHubContent.Answer answer, ListQuery<T> query) {
+        if (answer instanceof GitHubContent.Failed(var reason, var path))
+            return new Unanswered<>(reason, query.asksFor(path));
+        var data = (GitHubContent.Data) answer;
+        try {
+            var root = model.mapper().readTree(data.text());
+            var connection = at(root, query.field());
+            if (connection.isNull() || connection.isMissingNode()) {
+                for (var gap : data.unanswered())
+                    if (query.field().equals(gap.path()) || query.field().startsWith(gap.path() + "."))
+                        return new Unanswered<>(gap.reason(), query.asksFor(gap.path()));
+                var parent = at(root, query.parent());
+                return new Stopped<>(parent.isNull() || parent.isMissingNode() ? Stop.NOT_VISIBLE : Stop.UNREADABLE);
+            }
+            var owner = query.owner();
+            if (owner != null) {
+                var id = at(root, owner.idPath());
+                if (owner.nativeId() == null
+                        || !id.isIntegralNumber()
+                        || !id.canConvertToLong()
+                        || id.longValue() != owner.nativeId()) return new Stopped<>(Stop.UNREADABLE);
+            }
+            boolean hidden = false;
+            for (var gap : data.unanswered()) {
+                if (!gap.path().startsWith(query.field() + ".")) continue;
+                // Never repeat a page only because GitHub hides one of its entries.
+                if (!gap.path().startsWith(query.field() + "." + query.entries() + "["))
+                    return new Stopped<>(Stop.UNREADABLE);
+                hidden = true;
+            }
+            var entries = connection.path(query.entries());
+            var more = connection.at("/pageInfo/hasNextPage");
+            var cursor = connection.at("/pageInfo/endCursor");
+            if (!entries.isArray() || !more.isBoolean()) return new Stopped<>(Stop.UNREADABLE);
+            boolean last = !more.booleanValue();
+            if (!last && (!cursor.isString() || cursor.stringValue().isBlank())) return new Stopped<>(Stop.UNREADABLE);
+            var items = new ArrayList<T>();
+            for (var entry : entries) {
+                if (entry.isNull()) hidden = true;
+                else if (entry.isObject()) items.add(model.mapper().treeToValue(entry, query.type()));
+                else return new Stopped<>(Stop.UNREADABLE);
+            }
+            return new Answered<>(
+                    items,
+                    entries.size(),
+                    connection.path("totalCount").asInt(-1),
+                    hidden,
+                    last ? null : cursor.stringValue(),
+                    root);
+        } catch (JacksonException unreadable) {
+            coordinator.handleFinalGraphQlFailure(
+                    ClassificationResult.of(Category.UNKNOWN, "Unreadable GitHub page"),
+                    query.field(),
+                    "document",
+                    query.document(),
+                    log);
+            return new Stopped<>(Stop.UNREADABLE);
+        }
     }
 
-    private ClassificationResult invalid(String field, long workspace) {
-        var failure = ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item");
-        coordinator.handleFinalGraphQlFailure(failure, field, "workspaceId", workspace, log);
-        return failure;
+    private static JsonNode at(JsonNode root, String path) {
+        return root.at("/" + path.replace('.', '/'));
+    }
+
+    /** Waits and says whether to ask again. The inbox does not wait for a new limit: its delivery comes back later. */
+    private boolean again(String field, Waiter waiter, ClassificationResult failure, int attempt, Grant grant) {
+        boolean waits = waiter == Waiter.SYNC || failure.category() != Category.RATE_LIMITED;
+        return waits
+                && coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
+                        failure,
+                        attempt,
+                        3,
+                        field,
+                        "workspaceId",
+                        grant.connection().workspaceId(),
+                        log));
     }
 
     /** The existing sync loop still takes exceptions for a stop and classifications for a failed page. */

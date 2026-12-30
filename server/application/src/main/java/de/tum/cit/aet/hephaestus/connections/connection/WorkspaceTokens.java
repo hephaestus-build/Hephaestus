@@ -39,15 +39,13 @@ class WorkspaceTokens {
         return rules.containsKey(tool);
     }
 
-    /** The tools that a new workspace can start with now, in a stable order. */
+    /** The tools that a new workspace can start with now, one entry for each server, in a stable order. */
     List<AvailableWorkspaceProviderDTO> available() {
         return rules.values().stream()
                 .sorted(Comparator.comparing(FirstSourceRules::kind))
-                .flatMap(tool -> tool
-                        .setupUrl()
+                .flatMap(tool -> tool.setupUrls().stream()
                         .filter(url -> !url.isBlank())
-                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url))
-                        .stream())
+                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url)))
                 .toList();
     }
 

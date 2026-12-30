@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -216,6 +217,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ResultsNow now;
+
+    @Autowired
+    ResultFreshness freshness;
 
     @Autowired
     ItemPlans plans;
@@ -499,6 +503,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         assertThat(admit(pending, ResultOutcome.NOT_MET).resultIds()).hasSize(1);
         assertThat(resultsOf(pending)).isOne();
+    }
+
+    @Test
+    void shouldSealTheReviewAtItsFirstResultAndKeepTheSealThroughASaveOfTheLoadedReview() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        assertThat(reviews.findById(pending.review().getId()).orElseThrow().getSealedAt())
+                .isNull();
+
+        var result = admit(pending, ResultOutcome.MET).resultIds().getFirst();
+        var loaded = reviews.findById(pending.review().getId()).orElseThrow();
+        assertThat(loaded.requestCancel()).isTrue();
+        reviews.saveAndFlush(loaded);
+
+        assertThat(jdbc.sql("SELECT r.sealed_at = s.recorded_at FROM review r JOIN result s"
+                                + " ON s.review_id = r.id AND s.workspace_id = r.workspace_id WHERE s.id = :result")
+                        .param("result", result)
+                        .query(Boolean.class)
+                        .single())
+                .as("the seal is the first result, and a later save of the review keeps it")
+                .isTrue();
     }
 
     /** Makes the pending review a board review, which a workspace takes none of until an admin turns them on. */
@@ -1993,6 +2017,37 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         captureFingerprint(later, "b".repeat(64));
         assertThat(now.lapsed(workspace, List.of(current, later)))
                 .isEqualTo(Map.of(current.getId(), NoLongerHolds.NEWER_RESULT));
+    }
+
+    /** The stored end is history: the work as it is now decides, and work that cannot be read proves nothing. */
+    @Test
+    void shouldJudgeAResultThatAnEarlierReleaseEndedByTheWorkAsItIsNow() {
+        var input = eventInput();
+        long workspace = input.workspaceId();
+        var ended =
+                data.result(scenario, ResultOutcome.NOT_MET, input.occurredAt().minusSeconds(30));
+        captureFingerprint(ended, "a".repeat(64));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            jdbcTemplate.update(
+                    "UPDATE result SET ended_at = now(), end_reason = 'WORK_CHANGED' WHERE workspace_id = ? AND id = ?",
+                    workspace,
+                    ended.getId());
+        });
+        var source = productItems.require(workspace, input.itemId());
+
+        doReturn(new ProductItemQuery.FingerprintRead(
+                        Map.of(new SourceKind("scm.pull-request.core"), "b".repeat(64)), null))
+                .when(productItems)
+                .read(eq(source), anySet(), any(), isNull());
+        assertThat(freshness.states(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), Currentness.STALE));
+        assertThat(now.lapsed(workspace, List.of(ended))).isEqualTo(Map.of(ended.getId(), NoLongerHolds.WORK_CHANGED));
+
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), null))
+                .when(productItems)
+                .read(eq(source), anySet(), any(), isNull());
+        assertThat(freshness.states(workspace, List.of(ended)))
+                .isEqualTo(Map.of(ended.getId(), Currentness.UNVERIFIABLE));
     }
 
     @Test

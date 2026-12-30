@@ -8,6 +8,9 @@
  * `HEPHAESTUS_RUNTIME_URL` is where it listens and `HEPHAESTUS_RUNTIME_PORT` is the server's port for its calls, as the
  * server reads them. Both share `HEPHAESTUS_RUNTIME_TOKEN`. `HEPHAESTUS_E2E_RUNTIME_STATE` is a new folder for what the
  * sessions store, which `scripts/promises/session-store.ts` searches.
+ *
+ * It also serves the server's evidence bucket at `HEPHAESTUS_EVIDENCE_ENDPOINT`, because a review and a test case save
+ * copies of their evidence there.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -19,6 +22,7 @@ import path from "node:path";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 import { run } from "./lib/process.ts";
 import { engineWithProvider } from "./lib/replay-engine.ts";
+import { standInBucket } from "./lib/stand-in-bucket.ts";
 
 const RUNTIME = path.join(import.meta.dirname, "../runtime");
 /** `webapp/e2e/seed.sql` offers this model to people who chose In-house only. */
@@ -124,6 +128,14 @@ async function serve(): Promise<void> {
 	if (address === null || typeof address === "string") {
 		throw new Error("The stand-in model has no port");
 	}
+	const endpoint = new URL(
+		asString(env.HEPHAESTUS_EVIDENCE_ENDPOINT, "HEPHAESTUS_EVIDENCE_ENDPOINT"),
+	);
+	const bucket = standInBucket(
+		asString(env.HEPHAESTUS_EVIDENCE_BUCKET, "HEPHAESTUS_EVIDENCE_BUCKET"),
+	);
+	bucket.listen(Number(endpoint.port), endpoint.hostname);
+	await once(bucket, "listening");
 	const config = path.join(RUNTIME, "dist/e2e.capnp");
 	const engine = readFileSync(path.join(RUNTIME, "engine.capnp"), "utf8");
 	writeFileSync(config, engineWithProvider(engine, `127.0.0.1:${address.port}`));
@@ -160,8 +172,10 @@ async function serve(): Promise<void> {
 		});
 	}
 	await once(worker, "exit");
-	model.closeAllConnections();
-	model.close();
+	for (const standIn of [model, bucket]) {
+		standIn.closeAllConnections();
+		standIn.close();
+	}
 	process.exitCode = worker.exitCode ?? 0;
 }
 

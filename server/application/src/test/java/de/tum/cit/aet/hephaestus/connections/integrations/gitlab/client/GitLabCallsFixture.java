@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client;
 
 import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGraphQlModel;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlDocuments;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -26,12 +24,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 /** The client of the application over a GitLab that the test answers for. */
 public final class GitLabCallsFixture {
-    public static GitLabCalls at(String serverUrl) {
-        var calls = mock(GitLabCalls.class, withSettings().stubOnly());
-        lenient().when(calls.defaultServerUrl()).thenReturn(serverUrl);
-        return calls;
-    }
-
     /** The documents that the application gives to the client. */
     private static final GitLabGraphQlModel MODEL = new GitLabGraphQlDocuments();
 
@@ -69,7 +61,6 @@ public final class GitLabCallsFixture {
             MeterRegistry meters,
             GitLabWebClients webClients) {
         return new GitLabClient(
-                new GitLabInstanceProperties("https://gitlab.com"),
                 connections,
                 problems,
                 mock(ScmServerEndpointPolicy.class),

@@ -69,7 +69,7 @@ class OutlineCommentCallsTest extends BaseUnitTest {
     void setUp() {
         Access access = OutlineClientFixture.access(
                 1L, "team", SERVER, new ConnectionFencingToken(5L, IntegrationKind.OUTLINE, 1L, 1L));
-        lenient().when(outline.access(1L)).thenReturn(Optional.of(access));
+        lenient().when(outline.access(1L, 5L)).thenReturn(Optional.of(access));
         lenient().when(documents.follows(1L, 5L, DOCUMENT)).thenReturn(true);
         var content = mock(OutlineContent.class);
         lenient().when(content.reader(any(), any())).thenReturn(Optional.of(BOT));

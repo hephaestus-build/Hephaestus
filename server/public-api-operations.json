@@ -709,6 +709,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/connected-tools",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -833,10 +837,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentor/notes",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/tools",
 		"access": "internal"
 	},
 	{

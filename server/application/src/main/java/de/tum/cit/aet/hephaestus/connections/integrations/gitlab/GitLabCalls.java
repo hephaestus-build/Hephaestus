@@ -29,9 +29,6 @@ public interface GitLabCalls extends RepositoryLimits {
         return GitLabGlobalId.extractNumericId(globalId);
     }
 
-    /** The configured address for links and identity checks. It can be blank or end in a slash. */
-    String defaultServerUrl();
-
     /**
      * The sole active connection of this tool. Reads follow a renewed token and stop after a disconnect or reconnect.
      *

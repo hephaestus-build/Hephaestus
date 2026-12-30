@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.ModelCallOutcomes;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
@@ -77,6 +78,7 @@ public class ReportDraftFixture {
                 beans.getBean(RunModelAdmission.class),
                 beans.getBean(LlmModelResolver.class),
                 beans.getBean(LlmAdmissionService.class),
+                beans.getBean(ModelCallOutcomes.class),
                 beans.getBean(JsonMapper.class));
         return new ReportDraftRuns(drafts, calls, payments, transport.client(), events, transactions);
     }

@@ -9402,7 +9402,7 @@ export type ReviewProgress = {
 	 */
 	continuing: boolean;
 	/**
-	 * Practices that an attempt ended, with a result or a recorded reason. Their results stay private until the review's last attempt admits them.
+	 * Practices that the review ended for each person, with a result or a recorded reason.
 	 */
 	practicesEnded: number;
 	/**
@@ -23427,6 +23427,41 @@ export type CountWorkspaceConfigAuditEventsResponses = {
 export type CountWorkspaceConfigAuditEventsResponse =
 	CountWorkspaceConfigAuditEventsResponses[keyof CountWorkspaceConfigAuditEventsResponses];
 
+export type ListConnectedToolsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connected-tools";
+};
+
+export type ListConnectedToolsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectedToolsError = ListConnectedToolsErrors[keyof ListConnectedToolsErrors];
+
+export type ListConnectedToolsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ConnectedTool>;
+};
+
+export type ListConnectedToolsResponse =
+	ListConnectedToolsResponses[keyof ListConnectedToolsResponses];
+
 export type ListData = {
 	body?: never;
 	path: {
@@ -26478,41 +26513,6 @@ export type SaveNoteResponses = {
 };
 
 export type SaveNoteResponse = SaveNoteResponses[keyof SaveNoteResponses];
-
-export type ListConnectedToolsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/mentor/tools";
-};
-
-export type ListConnectedToolsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListConnectedToolsError = ListConnectedToolsErrors[keyof ListConnectedToolsErrors];
-
-export type ListConnectedToolsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ConnectedTool>;
-};
-
-export type ListConnectedToolsResponse =
-	ListConnectedToolsResponses[keyof ListConnectedToolsResponses];
 
 export type ListOwnMentoringPlansData = {
 	body?: never;

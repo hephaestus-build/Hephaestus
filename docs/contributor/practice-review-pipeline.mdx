@@ -54,7 +54,8 @@ Reviews checks the claim and the pinned revision again before it records the rev
 If a read fails, Reviews tries again after five minutes.
 
 When the provider gives no time for an observation, the time stays unknown.
-That observation can start a review only if its revision is current and has no item review.
+For an issue or a pull request, that observation can start a review only if its revision is current and has no item review.
+For any other item, the event expires.
 
 Work removes expired evidence every 15 minutes.
 Reviews checks for missed publications after a minute of grace, at most once every 15 minutes per server.

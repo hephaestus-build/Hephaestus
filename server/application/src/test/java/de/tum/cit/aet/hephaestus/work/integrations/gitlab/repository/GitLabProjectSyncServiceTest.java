@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryRe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -91,6 +92,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private RepositoryObservationStore observations;
+
+    private static final String SERVER = "https://gitlab.com";
 
     private final GitLabSyncProperties gitLabProperties =
             new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
@@ -143,27 +146,31 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         "UNAUTHORIZED, Access denied, false"
     })
     void shouldOnlyAcceptAProjectSpecificPublicMiss(HttpStatus status, String message, boolean missing) {
-        assertThat(publicProjectResponse(status, message).isPublicProjectMissing(42L))
+        assertThat(publicProjectResponse(status, message).isPublicProjectMissing(SERVER, 42L))
                 .isEqualTo(missing);
     }
 
     @Test
     void shouldKeepASecondaryLimitDistinctFromPublicAccessLoss() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.FORBIDDEN, "secondary rate limit")
-                        .isPublicProjectMissing(42L))
+                        .isPublicProjectMissing(SERVER, 42L))
                 .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     @Test
     void shouldLeavePublicProjectRateLimitingOnTheRetryPath() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.TOO_MANY_REQUESTS, "Try later")
-                        .isPublicProjectMissing(42L))
+                        .isPublicProjectMissing(SERVER, 42L))
                 .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     private GitLabProjectSyncService publicProjectResponse(HttpStatus status, String message) {
+        return publicProjectResponse(SERVER, status, message);
+    }
+
+    private GitLabProjectSyncService publicProjectResponse(String server, HttpStatus status, String message) {
         return newService(request -> {
-            assertThat(request.url()).hasToString("https://gitlab.com/api/v4/projects/42");
+            assertThat(request.url()).hasToString(server + "/api/v4/projects/42");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isNull();
             assertThat(request.headers().getFirst("PRIVATE-TOKEN")).isNull();
             return Mono.just(ClientResponse.create(status)
@@ -173,16 +180,26 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         });
     }
 
+    /** Two servers can give two projects the same id, so the question goes to the server of the connection. */
     @Test
-    void shouldSkipThePublicCheckWhenTheMonitorBelongsToAnotherInstance() {
-        var other = GitLabAdmissionTestFixtures.connection(projectAdmission, 1L, 205L, "my-org");
-        var read = new GitLabProjectAdmission.ProjectRead(other, 11L, 42L, 7L);
-        var credential = new Credential(other.connectionId(), 1L, 1L, 1L);
-        var metadata = new ReadersRead(1L, 7L, 42L, other.providerId(), 1L, Instant.EPOCH, credential);
+    void shouldAskTheServerOfTheConnectionWhetherAProjectIsStillPublic() {
+        var read = new GitLabProjectAdmission.ProjectRead(originalConnection, 11L, 42L, 7L);
+        var credential = new Credential(originalConnection.connectionId(), 1L, 1L, 1L);
+        var metadata = new ReadersRead(1L, 7L, 42L, TEST_PROVIDER_ID, 1L, Instant.EPOCH, credential);
+        when(observations.isPublic(11L)).thenReturn(true);
+        List<String> asked = new ArrayList<>();
+        var service = newService(request -> {
+            asked.add(request.url().toString());
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body("{}")
+                    .build());
+        });
 
         service.recheckPublicAccess(read, metadata);
 
-        verify(observations, never()).isPublic(anyLong());
+        assertThat(asked).containsExactly(originalConnection.serverUrl() + "/api/v4/projects/42");
+        verify(observations, never()).restrictPublicAccess(anyLong(), anyLong(), any());
     }
 
     @ParameterizedTest
@@ -204,7 +221,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 .when(projectAdmission)
                 .runWrite(eq(read), any());
 
-        publicProjectResponse(HttpStatus.NOT_FOUND, "404 Project Not Found").recheckPublicAccess(read, before);
+        publicProjectResponse(originalConnection.serverUrl(), HttpStatus.NOT_FOUND, "404 Project Not Found")
+                .recheckPublicAccess(read, before);
 
         if (rotated) verify(observations, never()).restrictPublicAccess(anyLong(), anyLong(), any());
         else verify(observations).restrictPublicAccess(TEST_PROVIDER_ID, 11L, Instant.EPOCH);
@@ -356,13 +374,13 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
         @Test
         void nullProjectPath_returnsEmpty() {
-            Optional<Repository> result = service.syncProject(1L, null);
+            Optional<Repository> result = service.syncProject(1L, SERVER, null);
             assertThat(result).isEmpty();
         }
 
         @Test
         void blankProjectPath_returnsEmpty() {
-            Optional<Repository> result = service.syncProject(1L, "  ");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "  ");
             assertThat(result).isEmpty();
         }
 
@@ -403,7 +421,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo));
 
-            Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(123L);
@@ -434,7 +452,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             when(projectProcessor.processGraphQlResponse(any(), any(), anyLong(), any()))
                     .thenReturn(new Result(true, repo));
 
-            Optional<Repository> result = service.syncProject(1L, "user/personal-project");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "user/personal-project");
 
             assertThat(result).isPresent();
             verify(groupProcessor, never()).processId(any(), anyLong());
@@ -445,7 +463,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         void projectNotFound_returnsEmpty() {
             mockGraphQlProjectResponse(null);
 
-            Optional<Repository> result = service.syncProject(1L, "non-existent/project");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "non-existent/project");
 
             assertThat(result).isEmpty();
             verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
@@ -469,7 +487,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(invalidResponse));
 
-            Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isEmpty();
         }
@@ -501,7 +519,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             mockGraphQlProjectResponse(projectData);
             when(groupProcessor.processId(any(), anyLong())).thenReturn(null); // group processor rejects
 
-            Optional<Repository> result = service.syncProject(1L, "my-org/proj");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/proj");
 
             assertThat(result).isEmpty();
             verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
@@ -511,7 +529,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         void shouldReturnEmptyWhenTheRequestThrows() {
             when(graphQlClientProvider.forScope(any(), any())).thenThrow(new RuntimeException("connection refused"));
 
-            Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
+            Optional<Repository> result = service.syncProject(1L, SERVER, "my-org/my-project");
 
             assertThat(result).isEmpty();
         }
