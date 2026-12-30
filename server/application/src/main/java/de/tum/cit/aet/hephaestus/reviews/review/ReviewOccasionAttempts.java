@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -12,12 +12,16 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 class ReviewOccasionAttempts {
-    private final MeterRegistry meters;
+    private final Counter failures;
+
+    /** The counter exists before the first failure, so an alert on it can tell zero from absent. */
+    ReviewOccasionAttempts(MeterRegistry meters) {
+        this.failures = meters.counter(PracticeMetrics.REVIEW_OCCASION_FAILURES);
+    }
 
     void failed(RuntimeException failure) {
-        meters.counter(PracticeMetrics.REVIEW_OCCASION_FAILURES).increment();
+        failures.increment();
         log.warn(
                 "Could not check pending review occasions, failure={}",
                 failure.getClass().getSimpleName());
@@ -28,13 +32,17 @@ class ReviewOccasionAttempts {
             operation.run();
             return true;
         } catch (RuntimeException failure) {
-            meters.counter(PracticeMetrics.REVIEW_OCCASION_FAILURES).increment();
-            log.warn(
-                    "Could not check a review occasion, workspaceId={}, eventId={}, failure={}",
-                    workspaceId,
-                    eventId,
-                    failure.getClass().getSimpleName());
+            failed(workspaceId, eventId, failure);
             return false;
         }
+    }
+
+    void failed(long workspaceId, UUID eventId, RuntimeException failure) {
+        failures.increment();
+        log.warn(
+                "Could not check a review occasion, workspaceId={}, eventId={}, failure={}",
+                workspaceId,
+                eventId,
+                failure.getClass().getSimpleName());
     }
 }
