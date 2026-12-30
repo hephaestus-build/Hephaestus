@@ -2,14 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	redirect,
-	isRedirect,
 	notFound,
 	useRouter,
 	useRouterState,
 } from "@tanstack/react-router";
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { activitySources } from "@/areas/work/activity/activity-source";
-import { ActivitySourcePicker } from "@/areas/work/activity/ActivitySourcePicker";
+import { ActivityToolFilter } from "@/areas/work/activity/ActivityToolFilter";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import { getPublicActivityOptions, listWorkspacesOptions } from "@/api/@tanstack/react-query.gen";
@@ -31,7 +30,11 @@ import {
 	publicCategoryKinds,
 	type PublicPersonActivityState,
 } from "@/areas/work/activity/public-person-activity";
-import { PublicActivityPage } from "@/areas/work/activity/PublicActivityPage";
+import {
+	PublicActivityPage,
+	type PublicActivityGroup,
+	type PublicActivityPageProps,
+} from "@/areas/work/activity/PublicActivityPage";
 import { PublicActivityPageSkeleton } from "@/areas/work/activity/PublicActivityPageSkeleton";
 import {
 	usePublicPersonActivity,
@@ -45,8 +48,16 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 import { consentIsPending, resolveCurrentUser } from "@/runtime/auth/guard";
 
 type PublicActivityLoad =
-	| { status: "ready"; page: PublicActivity }
+	| { status: "ready"; page: PublicActivity; groups?: PublicActivityGroup[] }
 	| { status: "error"; error: unknown };
+
+function publishedSources(page: PublicActivity, paths?: string[]) {
+	return activitySources(
+		page.repositories
+			.filter(({ key }) => !paths || paths.includes(key))
+			.map(({ reference }) => reference),
+	);
+}
 
 function publicActivityOptions(
 	slug: string,
@@ -137,57 +148,46 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		}
 		return { signedIn: true };
 	},
-	loaderDeps: ({ search: { range, from, to, repo } }) => ({ range, from, to, repo }),
+	loaderDeps: ({ search: { range, from, to, repo, detail } }) => ({
+		range,
+		from,
+		to,
+		repo,
+		hasDetail: detail !== undefined,
+	}),
 	loader: {
 		// Cached entry must finish its current read before its observer can retain that scope.
 		staleReloadMode: "blocking",
 		handler: async ({ context, params, deps, location }): Promise<PublicActivityLoad> => {
 			const options = publicActivityOptions(params.workspaceSlug, deps);
+			let page: PublicActivity;
 			const read = async (repo: string[] | undefined) =>
 				context.queryClient.query({
 					...publicActivityOptions(params.workspaceSlug, { ...deps, repo }),
 					retry: false,
 				});
 			try {
-				const page = await read(deps.repo);
-				const choices = activitySources(page.repositories.map((item) => item.reference));
-				const first = choices[0];
-				if (
-					first &&
-					choices.length > 1 &&
-					deps.repo?.some((key) => key.startsWith("source:")) !== true
-				) {
-					const selected = page.repositories.find((item) => deps.repo?.includes(item.key) === true);
-					const origin = isAvailableReference(selected?.reference)
-						? selected.reference.origin
-						: first;
-					throw redirect({
-						to: "/w/$workspaceSlug",
-						params,
-						search: {
-							...location.search,
-							repo: [`source:${origin.sourceKey}`, ...(deps.repo ?? [])],
-						},
-						replace: true,
-					});
-				}
-				return { status: "ready", page };
+				page = await read(deps.repo);
 			} catch (error) {
-				if (isRedirect(error)) {
-					throw error;
-				}
 				if (!problemIsRetryable(error)) {
 					// A later network failure cannot restore figures from before an access refusal.
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
 				}
 				if (problemStatusOf(error) === 404) {
 					// Dropping the source could reopen the same path or login on another server.
-					if (deps.repo?.some((key) => key.startsWith("source:")) === true) {
+					if (
+						deps.repo?.some((key) => key.startsWith("source:")) === true ||
+						(deps.repo && deps.hasDetail)
+					) {
 						throw notFound();
 					}
 					// A repository the workspace no longer lists is a 404 too. If the page reads without it,
 					// the link was stale, not the workspace private.
-					if (deps.repo !== undefined && (await read(undefined).catch(() => undefined))) {
+					const fallback = deps.repo && (await read(undefined).catch(() => undefined));
+					if (fallback) {
+						if (publishedSources(fallback).length > 1) {
+							throw notFound();
+						}
 						throw redirect({
 							to: "/w/$workspaceSlug",
 							params,
@@ -206,6 +206,42 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 						});
 					}
 					throw redirect({ to: "/login", search: { returnTo: location.href } });
+				}
+				return { status: "error", error };
+			}
+
+			const choices = publishedSources(page);
+			const selector = deps.repo?.find((key) => key.startsWith("source:"));
+			if (selector !== undefined) {
+				if (!choices.some(({ sourceKey }) => selector === `source:${sourceKey}`)) {
+					throw notFound();
+				}
+				return { status: "ready", page };
+			}
+			if (choices.length < 2) {
+				return { status: "ready", page };
+			}
+			if (deps.repo !== undefined && deps.repo.length > 0) {
+				if (publishedSources(page, deps.repo).length !== 1) {
+					throw notFound();
+				}
+				return { status: "ready", page };
+			}
+			if (deps.hasDetail) {
+				throw notFound();
+			}
+			// The unfiltered response lists all repositories but counts only one connection.
+			try {
+				const groups = await Promise.all(
+					choices.map(async (origin) => ({
+						origin,
+						page: await read([`source:${origin.sourceKey}`]),
+					})),
+				);
+				return { status: "ready", page, groups };
+			} catch (error) {
+				if (problemStatusOf(error) === 404) {
+					throw notFound();
 				}
 				return { status: "error", error };
 			}
@@ -229,6 +265,29 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 	component: PublicActivityRoute,
 });
 
+function publicFilters(page: PublicActivity | undefined, repo?: string[]) {
+	const repositories = page?.repositories ?? [];
+	const choices = page ? publishedSources(page) : [];
+	const paths = repo?.filter((key) => !key.startsWith("source:")) ?? [];
+	const selected =
+		choices.length === 1
+			? choices[0]
+			: (choices.find((item) => repo?.includes(`source:${item.sourceKey}`) === true) ??
+				(page && paths.length > 0 ? publishedSources(page, paths)[0] : undefined));
+	return {
+		choices,
+		paths,
+		selected,
+		repositories:
+			selected && choices.length > 1
+				? repositories.filter(
+						({ reference }) =>
+							isAvailableReference(reference) && reference.origin.sourceKey === selected.sourceKey,
+					)
+				: repositories,
+	};
+}
+
 function PublicActivityRoute() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
@@ -246,19 +305,17 @@ function PublicActivityRoute() {
 		load.status === "error" &&
 		problemIsRetryable(load.error) &&
 		(query.isRefetchError || query.isFetching) &&
-		query.isFetchedAfterMount
+		query.isFetchedAfterMount &&
+		query.data !== undefined &&
+		publishedSources(query.data).length <= 1
 			? query.data
 			: undefined;
 	const page = load.status === "ready" ? load.page : retained;
 	const setView = (view: Partial<PublicActivitySearch>) => {
 		void setSearch((previous) => ({ ...previous, ...view }), { replace: true });
 	};
-	const repositories = page?.repositories ?? [];
-	const choices = activitySources(repositories.map((item) => item.reference));
-	const selected =
-		choices.find((item) => search.repo?.includes(`source:${item.sourceKey}`) === true) ??
-		choices[0];
-	const paths = search.repo?.filter((key) => !key.startsWith("source:")) ?? [];
+	const { choices, paths, selected, repositories } = publicFilters(page, search.repo);
+	const groups = load.status === "ready" ? load.groups : undefined;
 	const detailStack = parsePublicActivityStack(search.detail);
 	const stackControls = useDetailStack();
 	const personEntry = detailStack.find(({ target }) => target.kind === "person");
@@ -271,7 +328,7 @@ function PublicActivityRoute() {
 		login,
 		period: periodFromSearch(search),
 		repo: search.repo ?? [],
-		enabled: page !== undefined && login !== undefined,
+		enabled: page !== undefined && groups === undefined && login !== undefined,
 	};
 	const person = usePublicPersonActivity(scope);
 	const workLog = usePublicPersonWork(scope);
@@ -298,18 +355,41 @@ function PublicActivityRoute() {
 				}
 			: person;
 
+	let people: PublicActivityPageProps["people"];
+	if (groups) {
+		people = { status: "grouped", groups };
+	} else if (page) {
+		people = { status: "ready", people: publicPeopleRows(page), stale: false };
+	} else {
+		people = {
+			status: "error",
+			error: load.status === "error" ? load.error : undefined,
+			onRetry: retry,
+			pending: updating,
+		};
+	}
+
 	// Members never reach this page: the guard sends them to their workspace home. A visitor has no
 	// membership to answer the public activity notice with, so the page asks them nothing.
 	return (
 		<ActivityProvider value={selected?.provider}>
 			<PublicActivityPage
-				sourcePicker={
-					<ActivitySourcePicker
-						choices={choices}
-						selected={selected}
-						onChange={(source) => setView({ repo: [`source:${source}`], detail: undefined })}
-					/>
+				toolFilter={
+					choices.length > 1 && (
+						<ActivityToolFilter
+							choices={choices}
+							selected={selected}
+							onChange={(source) =>
+								setView({
+									repo: source === undefined ? undefined : [`source:${source}`],
+									detail: undefined,
+								})
+							}
+						/>
+					)
 				}
+				onReset={() => setView({ repo: undefined, detail: undefined })}
+				filtered={choices.length > 1 && selected !== undefined}
 				workspaceName={page?.workspaceName}
 				viewer={
 					isAuthenticated ? { status: "signed-in" } : { status: "signed-out", onSignIn: openLogin }
@@ -329,15 +409,7 @@ function PublicActivityRoute() {
 								: nonEmpty(repo),
 					})
 				}
-				repositories={
-					choices.length > 1
-						? repositories.filter(
-								(item) =>
-									isAvailableReference(item.reference) &&
-									item.reference.origin.sourceKey === selected?.sourceKey,
-							)
-						: repositories
-				}
+				repositories={repositories}
 				coverage={page?.coverage}
 				updating={updating}
 				refreshError={
@@ -354,16 +426,7 @@ function PublicActivityRoute() {
 					onClose: stackControls.close,
 				}}
 				personActivity={{ person: detailPerson, workLog, categoryWorkLog }}
-				people={
-					page === undefined
-						? {
-								status: "error",
-								error: load.status === "error" ? load.error : undefined,
-								onRetry: retry,
-								pending: updating,
-							}
-						: { status: "ready", people: publicPeopleRows(page), stale: false }
-				}
+				people={people}
 			/>
 		</ActivityProvider>
 	);

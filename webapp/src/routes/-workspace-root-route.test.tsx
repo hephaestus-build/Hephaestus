@@ -229,6 +229,46 @@ function publish(page: Wire<PublicActivity> = publicActivity(), reads: URL[] = [
 	);
 }
 
+function publishTools() {
+	const reads: string[][] = [];
+	const tools = [
+		{ provider: "GITHUB", host: "github.com", sourceKey: "public:GITHUB:github.com" },
+		{ provider: "GITLAB", host: "gitlab.test", sourceKey: "public:GITLAB:gitlab.test" },
+	];
+	const repositories = tools.map((origin) => ({
+		key: "acme/api",
+		reference: exampleWireReference({
+			...origin,
+			kind: "scm.repository",
+			id: "acme/api",
+			path: "acme/api",
+		}),
+	}));
+	server.use(
+		unauthenticatedUser,
+		http.get("*/public/workspaces/:slug/activity", ({ request }) => {
+			const repo = new URL(request.url).searchParams.getAll("repo");
+			reads.push(repo);
+			const origin = tools.find(({ sourceKey }) => repo.includes(`source:${sourceKey}`));
+			const people = origin
+				? [
+						{
+							...person("ada", "Ada Lovelace"),
+							reference: exampleWireReference({
+								...origin,
+								kind: "person",
+								id: "ada",
+								title: "Ada Lovelace",
+							}),
+						},
+					]
+				: [];
+			return HttpResponse.json(publicActivity({ repositories, people }));
+		}),
+	);
+	return reads;
+}
+
 /** The people table's names in the order it shows them. */
 function names(): string[] {
 	return within(screen.getByRole("table", { name: "People" }))
@@ -275,6 +315,49 @@ describe("the address of a workspace", () => {
 		expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/acme");
 	});
+
+	it("shows all published tools without pinning one and scopes each person's links and reads", async () => {
+		const reads = publishTools();
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		const { router } = renderRouteAtWithRouter("/w/acme?range=30d");
+		const links = await screen.findAllByRole("link", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.href).toBe("/w/acme?range=30d");
+		const github = "source:public:GITHUB:github.com";
+		const gitlab = "source:public:GITLAB:gitlab.test";
+		expect(reads).toStrictEqual([[], [github], [gitlab]]);
+		expect(
+			links.map((link) => {
+				assert.instanceOf(link, HTMLAnchorElement);
+				return new URL(link.href).searchParams.getAll("repo");
+			}),
+		).toStrictEqual([[github], [gitlab]]);
+		const link = links[0];
+		assert.isDefined(link);
+		await userEvent.click(link);
+		await waitFor(() => expect(workReads).toHaveLength(1));
+		expect(detailReads[0]?.searchParams.getAll("repo")).toStrictEqual([github]);
+		expect(workReads[0]?.searchParams.getAll("repo")).toStrictEqual([github]);
+	});
+
+	it.each(["detail=person:ada", "repo=acme/api&detail=person:ada"])(
+		"does not choose a tool for an ambiguous public link (%s)",
+		async (search) => {
+			publishTools();
+			const detailReads: URL[] = [];
+			const workReads: URL[] = [];
+			publishPerson(detailReads, workReads);
+			renderRouteAtWithRouter(`/w/acme?${search}`);
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(detailReads).toHaveLength(0);
+			expect(workReads).toHaveLength(0);
+		},
+	);
 
 	it("never retries a removed source against a different public connection", async () => {
 		const reads: URL[] = [];

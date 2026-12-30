@@ -3,6 +3,7 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { PublicActivityPersonDetail, PublicActivityWorkSummary } from "@/api/types.gen";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { activitySources } from "./activity-source";
 import type { PeopleTableState } from "./ActivityPeopleTable";
 
 import {
@@ -141,6 +142,9 @@ function PublicActivityStory({
 	const stack = parsePublicActivityStack(publicActivitySearchSchema.parse(search).detail);
 	const controls = useDetailStack();
 	const login = stack.find(({ target }) => target.kind === "person")?.id ?? "ada";
+	if (args.people.status === "grouped") {
+		return <PublicActivityPage {...args} />;
+	}
 	return (
 		<PublicActivityPage
 			{...args}
@@ -176,6 +180,7 @@ const meta = preview.meta({
 		onOrderChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
+		onReset: fn(),
 		repositories: activity.repositories,
 		coverage: activity.coverage,
 		people: readyPublicPeople(activity),
@@ -305,6 +310,28 @@ export const GitLab = meta.story({
 			canvas.getByText(/This page shows work, reviews and issues in public projects\./u),
 		).toBeVisible();
 		await expect(canvas.getByRole("columnheader", { name: /Work/u })).toBeVisible();
+	},
+});
+
+export const PublishedTools = meta.story({
+	args: {
+		repositories: [...activity.repositories, ...projectActivity.repositories],
+		people: {
+			status: "grouped",
+			groups: [activity, projectActivity].flatMap((page) =>
+				activitySources(page.repositories.map(({ reference }) => reference)).map((origin) => ({
+					origin,
+					page,
+				})),
+			),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 
