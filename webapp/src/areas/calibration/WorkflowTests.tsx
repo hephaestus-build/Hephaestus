@@ -43,6 +43,8 @@ export interface WorkflowTestsProps {
 
 const NOTE = "A test uses the workspace’s AI budget and sends no feedback.";
 
+const NO_REFUSALS: NonNullable<WorkflowTestsProps["refused"]> = [];
+
 /** Every test case of a workflow version, with what each practice found against the expected answer. */
 export function WorkflowTests({
 	state,
@@ -50,7 +52,7 @@ export function WorkflowTests({
 	version,
 	comparing,
 	running,
-	refused = [],
+	refused = NO_REFUSALS,
 	error,
 	addTestCase,
 	onRun,
@@ -85,7 +87,7 @@ export function WorkflowTests({
 					{counts.map(({ reading, count }) => (
 						<li key={reading} className="inline-flex items-center gap-1.5">
 							<span className="font-medium tabular-nums">{count}</span>
-							<StatusBadge def={TEST_READING_DEFS[reading]} />
+							<StatusBadge def={definitionFor(TEST_READING_DEFS, reading)} />
 						</li>
 					))}
 				</ul>

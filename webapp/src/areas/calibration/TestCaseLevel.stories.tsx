@@ -16,6 +16,7 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
+		nested: false,
 		path: { behind: [{ label: "Test cases", depth: 0 }], onClose: fn() },
 		testCase: "Add retry to the sync job #412",
 		practice: "Describe what and why",

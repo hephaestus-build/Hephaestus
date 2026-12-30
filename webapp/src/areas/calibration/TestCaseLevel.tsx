@@ -51,6 +51,8 @@ function Side({ title, side }: { title: string; side?: TestSide }) {
 	);
 }
 
+const NONE: readonly string[] = [];
+
 /** One test case for one practice: the expected answer with its reason, and what each version found. */
 export function TestCaseLevel({
 	nested,
@@ -58,7 +60,7 @@ export function TestCaseLevel({
 	testCase,
 	practice,
 	description,
-	limitations = [],
+	limitations = NONE,
 	form,
 	formKey,
 	version,
@@ -80,7 +82,7 @@ export function TestCaseLevel({
 					</span>
 				}
 			/>
-			<DrawerBody className="flex flex-col gap-8 pt-2 text-sm">
+			<DrawerBody className="flex flex-col gap-8 pt-2">
 				<Section level={3} size="lg" title="Expected answer">
 					<ExpectedAnswerForm key={formKey} {...form} />
 				</Section>
