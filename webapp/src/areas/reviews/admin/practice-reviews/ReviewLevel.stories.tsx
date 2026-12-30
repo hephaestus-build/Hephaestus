@@ -1131,8 +1131,10 @@ export const WithFailureMessage = meta.story({
 	play: async ({ userEvent, args }) => {
 		const panel = within(await settledDrawerPanel());
 		const row = practiceRow(panel, firstPractice.practiceName);
-		await expect(row).toHaveTextContent(
-			"The workflow gave no result for this practice · workflow.ts:4:7",
+		await waitFor(async () =>
+			expect(row).toHaveTextContent(
+				"The workflow gave no result for this practice · workflow.ts:4:7",
+			),
 		);
 		await userEvent.click(
 			within(row).getByRole("link", { name: `Show call for ${firstPractice.practiceName}` }),
@@ -1157,7 +1159,9 @@ export const MessageNoLongerStored = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		const row = practiceRow(panel, firstPractice.practiceName);
-		await expect(row).toHaveTextContent("The details of this call are no longer available.");
+		await waitFor(async () =>
+			expect(row).toHaveTextContent("The details of this call are no longer available."),
+		);
 		await expect(row).not.toHaveTextContent("workflow.ts");
 		await userEvent.click(
 			within(row).getByRole("link", { name: `Show call for ${firstPractice.practiceName}` }),
@@ -1180,7 +1184,9 @@ export const HiddenFailure = meta.story({
 	},
 	play: async () => {
 		const row = practiceRow(within(await settledDrawerPanel()), firstPractice.practiceName);
-		await expect(row).toHaveTextContent("You do not have access to the details of this call.");
+		await waitFor(async () =>
+			expect(row).toHaveTextContent("You do not have access to the details of this call."),
+		);
 		await expect(row).not.toHaveTextContent("workflow.ts");
 	},
 });
@@ -1202,7 +1208,9 @@ export const MoreThanTwentyFailures = meta.story({
 	play: async ({ userEvent }) => {
 		const panel = within(await settledDrawerPanel());
 		const row = practiceRow(panel, firstPractice.practiceName);
-		await expect(row).toHaveTextContent("Showing the 20 most recent of 21 failed calls.");
+		await waitFor(async () =>
+			expect(row).toHaveTextContent("Showing the 20 most recent of 21 failed calls."),
+		);
 		await expect(within(row).getAllByRole("link", { name: /Show call/u })).toHaveLength(20);
 		await userEvent.click(
 			within(row).getByRole("link", { name: `Show call 20 for ${firstPractice.practiceName}` }),

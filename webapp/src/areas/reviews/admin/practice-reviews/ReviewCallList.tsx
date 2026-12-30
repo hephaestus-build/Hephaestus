@@ -1,9 +1,10 @@
 import { useState } from "react";
-import type { ReviewCall, ReviewCallDetail as CallDetail } from "@/api/types.gen";
+import type { ReviewPractice, ReviewCall, ReviewCallDetail as CallDetail } from "@/api/types.gen";
 import {
 	REVIEW_CALL_KIND_LABELS,
 	REVIEW_CALL_EFFORT_LABELS,
 	callContentMessage,
+	callFailureText,
 	reviewCallReason,
 	REVIEW_CALL_MODEL_LABELS,
 	REVIEW_CALL_STATE_DEFS,
@@ -14,11 +15,14 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { asDate, durationBetween } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { countOf } from "./lineage-chain";
 import { callAnchor, callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
 import { ReviewCallDetail } from "./ReviewCallDetail";
+import type { ReviewPracticeListProps } from "./ReviewPracticeList";
 
 const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
@@ -179,5 +183,55 @@ function CallTimes({
 				</span>
 			)}
 		</>
+	);
+}
+
+/** The practice can keep a link after the journal discards the workflow's words. */
+export function FailedCallList({
+	practice,
+	callLinks,
+}: {
+	practice: ReviewPractice;
+	callLinks?: ReviewPracticeListProps["callLinks"];
+}) {
+	const { failures } = practice;
+	if (!failures) {
+		return null;
+	}
+	return (
+		<div className="space-y-1 wrap-anywhere">
+			{failures.total > failures.steps.length && (
+				<p className="text-xs text-muted-foreground">
+					Showing the {formatNumber(failures.steps.length)} most recent of{" "}
+					{formatNumber(failures.total)} failed calls.
+				</p>
+			)}
+			{failures.steps.map((step, index) => {
+				const unavailable = callContentMessage(step.contentState);
+				return (
+					<p key={step.id}>
+						{step.itemCount > 1 && <>{formatNumber(step.itemCount)} items · </>}
+						{callFailureText(step)}{" "}
+						{unavailable !== undefined && (
+							<span className="text-muted-foreground">{unavailable} </span>
+						)}
+						{callLinks && callLinks.calls.some((call) => call.id === step.id) && (
+							<InlineLink
+								target="_self"
+								href={`#${callAnchor(step.id)}`}
+								tone="action"
+								onClick={(event) => {
+									event.preventDefault();
+									callLinks.show(step.id);
+								}}
+							>
+								Show call{failures.steps.length > 1 ? ` ${index + 1}` : ""}
+								<span className="sr-only"> for {practice.practiceName}</span>
+							</InlineLink>
+						)}
+					</p>
+				);
+			})}
+		</div>
 	);
 }

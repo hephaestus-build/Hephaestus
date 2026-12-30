@@ -1,4 +1,6 @@
+import { lazy, Suspense } from "react";
 import type {
+	ReviewCall,
 	ReviewDetail,
 	ReviewPractice,
 	ReviewTrace,
@@ -6,7 +8,6 @@ import type {
 } from "@/api/types.gen";
 import { PlannedPracticeList } from "@/areas/reviews/practice-trace/PlannedPracticeList";
 import { DELIVERY_STATE_DEFS } from "@/areas/reviews/vocabulary/delivery-state-defs";
-import { callContentMessage, callFailureText } from "@/areas/reviews/vocabulary/review-call-defs";
 import {
 	WITHHELD_CONTENT,
 	withheldContentWords,
@@ -23,7 +24,6 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
-import { callAnchor } from "./review-calls";
 
 import { feedbackLevel, practiceLevel, resultLevel } from "./review-levels";
 import {
@@ -41,7 +41,7 @@ export interface ReviewPracticeListProps {
 	/** What each observation says and the feedback that rests on it. The list stands without it. */
 	trace?: PanelState<{ trace: ReviewTrace }>;
 	/** Only calls in the visible journal have a target. */
-	callLinks?: ReadonlyMap<string, () => void>;
+	callLinks?: { calls: readonly ReviewCall[]; show: (id: string) => void };
 }
 
 /** Every planned practice of a review, with its observation or why there is none, and its feedback. */
@@ -162,54 +162,22 @@ function PracticeDetail({
 	);
 }
 
-/** The practice can keep a link after the journal discards the workflow's words. */
-export function FailedCalls({
-	practice,
-	callLinks,
-}: {
+const LazyFailedCalls = lazy(async () => {
+	const { FailedCallList } = await import("./ReviewCallList");
+	return { default: FailedCallList };
+});
+
+export function FailedCalls(props: {
 	practice: ReviewPractice;
 	callLinks?: ReviewPracticeListProps["callLinks"];
 }) {
-	const { failures } = practice;
-	if (!failures) {
+	if (!props.practice.failures) {
 		return null;
 	}
 	return (
-		<div className="space-y-1 wrap-anywhere">
-			{failures.total > failures.steps.length && (
-				<p className="text-xs text-muted-foreground">
-					Showing the {formatNumber(failures.steps.length)} most recent of{" "}
-					{formatNumber(failures.total)} failed calls.
-				</p>
-			)}
-			{failures.steps.map((step, index) => {
-				const unavailable = callContentMessage(step.contentState);
-				const showCall = callLinks?.get(step.id);
-				return (
-					<p key={step.id}>
-						{step.itemCount > 1 && <>{formatNumber(step.itemCount)} items · </>}
-						{callFailureText(step)}{" "}
-						{unavailable !== undefined && (
-							<span className="text-muted-foreground">{unavailable} </span>
-						)}
-						{showCall && (
-							<InlineLink
-								target="_self"
-								href={`#${callAnchor(step.id)}`}
-								tone="action"
-								onClick={(event) => {
-									event.preventDefault();
-									showCall();
-								}}
-							>
-								Show call{failures.steps.length > 1 ? ` ${index + 1}` : ""}
-								<span className="sr-only"> for {practice.practiceName}</span>
-							</InlineLink>
-						)}
-					</p>
-				);
-			})}
-		</div>
+		<Suspense fallback={null}>
+			<LazyFailedCalls {...props} />
+		</Suspense>
 	);
 }
 

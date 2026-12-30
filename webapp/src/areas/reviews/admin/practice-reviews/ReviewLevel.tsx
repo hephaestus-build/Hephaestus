@@ -210,24 +210,22 @@ export function ReviewLevel({
 	const [reveal, setReveal] = useState<ReviewCallsProps["reveal"]>();
 	const callLinks =
 		calls?.status === "ready"
-			? new Map(
-					calls.journal.calls.map(({ id }) => [
-						id,
-						() => {
-							setCallsOpen(true);
-							// The folded list can still be loading when the reader follows the link.
-							setReveal({
-								id,
-								onMount: (row) => {
-									if (row) {
-										window.location.replace(`#${row.id}`);
-									}
-								},
-							});
-							callDetail?.onSelect(id);
-						},
-					]),
-				)
+			? {
+					calls: calls.journal.calls,
+					show(id: string) {
+						setCallsOpen(true);
+						// The folded list can still be loading when the reader follows the link.
+						setReveal({
+							id,
+							onMount: (row) => {
+								if (row) {
+									window.location.replace(`#${row.id}`);
+								}
+							},
+						});
+						callDetail?.onSelect(id);
+					},
+				}
 			: undefined;
 	const header = (
 		<ReviewLevelHeader
