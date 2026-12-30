@@ -34,7 +34,7 @@ class WorkActivityTest {
     private static final Instant TO = Instant.parse("2026-12-28T00:00:00Z");
     private static final LocalDate START = LocalDate.parse("2026-12-21");
     private static final LocalDate END = LocalDate.parse("2026-12-28");
-    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null, null);
+    private static final WorkActivity.Filter EVERYTHING = new WorkActivity.Filter(null, null);
 
     private final PersonKeys keys = mock();
     private final WorkTypes types = mock();
@@ -72,8 +72,7 @@ class WorkActivityTest {
                 null,
                 Long.valueOf(origin.sourceKey()),
                 origin.provider());
-        return new WorkActivityReader.Event(
-                ref, origin, "place-" + origin.sourceKey(), actor, "DID", Instant.parse(at));
+        return new WorkActivityReader.Event(ref, origin, actor, "DID", Instant.parse(at));
     }
 
     private static List<Long> items(List<Row> rows) {
@@ -94,7 +93,7 @@ class WorkActivityTest {
 
         // A question about one tool has no gap in another one.
         var pulls = Set.of(new WorkTypes.Type(IntegrationKind.GITHUB, new ItemKind("scm.pull_request")));
-        assertThat(read(new WorkActivity.Filter(pulls, null, null), chat, code).incomplete())
+        assertThat(read(new WorkActivity.Filter(pulls, null), chat, code).incomplete())
                 .isEmpty();
     }
 
@@ -111,7 +110,7 @@ class WorkActivityTest {
     }
 
     @Test
-    void shouldCountEachItemOnceAndKeepAPlaceThatWentQuiet() {
+    void shouldCountEachItemOnceAndKeepAToolThatWentQuiet() {
         var ada = person("ada", false, null);
         var machine = person("machine", true, null);
         var rows = read(
@@ -128,12 +127,12 @@ class WorkActivityTest {
                                 IntegrationKind.GITHUB, List.of(event(CODE, 7, ada, "2026-12-20T23:59:59Z")), Set.of()))
                 .rows();
 
-        assertThat(WorkActivity.groups(rows, List.of("place"), START, END, true))
-                .extracting(group -> group.by().get("place"), Group::count, Group::before)
-                .containsExactly(tuple("place-3", 2, 0), tuple("place-4", 0, 1));
-        assertThat(WorkActivity.groups(rows, List.of("place"), START, END, true))
+        assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
+                .extracting(group -> group.by().get("type"), Group::count, Group::before)
+                .containsExactly(tuple("SLACK:chat.thread", 2, 0), tuple("GITHUB:scm.pull_request", 0, 1));
+        assertThat(WorkActivity.groups(rows, List.of("type"), START, END, true))
                 .extracting(Group::at)
-                // A quiet place keeps the time of its last activity.
+                // A quiet tool keeps the time of its last activity.
                 .containsExactly(Instant.parse("2026-12-27T23:59:59Z"), Instant.parse("2026-12-20T23:59:59Z"));
         assertThat(WorkActivity.groups(rows, List.of("person"), START, END, false))
                 .extracting(group -> group.by().get("person"), Group::count, Group::automated)

@@ -271,7 +271,6 @@ class OutlineWorkReader
                         .map(row -> new Event(
                                 access.item(row),
                                 access.origin(),
-                                PlaceReader.key(IntegrationKind.OUTLINE, "collection", row.registration()),
                                 person(access, row, accounts),
                                 row.kind(),
                                 row.occurred()))

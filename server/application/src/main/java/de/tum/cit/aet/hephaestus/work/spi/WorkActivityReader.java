@@ -36,12 +36,10 @@ public interface WorkActivityReader {
     /**
      * The latest event of one kind, by one person, on one item and UTC day.
      *
-     * @param place the key of the place that holds the item, as the list of places gives it
      * @param actor null if the tool does not say who did it
      * @param kind the code of the tool's {@link ActivityWord}
      */
-    record Event(
-            ItemRef item, Origin origin, String place, PlaceReader.@Nullable Person actor, String kind, Instant at) {
+    record Event(ItemRef item, Origin origin, PlaceReader.@Nullable Person actor, String kind, Instant at) {
         public LocalDate day() {
             return LocalDate.ofInstant(at, ZoneOffset.UTC);
         }

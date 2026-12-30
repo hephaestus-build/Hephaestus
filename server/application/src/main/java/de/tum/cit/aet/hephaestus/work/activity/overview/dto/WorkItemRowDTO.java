@@ -17,33 +17,14 @@ public record WorkItemRowDTO(
 
         ProviderReference.@NonNull Visible reference,
 
-        @Nullable @Schema(description = "Key of the place that holds the item, as the list of places gives it")
-        String placeKey,
-
         @Nullable @Schema(description = "The one status of the item, as its tool lists it; absent if its type has none")
         String status,
-
-        @NonNull List<WorkLabelDTO> labels,
-
-        @Nullable @Schema(description = "Absent if the tool did not report a count")
-        Integer commentCount,
-
-        @Nullable String sourceBranch,
-
-        @Nullable String targetBranch,
-
-        @Nullable @Schema(description = "Title of the milestone")
-        String milestone,
 
         @NonNull
         @Schema(description = "The author, assignees and requested reviewers. A person you cannot see is left out")
         List<WorkPersonDTO> people,
 
         @Nullable Instant openedAt,
-
-        @Nullable Instant closedAt,
-
-        @Nullable Instant mergedAt,
 
         @Nullable
         @Schema(
@@ -57,34 +38,14 @@ public record WorkItemRowDTO(
         @Nullable
         @Schema(
                 description =
-                        "When the reader's own review was requested; absent if it is not, or if no time is stored."
-                                + " The time of a request to somebody else is only in the item")
-        Instant reviewRequestedAt) {
+                        "Since when the item waits for the reader; absent if it does not, or if that is not known."
+                                + " In GitHub and GitLab: when the reader's own review was requested, while it is open."
+                                + " That it waits for somebody else is only in the item")
+        Instant waitingSince) {
     /** The same row in a list of activity, with the latest event that the question selects. */
     public WorkItemRowDTO withLast(Instant at, String event) {
-        return new WorkItemRowDTO(
-                id,
-                type,
-                reference,
-                placeKey,
-                status,
-                labels,
-                commentCount,
-                sourceBranch,
-                targetBranch,
-                milestone,
-                people,
-                openedAt,
-                closedAt,
-                mergedAt,
-                at,
-                event,
-                reviewRequestedAt);
+        return new WorkItemRowDTO(id, type, reference, status, people, openedAt, at, event, waitingSince);
     }
-
-    @Schema(name = "WorkLabel")
-    public record WorkLabelDTO(
-            @NonNull String name, @Nullable String color) {}
 
     @Schema(name = "WorkPerson")
     public record WorkPersonDTO(

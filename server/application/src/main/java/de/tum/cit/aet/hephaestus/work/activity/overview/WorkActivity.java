@@ -49,9 +49,7 @@ class WorkActivity {
      * @param people keys of people
      */
     record Filter(
-            @Nullable Set<WorkTypes.Type> types,
-            @Nullable Set<String> places,
-            @Nullable Set<String> people) {}
+            @Nullable Set<WorkTypes.Type> types, @Nullable Set<String> people) {}
 
     /** @param person null if the tool does not say who did it */
     record Row(Event event, String type, @Nullable String person) {
@@ -63,7 +61,6 @@ class WorkActivity {
         String value(String key) {
             return switch (key) {
                 case "type" -> type;
-                case "place" -> event.place();
                 case "person" -> person;
                 case "day" -> event.day().toString();
                 case "week" -> monday(event.day()).toString();
@@ -132,7 +129,6 @@ class WorkActivity {
             if (actor != null && person == null) continue;
             var code = event.origin().provider() + ":" + event.item().kind().value();
             if ((codes != null && !codes.contains(code))
-                    || (filter.places() != null && !filter.places().contains(event.place()))
                     || (filter.people() != null && !filter.people().contains(person))) continue;
             rows.add(new Row(event, types.key(code), person));
         }

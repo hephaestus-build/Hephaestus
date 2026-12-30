@@ -56,7 +56,6 @@ class ScmWorkActivity implements WorkActivityReader {
                             return new Event(
                                     item.ref(),
                                     item.origin(),
-                                    item.place(),
                                     Objects.requireNonNull(people.get(day.getConnectionId()))
                                             .get(day.getActorId()),
                                     ActivityKind.of(day.getEventType())

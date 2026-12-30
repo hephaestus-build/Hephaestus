@@ -20,9 +20,9 @@ class WorkItemQueryTest {
 
     @Test
     void shouldGiveOneTextToOneQuestionThatTheListTakesUnchanged() {
-        var asked = query("type=slack.thread&type=github.pull_request&of=items&place=a%2Eb&by=type");
+        var asked = query("type=slack.thread&type=github.pull_request&of=items&person=a%2Eb&by=type");
 
-        assertThat(asked.text()).isEqualTo("place=a%252Eb&type=github.pull_request&type=slack.thread");
+        assertThat(asked.text()).isEqualTo("person=a%252Eb&type=github.pull_request&type=slack.thread");
         assertThat(query("type=github.pull_request&type=slack.thread&type=slack.thread")
                         .text())
                 .isEqualTo("type=github.pull_request&type=slack.thread");
@@ -35,6 +35,7 @@ class WorkItemQueryTest {
     @ValueSource(
             strings = {
                 "owner=1",
+                "place=github.repository.1",
                 "of=activity&from=2026-12-01&to=2026-12-08&tool=",
                 "q=route",
                 "team=7",

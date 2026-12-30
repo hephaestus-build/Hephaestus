@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.PersonRefDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.WorkLabelDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO.WorkPersonDTO;
 import de.tum.cit.aet.hephaestus.work.people.PersonKeys;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -67,7 +66,6 @@ class WorkItemRows {
     private static final Pattern ACCOUNT = Pattern.compile("(?:github|gitlab)[.]account[.]([1-9][0-9]{0,17})");
     private static final String PULL = "'" + ScmItemEvents.PULL_REQUEST.value() + "'";
     private static final String ISSUE = "'" + ScmItemEvents.ISSUE.value() + "'";
-    private static final String PLACE = "(lower(provider.type)||'.repository.'||r.id)";
     private static final String LAST = "coalesce(w.updated_at,w.created_at)";
     private static final String OPEN = "w.state='OPEN' AND NOT coalesce(w.is_draft,false)";
     private static final String MERGED = "(w.state='MERGED' OR coalesce(w.is_merged,false))";
@@ -146,7 +144,7 @@ class WorkItemRows {
 
     private static final Map<Feature, String> KINDS =
             Map.of(Feature.ISSUES, ScmItemEvents.ISSUE.value(), Feature.CHANGES, ScmItemEvents.PULL_REQUEST.value());
-    private static final Map<String, String> GROUP = Map.of("type", TYPE, "status", STATUS, "place", PLACE);
+    private static final Map<String, String> GROUP = Map.of("type", TYPE, "status", STATUS);
 
     private final RepositoryReadAccess access;
     private final ScmItemReferences references;
@@ -161,7 +159,6 @@ class WorkItemRows {
      * A question with its keys resolved for one reader.
      *
      * @param types the asked types as {@link WorkTypes.Type#code()}; null if no type was asked
-     * @param places the keys of the asked places and the places inside them; null if no place was asked
      * @param persons the keys of the asked people; null if no person was asked
      * @param users the stored accounts behind {@code persons}, resolved with the rows; null before that
      * @param from the start of the period, included; null if the question has no period
@@ -172,7 +169,6 @@ class WorkItemRows {
     record Filter(
             WorkItemQuery query,
             @Nullable Set<String> types,
-            @Nullable Set<String> places,
             @Nullable Set<String> persons,
             @Nullable Set<Long> users,
             @Nullable Instant from,
@@ -180,14 +176,14 @@ class WorkItemRows {
             boolean personal,
             boolean changes) {
         private static final Filter ALL =
-                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, null, false, false);
+                new Filter(new WorkItemQuery(new TreeMap<>()), null, null, null, null, null, false, false);
 
         Filter with(WorkItemQuery other) {
-            return new Filter(other, types, places, persons, users, from, to, personal, changes);
+            return new Filter(other, types, persons, users, from, to, personal, changes);
         }
 
         Filter with(Set<Long> resolved) {
-            return new Filter(query, types, places, persons, resolved, from, to, personal, changes);
+            return new Filter(query, types, persons, resolved, from, to, personal, changes);
         }
     }
 
@@ -216,7 +212,7 @@ class WorkItemRows {
 
     record Stored(long connectionId, long workId) {}
 
-    record Located(ItemRef ref, ProviderReference.Origin origin, String place) {}
+    record Located(ItemRef ref, ProviderReference.Origin origin) {}
 
     /** @param total null if the reader may read no repository with the asked kind of work: that is not zero */
     record Counted(@Nullable Integer total, @Nullable Integer before, List<Group> groups, boolean more) {}
@@ -229,22 +225,17 @@ class WorkItemRows {
             @Nullable Long upper) {}
 
     private static final String ROW =
-            "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool," + PLACE
-                    + "," + STATUS + """
-            ,w.issue_type='PULL_REQUEST',w.comments_count,
-            CASE WHEN readable.files=1 THEN w.head_ref_name END,CASE WHEN readable.files=1 THEN w.base_ref_name END,
-            w.created_at,w.closed_at,w.merged_at,""" + LAST + """
-            ,w.author_id,
-            (SELECT ms.title FROM milestone ms WHERE ms.id=w.milestone_id AND ms.provider_id=w.provider_id
-                AND NOT ms.authored_text_erased)\s""";
+            "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool," + STATUS + """
+            ,w.created_at,""" + LAST + """
+            ,w.author_id\s""";
 
     @Transactional(propagation = Propagation.MANDATORY)
-    Admitted admit(long workspaceId, long accountId) {
+    public Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
     }
 
     /** The rows of these items that the reader may open, by item. */
-    Map<Long, WorkItemRowDTO> rows(long workspaceId, long accountId, Collection<Long> itemIds) {
+    public Map<Long, WorkItemRowDTO> rows(long workspaceId, long accountId, Collection<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
         var reader = admit(workspaceId, accountId);
         var statement = new Statement(reader, Filter.ALL);
@@ -260,7 +251,7 @@ class WorkItemRows {
      * Where stored work is, for the work that the list would show this reader. An event belongs to the connection that
      * recorded it, and it is there only if that connection gives the reader the work. The item is the one of the list.
      */
-    Map<Stored, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
+    public Map<Stored, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
         var reader = admit(workspaceId, accountId);
         var statement = new Statement(reader, Filter.ALL, false);
         statement.numbers.put("works", workIds.toArray(Long[]::new));
@@ -269,8 +260,8 @@ class WorkItemRows {
         for (var row : statement
                 .query(
                         session(),
-                        "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool," + PLACE
-                                + ",provider.server_url " + statement.text("")
+                        "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,"
+                                + "provider.server_url " + statement.text("")
                                 + " AND w.id=ANY(CAST(:works AS bigint[])) ORDER BY i.id")
                 .getResultList()) {
             var ref = ref(workspaceId, row);
@@ -280,8 +271,7 @@ class WorkItemRows {
                     new Located(
                             ref,
                             ProviderReference.Origin.connection(
-                                    number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[7]),
-                            (String) row[6]));
+                                    number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6])));
         }
         var result = new HashMap<Stored, Located>();
         for (var stored : admitted) result.put(stored, Objects.requireNonNull(first.get(stored.workId())));
@@ -312,7 +302,7 @@ class WorkItemRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    Listed page(Admitted reader, Filter filter, boolean oldestFirst, @Nullable TimeIdCursor after, int size) {
+    public Listed page(Admitted reader, Filter filter, boolean oldestFirst, @Nullable TimeIdCursor after, int size) {
         var statement = new Statement(reader, resolved(reader, filter));
         var sql = new StringBuilder(ROW).append(statement.text(""));
         if (after != null) {
@@ -347,7 +337,7 @@ class WorkItemRows {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    Counted counts(Admitted reader, Filter asked, @Nullable Filter before, List<String> by) {
+    public Counted counts(Admitted reader, Filter asked, @Nullable Filter before, List<String> by) {
         var filter = resolved(reader, asked);
         // Both periods ask for the same people.
         var previous = before == null || filter.users() == null ? before : before.with(filter.users());
@@ -471,7 +461,7 @@ class WorkItemRows {
     }
 
     /** @param by keys of {@link #GROUP}; the question holds the measure */
-    List<Measured> durations(long workspaceId, long accountId, Filter filter, List<String> by) {
+    public List<Measured> durations(long workspaceId, long accountId, Filter filter, List<String> by) {
         var reader = admit(workspaceId, accountId);
         var statement = new Statement(reader, filter);
         if (!statement.offered(session())) return List.of();
@@ -514,7 +504,7 @@ class WorkItemRows {
         var all = Filter.ALL;
         return new Statement(
                         admit(workspaceId, accountId),
-                        new Filter(all.query(), Set.of(type), null, null, null, null, null, false, false))
+                        new Filter(all.query(), Set.of(type), null, null, null, null, false, false))
                 .offered(session());
     }
 
@@ -537,7 +527,7 @@ class WorkItemRows {
         };
     }
 
-    /** The reader, then everybody by their latest work. The number of a person never decides their place. */
+    /** The reader, then everybody by their latest work. The number of a person never decides their position. */
     private static Comparator<Group> readerFirst(long accountId) {
         String self = PersonKeys.ofMember(accountId);
         return Comparator.comparing((Group group) -> !self.equals(group.by().get("person")))
@@ -579,21 +569,9 @@ class WorkItemRows {
             refs.add(ref(workspaceId, row));
             connections.put(number(row[0]), number(row[4]));
             var named = users.computeIfAbsent(number(row[4]), ignored -> new HashSet<>());
-            if (row[16] != null) named.add(number(row[16]));
+            if (row[9] != null) named.add(number(row[9]));
         }
         var items = ids.toArray(Long[]::new);
-        var labels = new HashMap<Long, List<WorkLabelDTO>>();
-        for (var row : session()
-                .createNativeQuery("""
-                    SELECT i.id,l.name,l.color FROM item i JOIN issue w ON w.id=i.source_id
-                    JOIN issue_label il ON il.issue_id=w.id JOIN label l ON l.id=il.label_id AND l.provider_id=w.provider_id
-                    WHERE i.workspace_id=:workspaceId AND i.id=ANY(CAST(:items AS bigint[])) ORDER BY l.name,l.id
-                    """, Object[].class)
-                .setParameter("workspaceId", workspaceId)
-                .setParameter("items", items, Long[].class)
-                .getResultList())
-            labels.computeIfAbsent(number(row[0]), ignored -> new ArrayList<>())
-                    .add(new WorkLabelDTO((String) row[1], (String) row[2]));
         // ADR 0202 rule 3: how long a review is asked for is told to the person who is asked, and to nobody about them.
         record Standing(long user, String role, @Nullable Instant asked) {}
         var standing = new HashMap<Long, List<Standing>>();
@@ -627,7 +605,7 @@ class WorkItemRows {
                 throw new IllegalStateException("A listed work item has no reference");
             var people = peopleByConnection.getOrDefault(number(row[4]), Map.of());
             var named = new ArrayList<WorkPersonDTO>();
-            if (row[16] != null) person(number(row[16]), "author", people, personKeys, named);
+            if (row[9] != null) person(number(row[9]), "author", people, personKeys, named);
             Instant asked = null;
             for (var entry : standing.getOrDefault(id, List.of())) {
                 person(entry.user(), entry.role(), people, personKeys, named);
@@ -635,23 +613,14 @@ class WorkItemRows {
                 if (account != null && Objects.equals(account.accountId(), reader.accountId()))
                     asked = earlier(asked, entry.asked());
             }
-            boolean change = Boolean.TRUE.equals(row[8]);
             result.add(new WorkItemRowDTO(
                     Long.toString(id),
                     types.key((String) row[5], (String) row[1]),
                     reference.withItemId(Long.toString(id)),
                     (String) row[6],
-                    (String) row[7],
-                    labels.getOrDefault(id, List.of()),
-                    row[9] == null ? null : number(row[9]).intValue(),
-                    change ? (String) row[10] : null,
-                    change ? (String) row[11] : null,
-                    (String) row[17],
                     named,
-                    Objects.requireNonNull(instant(row[12])),
-                    instant(row[13]),
-                    instant(row[14]),
-                    instant(row[15]),
+                    Objects.requireNonNull(instant(row[7])),
+                    instant(row[8]),
                     null,
                     asked));
         }
@@ -799,10 +768,6 @@ class WorkItemRows {
                 text.append(" AND ").append(STATUS).append("=ANY(CAST(:statuses AS text[]))");
                 words.put("statuses", statuses.toArray(String[]::new));
             }
-            if (filter.places() != null) {
-                text.append(" AND ").append(PLACE).append("=ANY(CAST(:places AS text[]))");
-                words.put("places", filter.places().toArray(String[]::new));
-            }
             if (filter.persons() != null) {
                 var resolved = Objects.requireNonNull(filter.users());
                 String users = "=ANY(CAST(:persons AS bigint[]))";
@@ -912,7 +877,6 @@ class WorkItemRows {
                     + " JOIN identity_provider_view provider ON provider.id=r.provider_id"
                     + " WHERE (CAST(:types AS text[]) IS NULL OR (provider.type||':'||readable.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (NOT :changes OR readable.kind=" + PULL + ")"
-                    + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND EXISTS (SELECT 1 FROM " + ScmItemQueryRepository.ACTIVE_MONITORS
                     + " monitor WHERE monitor.workspace_id=:workspaceId"
                     + " AND monitor.connection_id=readable.connection_id AND monitor.provider_id=r.provider_id"
@@ -921,7 +885,6 @@ class WorkItemRows {
                     .setParameter("workspaceId", values.get("workspaceId"))
                     .setParameter("changes", changes)
                     .setParameter("types", words.get("types"), String[].class)
-                    .setParameter("places", words.get("places"), String[].class)
                     .setParameter("kinds", words.get("kinds"), String[].class);
             for (var name : List.of("connections", "repositories", "files"))
                 asked.setParameter(name, numbers.get(name), Long[].class);

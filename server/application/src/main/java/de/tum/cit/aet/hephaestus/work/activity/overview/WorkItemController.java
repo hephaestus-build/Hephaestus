@@ -63,9 +63,6 @@ public class WorkItemController {
                                             "Each item has exactly one. `open` is open work that waits for nothing known"))
             List<String> status,
 
-            @Nullable @Schema(description = "Keys of places; each includes the places inside it")
-            List<String> place,
-
             @Nullable @Schema(description = "Keys of people, or `me`")
             List<String> person,
 
@@ -98,7 +95,7 @@ public class WorkItemController {
             operationId = "listWorkItems",
             summary = "List the work that a query selects and that you can open in its tool",
             description =
-                    "It needs a tool, a type, a status, a person or a place. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
+                    "It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.")
     public CursorPageDTO<WorkItemRowDTO> listWorkItems(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,
@@ -133,7 +130,7 @@ public class WorkItemController {
                     @Nullable
                     @Parameter(
                             description =
-                                    "One or two of type, status, place, person, stage, day, week. Activity has no status and no stage")
+                                    "One or two of type, status, person, stage, day, week. Activity has no status and no stage")
                     List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.counts(
@@ -152,8 +149,7 @@ public class WorkItemController {
     public WorkDurationsDTO getWorkDurations(
             WorkspaceContext workspace,
             @ParameterObject WorkItemQueryParams keys,
-            @RequestParam(required = false) @Nullable @Parameter(description = "One or two of type, place")
-                    List<String> by,
+            @RequestParam(required = false) @Nullable @Parameter(description = "Only type") List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.durations(
                 workspace.id(),

@@ -25,7 +25,7 @@ public record WorkCountsDTO(
         @Nullable
         @Schema(
                 description =
-                        "Absent if the query names not exactly one type, if you can read no place with this work, or if its tool did not answer in full. That is not zero")
+                        "Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero")
         WorkCountDTO total,
 
         @NonNull @Schema(description = "One entry for each value of the keys in `by`; empty without `by`")

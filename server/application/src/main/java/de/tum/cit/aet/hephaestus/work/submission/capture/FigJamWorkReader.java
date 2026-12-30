@@ -146,7 +146,6 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
         if (sender.isEmpty()) return Found.NOTHING;
         var person = new PlaceReader.Person(
                 PlaceReader.key(IntegrationKind.FIGMA, "account", sender.get().id()), sender.get(), false, accountId);
-        var place = PlaceReader.key(IntegrationKind.FIGMA, "connection", ORIGIN.sourceKey());
         var window = new CapturedWorkRepository.Window(from, to, to, Long.MAX_VALUE, Integer.MAX_VALUE, true);
         return new Found(
                 captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
@@ -159,7 +158,6 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                                         null,
                                         null),
                                 ORIGIN,
-                                place,
                                 person,
                                 SUBMITTED,
                                 row.capturedAt()))

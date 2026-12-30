@@ -270,10 +270,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var happened = reader.activity(space, mine, range.from(), range.to());
         assertThat(happened.incomplete()).isEmpty();
         assertThat(happened.events())
-                .allSatisfy(event -> {
-                    assertThat(event.item()).isEqualTo(item);
-                    assertThat(event.place()).isEqualTo("outline.collection." + place.getId());
-                })
+                .allSatisfy(event -> assertThat(event.item()).isEqualTo(item))
                 .extracting(
                         event -> event.actor() == null ? null : event.actor().accountId(), event -> event.kind())
                 // Outline does not say who clicked Publish, so a publication names nobody.

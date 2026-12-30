@@ -115,7 +115,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo("open")
                 .jsonPath("$.nextCursor")
                 .doesNotExist();
-        get(workspace, "/counts?type=github.pull_request&by=place")
+        get(workspace, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -123,14 +123,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(1)
                 .jsonPath("$.groups.length()")
                 .isEqualTo(1)
-                .jsonPath("$.groups[0].by.place")
-                .isEqualTo("github.repository." + open.getId())
+                .jsonPath("$.groups[0].by.type")
+                .isEqualTo("github.pull_request")
                 .jsonPath("$.groups[0].count")
                 .isEqualTo(1)
                 .jsonPath("$.groups[0].latest[0].id")
                 .isEqualTo(shown);
         // Without one type there is no number, as different types are never added up.
-        get(workspace, "/counts?by=place")
+        get(workspace, "/counts?by=person")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -162,10 +162,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(workspace, "/items?place=github.repository." + closed.getId())
-                .expectBody()
-                .jsonPath("$.content[0]")
-                .doesNotExist();
 
         get(other, "/items?type=github.pull_request")
                 .expectStatus()
@@ -173,7 +169,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(other, "/counts?type=github.pull_request&by=place")
+        get(other, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -186,6 +182,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "/items",
                 "/items?type=github.commit",
                 "/items?tool=unknown",
+                "/items?type=github.pull_request&place=github.repository.1",
+                "/counts?type=github.pull_request&by=place",
                 "/items?tool=gitlab&type=github.pull_request",
                 "/counts?tool=slack",
                 "/items?type=slack.thread&status=open",
@@ -206,7 +204,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(workspace, "/counts?type=github.pull_request&by=place")
+        get(workspace, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -276,7 +274,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 changes + "&by=person",
                 changes + "&by=stage",
                 changes + "&by=stage&from=2026-12-22&to=2026-12-23",
-                "/counts?type=github.pull_request&type=gitlab.merge_request&by=type,place"))
+                "/counts?type=github.pull_request&type=gitlab.merge_request&by=type,status"))
             opensWhatItCounts(workspace, question);
         assertThat(groups(body(workspace, changes + "&by=status&role=reviewer&person=github.account." + peer.getId())))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("review", 1, "merged", 1));
@@ -307,13 +305,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // The time of a request to somebody else is not in a list, and it does not select the work of a person.
         assertThat(asMap(asList(body(workspace, waiting + peer.getId()).get("content"))
                         .getFirst()))
-                .doesNotContainKey("reviewRequestedAt");
+                .doesNotContainKey("waitingSince");
         jdbc.update("""
                 INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id,requested_at,requested_by_id)
                 SELECT source_id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item WHERE id=?
                 """, reader.getId(), peer.getId(), asked);
         assertThat(asMap(asList(body(workspace, waitingForMe).get("content")).getFirst()))
-                .containsEntry("reviewRequestedAt", "2026-12-24T08:00:00Z");
+                .containsEntry("waitingSince", "2026-12-24T08:00:00Z");
         String requested = "/items?type=github.pull_request&stage=review&from=2026-12-24&to=2026-12-25";
         assertThat(asList(body(workspace, requested).get("content"))).hasSize(1);
         assertThat(asList(body(workspace, requested + "&person=me").get("content")))
@@ -354,13 +352,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(review.get("n"))).isEqualTo(2);
         assertThat(String.valueOf(review.get("median"))).isEqualTo("4200");
 
-        // The links to the work of a person and of a place, never with work that the reader may not open.
-        String place = "place=github.repository." + open.getId();
+        // The links to the work of a person, never with work that the reader may not open.
         String peerWork = "/items?person=github.account." + peer.getId();
         assertThat(titles(workspace, "/items?person=me&role=author"))
                 .containsExactlyInAnyOrder("Draft", "Asked", "Early", "Late");
         assertThat(titles(workspace, peerWork)).containsExactlyInAnyOrder("Asked", "Early");
-        assertThat(titles(workspace, peerWork + "&role=reviewed&" + place)).containsExactly("Early");
+        assertThat(titles(workspace, peerWork + "&role=reviewed")).containsExactly("Early");
         assertThat(titles(workspace, peerWork + "&role=author")).isEmpty();
         assertThat(titles(workspace, "/items?person=github.account.999999999")).isEmpty();
 
@@ -423,9 +420,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, one, shared, reader);
         listed(workspace, two, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
-        var counts = body(workspace, "/counts?type=github.pull_request&by=place");
+        var counts = body(workspace, "/counts?type=github.pull_request&by=type");
         assertThat(count(counts.get("total"))).isEqualTo(1);
-        assertThat(groups(counts)).containsExactlyEntriesOf(Map.of("github.repository." + shared.getId(), 1));
+        assertThat(groups(counts)).containsExactlyEntriesOf(Map.of("github.pull_request", 1));
         // The server is the same for both connections. The people of the work are still known.
         assertThat(asList(asMap(asList(body(workspace, "/items?tool=github").get("content"))
                                 .getFirst())
@@ -465,15 +462,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, project, reader);
         pull(workspace, project, reader, 9, "Failed checks", "2026-12-22T09:00:00Z", work -> {
             work.setHeadRefOid("a".repeat(40));
-            work.setHeadRefName("fix/route");
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
         long account = accountId(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
-        assertThat(only(workspace, account))
-                .containsEntry("status", "failed")
-                .containsEntry("sourceBranch", "fix/route");
+        assertThat(only(workspace, account)).containsEntry("status", "failed");
         // The reader may read issues and there are none: a true zero.
         assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
                 .isZero();
@@ -484,7 +478,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         jdbc.update("UPDATE issue SET head_ref_oid=repeat('a',40) WHERE repository_id=?", project.getId());
 
         access(project, "DISABLED", "PRIVATE", "DISABLED");
-        assertThat(only(workspace, account)).containsEntry("status", "open").doesNotContainKey("sourceBranch");
+        assertThat(only(workspace, account)).containsEntry("status", "open");
         assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
 
         access(project, "PRIVATE", "DISABLED", "DISABLED");
@@ -559,12 +553,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         opened(workspace, secret, "2026-12-22T09:00:00Z");
 
         var counted =
-                body(workspace, "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=place");
+                body(workspace, "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=type");
         assertThat(count(counted.get("total"))).isEqualTo(1);
         assertThat(asMap(asMap(counted.get("total")).get("before")).get("count"))
                 .isEqualTo(1);
         assertThat(asList(counted.get("groups"))).singleElement().satisfies(group -> {
-            assertThat(asMap(asMap(group).get("by"))).containsEntry("place", "github.repository." + open.getId());
+            assertThat(asMap(asMap(group).get("by"))).containsEntry("type", "github.pull_request");
             assertThat(asList(body(workspace, "/items?" + asMap(group).get("query"))
                             .get("content")))
                     .singleElement()
