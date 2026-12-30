@@ -71,7 +71,7 @@ export function OutlineConnection({
 				{outline.connectionsError && (
 					<QueryErrorAlert
 						error={outline.connectionsError}
-						title={`We could not load ${name}`}
+						title={`Couldn’t load the ${name} connection`}
 						{...outline.connectionsRetry}
 					/>
 				)}
@@ -81,7 +81,7 @@ export function OutlineConnection({
 						{outline.tokenState.status === "error" && (
 							<QueryErrorAlert
 								error={outline.tokenState.error}
-								title={`We could not verify the ${name} key`}
+								title={`Couldn’t verify the ${name} API key`}
 								pending={outline.tokenState.pending}
 								onRetry={outline.tokenState.onRetry}
 							/>

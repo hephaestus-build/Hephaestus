@@ -229,7 +229,7 @@ export function useRepositoryConnection(
 		...removeStoppedGitLabProjectMutation(),
 		mutationKey: stoppedQueryOptions.queryKey,
 		onError: (e) => {
-			toast.error("We could not remove the synced work", { description: problemDetailOf(e) });
+			toast.error("Couldn’t remove the synced work", { description: problemDetailOf(e) });
 		},
 		onSettled: invalidateRepositorySet,
 	});
@@ -468,7 +468,7 @@ function useScmDisconnect(
 			toast.success(`${label} disconnected`);
 		},
 		onError: (e) => {
-			toast.error(`We could not disconnect ${label}`, { description: problemDetailOf(e) });
+			toast.error(`Couldn’t disconnect ${label}`, { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
@@ -504,7 +504,7 @@ function useGitHubReconnect(
 			window.location.assign(result.nextAction.url);
 		},
 		onError: (e) => {
-			toast.error("We could not reconnect GitHub", { description: problemDetailOf(e) });
+			toast.error("Couldn’t reconnect GitHub", { description: problemDetailOf(e) });
 		},
 	});
 	if (

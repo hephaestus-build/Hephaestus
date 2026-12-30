@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
@@ -35,7 +36,11 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     private final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
     private final PracticeAssessments port = new PracticeAssessments(
-            history, assignments, mock(RegisteredItemLabels.class), mock(DeveloperPracticeStandings.class));
+            history,
+            assignments,
+            mock(RegisteredItemLabels.class),
+            mock(DeveloperPracticeStandings.class),
+            mock(WorkReadAccess.class));
 
     @Test
     void shouldReportMoreHistoryWhenUnreadableRowsAtTheLimitAreOmitted() {

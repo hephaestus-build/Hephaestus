@@ -67,10 +67,10 @@ export const ShortNameTooShort = meta.story({
 		const slug = canvas.getByRole("textbox", { name: "Short name" });
 		await userEvent.type(slug, "he");
 		await expect(slug).not.toHaveAttribute("aria-invalid");
-		await expect(slug).toHaveAccessibleDescription("Used in URLs: /w/he");
+		await expect(slug).toHaveAccessibleDescription("Workspace address · /w/he");
 		await userEvent.tab();
 		await expect(slug).toBeInvalid();
-		await expect(slug).toHaveAccessibleDescription(`Used in URLs: /w/he ${shortSlug}`);
+		await expect(slug).toHaveAccessibleDescription(`Workspace address · /w/he ${shortSlug}`);
 	},
 });
 
@@ -95,7 +95,7 @@ export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const AdminOnly = meta.story({
 	args: { state: { status: "ready", adminOnly: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Workspace creation is admin-only")).toBeVisible();
+		await expect(canvas.getByText("Only instance admins can create workspaces")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to app" })).toHaveAttribute("href", "/");
 		await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
 	},
@@ -107,7 +107,7 @@ export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry, pending: false } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"We could not load workspace creation",
+			"Couldn’t check whether you can create a workspace",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetry).toHaveBeenCalledOnce();

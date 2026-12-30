@@ -197,7 +197,7 @@ export const NoList = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(/We could not read the list/u);
+		await expect(dialog).toHaveAccessibleDescription(/Couldn’t read the list/u);
 		await expect(within(dialog).queryByText("Erased now")).toBeNull();
 	},
 });
@@ -227,7 +227,7 @@ function Caller({
 					void standInRequest().then(() => {
 						setPending(false);
 						if (fails) {
-							toast.error("We could not disconnect GitLab", {
+							toast.error("Couldn’t disconnect GitLab", {
 								description: "GitLab did not answer.",
 							});
 						}
@@ -290,7 +290,7 @@ export const Failed = meta.story({
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
 		await expectDismissed("alertdialog");
 		endStandInRequests();
-		await expect(await screen.findByText("We could not disconnect GitLab")).toBeVisible();
+		await expect(await screen.findByText("Couldn’t disconnect GitLab")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Disconnect GitLab…" })).toBeEnabled();
 	},
 });

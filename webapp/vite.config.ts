@@ -94,9 +94,6 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 		outputFile: {
 			junit: "./test-results/junit-webapp.xml",
 		},
-		// jsdom lays nothing out, so every chart measures 0 by 0 and Recharts warns on each render. A
-		// measured size would only make each chart draw its SVG in every test.
-		onConsoleLog: (log: string) => !log.includes("of chart should be greater than 0"),
 		// `test:webapp` measures it (docs/contributor/testing.mdx § Web app coverage). A source file that
 		// no test loads counts as uncovered.
 		coverage: {

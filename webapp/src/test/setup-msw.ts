@@ -56,6 +56,8 @@ configure({
 
 // jsdom has no ResizeObserver; UI SDK parts and app components observe element sizes.
 vi.stubGlobal("ResizeObserver", ObserverStub);
+// jsdom has no IntersectionObserver. A chart waits for it, so no chart draws in this project.
+vi.stubGlobal("IntersectionObserver", ObserverStub);
 
 /** Answers for the window that jsdom has, which is as wide as a small desktop. No other feature matches. */
 function matchesWindow(query: string): boolean {

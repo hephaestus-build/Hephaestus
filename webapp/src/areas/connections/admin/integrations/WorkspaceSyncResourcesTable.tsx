@@ -648,7 +648,7 @@ export function WorkspaceSyncResourcesTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title={`We could not load the ${resourceNoun} sync state`}
+				title={`Couldn’t load the ${resourceNoun} sync state`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

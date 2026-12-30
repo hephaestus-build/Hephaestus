@@ -50,6 +50,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND (:#{#scope.gitLab()} = true OR EXISTS (
               SELECT 1 FROM PullRequestReview linked WHERE linked.id = c.review.id
                 AND linked.providerId = c.providerId AND linked.pullRequest.id = c.pullRequest.id
+                AND linked.pullRequest.deletedAt IS NULL
                 AND linked.state NOT IN ('PENDING','UNKNOWN')))
         """;
 

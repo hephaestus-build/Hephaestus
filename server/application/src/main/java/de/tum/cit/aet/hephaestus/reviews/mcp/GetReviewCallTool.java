@@ -82,7 +82,8 @@ class GetReviewCallTool implements McpTool {
         if (review.getOrigin() == ReviewOrigin.TRIAL) {
             access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
         } else {
-            work.requireReadable(workspace.id(), Set.of(review.getItemId()), account);
+            work.requireReadable(
+                    workspace.id(), Set.of(new WorkReadAccess.Reviewed(reviewId, review.getItemId())), account);
         }
         return McpTools.pageResult(jsonMapper, step);
     }

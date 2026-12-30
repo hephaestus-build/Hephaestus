@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -72,6 +73,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 .orElse(null);
         if (grant == null || grant.connection().connectionId() != connectionId)
             return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        var seen = pull ? pulls.discussionVersion(target.id()) : Optional.<String>empty();
         var response = clients.forConnection(workspaceId, grant.connection(), properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
@@ -130,6 +132,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         return store(grant, () -> {
             // Locked before its comments below, in the order the pull request sync takes the locks.
             pulls.lockById(target.id());
+            if (seen.isEmpty() || !seen.equals(pulls.discussionVersion(target.id()))) return Outcome.NOT_ADMITTED;
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
                 return Outcome.NOT_ADMITTED;

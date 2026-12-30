@@ -180,6 +180,9 @@ Its `type` tells practice conflicts apart, such as a changed version or a slug t
 | `list_review_calls` | Lists the calls of a review with their state, times and reason. The first page includes workflow phases. |
 | `get_review_call` | Opens one call. For a review of repository work outside a trial, the admin must still have access to the repository. It can show the request, answer, refused answers and tool calls when the caller can read them. For a trial, the client needs `practices:write` and [access to the trial](#read-a-trial). |
 
+The attempts and daily counts in `list_reviews` include only work and evidence that you can read.
+For example, if you cannot open issues in a GitLab project, you can still read a merge request result when the capture shows that the review read no linked issues.
+
 An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
 ### Investigate a disagreement

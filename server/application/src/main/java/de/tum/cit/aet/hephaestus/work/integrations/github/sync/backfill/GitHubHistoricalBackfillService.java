@@ -581,11 +581,13 @@ public class GitHubHistoricalBackfillService {
             }
             for (var pull : partial) {
                 if (pullRequestsProcessed == batchSize || !canReadDiscussion(scopeId)) break;
+                var seen = pullRequestRepository.discussionVersion(pull.getId());
+                if (seen.isEmpty()) break;
                 var status = readDiscussion(scopeId, pull);
                 if (Thread.currentThread().isInterrupted() || status == SyncResult.Status.ABORTED_RATE_LIMIT) break;
                 if (status == SyncResult.Status.COMPLETED) {
                     sourceWrites.write(grant, () -> {
-                        pullRequestRepository.recordDiscussionRead(pull.getId(), true);
+                        pullRequestRepository.completeDiscussionRead(pull.getId(), seen.orElseThrow());
                         return null;
                     });
                 } else {
@@ -1401,13 +1403,13 @@ public class GitHubHistoricalBackfillService {
                             listsToFinish.add(new ListToFinish(
                                     processed.getId(), Objects.requireNonNull(embeddedThreads.endCursor()), true));
                         }
-                        boolean moreToRead = embeddedComments.needsPagination()
-                                || embeddedReviews.needsPagination()
-                                || embeddedThreads.needsPagination();
-                        if (embeddedComments.needsPagination()) discussionReads.expect(processed.getId());
-                        if (embeddedReviews.needsPagination()) discussionReads.expect(processed.getId());
-                        if (embeddedThreads.needsPagination()) discussionReads.expect(processed.getId());
-                        pullRequestRepository.recordDiscussionRead(processed.getId(), threadsWhole && !moreToRead);
+                        discussionReads.start(
+                                pullRequestRepository,
+                                processed.getId(),
+                                threadsWhole,
+                                embeddedComments.needsPagination(),
+                                embeddedReviews.needsPagination(),
+                                embeddedThreads.needsPagination());
                     }
                 }
             }

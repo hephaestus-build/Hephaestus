@@ -196,7 +196,7 @@ export function WorkspaceRepositoriesSettings({
 		list = (
 			<QueryErrorAlert
 				error={state.error}
-				title={`We could not load the monitored ${scope.many}`}
+				title={`Couldn’t load the monitored ${scope.many}`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

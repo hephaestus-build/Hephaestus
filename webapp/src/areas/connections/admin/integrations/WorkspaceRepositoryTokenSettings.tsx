@@ -70,7 +70,7 @@ export function WorkspaceRepositoryTokenSettings({
 		expiryDescription = `The token expires on ${formatCalendarDate(expiresAt)}.`;
 	}
 	if (tokenMetadataError != null) {
-		expiryDescription = "We could not load the token expiry.";
+		expiryDescription = "Couldn’t load the token expiry.";
 	}
 
 	const handleSave = async () => {
@@ -147,8 +147,8 @@ export function WorkspaceRepositoryTokenSettings({
 								{problemDetailOf(
 									error,
 									reconnect
-										? `We could not reconnect ${providerLabel}. Try again.`
-										: "We could not replace the token. Try again.",
+										? `Couldn’t reconnect ${providerLabel}. Try again.`
+										: "Couldn’t replace the token. Try again.",
 								)}
 							</FieldError>
 						)}

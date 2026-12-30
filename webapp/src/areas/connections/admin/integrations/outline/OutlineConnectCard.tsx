@@ -249,7 +249,7 @@ export function OutlineConnectCard({
 									{hasText(errorMessage) && (
 										<Alert variant="destructive">
 											<CircleAlertIcon aria-hidden />
-											<AlertTitle>We could not connect Outline</AlertTitle>
+											<AlertTitle>Couldn’t connect Outline</AlertTitle>
 											<AlertDescription>{errorMessage}</AlertDescription>
 										</Alert>
 									)}

@@ -247,12 +247,9 @@ export function GitLabWizard(props: GitLabWizardProps) {
 				{state.step === 1 && groups.choices.status === "error" && (
 					<Alert variant="destructive">
 						<OctagonXIcon aria-hidden="true" />
-						<AlertTitle>We could not load your groups</AlertTitle>
+						<AlertTitle>Couldn’t load your groups</AlertTitle>
 						<AlertDescription>
-							{problemDetailOf(
-								groups.choices.error,
-								`${tool} did not return your groups. Try again in a moment.`,
-							)}
+							{problemDetailOf(groups.choices.error, "Try again in a moment.")}
 						</AlertDescription>
 					</Alert>
 				)}
