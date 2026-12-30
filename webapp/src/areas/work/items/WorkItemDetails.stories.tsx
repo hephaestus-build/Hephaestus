@@ -3,6 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, merge, pull, review, thread } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
@@ -11,12 +12,43 @@ import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
 const ready = {
 	status: "ready",
-	reference: merge,
+	reference: { ...merge, state: { code: "MERGED", name: "Merged" } },
 	asOf: minutesBefore(7),
 	revision: "7b398e1",
+	history: [
+		{ kind: "PULL_REQUEST_MERGED", occurredAt: minutesBefore(8) },
+		{
+			kind: "REVIEW_APPROVED",
+			occurredAt: minutesBefore(11),
+			actor: exampleReference({
+				provider: merge.origin.provider,
+				kind: "person",
+				id: "56",
+				title: "Lina Hoff",
+				sourceKey: merge.origin.sourceKey,
+			}),
+			text: "I tried a reload with two waypoints. Both stayed on the map.",
+		},
+		{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
+	],
 	review: {
 		recordedAt: minutesBefore(18),
-		counts: { NOT_MET: 1, MET: 3, DOES_NOT_APPLY: 2, COULD_NOT_DETERMINE: 1 },
+		counts: { NOT_MET: 1, MET: 1 },
+		results: [
+			{
+				resultId: "10",
+				practiceName: "Describe the change",
+				outcome: "MET",
+				explanation: "The description tells the reader how to reproduce the lost route.",
+			},
+			{
+				resultId: "11",
+				practiceName: "Test the reported problem",
+				outcome: "NOT_MET",
+				explanation:
+					"The test covers the first load. Reload the page and check that both waypoints stay on the map.",
+			},
+		],
 		link: <a href="#review" />,
 	},
 	links: [
@@ -53,13 +85,21 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
+		const history = canvas.getByRole("heading", { name: "History" });
+		await expect(canvas.getByText("Lina Hoff")).toBeVisible();
+		await expect(canvas.getByText(/I tried a reload/u)).toBeVisible();
+		await expect(history).toAppearBefore(
+			canvas.getByRole("heading", { name: "Your latest review" }),
+		);
+		await expect(canvas.getByText("Test the reported problem")).toBeVisible();
+		await expect(canvas.getByText(/Reload the page and check/u)).toBeVisible();
 		const linked = canvas.getByRole("heading", { name: "Linked work" });
 		await expect(linked).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
 			linked,
 		);
 		const results = within(canvas.getByRole("list", { name: "Observations in this review" }));
-		await expect(results.getAllByRole("listitem")).toHaveLength(4);
+		await expect(results.getAllByRole("listitem")).toHaveLength(2);
 		await expect(results.getByText("not met")).toHaveTextContent("1 not met");
 		await expect(canvas.getByRole("link", { name: "Open review" })).toHaveAttribute(
 			"href",
@@ -69,11 +109,21 @@ export const Default = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { state: { ...ready, reference: pull, links: [], review: undefined, revision: undefined } },
+	args: {
+		state: {
+			...ready,
+			reference: pull,
+			links: [],
+			review: undefined,
+			revision: undefined,
+			history: [],
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Linked work")).toBeNull();
 		await expect(canvas.queryByText("Your latest review")).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
+		await expect(canvas.queryByText("History")).toBeNull();
 		await expect(canvas.queryByText("Current discussion")).toBeNull();
 		await expect(canvas.getByRole("link", { name: /Open in GitHub/u })).toHaveAttribute(
 			"href",
