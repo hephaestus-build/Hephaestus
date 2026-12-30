@@ -113,7 +113,12 @@ export const PullRequests = meta.story({
 export const Section = meta.story({
 	args: {
 		typeFilter: pullFilter,
-		section: { showAllLink: <a href="#pull-requests" /> },
+		section: {
+			showAllLink: <a href="#pull-requests" />,
+			limit: 5,
+			waiting: <a href="#review">Waiting for review · 2</a>,
+		},
+		itemLink: (id, ids) => <a href={`#${id}`} data-order={ids.join(",")} />,
 		state: sectionRequests,
 		onMore,
 	},
@@ -124,6 +129,13 @@ export const Section = meta.story({
 			"#pull-requests",
 		);
 		await expect(canvas.getAllByRole("row")).toHaveLength(6);
+		await expect(canvas.getByRole("link", { name: /Waiting for review/u })).toHaveAttribute(
+			"href",
+			"#review",
+		);
+		await expect(
+			await canvas.findByRole("link", { name: /Restore the last stop/u }),
+		).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
 		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });

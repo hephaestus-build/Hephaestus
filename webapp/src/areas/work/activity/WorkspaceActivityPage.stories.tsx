@@ -122,7 +122,7 @@ export const Default = meta.story({
 		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
-		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show as table" })).toBeVisible();
 		await expect(canvas.queryByText(/Contributions total/u)).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: /How contributions are counted/u }));
 		await expect(await screen.findByText(/Contributions total/u)).toBeVisible();
@@ -134,17 +134,14 @@ export const People = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Activity by person", "Automation", "Latest activity"]);
+		await expect(headings).toStrictEqual(["Activity by person", "Latest activity"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
 		await expect(people.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 		// Automation stays out of the people.
 		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
-		const automation = within(canvas.getByRole("region", { name: "Automation" }));
-		await expect(automation.getByText("Bot")).toBeVisible();
-		await expect(automation.getByText("Treated as automation")).toBeVisible();
-		await expect(automation.getByText("dependabot[bot]")).toBeVisible();
+		await expect(canvas.getByText("Automation · 2")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
@@ -175,8 +172,7 @@ export const Stale = meta.story({
 			"aria-busy",
 			"true",
 		);
-		const automation = canvas.getByRole("region", { name: "Automation" });
-		await expect(automation.querySelector("[aria-busy='true']")).not.toBeNull();
+		await expect(canvas.getByText("Automation · 2")).toHaveAttribute("aria-busy", "true");
 	},
 });
 
@@ -376,12 +372,18 @@ export const MixedSources = meta.story({
 			}),
 		).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
-		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
+		await expect(latest.getByRole("link", { name: /Retry webhook delivery/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Tool" }));
 		await userEvent.click(await screen.findByRole("option", { name: /GitLab/u }));
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
-		await expect(canvas.queryByRole("link", { name: /#2301.*GitHub/u })).not.toBeInTheDocument();
+		await expect(
+			within(canvas.getByRole("list", { name: "Latest activity" })).getByRole("link", {
+				name: /Group the timeline/u,
+			}),
+		).toBeVisible();
+		await expect(
+			canvas.queryByRole("link", { name: /Retry webhook delivery/u }),
+		).not.toBeInTheDocument();
 	},
 });
 

@@ -3,7 +3,6 @@ import { type ReactElement, useState } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Spark } from "@/components/patterns/metrics/Spark";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/ui/pagination";
@@ -18,13 +17,14 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useNow } from "@/hooks/use-now";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { WorkReference } from "@/integrations/items/WorkRow";
 import { personLevel } from "@/integrations/levels/level-kinds";
+import { PersonRow } from "@/integrations/levels/PersonRow";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { hasText, nameOrder } from "@/lib/text";
+import { nameOrder } from "@/lib/text";
 import { ActivityProvider } from "./activity-grammar";
 import { contributionWeekRows } from "./activity-tally";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
@@ -56,68 +56,65 @@ function workLink(row: WorkspacePeopleRow, category?: CountedCategory) {
 	return <CategoryLink category={category} person={login} source={row.sourceKey} />;
 }
 
+function viewer(row: ListRow, viewerId?: number) {
+	return "isYou" in row ? row.isYou : row.account.person.id === viewerId;
+}
+
+function latest(row: ListRow) {
+	return "account" in row ? row.account.lastWork?.occurredAt : row.latest;
+}
+
 function Person({
 	row,
 	removedFocusId,
 	personLink,
-}: { row: ListRow; removedFocusId: string } & Pick<PeopleLinks, "personLink">) {
-	const linkRef = useFocusOnLeave(removedFocusId);
+	showSource,
+	isYou,
+}: { row: ListRow; removedFocusId: string; showSource: boolean; isYou: boolean } & Pick<
+	PeopleLinks,
+	"personLink"
+>) {
+	const ref = useFocusOnLeave(removedFocusId);
 	if ("counts" in row) {
-		const name = (
-			<span className="truncate">
-				{row.name}
-				{row.isYou && " (you)"}
-			</span>
-		);
+		const accounts = row.accounts.join(" · ");
 		return (
-			<div className="flex min-w-0 items-center gap-2">
-				<PersonAvatar person={row} size="sm" />
-				<div className="min-w-0">
-					{personLink ? (
-						<InlineLink render={personLink(row.key)} ref={linkRef} lines={1}>
-							{name}
-						</InlineLink>
-					) : (
-						name
-					)}
-					<div className="truncate text-xs text-muted-foreground" title={row.accounts.join(" · ")}>
-						{row.accounts.join(" · ")}
-					</div>
-				</div>
-			</div>
+			<PersonRow
+				person={row}
+				ref={ref}
+				isYou={isYou}
+				link={personLink?.(row.key)}
+				detail={<span title={accounts}>{accounts}</span>}
+			/>
 		);
 	}
-	const { person } = row.account;
-	const reference = <ItemReference to={person.reference} level="named" interactive={false} />;
+	const { login, reference } = row.account.person;
+	const available = isAvailableReference(reference);
+	const handle = available ? (reference.nativeLabel ?? login) : undefined;
+	const name = available ? (reference.title ?? reference.nativeLabel ?? row.name) : row.name;
+	const detail = [showSource ? row.origin?.name : undefined, handle === name ? undefined : handle]
+		.filter(Boolean)
+		.join(" · ");
 	return (
-		<div className="min-w-0">
-			{row.canOpen ? (
-				<InlineLink
-					ref={linkRef}
-					className="block"
-					lines={1}
-					title={row.name}
-					render={workLink(row)}
-				>
-					{reference}
-				</InlineLink>
-			) : (
-				reference
-			)}
-			<div className="truncate text-xs text-muted-foreground">
-				{isAvailableReference(person.reference) &&
-					!hasText(person.reference.nativeLabel) &&
-					person.login !== row.name && <span>@{person.login} </span>}
-				{row.account.kind !== "PERSON" && (
-					<span>{row.account.kind === "BOT" ? "Bot" : "Treated as automation"}</span>
-				)}{" "}
-				{row.first && (
-					<span role="img" aria-label="First contribution in this range">
-						New
-					</span>
-				)}
-			</div>
-		</div>
+		<PersonRow
+			ref={ref}
+			person={{
+				name,
+				login: available ? login : undefined,
+				avatarUrl: available ? reference.avatarUrl : undefined,
+			}}
+			isYou={isYou}
+			link={row.canOpen ? workLink(row) : undefined}
+			detail={
+				<>
+					{row.first && (
+						<span role="img" aria-label="First contribution in this range">
+							New{detail && " · "}
+						</span>
+					)}
+					<span title={detail}>{detail}</span>
+				</>
+			}
+		/>
 	);
 }
 
@@ -193,7 +190,8 @@ function PeopleGrid({
 	listLink,
 	counted,
 	rows,
-	label,
+	overview,
+	viewerId,
 	providers,
 	showSource,
 	removedFocusId,
@@ -201,7 +199,8 @@ function PeopleGrid({
 }: {
 	rows: ListRow[];
 	counted: boolean;
-	label: "People" | "Active people" | "Automation";
+	overview: boolean;
+	viewerId?: number;
 	providers: string[];
 	showSource: boolean;
 	removedFocusId: string;
@@ -210,46 +209,58 @@ function PeopleGrid({
 	return (
 		<Table
 			bordered
-			aria-label={label}
+			aria-label="People"
+			columns={
+				overview
+					? ["32%", null, "22%"]
+					: ["22%", ...providers.map(() => null), ...(counted ? [] : ["8rem"]), "24%"]
+			}
+			rowHeight="two-lines"
 			aria-busy={stale || undefined}
 			data-stale={stale}
 			containerClassName="@container/people"
-			className="[--cell-inset:--spacing(2)] @max-4xl/people:block"
+			className="[--cell-inset:--spacing(2)] @max-4xl/people:block @max-4xl/people:[&>colgroup]:hidden"
 		>
 			<TableHeader className="@max-4xl/people:sr-only">
 				<TableRow variant="static">
 					<TableHead>Person</TableHead>
-					{providers.map((provider) => {
-						const tool = byProvider.get(provider);
-						return (
-							<TableHead key={provider} colSpan={3} className="px-0 py-1 text-center">
-								{providers.length > 1 && tool && (
-									<span className="flex items-center justify-center gap-1 text-xs">
-										<tool.mark size={14} />
-										{tool.name}
-									</span>
-								)}
-								<ActivityProvider value={provider}>
-									<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 px-2">
-										{countedCategories.map((category) => (
-											<span key={category}>
-												<ActivityCountHeader category={category} />
-											</span>
-										))}
-									</div>
-								</ActivityProvider>
-							</TableHead>
-						);
-					})}
-					{!counted && <TableHead>Weekly activity</TableHead>}
-					{label !== "Automation" && <TableHead>Last activity</TableHead>}
+					{overview ? (
+						<TableHead>Working on</TableHead>
+					) : (
+						providers.map((provider) => {
+							const tool = byProvider.get(provider);
+							return (
+								<TableHead key={provider} className="px-0 py-1 text-center">
+									{providers.length > 1 && tool && (
+										<span className="flex items-center justify-center gap-1 text-xs">
+											<tool.mark size={14} />
+											{tool.name}
+										</span>
+									)}
+									<ActivityProvider value={provider}>
+										<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 px-2">
+											{countedCategories.map((category) => (
+												<span key={category}>
+													<ActivityCountHeader category={category} />
+												</span>
+											))}
+										</div>
+									</ActivityProvider>
+								</TableHead>
+							);
+						})
+					)}
+					{!overview && !counted && <TableHead>Weekly activity</TableHead>}
+					<TableHead>Last activity</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody className="@max-4xl/people:block">
 				{rows.map((row) => {
 					const activity = "account" in row ? row : undefined;
 					const origin = activity?.origin;
-					const tool = origin && byProvider.get(origin.provider);
+					const isYou = viewer(row, viewerId);
+					const when = latest(row);
+					const work = activity?.account.lastWork?.work;
 					return (
 						<ActivityProvider
 							key={
@@ -258,59 +269,63 @@ function PeopleGrid({
 							value={origin?.provider}
 						>
 							<TableRow
-								variant={"isYou" in row && row.isYou ? "highlighted" : "static"}
+								variant={isYou ? "highlighted" : "static"}
 								className="@max-4xl/people:block"
 							>
-								<TableCell className="max-w-56 py-1 @max-4xl/people:block @max-4xl/people:max-w-none">
-									<Person personLink={personLink} row={row} removedFocusId={removedFocusId} />
-									{origin && showSource && (
-										<span className="flex items-center gap-1 text-xs text-muted-foreground">
-											{tool && <tool.mark size={12} />}
-											{origin.name}
-										</span>
-									)}
+								<TableCell className="@max-4xl/people:block @max-4xl/people:h-auto!">
+									<Person
+										personLink={personLink}
+										row={row}
+										removedFocusId={removedFocusId}
+										isYou={isYou}
+										showSource={showSource}
+									/>
 								</TableCell>
-								{providers.map((provider) => (
-									<TableCell
-										key={provider}
-										colSpan={3}
-										className="py-1 @max-4xl/people:block @max-4xl/people:empty:hidden"
-									>
-										{("counts" in row
-											? row.counts.has(provider)
-											: (origin?.provider ?? "") === provider) && (
-											<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 text-center @max-4xl/people:flex @max-4xl/people:flex-wrap @max-4xl/people:gap-x-4">
-												{countedCategories.map((category) => (
-													<span key={category}>
-														{"counts" in row ? (
-															<CountLink
-																row={row}
-																provider={provider}
-																category={category}
-																listLink={listLink}
-															/>
-														) : (
-															<Counts row={row} category={category} />
-														)}
-													</span>
-												))}
-											</div>
-										)}
+								{overview ? (
+									<TableCell className="overflow-hidden @max-4xl/people:block @max-4xl/people:h-auto! @max-4xl/people:whitespace-normal">
+										{work ? <WorkReference item={work} /> : "–"}
 									</TableCell>
-								))}
-								{activity && (
-									<TableCell className="py-1 @max-4xl/people:block">
+								) : (
+									providers.map((provider) => (
+										<TableCell
+											key={provider}
+											className="py-1 @max-4xl/people:block @max-4xl/people:h-auto! @max-4xl/people:empty:hidden"
+										>
+											{("counts" in row
+												? row.counts.has(provider)
+												: (origin?.provider ?? "") === provider) && (
+												<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 text-center @max-4xl/people:flex @max-4xl/people:flex-wrap @max-4xl/people:gap-x-4">
+													{countedCategories.map((category) => (
+														<span key={category}>
+															{"counts" in row ? (
+																<CountLink
+																	row={row}
+																	provider={provider}
+																	category={category}
+																	listLink={listLink}
+																/>
+															) : (
+																<Counts row={row} category={category} />
+															)}
+														</span>
+													))}
+												</div>
+											)}
+										</TableCell>
+									))
+								)}
+								{!overview && activity && (
+									<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:h-auto!">
 										<WeeklyActivity row={activity} />
 									</TableCell>
 								)}
-								{label !== "Automation" && (
-									<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:overflow-hidden">
-										{activity?.account.lastWork && (
-											<PersonLastWork lastWork={activity.account.lastWork} />
-										)}
-										{"latest" in row && row.latest && <RelativeTime value={row.latest} />}
-									</TableCell>
-								)}
+								<TableCell className="overflow-hidden @max-4xl/people:block @max-4xl/people:h-auto! @max-4xl/people:whitespace-normal">
+									{!overview && activity?.account.lastWork ? (
+										<PersonLastWork lastWork={activity.account.lastWork} />
+									) : (
+										<RelativeTime value={when} />
+									)}
+								</TableCell>
 							</TableRow>
 						</ActivityProvider>
 					);
@@ -323,6 +338,7 @@ function PeopleGrid({
 export interface WorkspacePeopleListProps extends PeopleLinks {
 	state: WorkspacePeopleState<ListRow>;
 	removedFocusId?: string;
+	viewerId?: number;
 	syncing?: boolean;
 	byName?: boolean;
 	onByNameChange?: (byName: boolean) => void;
@@ -345,6 +361,7 @@ export function WorkspacePeopleList({
 	state,
 	allPeopleLink,
 	limit = 8,
+	viewerId,
 	removedFocusId = "main",
 	syncing = false,
 	byName: controlledByName,
@@ -377,10 +394,16 @@ export function WorkspacePeopleList({
 	const rows = state.people.filter((row) =>
 		overview ? !("account" in row) || row.account.lastWork !== undefined : matches(row),
 	);
-	if (!overview && byName) {
+	if (overview) {
+		rows.sort(
+			(a, b) =>
+				Number(viewer(b, viewerId)) - Number(viewer(a, viewerId)) ||
+				(latest(b)?.getTime() ?? 0) - (latest(a)?.getTime() ?? 0),
+		);
+	} else if (byName) {
 		rows.sort((a, b) => nameOrder.compare(a.name, b.name));
 	}
-	const bots = overview ? [] : state.automation.filter(matches);
+	const bots = state.automation.length;
 	const origins = [...state.people, ...state.automation].flatMap((row) =>
 		"account" in row ? [row.origin] : [],
 	);
@@ -444,7 +467,8 @@ export function WorkspacePeopleList({
 					listLink={listLink}
 					counted={state.providers !== undefined}
 					rows={visible}
-					label={overview ? "Active people" : "People"}
+					overview={overview}
+					viewerId={viewerId}
 					providers={providers}
 					showSource={showSource}
 					removedFocusId={removedFocusId}
@@ -458,7 +482,7 @@ export function WorkspacePeopleList({
 			)}
 			{allPeopleLink ? (
 				<InlineLink render={allPeopleLink}>
-					Show all<span className="sr-only"> active people</span>
+					Show all<span className="sr-only"> people</span>
 				</InlineLink>
 			) : (
 				pages > 1 && (
@@ -470,21 +494,10 @@ export function WorkspacePeopleList({
 					/>
 				)
 			)}
-			{bots.length > 0 && (
-				<section aria-label="Automation" className="space-y-3 pt-4">
-					<h2 className="font-medium">Automation</h2>
-					<PeopleGrid
-						personLink={personLink}
-						listLink={listLink}
-						counted={state.providers !== undefined}
-						rows={bots}
-						label="Automation"
-						providers={providers}
-						showSource={showSource}
-						removedFocusId={removedFocusId}
-						stale={state.stale}
-					/>
-				</section>
+			{bots > 0 && (
+				<p aria-busy={state.stale} className="text-sm text-muted-foreground">
+					Automation · {formatNumber(bots)}
+				</p>
 			)}
 		</div>
 	);

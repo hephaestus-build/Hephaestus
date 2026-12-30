@@ -1,5 +1,5 @@
 import { isSameDay, isSameYear } from "date-fns";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -27,11 +27,12 @@ import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
-export interface WorkListProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
+export interface WorkListProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+	itemLink?: (id: string, loadedIds: readonly string[]) => ReactElement;
 	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;
 	typeFilter?: { tool: string; kind: string };
-	section?: { showAllLink: ReactElement; limit?: number };
+	section?: { showAllLink: ReactElement; limit?: number; waiting?: ReactNode };
 	onMore?: (cursor: string) => void;
 	loadingMore?: boolean;
 }
@@ -47,7 +48,7 @@ function changeLabel(at: Date, now: number) {
 	return isSameYear(at, now) ? formatShortDay(at) : `${formatShortDay(at)} ${at.getFullYear()}`;
 }
 
-/** Follow changes across tools in the order the server returns them. Select one type to read its own columns on a wide screen. */
+/** Read one type of work with its native columns. A person’s panel uses compact rows for related work. */
 export function WorkList({ section, ...props }: WorkListProps) {
 	if (!section) {
 		return <ListRows {...props} />;
@@ -68,13 +69,14 @@ export function WorkList({ section, ...props }: WorkListProps) {
 				</InlineLink>
 			}
 		>
+			{section.waiting}
 			<ListRows
 				{...props}
 				onMore={undefined}
 				loadingMore={false}
 				state={
 					state.status === "ready"
-						? { ...state, page: { content: state.page.content.slice(0, section.limit ?? 5) } }
+						? { ...state, page: { content: state.page.content.slice(0, section.limit ?? 8) } }
 						: state
 				}
 			/>
@@ -87,6 +89,7 @@ function ListRows({
 	typeFilter,
 	onMore,
 	loadingMore = false,
+	itemLink,
 	...links
 }: Omit<WorkListProps, "section">) {
 	const mobile = useIsMobile();
@@ -108,6 +111,8 @@ function ListRows({
 		page: { content, nextCursor },
 		total,
 	} = state;
+	const loadedIds = content.map((item) => item.id).filter(Boolean);
+	const link = itemLink ? (id: string) => itemLink(id, loadedIds) : undefined;
 	const columns = typeFilter && !mobile ? workColumns(typeFilter.tool, typeFilter.kind) : undefined;
 	const more = nextCursor !== undefined && onMore !== undefined;
 	if (content.length === 0 && !more) {
@@ -141,7 +146,7 @@ function ListRows({
 											numeric={column.key === "comments"}
 											className={index === 0 ? "w-full min-w-56 whitespace-normal" : undefined}
 										>
-											<WorkCell column={column} item={item} {...links} />
+											<WorkCell column={column} item={item} itemLink={link} {...links} />
 										</TableCell>
 									))}
 								</TableRow>
@@ -158,7 +163,7 @@ function ListRows({
 								key={rowKey(item)}
 								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
 							>
-								<WorkRow item={item} hideTime {...links} />
+								<WorkRow item={item} itemLink={link} hideTime {...links} />
 								{item.lastEventAt && (
 									<time
 										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"

@@ -40,7 +40,7 @@ export const Normal = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const people = within(canvas.getByRole("table", { name: "People" }));
 		await expect(people.getAllByRole("row")).toHaveLength(13);
-		await expect(canvas.getByRole("table", { name: "Automation" })).toBeVisible();
+		await expect(canvas.getByText("Automation · 2")).toBeVisible();
 		const search = canvas.getByLabelText("Search people");
 		await userEvent.type(search, "elodie");
 		await expect(people.getAllByRole("row")).toHaveLength(2);
@@ -143,13 +143,30 @@ export const LongNames = meta.story({
 	},
 });
 export const Overview = meta.story({
-	args: { allPeopleLink: <a href="?list=people" /> },
+	args: { allPeopleLink: <a href="?list=people" />, viewerId: ada.id },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", { name: "Active people" })).getAllByRole("row"),
+			within(canvas.getByRole("table", { name: "People" })).getAllByRole("row"),
 		).toHaveLength(9);
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getAllByRole("row")[1]).toHaveTextContent("Ada Lovelace (you)");
+		await expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toStrictEqual([
+			"Person",
+			"Working on",
+			"Last activity",
+		]);
 		await expect(canvas.queryByLabelText("Search people")).toBeNull();
-		await expect(canvas.getByRole("link", { name: "Show all active people" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Show all people" })).toBeVisible();
+	},
+});
+export const OverviewPhone = meta.story({
+	args: Overview.input.args,
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table", { name: "People" });
+		const container = table.parentElement;
+		await expect(container?.scrollWidth).toBe(container?.clientWidth);
+		await expectNoPageOverflow();
 	},
 });
 export const Stale = meta.story({
