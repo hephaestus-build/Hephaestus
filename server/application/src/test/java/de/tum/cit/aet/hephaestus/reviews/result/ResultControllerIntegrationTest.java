@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -118,6 +120,16 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("MET");
     }
 
+    private Result capturedResult(ResultOutcome outcome, Instant at) {
+        return data.resultWithCustody(
+                scenario,
+                outcome,
+                at,
+                at,
+                "version-" + UUID.randomUUID(),
+                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+    }
+
     private void reviewedPullRequest(MonitoredPullRequestData monitored) {
         scenario = monitored.of(scenario);
         long workspaceId = scenario.workspace().getId();
@@ -141,9 +153,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         reviewedPullRequest(monitored);
         long ws = scenario.workspace().getId();
         var now = Instant.now();
-        var prior = data.result(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30));
+        var prior = capturedResult(ResultOutcome.NOT_MET, now.minusSeconds(30));
         data.end(prior, now.minusSeconds(25));
-        var next = data.result(scenario, ResultOutcome.MET, now.minusSeconds(20));
+        var next = capturedResult(ResultOutcome.MET, now.minusSeconds(20));
         var items = List.of(prior.getItemId());
         assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items))
                 .containsExactly(next.getId());
@@ -196,7 +208,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     void shouldReadLatestFeedbackFactsAndKeepThemScopedToTheResultOwner(@Autowired MonitoredPullRequestData monitored) {
         reviewedPullRequest(monitored);
         var at = Instant.now().minusSeconds(30).truncatedTo(ChronoUnit.MICROS);
-        var result = data.result(scenario, ResultOutcome.NOT_MET, at);
+        var result = capturedResult(ResultOutcome.NOT_MET, at);
         var feedback = UUID.randomUUID();
         var copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         long ws = scenario.workspace().getId();

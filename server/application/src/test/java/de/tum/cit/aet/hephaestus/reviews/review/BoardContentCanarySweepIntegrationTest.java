@@ -353,10 +353,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
 
     /** The routes that show a board review: they, and the sender's own copies, hold its marker. */
+    private static final String HOST_EVIDENCE =
+            W + "/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}";
+
     private static final Set<String> BOARD_ROUTES = Set.of(
-            W + "/host/boards/{boardKey}/reviews",
-            W + "/host/boards/{boardKey}/reviews/{reviewId}",
-            W + "/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}");
+            W + "/host/boards/{boardKey}/reviews", W + "/host/boards/{boardKey}/reviews/{reviewId}", HOST_EVIDENCE);
 
     private enum Reader {
         PLAIN,
@@ -616,6 +617,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 String content = INSTANCE.matcher(body).replaceAll("");
                 // A refusal may repeat the ID that the reader sent.
                 boolean board = content.contains(BOARD)
+                        || (route.path().equals(HOST_EVIDENCE) && content.contains(SELECTION))
                         || (response.status() / 100 == 2
                                 && seeded.boardIds().stream().anyMatch(content::contains));
                 if (probe.reader() == Reader.ADMIN) {
@@ -636,6 +638,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                         leaks.add(probe.label() + " " + route.path());
                         leakRoutes.add(route.path());
                     }
+                }
+                if (route.path().equals(HOST_EVIDENCE)
+                        && probe.reader() == Reader.MEMBER
+                        && probe.label().equals("MEMBER")) {
+                    assertThat(content).contains(SELECTION);
                 }
                 if (content.contains(SELECTION)) {
                     if (probe.reader() == Reader.MEMBER && route.path().equals(W + "/work/items/{itemId}")) {
