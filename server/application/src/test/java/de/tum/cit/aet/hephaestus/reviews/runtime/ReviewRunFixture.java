@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
-import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
+import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,7 +22,7 @@ final class ReviewRunFixture {
     static UUID export(
             JsonMapper json,
             ReviewDetailQueryService details,
-            ReviewResultQueryService resultDetails,
+            ReviewResultDetails resultDetails,
             RunHistory history,
             long workspace,
             long author,
@@ -73,7 +73,7 @@ final class ReviewRunFixture {
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElseThrow();
-        var result = resultDetails.get(workspace, accepted, reader.account());
+        var result = resultDetails.result(workspace, accepted, reader.account());
         assertThat(result.evidenceHidden()).isFalse();
         assertThat(result.evidence()).isNotNull();
         assertThat(result.summary()).isEqualTo("The change includes a test for a late read.");

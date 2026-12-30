@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.contract;
 
 import java.util.Collection;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /** Whether one member may open items in their tool now. */
 public interface OpenableItems {
@@ -12,15 +11,12 @@ public interface OpenableItems {
      */
     Opening open(long workspaceId, long accountId, Collection<Long> itemIds);
 
-    /**
-     * @param items the items that the member may open
-     * @param recheck those of {@code items} that still stand, asked again after the caller read its rows
-     */
-    record Opening(Set<Long> items, Supplier<Set<Long>> recheck) {
-        public static final Opening NONE = new Opening(Set.of(), Set::of);
+    /** One answer of the tools. */
+    interface Opening {
+        /** The items that the member may open. */
+        Set<Long> items();
 
-        public Opening {
-            items = Set.copyOf(items);
-        }
+        /** Those of {@link #items} that still stand, asked again after the caller read its rows. */
+        Set<Long> recheck();
     }
 }
