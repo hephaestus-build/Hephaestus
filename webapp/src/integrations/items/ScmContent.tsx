@@ -3,7 +3,6 @@ import type {
 	WorkDiscussions,
 	WorkReply,
 	EvidenceLine,
-	LabelInfo,
 	UserInfo,
 	VisibleReference,
 	WorkChanges,
@@ -18,14 +17,13 @@ import { Section } from "@/components/patterns/page/Section";
 import { useNow } from "@/hooks/use-now";
 import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
-import { capitalise, firstNonBlank, hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 import { ProviderLink } from "./ProviderLink";
 import { commentLine, ReviewLines, type LineFinding, type LineNotes } from "./scm-conversation";
 
 export interface ScmDetail {
 	work: WorkItem;
 	body?: string;
-	labels: LabelInfo[];
 	sourceBranch?: string;
 	targetBranch?: string;
 	changes?: WorkChanges;
@@ -41,7 +39,6 @@ interface ScmContentProps {
 		author: Pick<UserInfo, "id" | "login"> & Pick<VisibleReference, "title" | "avatarUrl" | "url">,
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
-	renderLabel: (label: { name: string; color: string }) => ReactElement;
 	renderComment?: (comment: WorkReply) => ReactElement;
 	renderDescription?: (body: ReactElement) => ReactElement;
 	renderFiles?: (files: WorkChanges["files"], notes: LineNotes) => ReactNode;
@@ -64,7 +61,6 @@ export function ScmContent({
 	level,
 	renderAuthor,
 	renderBranch,
-	renderLabel,
 	renderComment,
 	renderDescription,
 	renderFiles,
@@ -83,16 +79,16 @@ export function ScmContent({
 	if (!isAvailableReference(work.reference)) {
 		return null;
 	}
-	const { byline, tags } = workMetadata(detail, renderAuthor, renderLabel);
+	const byline = authorByline(detail, renderAuthor);
 	const created = asDate(work.createdAt);
 	const updated = asDate(work.updatedAt);
 	const { source, target } = branches(detail, renderBranch);
 	const { notes, discussion } = reviewDiscussions(detail, level, renderComment, findings);
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
-	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
+	const hasBranches = source !== undefined || target !== undefined;
 	const hasSummary =
-		hasAuthorOrDates || hasBranchesOrLabels || checks != null || review != null || children != null;
+		hasAuthorOrDates || hasBranches || checks != null || review != null || children != null;
 	if (!hasSummary && afterSummary == null && !changes && !hasBody && !discussion) {
 		return null;
 	}
@@ -126,26 +122,21 @@ export function ScmContent({
 							)}
 						</div>
 					)}
-					{hasBranchesOrLabels && (
-						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-							{(source ?? target) && (
-								<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-									{source && (
-										<>
-											<span className={target ? "sr-only" : undefined}>Source branch</span>
-											{source}
-										</>
-									)}
-									{source && target && <span aria-hidden>→</span>}
-									{target && (
-										<>
-											<span className={source ? "sr-only" : undefined}>Target branch</span>
-											{target}
-										</>
-									)}
-								</div>
+					{hasBranches && (
+						<div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+							{source && (
+								<>
+									<span className={target ? "sr-only" : undefined}>Source branch</span>
+									{source}
+								</>
 							)}
-							{tags.length > 0 && <div className="flex min-w-0 flex-wrap gap-1">{tags}</div>}
+							{source && target && <span aria-hidden>→</span>}
+							{target && (
+								<>
+									<span className={source ? "sr-only" : undefined}>Target branch</span>
+									{target}
+								</>
+							)}
 						</div>
 					)}
 					{(checks ?? review) && (
@@ -320,29 +311,19 @@ function FilesChanged({
 	);
 }
 
-function workMetadata(
-	detail: ScmDetail,
+function authorByline(
+	{ work: { author } }: ScmDetail,
 	renderAuthor: ScmContentProps["renderAuthor"],
-	renderLabel: ScmContentProps["renderLabel"],
 ) {
-	const { author } = detail.work;
-	const byline =
-		author && isAvailableReference(author.reference)
-			? renderAuthor({
-					id: author.id,
-					login: author.login,
-					title: author.reference.title,
-					avatarUrl: author.reference.avatarUrl,
-					url: author.reference.url,
-				})
-			: undefined;
-	const tags = detail.labels.flatMap(({ id, reference, color }) => {
-		const name = isAvailableReference(reference)
-			? firstNonBlank(reference.title, reference.nativeLabel)
-			: undefined;
-		return hasText(name) ? <Fragment key={id}>{renderLabel({ name, color })}</Fragment> : [];
-	});
-	return { byline, tags };
+	return author && isAvailableReference(author.reference)
+		? renderAuthor({
+				id: author.id,
+				login: author.login,
+				title: author.reference.title,
+				avatarUrl: author.reference.avatarUrl,
+				url: author.reference.url,
+			})
+		: undefined;
 }
 function branches(
 	{ work, sourceBranch, targetBranch }: ScmDetail,

@@ -43,7 +43,7 @@ export function GitHubReactions({ items }: { items: readonly GitHubReaction[] })
 
 export interface GitHubCommentData<Body = string> {
 	author: GitHubActor;
-	when?: string;
+	when?: string | ReactElement;
 	whenUrl?: string;
 	body: Body;
 	quote?: string;

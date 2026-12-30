@@ -50,6 +50,7 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
+import { sidebarParts } from "@/integrations/github/components/work-sidebar";
 import { adapter as integration } from "./integration";
 
 const kinds = new Map<string, Glyph>([
@@ -144,6 +145,10 @@ const WorkContent = lazy(async () => {
 	const content = await import("./components/WorkContent");
 	return { default: content.WorkContent };
 });
+const WorkSidebar = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkSidebar };
+});
 
 export const adapter = {
 	workDetail({ github }, level) {
@@ -156,6 +161,7 @@ export const adapter = {
 			work: github.work,
 			content: (afterSummary) =>
 				createElement(WorkContent, { detail: github, level, afterSummary }),
+			sidebar: sidebarParts(github) && createElement(WorkSidebar, { detail: github, level }),
 		};
 	},
 	...integration,

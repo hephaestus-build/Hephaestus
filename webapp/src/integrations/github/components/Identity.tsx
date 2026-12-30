@@ -20,8 +20,10 @@ const symbols = {
 	organization: OrganizationIcon,
 	bot: HubotIcon,
 	app: AppsIcon,
+	unknown: PersonIcon,
 };
 export interface GitHubActor {
+	/** `unknown` is an account that the tool no longer names. Its `login` is the text to show. */
 	kind: keyof typeof symbols;
 	login: string;
 	name?: string;
@@ -47,7 +49,7 @@ export function GitHubAvatar({
 		<Avatar
 			aria-hidden
 			className={cn(s.base, s.avatar)}
-			data-square={actor.kind !== "person" || undefined}
+			data-square={(actor.kind !== "person" && actor.kind !== "unknown") || undefined}
 			style={{ "--face": `${size}px` }}
 		>
 			<AvatarImage alt="" src={actor.avatar} referrerPolicy="no-referrer" />
