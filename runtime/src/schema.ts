@@ -195,9 +195,10 @@ const missing = z.strictObject({
 });
 const claim = z.union([observed, missing]);
 const evidence = z.tuple([claim], claim);
+export const problemSeverity = z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]);
 const severity = {
 	statement: summary,
-	severity: z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]),
+	severity: problemSeverity,
 	why: statement.optional(),
 };
 const problem = z.union([observed.extend(severity), missing.extend(severity)]);

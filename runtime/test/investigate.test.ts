@@ -77,6 +77,24 @@ void test("the tool exposes its fields and repairs a malformed read without disp
 	assert.deepEqual(result.value, good);
 });
 
+void test("a judgment in a read request needs a fresh answer and cannot trigger a read", async () => {
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index, _retry, tool) => {
+			if (index === 0) {
+				return JSON.stringify({ op: "read", query: JSON.stringify(good) });
+			}
+			assert.equal(tool?.tools[0]?.function.parameters.properties?.query, undefined);
+			assert.match(messages.at(-1)?.content ?? "", /answer only/u);
+			assert.match(messages.at(-1)?.content ?? "", /omit op and query/u);
+			return JSON.stringify(good);
+		},
+	);
+	assert.deepEqual(result.value, good);
+});
+
 void test("a second malformed read ends the step without spending another correction", async () => {
 	let attempts = 0;
 	await assert.rejects(
@@ -414,6 +432,43 @@ void test("a complete change asks for a verdict with single-line observations an
 		},
 	});
 	assert.equal(session.calls, 2);
+});
+
+void test("a change asks for severity on each problem and repairs a missing one", async () => {
+	const observation = { path: "a.ts", quote: "two", statement: "There is no reason." };
+	const result = await investigate(
+		{ ...options, tools: false },
+		[change],
+		async () => assert.fail("unexpected read"),
+		async (messages, index, _retry, tool) => {
+			const schema = tool?.tools[0]?.function.parameters;
+			assert.ok(schema?.properties?.outcome !== undefined);
+			assert.equal(schema.properties.query, undefined);
+
+			assert.deepEqual(schema.oneOf?.[0], {
+				properties: {
+					outcome: { const: "NOT_MET" },
+					observations: { items: { required: ["severity"] } },
+				},
+			});
+			assert.match(JSON.stringify(schema), /"TRIVIAL","MINOR","MAJOR","CRITICAL"/u);
+			if (index === 1) {
+				assert.match(
+					messages.at(-1)?.content ?? "",
+					/observations\.0\.severity.*NOT_MET.*TRIVIAL.*MINOR.*MAJOR.*CRITICAL/u,
+				);
+			}
+			return JSON.stringify({
+				outcome: "NOT_MET",
+				summary: "Explain the reason.",
+				observations: [index === 0 ? observation : { ...observation, severity: "MINOR" }],
+			});
+		},
+		changeTarget,
+	);
+	const parsed = answer.parse(result.value);
+	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "NOT_MET");
+	assert.equal(parsed.judgment.problems[0].severity, "MINOR");
 });
 
 void test("a rejected decision identifies the field without changing the model answer", async () => {

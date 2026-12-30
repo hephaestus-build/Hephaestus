@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { Read, Target } from "#src/contract/review.ts";
-import { answer } from "./schema.ts";
+import { answer, problemSeverity } from "./schema.ts";
 
 const observation = z.strictObject({
 	path: z.string(),
 	quote: z.string().min(1).max(4096),
 	statement: z.string().min(1).max(4000),
-	severity: z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]).optional(),
+	severity: problemSeverity
+		.optional()
+		.describe("Required for each NOT_MET observation. Omit otherwise."),
 });
 const verdict = {
 	outcome: z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]),
@@ -25,7 +27,23 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 		...verdict,
 		observations: z.array(observation.extend({ path: z.enum(names) })).min(1),
 	});
-	const parameters = z.toJSONSchema(schema);
+	const parameters = {
+		...z.toJSONSchema(schema),
+		oneOf: [
+			{
+				properties: {
+					outcome: { const: "NOT_MET" },
+					observations: { items: { required: ["severity"] } },
+				},
+			},
+			{
+				properties: {
+					outcome: { not: { const: "NOT_MET" } },
+					observations: { items: { properties: { severity: false } } },
+				},
+			},
+		],
+	};
 	const evidence = pages.map((page, i) => `=== ${String(names[i])}\n${page.text}`).join("\n\n");
 	const coverage = reads
 		.map(

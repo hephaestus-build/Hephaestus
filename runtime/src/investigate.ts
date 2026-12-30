@@ -2,7 +2,16 @@ import { z } from "zod";
 import type { Read, Query, Quote, Target, Claim, Span } from "#src/contract/kit.ts";
 import { WorkflowError } from "./channel.ts";
 import { decision } from "./decision.ts";
-import { answer, query, quote, checked, observed, verifyQuotes, reason } from "./schema.ts";
+import {
+	answer,
+	query,
+	quote,
+	checked,
+	observed,
+	verifyQuotes,
+	reason,
+	problemSeverity,
+} from "./schema.ts";
 
 export const tools = z.union([
 	z.literal(false),
@@ -130,7 +139,7 @@ function turn(
 					options.tools !== false && limits.maxCalls > 1
 						? {
 								instruction:
-									"To inspect more evidence, return one read request. Use the same conversation for your answer.",
+									"For a read, query must be an object. For an answer, put kind and judgment at the top level and omit op and query.",
 								schema: z.toJSONSchema(action, { reused: "ref" }),
 								allow: limits.allow,
 							}
@@ -155,13 +164,13 @@ async function askOnce(
 	session: ReturnType<typeof conversation>,
 	limits: ReturnType<typeof allowance>,
 	next: object | string,
-	truncated: boolean,
+	answerRequired: boolean,
 	options: Options,
 	short?: ReturnType<typeof decision>,
 ) {
 	const { messages, calls: index } = session;
 	session.calls += 1;
-	const left = truncated ? 0 : limits.maxCalls - session.calls;
+	const left = answerRequired ? 0 : limits.maxCalls - session.calls;
 	const final =
 		left === 0
 			? "Return the answer only. Use the existing evidence, keep the JSON short and do not request another read."
@@ -242,13 +251,13 @@ export async function investigate(
 	const short = shortDecision(options, initial, target);
 	let next: object | string = firstRequest(options, initial, target, session, short);
 	beginAnswer(session, limits.maxCalls, options.correction);
-	let truncated = false;
+	let answerRequired = false;
 	for (;;) {
 		const index = session.calls;
-		const raw = await askOnce(ask, session, limits, next, truncated, options, short);
+		const raw = await askOnce(ask, session, limits, next, answerRequired, options, short);
 		if (raw === null) {
 			session.corrected = true;
-			truncated = true;
+			answerRequired = true;
 			messages.pop();
 			continue;
 		}
@@ -261,7 +270,7 @@ export async function investigate(
 		const { value } = decoded;
 		const tool = action.safeParse(value);
 		if (tool.success) {
-			if (truncated || session.calls >= limits.maxCalls || options.tools === false) {
+			if (answerRequired || session.calls >= limits.maxCalls || options.tools === false) {
 				throw new WorkflowError("RESOURCE_LIMIT");
 			}
 			if (limits.allow && !limits.allow.includes(tool.data.query.op)) {
@@ -277,7 +286,11 @@ export async function investigate(
 		if (!issue) {
 			return { value, observations };
 		}
-		next = repair(session, options, decoded, issue, raw, short !== undefined);
+		answerRequired =
+			typeof value === "object" &&
+			value !== null &&
+			("judgment" in value || ("query" in value && typeof value.query === "string"));
+		next = repair(session, options, decoded, issue, raw, short !== undefined, answerRequired);
 	}
 }
 function shortDecision(options: Options, initial: Read[], target?: Target) {
@@ -345,6 +358,7 @@ function repair(
 	issue: string,
 	raw: string,
 	short: boolean,
+	answerRequired: boolean,
 ) {
 	const { maxCalls } = allowance(options);
 	const field = decoded.field ?? (issue === "BAD_QUOTE" ? "quote" : undefined);
@@ -357,14 +371,16 @@ function repair(
 		const instruction =
 			issue === "BAD_QUOTE"
 				? "BAD_QUOTE. Copy a distinctive exact substring from one line of the named file. It must occur exactly once. If this observation is redundant, omit it and its claim."
-				: "Use the schema. Keep the summary and each problem within 160 characters. Give severity only for NOT_MET. Give question and settledBy only for COULD_NOT_DETERMINE.";
+				: `Use the schema. Keep the summary and each problem within 160 characters. For NOT_MET include severity on every observation. Choose one of ${problemSeverity.options.join(", ")}. Omit severity otherwise. Give question and settledBy only for COULD_NOT_DETERMINE.`;
 		return { correction: `Check ${field ?? "observations"}. ${instruction}` };
 	}
-	if (
-		decoded.reason === "INVALID_READ" &&
-		options.tools !== false &&
-		session.calls + 1 < maxCalls
-	) {
+	if (decoded.reason === "INVALID_READ") {
+		if (answerRequired || options.tools === false || session.calls + 1 >= maxCalls) {
+			return {
+				correction:
+					"Return the answer only. Put kind and judgment at the top level and omit op and query.",
+			};
+		}
 		return {
 			correction:
 				'To request a read, set op to "read" and supply query matching the investigation schema. Otherwise submit the answer.',
