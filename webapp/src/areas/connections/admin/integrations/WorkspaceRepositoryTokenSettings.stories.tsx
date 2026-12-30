@@ -7,7 +7,10 @@ import { formatCalendarDate } from "@/lib/dates";
 import { STORY_NOW, daysAfter, hoursBefore } from "@/stories/story-clock";
 
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
-import { SCM_CONNECTION_HEADING_ID, WorkspaceScmTokenSettings } from "./WorkspaceScmTokenSettings";
+import {
+	SCM_CONNECTION_HEADING_ID,
+	WorkspaceRepositoryTokenSettings,
+} from "./WorkspaceRepositoryTokenSettings";
 
 const github = {
 	kind: "GITHUB",
@@ -40,7 +43,7 @@ const gitlab = {
 	}),
 } as const;
 const meta = preview.meta({
-	component: WorkspaceScmTokenSettings,
+	component: WorkspaceRepositoryTokenSettings,
 	parameters: { layout: "padded" },
 	args: {
 		entry: github,
@@ -128,7 +131,7 @@ export const UnreadableGitLabToken = meta.story({
 				entry={args.entry}
 				problem={{ type: "CREDENTIAL_UNREADABLE", action: "REPLACE_TOKEN" }}
 			/>
-			<WorkspaceScmTokenSettings {...args} />
+			<WorkspaceRepositoryTokenSettings {...args} />
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -175,7 +178,7 @@ export const UnreadableGitHubToken = meta.story({
 				entry={args.entry}
 				problem={{ type: "CREDENTIAL_UNREADABLE", action: "REPLACE_TOKEN" }}
 			/>
-			<WorkspaceScmTokenSettings {...args} />
+			<WorkspaceRepositoryTokenSettings {...args} />
 		</div>
 	),
 	play: async ({ canvas }) => {
@@ -254,7 +257,7 @@ export const ConfirmAccess = meta.story({
 	render: (args) => (
 		<CredentialChallenge returnFocusId={SCM_CONNECTION_HEADING_ID}>
 			{(ask) => (
-				<WorkspaceScmTokenSettings
+				<WorkspaceRepositoryTokenSettings
 					{...args}
 					onSave={async () => {
 						ask();

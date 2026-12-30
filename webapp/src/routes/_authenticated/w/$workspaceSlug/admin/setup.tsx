@@ -1,0 +1,101 @@
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useId } from "react";
+import { z } from "zod";
+
+import { getWorkspaceOptions } from "@/api/@tanstack/react-query.gen";
+import { WorkspaceInvitation } from "@/areas/workspaces/admin/members/WorkspaceInvitation";
+import { CREATION_STEPS } from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
+import { StepIndicator } from "@/areas/workspaces/create-workspace/StepIndicator";
+import { useWorkspaceInvitation } from "@/areas/workspaces/hooks/use-workspace-invitation";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Button } from "@/components/ui/button";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { workspaceAdminHead } from "@/lib/page-title";
+
+import { Integrations } from "./integrations/-Integrations";
+import { integrationsSearch } from "./integrations/-integrations-search";
+
+export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/setup")({
+	head: workspaceAdminHead("Set up workspace"),
+	validateSearch: z.object({
+		...integrationsSearch,
+		step: z.enum(["people"]).optional().catch(undefined),
+	}),
+	// A route's loader is in the entry, so the code that reads the draft loads with the form.
+	loader: async (options) => {
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
+	},
+	// A level consumes the draft. A cached answer would bring it back on a later visit.
+	gcTime: 0,
+	remountDeps: ({ params }) => params.workspaceSlug,
+	component: WorkspaceSetupPage,
+});
+
+/** Steps two and three of creating a workspace. Each has its address, so a person can leave and return. */
+function WorkspaceSetupPage() {
+	const { workspaceSlug } = Route.useParams();
+	const search = Route.useSearch();
+	const draft = Route.useLoaderData();
+	const headingId = useId();
+	const people = search.step === "people";
+	const workspace = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
+	const invitation = useWorkspaceInvitation(workspaceSlug, people);
+
+	// A step replaces the control that opened it, so the heading takes the focus.
+	const stepRef = useFocusOnLeave(headingId);
+
+	return (
+		<PageLayout>
+			<PageHeader headingId={headingId} title={workspace.data?.displayName ?? workspaceSlug} />
+			<StepIndicator steps={CREATION_STEPS} current={people ? 3 : 2} />
+			{people ? (
+				<>
+					{invitation && <WorkspaceInvitation invitation={invitation} />}
+					<div className="flex flex-wrap gap-2">
+						<Button
+							ref={stepRef}
+							variant="outline"
+							render={
+								<Link
+									to="."
+									search={(previous) => ({ ...previous, step: undefined })}
+									resetScroll
+								/>
+							}
+						>
+							Back
+						</Button>
+						<Button render={<Link to="/w/$workspaceSlug" params={{ workspaceSlug }} />}>
+							Open workspace
+						</Button>
+					</div>
+				</>
+			) : (
+				<>
+					<Integrations
+						workspaceSlug={workspaceSlug}
+						search={search}
+						draft={draft}
+						headingId={headingId}
+					/>
+					<Button
+						ref={stepRef}
+						className="self-start"
+						render={
+							<Link
+								to="."
+								search={(previous) => ({ ...previous, detail: undefined, step: "people" })}
+								resetScroll
+							/>
+						}
+					>
+						Continue
+					</Button>
+				</>
+			)}
+		</PageLayout>
+	);
+}

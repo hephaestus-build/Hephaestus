@@ -5,7 +5,7 @@ import { adapter } from "./integration";
 export const setup = {
 	source: adapter,
 	scope: { one: "collection", many: "collections" },
-	connectLater: true,
+	add: "Connect",
 	select: (noun, name) => `Select ${article(noun)} to sync from ${name}.`,
 	credentials: {
 		credential: "API key",

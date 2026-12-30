@@ -7,87 +7,67 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
-import { workspaceCreation, connectLater } from "@/integrations/setup";
 import type { PanelState } from "@/lib/panel-state";
 
-import { Button } from "@/components/ui/button";
-import { WorkspaceDetailsFields } from "./ConfigureWorkspaceStep";
-import { ProviderChoiceSkeleton } from "./CreateWorkspaceSkeletons";
 import { workspaceDetailsSchema, type WorkspaceDetailsData } from "./schemas";
+import { StepIndicator } from "./StepIndicator";
+import { WorkspaceDetailsFields } from "./WorkspaceDetailsFields";
+
+/** The steps that create a workspace. The first one is this page, the others belong to the workspace. */
+export const CREATION_STEPS = ["Name", "Tools", "People"] as const;
 
 export interface CreateWorkspacePageProps {
-	/** An instance admin must set up the workspace if the reader cannot create one. */
 	onCreate: (details: WorkspaceDetailsData) => void;
 	pending?: boolean;
-	state: PanelState<{ adminOnly: true } | { providers: readonly string[] }>;
+	/** An instance admin must create the workspace if the reader cannot. */
+	state: PanelState<{ adminOnly: boolean }>;
 }
 
-/** Each card links to its provider’s setup. The link name starts with the visible provider name. */
+/** The first step: the name and the address. The workspace exists after it. */
 export function CreateWorkspacePage({
 	state,
 	onCreate,
 	pending = false,
 }: CreateWorkspacePageProps) {
 	const headingId = useId();
-	const [editing, setEditing] = useState(false);
 	const [displayName, setName] = useState("");
 	const [address, setAddress] = useState({ workspaceSlug: "", slugManuallyEdited: false });
 	const retryRef = useFocusOnLeave(headingId);
-	const providers =
-		state.status === "ready" && "providers" in state
-			? workspaceCreation(state.providers)
-			: undefined;
+	const open = state.status === "ready" && !state.adminOnly;
 	return (
 		<PageLayout width="reading">
 			<PageHeader
 				headingId={headingId}
 				back={<PageBackLink render={<Link to="/" />}>Back to app</PageBackLink>}
 				title="Create workspace"
-				description={providers ? "Choose how to start your workspace." : undefined}
 			/>
-			{state.status === "loading" && <ProviderChoiceSkeleton />}
+			{state.status === "loading" && (
+				<div className="flex flex-col gap-4">
+					<Skeleton className="h-6 w-56" />
+					<Skeleton className="h-16 w-full" />
+					<Skeleton className="h-16 w-full" />
+				</div>
+			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
-					title="We could not load the provider options"
+					title="We could not load workspace creation"
 					{...state}
 					retryRef={retryRef}
 				/>
 			)}
-			{state.status === "ready" && "adminOnly" in state && (
+			{state.status === "ready" && state.adminOnly && (
 				<Alert>
 					<InfoIcon aria-hidden />
 					<AlertTitle>Workspace creation is admin-only</AlertTitle>
 					<AlertDescription>Ask an instance admin to create a workspace for you.</AlertDescription>
 				</Alert>
 			)}
-			{providers && providers.length > 0 && (
-				<div className="grid gap-4 sm:grid-cols-2">
-					{providers.map(({ source: { name, mark: Icon, provider }, description, to }) => (
-						<Card
-							key={provider}
-							variant="interactive"
-							render={<Link to={to} />}
-							className="only:col-span-full"
-						>
-							<CardHeader>
-								<CardTitle
-									render={
-										<h2 className="flex items-center gap-2">
-											<Icon size={24} aria-hidden />
-											Start with {name}
-										</h2>
-									}
-								/>
-								<CardDescription>{description}</CardDescription>
-							</CardHeader>
-						</Card>
-					))}
-				</div>
-			)}
-			{providers &&
-				(editing ? (
+			{open && (
+				<>
+					<StepIndicator steps={CREATION_STEPS} current={1} />
 					<form
 						className="flex flex-col gap-4"
 						onSubmit={(event) => {
@@ -101,7 +81,6 @@ export function CreateWorkspacePage({
 							}
 						}}
 					>
-						<h2 className="text-lg font-medium">Start without code</h2>
 						<WorkspaceDetailsFields
 							state={{ displayName, ...address }}
 							onName={setName}
@@ -109,35 +88,12 @@ export function CreateWorkspacePage({
 								setAddress({ workspaceSlug, slugManuallyEdited })
 							}
 						/>
-						<div className="flex gap-2">
-							<Button type="submit" disabled={pending}>
-								{pending ? "Creating workspace…" : "Create workspace"}
-							</Button>
-							<Button
-								type="button"
-								variant="outline"
-								disabled={pending}
-								onClick={() => setEditing(false)}
-							>
-								Cancel
-							</Button>
-						</div>
+						<Button type="submit" pending={pending} className="self-start">
+							{pending ? "Creating workspace…" : "Create workspace"}
+						</Button>
 					</form>
-				) : (
-					<Card
-						variant="interactive"
-						render={<button type="button" onClick={() => setEditing(true)} />}
-						className="text-left"
-					>
-						<CardHeader>
-							<CardTitle>Start without code</CardTitle>
-							<CardDescription>
-								Choose a name and address. You can invite people and connect {connectLater} from the
-								workspace.
-							</CardDescription>
-						</CardHeader>
-					</Card>
-				))}
+				</>
+			)}
 		</PageLayout>
 	);
 }

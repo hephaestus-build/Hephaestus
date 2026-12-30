@@ -63,11 +63,16 @@ class GetReviewFeedbackTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var feedback = service.detail(ws, McpTools.requiredId(arguments, "feedbackId"));
-        var items = new HashSet<Long>();
-        if (feedback.item() != null) items.add(Long.parseLong(feedback.item().id()));
+        var items = new HashSet<WorkReadAccess.Reviewed>();
         feedback.basis()
-                .forEach(source ->
-                        items.add(Long.parseLong(source.result().item().id())));
+                .forEach(source -> items.add(new WorkReadAccess.Reviewed(
+                        source.result().reviewId(),
+                        Long.parseLong(source.result().item().id()))));
+        if (feedback.item() != null) {
+            long id = Long.parseLong(feedback.item().id());
+            if (items.stream().noneMatch(entry -> entry.itemId() == id))
+                items.add(new WorkReadAccess.Reviewed(null, id));
+        }
         work.requireReadable(ws, items, account);
         var fields = McpTools.fields(mapper, feedback);
         fields.keySet()

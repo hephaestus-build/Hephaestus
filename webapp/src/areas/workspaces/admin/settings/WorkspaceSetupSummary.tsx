@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useId } from "react";
-import { integrationRoute } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { Section } from "@/components/patterns/page/Section";
 import { ItemReference, ItemScope, useRefScope } from "@/integrations/items/ItemReference";
 import { refKey, describeText } from "@/integrations/items/ladder";
@@ -35,16 +34,11 @@ export interface WorkspaceSetupSummaryProps {
 }
 
 /** The page that changes each fact. */
-function rowLink({ id, reference }: WorkspaceSetupRow, workspaceSlug: string): ReactElement {
+function rowLink({ id }: WorkspaceSetupRow, workspaceSlug: string): ReactElement {
 	const params = { workspaceSlug };
 	switch (id) {
 		case "sources": {
-			return (
-				<Link
-					to={integrationRoute(reference) ?? "/w/$workspaceSlug/admin/integrations"}
-					params={params}
-				/>
-			);
+			return <Link to="/w/$workspaceSlug/admin/integrations" params={params} />;
 		}
 		case "practiceReviews": {
 			return (

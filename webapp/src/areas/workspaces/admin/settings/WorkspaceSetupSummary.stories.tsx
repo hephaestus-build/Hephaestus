@@ -81,7 +81,7 @@ export const Default = meta.story({
 		await expect(canvas.getAllByText("Done")).toHaveLength(6);
 		await expect(canvas.getByRole("link", { name: "GitHub repositories" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/integrations/scm",
+			"/w/ase/admin/integrations",
 		);
 		await expect(canvas.getByRole("link", { name: "Review model" })).toHaveAttribute(
 			"href",
@@ -99,10 +99,8 @@ export const Default = meta.story({
 export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Work sources" }))).toHaveTextContent(
-			"To do",
-		);
-		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
+		await expect(rowOf(canvas.getByRole("link", { name: "Tools" }))).toHaveTextContent("To do");
+		await expect(canvas.getByText(/^Connect a tool/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
 		const feedbackMode = rowOf(canvas.getByRole("link", { name: "Feedback mode" }));
 		await expect(feedbackMode).toHaveTextContent("Done");

@@ -36,10 +36,7 @@ export const setup = {
 	scope: scm.scope,
 	syncProgress: true,
 	select: selectForReview,
-	creation: {
-		description: "Install the Hephaestus GitHub App and choose which repositories to monitor.",
-		to: "/workspaces/new/github",
-	},
+	add: "Add organization",
 	scmDisconnect: (entry) => (entry.managedAtProvider ? "GITHUB_APP" : "GITHUB_TOKEN"),
 	/** An installation ID alone cannot establish the administration URL. */
 	installationUrl: (entry) =>
