@@ -67,6 +67,7 @@ export interface ActivityMeasure {
 }
 
 export interface LibraryAdapter {
+	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */

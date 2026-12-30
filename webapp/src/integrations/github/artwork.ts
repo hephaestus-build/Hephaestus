@@ -50,7 +50,7 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
-import { filePart } from "@/integrations/items/item-part";
+import { filePart } from "@/integrations/items/file-part";
 import { adapter as integration } from "./integration";
 
 const kinds = new Map<string, Glyph>([

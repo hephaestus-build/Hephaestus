@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import type { GetWorkItemResponse } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { filePart, partLabel } from "./item-part";
+import { filePart } from "./file-part";
+import { partLabel } from "./item-part";
 
 const file = {
 	path: "app/save:copy.ts",

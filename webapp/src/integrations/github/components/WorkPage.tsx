@@ -21,7 +21,7 @@ import { GitHubChecks } from "@/integrations/github/items/pull-request/Checks";
 import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/FilesChanged";
 import { GitHubReviewers } from "@/integrations/github/items/pull-request/MergeBox";
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
-import { filePart } from "@/integrations/items/item-part";
+import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";

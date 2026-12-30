@@ -7,7 +7,7 @@ import type { ItemParts } from "@/integrations/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/Review";
 import { AccountRef } from "@/integrations/items/AccountRef";
-import { filePart } from "@/integrations/items/item-part";
+import { filePart } from "@/integrations/items/file-part";
 import { placeName } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import {

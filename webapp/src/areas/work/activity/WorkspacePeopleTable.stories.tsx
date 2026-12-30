@@ -5,7 +5,7 @@ import { expect, screen, within, fn, spyOn } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
-import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
+import { WorkPage, type WorkPageProps } from "@/integrations/github/components/WorkPage";
 import { placeName, refKey } from "@/integrations/items/ladder";
 import type { WherePlace } from "@/integrations/places/Where";
 import { adapters } from "@/integrations/registry";
@@ -784,11 +784,11 @@ function sampleItem(
 				},
 			],
 		},
-	} satisfies WorkContentProps["detail"];
+	} satisfies WorkPageProps["detail"];
 	return {
 		...item,
 		work: detail.work,
-		content: (feedback) => <WorkContent detail={detail} level={3} afterSummary={feedback} />,
+		renderItem: (parts) => <WorkPage detail={detail} {...parts} />,
 		review: {
 			recordedAt: minutesBefore(15),
 			reviewedPerson: { id: "1", displayName: "Maya Chen" },

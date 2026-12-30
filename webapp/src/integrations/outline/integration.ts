@@ -1,5 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
+import { contents } from "./components/passages";
 
 export const activityNouns = {
 	PUBLISHED: { one: "document publication", many: "document publications" },
@@ -7,6 +8,12 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	partLabel(anchor, { outline }) {
+		return (
+			contents(outline?.text ?? "").find(({ words }) => anchor === `passage:${words}`)?.words ??
+			null
+		);
+	},
 	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "OUTLINE",
