@@ -147,10 +147,12 @@ function DetailPanel({
 		>
 			<DrawerContent size="detail">
 				<DrawerHeader className="flex-row items-center gap-2">
-					<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
-						<ArrowLeft aria-hidden className="rtl:rotate-180" />
-						Back
-					</Button>
+					{depth > 1 && (
+						<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
+							<ArrowLeft aria-hidden className="rtl:rotate-180" />
+							Back
+						</Button>
+					)}
 					<DrawerTitle className="min-w-0 flex-1 truncate">{view.title}</DrawerTitle>
 					<Button
 						variant="ghost"

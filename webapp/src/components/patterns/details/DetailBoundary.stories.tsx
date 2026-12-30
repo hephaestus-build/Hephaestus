@@ -74,6 +74,7 @@ export const Open = meta.story({
 	play: async () => {
 		const item = await openItem();
 		item.getByRole("button", { name: "Close" });
+		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
 	},
 });
 export const History = meta.story({
