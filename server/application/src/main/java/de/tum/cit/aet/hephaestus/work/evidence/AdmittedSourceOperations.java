@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -145,13 +147,46 @@ class AdmittedSourceOperations implements SourceOperations {
         if (operation.isEmpty()) return Optional.empty();
         var source = sources.findSource(item);
         if (source.isEmpty()) return Optional.empty();
-        // Some sources own their AI check. Others share one check across a family of item kinds.
-        var checks = permissions.stream()
-                .filter(check -> check.kinds().contains(item.kind()))
-                .filter(check -> !(check instanceof ItemSource owner) || owner.supports(item))
-                .toList();
-        if (checks.size() != 1 || !checks.getFirst().permits(item, purpose)) return Optional.empty();
-        return Optional.of(new Read(item, source.get(), operation.get()));
+        var check = ItemSourceAccess.owner(permissions, item);
+        if (check.isEmpty() || !check.get().permits(item, purpose)) return Optional.empty();
+        return dependencies(item).map(keys -> new Read(item, source.get(), operation.get(), keys));
+    }
+
+    /** Erasing an ancestor also retires any snapshot of its children. */
+    private Optional<List<String>> dependencies(ItemRef item) {
+        long workspace = item.workspaceId();
+        var keys = new ArrayList<String>();
+        keys.add(SourceDependencies.item(workspace, item.itemId()));
+        var connection = item.connectionId();
+        if (connection != null)
+            keys.add(SourceDependencies.connection(workspace, connection, Objects.requireNonNull(item.sourceTool())));
+        var ancestor = item;
+        if (ancestor.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
+            var change = parent(ancestor, ScmItemEvents.PULL_REQUEST);
+            if (change.isEmpty()) return Optional.empty();
+            ancestor = change.get();
+            keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
+        }
+        if (ancestor.kind().isRepositoryWork() && !ancestor.kind().equals(ScmItemEvents.REPOSITORY)) {
+            var repository = parent(ancestor, ScmItemEvents.REPOSITORY);
+            if (repository.isEmpty()) return Optional.empty();
+            ancestor = repository.get();
+            keys.add(SourceDependencies.item(workspace, ancestor.itemId()));
+        }
+        return ancestor.parentId() == null ? Optional.of(keys) : Optional.empty();
+    }
+
+    private Optional<ItemRef> parent(ItemRef item, ItemKind kind) {
+        Long id = item.parentId();
+        if (id == null) return Optional.empty();
+        return items.find(item.workspaceId(), id)
+                .filter(row -> !row.removed() && Objects.equals(item.connectionId(), row.connectionId()))
+                .map(ItemIndexService.IndexedItem::ref)
+                .filter(parent -> parent.itemId() == id
+                        && parent.workspaceId() == item.workspaceId()
+                        && parent.kind().equals(kind)
+                        && Objects.equals(item.connectionId(), parent.connectionId())
+                        && Objects.equals(item.sourceTool(), parent.sourceTool()));
     }
 
     private boolean mayServe(Access access, ReviewAudience audience, Instant requestedAt) {
@@ -215,14 +250,15 @@ class AdmittedSourceOperations implements SourceOperations {
                         })
                 .addInt(accounts.size());
         for (long account : accounts) binding.add(Long.toString(account));
-        var dependencies = new ArrayList<>(grant.dependencies());
-        dependencies.sort(null);
-        dependencies.forEach(binding::add);
+        var keys = new TreeSet<>(grant.dependencies());
+        keys.addAll(read.dependencies());
+        keys.forEach(binding::add);
+        var dependencies = new ArrayList<>(keys);
         dependencies.add(binding.hex());
         return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts)));
     }
 
-    private record Read(ItemRef item, ItemSource source, SourceOperation operation) {
+    private record Read(ItemRef item, ItemSource source, SourceOperation operation, List<String> dependencies) {
         boolean matches(ItemSnapshot pin) {
             if (!item.equals(pin.item())) return false;
             var connection = pin.integration();

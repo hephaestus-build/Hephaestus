@@ -24,6 +24,8 @@ import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest.ReviewContribution;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -90,8 +92,10 @@ class AdmittedSourceOperationsTest {
     private final Connections connections = mock(Connections.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
-    private final ItemSource source = mock(ItemSource.class);
-    private final ItemSourceAccess policy = mock(ItemSourceAccess.class);
+
+    private interface CheckedSource extends ItemSource, ItemSourceAccess {}
+
+    private final CheckedSource source = mock(CheckedSource.class);
 
     @Test
     void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
@@ -156,7 +160,13 @@ class AdmittedSourceOperationsTest {
         assertThat(snapshot.accounts()).containsExactly(7L, 8L);
         assertThat(snapshot.receipt()).isNotBlank().doesNotContain("exact");
         var keys = snapshot.dependencies();
-        assertThat(keys).contains("epoch", "selection");
+        assertThat(keys)
+                .contains(
+                        "epoch",
+                        "selection",
+                        SourceDependencies.item(1, 9),
+                        SourceDependencies.connection(1, 31, TOOL.name()))
+                .doesNotContain(SourceDependencies.item(2, 9), SourceDependencies.connection(1, 32, TOOL.name()));
         assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
         assertThat(operations.permits(RUN, "9", "v2", keys.subList(1, keys.size())))
                 .isFalse();
@@ -175,11 +185,59 @@ class AdmittedSourceOperationsTest {
     }
 
     @Test
+    void shouldBindAReviewToItsChangeAndRepositoryOnTheSameImport() {
+        var tool = IntegrationKind.GITHUB;
+        var descriptor = new PullRequestReviewItemDescriptor();
+        var review = new ItemRef(1, 9, descriptor.kind(), 101L, 8L, null, 31L, tool.name());
+        var change = new ItemRef(1, 8, ScmItemEvents.PULL_REQUEST, 102L, 7L, null, 31L, tool.name());
+        var repo = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 31L, tool.name());
+        var sibling = new ItemRef(1, 7, ScmItemEvents.REPOSITORY, 103L, null, null, 32L, tool.name());
+        var snapshot = new ItemSnapshot(
+                review,
+                new ItemVersion("v2", null),
+                new WorkspaceConnectionRef(tool, 1, null, 31),
+                Map.of(),
+                List.of(),
+                new ItemLabel(9, "Review", "Review", "review", null, null, null, tool));
+        var entry = new Entry(
+                "review",
+                "v2",
+                "item/review.md",
+                "Review",
+                null,
+                null,
+                null,
+                List.of(),
+                descriptor.evidence().recordSource(),
+                null);
+        when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L)));
+        when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L)));
+        var operations =
+                imported(descriptor, tool, snapshot, new Section("record", "complete", List.of(entry), List.of()));
+        var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
+        assertThat(keys)
+                .contains(
+                        SourceDependencies.item(1, 9),
+                        SourceDependencies.item(1, 8),
+                        SourceDependencies.item(1, 7),
+                        SourceDependencies.connection(1, 31, tool.name()));
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
+        when(items.find(1, 7))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(sibling, false, 32L)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, true, 31L)))
+                .thenReturn(Optional.empty());
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        verify(source).pin(review, null);
+    }
+
+    @Test
     void shouldBindMentorReadsToTheAskingMemberAndRefuseAReviewGrant() {
         var operations = documents();
         var review = operations.capture(REVIEW, "9", null).orElseThrow();
         var mentor = new Access(1, 7, "mentor", "conversation", 1, "PERSONAL");
-        when(policy.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        when(source.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
         when(reader.read(mentor, pinned(31))).thenReturn(List.of(TEXT));
         var answer = operations.capture(mentor, "9", null).orElseThrow();
         verify(members, times(2))
@@ -269,9 +327,9 @@ class AdmittedSourceOperationsTest {
         when(connections.tools()).thenReturn(Map.of());
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
         when(connections.tools()).thenReturn(Map.of(TOOL, true));
-        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(false);
+        when(source.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(false);
         assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
-        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        when(source.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
         when(reader.authorize(REVIEW, ITEM, "v2")).thenReturn(Optional.empty());
         assertThat(operations.capture(REVIEW, "9", "v2")).isEmpty();
         when(members.mayServe(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.NOT_A_MEMBER));
@@ -287,19 +345,25 @@ class AdmittedSourceOperationsTest {
     }
 
     private SourceOperations documents() {
+        return imported(DOCUMENT, TOOL, pinned(31), TEXT);
+    }
+
+    private SourceOperations imported(ItemDescriptor descriptor, IntegrationKind tool, ItemSnapshot pin, Section text) {
+        var item = pin.item();
         when(members.mayServe(any())).thenReturn(ALLOWED);
-        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, false, 31L)));
-        when(connections.tools()).thenReturn(Map.of(TOOL, true));
-        when(manifest.kind()).thenReturn(TOOL);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(ITEM.kind()), Map.of(), Map.of()));
-        when(manifest.reader(ITEM.kind())).thenReturn(Optional.of(reader));
-        when(policy.kinds()).thenReturn(Set.of(ITEM.kind()));
-        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
-        when(source.supports(ITEM)).thenReturn(true);
-        when(source.pin(ITEM, null)).thenReturn(pinned(31));
+        when(items.find(item.workspaceId(), item.itemId()))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, item.connectionId())));
+        when(connections.tools()).thenReturn(Map.of(tool, true));
+        when(manifest.kind()).thenReturn(tool);
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of(), Map.of()));
+        when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));
+        when(source.kinds()).thenReturn(Set.of(item.kind()));
+        when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        when(source.supports(item)).thenReturn(true);
+        when(source.pin(item, null)).thenReturn(pin);
         when(reader.authorize(any(), any(), any())).thenReturn(Optional.of(PROOF));
-        when(reader.read(REVIEW, pinned(31))).thenReturn(List.of(TEXT));
-        return service(DOCUMENT, source, policy, List.of(manifest));
+        when(reader.read(REVIEW, pin)).thenReturn(List.of(text));
+        return service(descriptor, source, source, List.of(manifest));
     }
 
     private ItemSnapshot pinned(long connectionId) {
