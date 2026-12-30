@@ -67,26 +67,26 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
-        return permits(item, purpose, SourceReadAudience.PROCESSING);
+        return permitted(item, purpose, SourceReadAudience.PROCESSING);
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean permits(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
-        return permitted(item, Objects.requireNonNull(audience))
-                && (purpose != SourceUsePurpose.CONVERSATIONAL_MENTORING
-                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(
-                                item.workspaceId(), Objects.requireNonNull(item.sourceId())));
+        return permitted(item, purpose, Objects.requireNonNull(audience));
     }
 
-    private boolean permitted(ItemRef item, SourceReadAudience audience) {
+    private boolean permitted(ItemRef item, SourceUsePurpose purpose, SourceReadAudience audience) {
         if (!supports(item)) return false;
         Long sourceId = item.sourceId();
         if (sourceId == null || !owns(item, sourceId)) return false;
         // Processing keeps the check capture and context use; only the human read asks the typed one.
-        return audience == SourceReadAudience.PROCESSING
+        boolean allowed = audience == SourceReadAudience.PROCESSING
                 ? permission.permits(item.workspaceId(), sourceId)
                 : permission.permits(item.workspaceId(), sourceId, audience);
+        return allowed
+                && (purpose != SourceUsePurpose.CONVERSATIONAL_MENTORING
+                        || documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId));
     }
 
     @Override
