@@ -10,7 +10,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.sun.management.ThreadMXBean;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -264,9 +263,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmModelPriceRepository modelPrices;
-
-    @Autowired
-    private AccountRepository accounts;
 
     private JobTokenAuthenticationFilter filter;
     private Workspace workspace;
