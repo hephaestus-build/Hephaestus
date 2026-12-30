@@ -29,6 +29,11 @@ export interface ExpectedAnswerFormProps {
 	 * read, and keep that key while `conflict` is set, so that the draft stays.
 	 */
 	answer: ExpectedAnswer;
+	/**
+	 * Who reads the answer and its reason, said beside the field before the admin saves: the other admins of the
+	 * workspace who can open the work, or only this admin.
+	 */
+	sharedWithAdmins: boolean;
 	/** What another admin saved after this admin opened the form. The draft is kept beside it. */
 	conflict?: ExpectedAnswer;
 	pending?: boolean;
@@ -41,6 +46,7 @@ export interface ExpectedAnswerFormProps {
 /** What a practice must find on a test case, and why. */
 export function ExpectedAnswerForm({
 	answer,
+	sharedWithAdmins,
 	conflict,
 	pending = false,
 	error,
@@ -115,7 +121,11 @@ export function ExpectedAnswerForm({
 					autoResize
 					placeholder="What in the work makes this the right answer?"
 				/>
-				<FieldDescription>Every admin of this workspace who can open the work can read this.</FieldDescription>
+				<FieldDescription>
+					{sharedWithAdmins
+						? "The admins of this workspace who can open the work can read the answer and this reason."
+						: "Only you can read the answer and this reason."}
+				</FieldDescription>
 				{submitted && missingReason && (
 					<FieldError match>Give the reason for this answer.</FieldError>
 				)}

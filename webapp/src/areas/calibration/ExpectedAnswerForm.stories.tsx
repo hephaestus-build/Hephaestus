@@ -7,6 +7,7 @@ const meta = preview.meta({
 	component: ExpectedAnswerForm,
 	args: {
 		answer: { expected: "NOT_MET", reason: "The description repeats the title and gives no reason." },
+		sharedWithAdmins: true,
 		onSave: fn(),
 		onUseTheirs: fn(),
 	},
@@ -54,6 +55,14 @@ export const Conflict = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Use their answer" }));
 		await expect(args.onUseTheirs).toHaveBeenCalledOnce();
+	},
+});
+
+/** A case that was saved before cases were shared stays with the admin who saved it. */
+export const OnlyYou = meta.story({
+	args: { sharedWithAdmins: false },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Only you can read the answer and this reason.")).toBeVisible();
 	},
 });
 
