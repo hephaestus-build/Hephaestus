@@ -543,9 +543,10 @@ const atlasSources = activitySources([
 	...atlasWeek.sourceItems.map(({ reference }) => reference),
 ]);
 
-/** Cached code filters and coverage do not apply to a Slack channel. */
+/** A team filter still applies to the Slack activity of its members. */
 export const Slack = meta.story({
 	args: {
+		team: "team:1",
 		view: "timeline",
 		itemsOnly: true,
 		period: atlasWeek.period,
@@ -574,7 +575,7 @@ export const Slack = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
 		await expect(canvas.queryByRole("tab", { name: "People" })).toBeNull();
-		await expect(canvas.queryByRole("combobox", { name: "Team" })).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		await expect(canvas.queryByText(/History since/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();

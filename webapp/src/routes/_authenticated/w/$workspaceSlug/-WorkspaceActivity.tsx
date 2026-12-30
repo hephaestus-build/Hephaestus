@@ -402,7 +402,7 @@ function useWorkspaceActivityReads(
 	});
 	const facets = useActivityFacets(
 		{ ...scope, enabled: peopleEnabled && !selection.hideCodeFilters },
-		!selection.readCode,
+		!selection.hasCode,
 	);
 	const ready = people.status === "ready" ? people.people : undefined;
 	const syncing = useWorkspaceSyncing(workspaceSlug, ready?.people.length === 0);

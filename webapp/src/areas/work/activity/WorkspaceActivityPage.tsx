@@ -100,7 +100,7 @@ export function WorkspaceActivityPage({
 				title={PAGE_LABELS["workspace-activity"]}
 				description={!itemsOnly && ready && coverageNote(ready.coverage, noun)}
 			/>
-			{!itemsOnly && facetsError && (
+			{facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
 			<ActivityViews
@@ -112,9 +112,11 @@ export function WorkspaceActivityPage({
 				filters={
 					<>
 						{toolFilter}
+						{(!itemsOnly || team !== undefined || (facets?.teams.length ?? 0) > 0) && (
+							<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
+						)}
 						{!itemsOnly && (
 							<>
-								<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
 								<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
 									{(options.length > 1 || repo.length > 0) && (
 										<FacetMultiSelect

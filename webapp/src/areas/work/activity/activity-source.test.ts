@@ -48,6 +48,11 @@ it("offers only unambiguous people filters across tools", () => {
 		{ id: 1, reference: merge, key: "group:1" },
 	];
 	expect(all.narrow({ teams, repositories: records })).toStrictEqual({ teams, repositories: [] });
+	const conversation = activitySelection(sources, thread.origin.sourceKey, [], true, [thread]);
+	expect(conversation.narrow({ teams, repositories: records })).toStrictEqual({
+		teams,
+		repositories: [],
+	});
 	const search = workSearchSchema.parse({ team: "group:1", view: "workspace" });
 	expect(pageActivitySelection(sources, search).all).toBe(true);
 	const selected = activitySelection(sources, merge.origin.sourceKey, undefined, true);

@@ -131,7 +131,7 @@ export function useActivityPeople({
  */
 export function useActivityFacets(
 	{ enabled = true, ...scope }: ActivityRequest,
-	allSources: boolean,
+	noCodeSources: boolean,
 ) {
 	const { workspaceSlug } = scope;
 	const people = useQuery({
@@ -144,7 +144,7 @@ export function useActivityFacets(
 	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
 	const facets = useQuery({
 		...facetsOptions,
-		enabled: !allSources && !enabled && people.data === undefined,
+		enabled: !noCodeSources && !enabled && people.data === undefined,
 	});
 	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
 	const query = enabled || people.data !== undefined ? people : facets;
@@ -154,7 +154,7 @@ export function useActivityFacets(
 	return {
 		data: readable ? query.data : undefined,
 		error:
-			!allSources && !enabled && query.isError
+			!noCodeSources && !enabled && query.isError
 				? {
 						error: query.error,
 						pending: query.isFetching,

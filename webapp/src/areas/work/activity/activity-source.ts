@@ -79,14 +79,14 @@ export function activitySelection(
 			: workspace.ownActivitySources.includes(sourceKey);
 	}
 	function narrow(facets?: ActivityFacets) {
-		if (all && readCode) {
+		if (all || !readCode) {
 			return {
-				teams: facets?.teams.filter((team) => isWorkspaceTeam(team.key)) ?? [],
+				teams:
+					code.length === 0
+						? []
+						: (facets?.teams.filter((team) => isWorkspaceTeam(team.key)) ?? []),
 				repositories: [],
 			};
-		}
-		if (hideCodeFilters) {
-			return { teams: [], repositories: [] };
 		}
 		if (!facets || sourceKey === undefined) {
 			return facets;
@@ -109,6 +109,7 @@ export function activitySelection(
 		sourceKey,
 		readCode,
 		hasOwnCode,
+		hasCode: code.length > 0,
 		readOther,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.
