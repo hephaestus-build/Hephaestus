@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.SignInProviders;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -27,12 +23,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.webauthn.api.AuthenticatorAssertionResponse;
 import org.springframework.security.web.webauthn.api.AuthenticatorAttestationResponse;
 import org.springframework.security.web.webauthn.api.Bytes;
 import org.springframework.security.web.webauthn.api.PublicKeyCredential;
 import org.springframework.security.web.webauthn.management.ImmutableRelyingPartyRegistrationRequest;
-import org.springframework.security.web.webauthn.management.RelyingPartyAuthenticationRequest;
 import org.springframework.security.web.webauthn.management.RelyingPartyPublicKey;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 import org.springframework.stereotype.Service;
@@ -44,21 +38,18 @@ import tools.jackson.core.type.TypeReference;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PasskeyService {
-    static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(5);
-
     private final PasskeySessionService sessionLifecycle;
     private final PasskeySecurityEvents securityEvents;
     private final AccountRepository accounts;
     private final PasskeyCredentialRepository credentials;
-    private final PasskeyChallengeRepository challenges;
+    private final PasskeyChallengeStore challenges;
+    private final PasskeyAssertions assertions;
     private final PasskeyRecoveryCodeRepository recoveryCodes;
     private final WebAuthnRelyingPartyOperations operations;
     private final PasskeyJson json;
     private final PasskeyAssurancePolicy assurance;
     private final PasskeyProperties properties;
     private final Clock clock;
-    private final Removals removals;
-    private final SignInProviders providers;
 
     public record PasskeyOptionsDTO(
             @NonNull UUID challengeId, @NonNull String optionsJson) {}
@@ -119,7 +110,7 @@ public class PasskeyService {
     @Transactional
     public PasskeyOptionsDTO registrationOptions(Long accountId) {
         Account account = enrollmentAccount(accountId);
-        return options(
+        return challenges.issue(
                 account,
                 CurrentAccount.requireJti(),
                 "REGISTER",
@@ -145,35 +136,11 @@ public class PasskeyService {
         if (credentials.findByAccountId(accountId).isEmpty()) {
             throw new PasskeyRequiredException();
         }
-        return options(
+        return challenges.issue(
                 account,
                 CurrentAccount.requireJti(),
                 "VERIFY",
                 operations.createCredentialRequestOptions(() -> authentication()));
-    }
-
-    @Transactional
-    public PasskeyOptionsDTO signInOptions(UUID browser) {
-        return options(null, browser, "SIGN_IN", operations.createCredentialRequestOptions(() -> null));
-    }
-
-    record SignIn(long accountId, HephaestusJwtIssuer.Token token) {}
-
-    @Transactional
-    public SignIn signIn(String options, String credentialJson, HttpServletRequest request) {
-        var credential = assertion(credentialJson);
-        var handle = credential.getResponse().getUserHandle();
-        if (handle == null) throw new PasskeyRequiredException();
-        // Read only the id before the lock. Removal or recovery can delete the credential while we wait.
-        long accountId = credentials
-                .owner(credential.getRawId().toBase64UrlString(), handle.toBase64UrlString())
-                .orElseThrow(PasskeyRequiredException::new);
-        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD_UPDATE)) {
-            throw new PasskeyRequiredException();
-        }
-        authenticate(accountId, options, credential);
-        if (!providers.hasSignInIdentity(accountId)) throw new PasskeyRequiredException();
-        return new SignIn(accountId, sessionLifecycle.signIn(accountId, request));
     }
 
     @Transactional
@@ -184,36 +151,11 @@ public class PasskeyService {
             HttpServletRequest request,
             HttpServletResponse response) {
         Account account = sessionLifecycle.lock(accountId);
-        String credentialId = authenticate(accountId, options, assertion(credentialJson));
+        String credentialId = assertions.verify(accountId, options, assertions.read(credentialJson));
         account.setPasskeyRecoveryRequired(false);
         accounts.save(account);
         sessionLifecycle.rotate(accountId, clock.instant(), credentialId, request, response, false);
         securityEvents.verified(accountId);
-    }
-
-    private PublicKeyCredential<AuthenticatorAssertionResponse> assertion(String credentialJson) {
-        PublicKeyCredential<AuthenticatorAssertionResponse> credential =
-                json.read(credentialJson, new TypeReference<>() {});
-        if (credential == null || credential.getResponse() == null || credential.getRawId() == null) {
-            throw new PasskeyRequiredException();
-        }
-        return credential;
-    }
-
-    private String authenticate(
-            Long accountId, String options, PublicKeyCredential<AuthenticatorAssertionResponse> credential) {
-        PasskeyCredential row = credentials
-                .findById(credential.getRawId().toBase64UrlString())
-                .orElseThrow(PasskeyRequiredException::new);
-        if (!Objects.equals(row.getAccount().getId(), accountId)) {
-            throw new PasskeyRequiredException();
-        }
-        var user =
-                operations.authenticate(new RelyingPartyAuthenticationRequest(json.readRequest(options), credential));
-        if (!user.getName().equals(accountId.toString())) {
-            throw new PasskeyRequiredException();
-        }
-        return row.getId();
     }
 
     @Transactional
@@ -249,7 +191,7 @@ public class PasskeyService {
         credentials.delete(row);
         if (last) {
             recoveryCodes.deleteByAccountId(accountId);
-            challenges.deleteByAccountId(accountId);
+            challenges.discard(accountId);
         }
         sessionLifecycle.rotate(accountId, null, null, request, response, true);
         securityEvents.changed(account, last ? "last_removed" : "removed");
@@ -282,16 +224,9 @@ public class PasskeyService {
         accounts.save(account);
         credentials.deleteByAccountId(accountId);
         recoveryCodes.deleteByAccountId(accountId);
-        challenges.deleteByAccountId(accountId);
+        challenges.discard(accountId);
         sessionLifecycle.rotate(accountId, null, null, request, response, true);
         securityEvents.changed(account, "recovery_started");
-    }
-
-    private PasskeyOptionsDTO options(@Nullable Account account, UUID binding, String purpose, Object options) {
-        challenges.deleteByExpiresAtBefore(clock.instant());
-        PasskeyChallenge challenge = challenges.save(new PasskeyChallenge(
-                account, binding, purpose, json.write(options), clock.instant().plus(CHALLENGE_LIFETIME)));
-        return new PasskeyOptionsDTO(challenge.getId(), challenge.getOptionsJson());
     }
 
     private Account enrollmentAccount(Long accountId) {

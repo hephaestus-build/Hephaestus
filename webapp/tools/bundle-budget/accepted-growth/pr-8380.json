@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 1155,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8380",
+			"reason": "The landing header and the sign-in dialog show the passkey button and its messages before the first use. The passkey prompt and its checks load only when a person uses the button."
+		}
+	]
+}

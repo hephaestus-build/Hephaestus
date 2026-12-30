@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as passkeySupport from "@/areas/accounts/lib/passkey-support";
 import * as passkeys from "@/areas/accounts/lib/passkeys";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { currentUser } from "@/mocks/fixtures/auth";
@@ -48,7 +49,7 @@ describe("passkey sign-in", () => {
 	const button = { name: "Sign in with a passkey" };
 
 	beforeEach(() => {
-		vi.spyOn(passkeys, "passkeysSupported").mockReturnValue(true);
+		vi.spyOn(passkeySupport, "passkeysSupported").mockReturnValue(true);
 		server.use(
 			http.post("*/auth/passkey/options", () => HttpResponse.json({ challengeId, optionsJson })),
 		);

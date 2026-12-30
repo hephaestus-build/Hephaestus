@@ -15,6 +15,7 @@ enum TableScope {
     WORKSPACE,
     BOARD,
     PERSON,
+    INSTANCE_OR_PERSON,
     INSTANCE_OR_WORKSPACE,
     INSTANCE_WORKSPACE_OR_PERSON,
     ;
@@ -216,12 +217,13 @@ enum TableScope {
                         "mentor_contact_settings",
                         "mentoring_plan_person_milestone",
                         "notification_subscription",
-                        "passkey_challenge",
                         "passkey_credential",
                         "passkey_recovery_code",
                         "personal_goal",
                         "product_feedback_consent",
                         "slack_personal_context_grant");
+            // A challenge for passkey sign-in starts before anyone is known. Each other challenge names its account.
+            case INSTANCE_OR_PERSON -> Set.of("passkey_challenge");
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",

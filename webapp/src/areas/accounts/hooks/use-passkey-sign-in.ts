@@ -1,71 +1,63 @@
-import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { getPasskeySignInOptions, signInWithPasskey } from "@/api/sdk.gen";
 import type { SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
-import {
-	assertPasskey,
-	passkeyPromptCanceled,
-	passkeysSupported,
-} from "@/areas/accounts/lib/passkeys";
+import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { problemStatusOf } from "@/lib/problem-detail";
-import { safeReturnTo } from "@/runtime/auth/return-to";
-import { withSessionLock } from "@/runtime/auth/session-lock";
 
+/** Every page loads this hook, so the prompt and its schemas load on the first use. */
+async function signIn(returnTo: string | undefined, signal: AbortSignal) {
+	try {
+		const { promptPasskeySignIn } = await import("@/areas/accounts/lib/passkey-sign-in");
+		window.location.assign(await promptPasskeySignIn(returnTo, signal));
+		return "signed-in";
+	} catch (error) {
+		if (signal.aborted || passkeyPromptCanceled(error)) {
+			return "canceled";
+		}
+		const status = problemStatusOf(error);
+		const unavailable = status === undefined ? error instanceof TypeError : status >= 500;
+		return unavailable ? "unavailable" : "refused";
+	}
+}
+
+/** Plain state, not a mutation: the root route uses this hook, and `useMutation` would load with every page. */
 export function usePasskeySignIn(
 	returnTo?: string,
 	open = true,
 	showChoices?: () => void,
 ): SignInButtonsProps["passkey"] {
 	const attempt = useRef<AbortController | null>(null);
-	const signIn = useMutation({
-		networkMode: "always",
-		retry: false,
-		mutationFn: async (signal: AbortSignal) => {
-			// The first two tabs must see the same binding cookie. Release the lock before the prompt.
-			const { data } = await withSessionLock(async () =>
-				getPasskeySignInOptions({ signal, throwOnError: true }),
-			);
-			signal.throwIfAborted();
-			const credentialJson = await assertPasskey(data.optionsJson, signal);
-			signal.throwIfAborted();
-			const signedIn = await withSessionLock(async () =>
-				signInWithPasskey({
-					signal,
-					body: { challengeId: data.challengeId, credentialJson },
-					query: { returnTo: safeReturnTo(returnTo) },
-					throwOnError: true,
-				}),
-			);
-			signal.throwIfAborted();
-			window.location.assign(safeReturnTo(signedIn.data.returnTo));
+	const [status, setStatus] = useState<"ready" | "pending" | "refused" | "unavailable">("ready");
+	useEffect(
+		() => () => {
+			attempt.current?.abort();
+			if (open) {
+				setStatus("ready");
+			}
 		},
-	});
-	const { reset } = signIn;
-	useEffect(() => {
-		if (!open) {
-			reset();
-		}
-		return () => attempt.current?.abort();
-	}, [open, reset]);
+		[open],
+	);
 	if (!passkeysSupported()) {
 		return { status: "unsupported" };
 	}
-	const onSignIn = () => {
+	const run = async () => {
 		attempt.current?.abort();
-		attempt.current = new AbortController();
-		signIn.mutate(attempt.current.signal, {
-			onError: (_error, signal) => {
-				if (!signal.aborted) {
-					showChoices?.();
-				}
-			},
-		});
+		const current = new AbortController();
+		attempt.current = current;
+		setStatus("pending");
+		const outcome = await signIn(returnTo, current.signal);
+		if (attempt.current !== current) {
+			return;
+		}
+		setStatus(outcome === "canceled" || outcome === "signed-in" ? "ready" : outcome);
+		if (outcome !== "signed-in" && !current.signal.aborted) {
+			showChoices?.();
+		}
 	};
-	if (signIn.isError && !passkeyPromptCanceled(signIn.error)) {
-		const status = problemStatusOf(signIn.error);
-		const unavailable = status === undefined ? signIn.error instanceof TypeError : status >= 500;
-		return { status: unavailable ? "unavailable" : "refused", onSignIn };
-	}
-	return { status: signIn.isPending ? "pending" : "ready", onSignIn };
+	return {
+		status,
+		onSignIn: () => {
+			void run();
+		},
+	};
 }

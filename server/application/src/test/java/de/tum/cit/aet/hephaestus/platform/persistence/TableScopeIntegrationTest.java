@@ -40,6 +40,7 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 case WORKSPACE -> List.of("workspace_id");
                 case BOARD -> List.of("workspace_id", "board_id");
                 case PERSON -> List.of("account_id");
+                case INSTANCE_OR_PERSON -> List.of("purpose");
             };
             for (String table : scope.tables()) {
                 if (scope == TableScope.INSTANCE_WORKSPACE_OR_PERSON) {
@@ -50,6 +51,18 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
+    }
+
+    /** The column may be empty for a sign-in only, so the database still refuses any other challenge without its owner. */
+    @Test
+    void shouldKeepTheOwnerOfEveryPasskeyChallengeThatIsNoSignIn() {
+        assertThat(jdbc.queryForList("""
+                SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid = 'public.passkey_challenge'::regclass AND contype = 'c' AND convalidated
+                """, String.class))
+                .singleElement()
+                .asString()
+                .contains("SIGN_IN", "account_id IS NULL");
     }
 
     @Test

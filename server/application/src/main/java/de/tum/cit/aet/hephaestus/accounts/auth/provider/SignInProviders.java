@@ -30,7 +30,7 @@ public class SignInProviders {
                 .toList();
     }
 
-    /** A local passkey cannot replace the last connection to an enabled sign-in provider. */
+    /** Whether the account has a current link to a provider that still accepts sign-in. */
     public boolean hasSignInIdentity(long accountId) {
         var providers = identityProviderIds();
         return identities.findActiveLinksByAccountIds(List.of(accountId)).stream()
