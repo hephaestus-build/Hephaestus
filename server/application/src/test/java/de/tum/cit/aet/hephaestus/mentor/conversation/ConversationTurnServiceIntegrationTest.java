@@ -543,8 +543,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         ConversationTurn running = claims.claimNext().orElseThrow();
         UUID leaseId = Objects.requireNonNull(running.getRunId());
 
-        assertThat(turnRuns.renew(running.getWorkspaceId() + 1, leaseId, running.getAttempt()))
-                .isFalse();
         assertThatThrownBy(() -> turns.updatePartial(
                         running.getWorkspaceId() + 1,
                         running.getId(),
@@ -563,11 +561,6 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
 
         assertThat(next.getRunId()).isEqualTo(first.getRunId());
         assertThat(next.getAttempt()).isEqualTo(first.getAttempt() + 1);
-        assertThat(turnRuns.renew(next.getWorkspaceId(), next.getRunId(), first.getAttempt()))
-                .as("the lost claim renews nothing")
-                .isFalse();
-        assertThat(turnRuns.renew(next.getWorkspaceId(), next.getRunId(), next.getAttempt()))
-                .isTrue();
     }
 
     @Test

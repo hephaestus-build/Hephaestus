@@ -137,7 +137,6 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
                                 1,
                                 Instant.EPOCH,
                                 null,
-                                null,
                                 Instant.EPOCH,
                                 Instant.EPOCH)));
 

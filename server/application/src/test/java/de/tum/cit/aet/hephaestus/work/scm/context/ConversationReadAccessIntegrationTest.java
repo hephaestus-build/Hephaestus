@@ -338,9 +338,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         pullRequest(repo, developer);
         issue(repo, developer);
         jdbc.update("UPDATE repository SET issues_access = 'DISABLED' WHERE id = ?", repo.getId());
-        var counts = userContext.buildPayload(workspace.getId(), accountId(developer));
-        assertThat(counts.at("/openWork/openAuthoredPullRequests").asInt()).isOne();
-        assertThat(counts.at("/openWork/openAuthoredIssues").asInt(-1)).isZero();
+        assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of("team/public"));
         jdbc.update("UPDATE repository SET repository_access = 'DISABLED' WHERE id = ?", repo.getId());
         assertThat(ownWork()).containsExactly(List.of("team/public"), List.of("team/public"), List.of());
     }

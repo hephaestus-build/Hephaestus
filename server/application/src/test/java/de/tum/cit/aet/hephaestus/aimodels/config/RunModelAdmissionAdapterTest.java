@@ -279,21 +279,6 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheSessionLimitUnderItsStoredKeyWithoutChangingTheCallersJson() {
-        var frozen = (ObjectNode) stored(STORED_WITHOUT_PRICE);
-        frozen.remove("reviewSessionLimit");
-        var unchanged = frozen.deepCopy();
-
-        var limited = models.withSessionLimit(frozen, 4);
-
-        assertThat(frozen).isEqualTo(unchanged);
-        assertThat(models.sessionLimit(frozen)).isZero();
-        assertThat(limited.path("reviewSessionLimit").intValue()).isEqualTo(4);
-        assertThat(models.sessionLimit(limited)).isEqualTo(4);
-        assertThat(models.sessionLimit(stored(STORED_WITHOUT_PRICE))).isEqualTo(3);
-    }
-
-    @Test
     void shouldPinTheModelThatTheRouteResolvesToNow() {
         when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.of(assignment));
         when(resolver.resolve(assignment)).thenReturn(RESOLVED);

@@ -26,9 +26,6 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
-    /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
-    static final String SESSION_LIMIT = "reviewSessionLimit";
-
     private final WorkspaceModelAssignmentRepository assignments;
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;

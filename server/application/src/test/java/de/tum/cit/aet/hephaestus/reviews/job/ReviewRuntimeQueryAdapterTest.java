@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -55,8 +54,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new RunStatistics.Active(run, visible, 1, true, CREATED, TO),
                         new RunStatistics.Active(UUID.randomUUID(), UUID.randomUUID(), 2, true, FROM, null)));
-        when(runtime.queueCounts(eq(WORKSPACE), eq(CREATED), any()))
-                .thenReturn(new ReviewRuntimeRepository.QueueCounts(2, 0, 0, 0));
+        when(runtime.queueCounts(WORKSPACE, CREATED)).thenReturn(new ReviewRuntimeRepository.QueueCounts(2, 0, 0, 0));
         var queue = adapter.queue(WORKSPACE, CREATED, 5, Set.of(visible));
         assertThat(queue.running()).isEqualTo(2);
         assertThat(queue.waiting()).isEqualTo(2);

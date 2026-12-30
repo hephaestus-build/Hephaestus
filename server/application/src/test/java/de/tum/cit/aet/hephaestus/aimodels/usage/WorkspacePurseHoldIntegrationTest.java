@@ -351,8 +351,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     private void assertCurrentSpend(long workspace) {
         var month = MonthWindow.of(YearMonth.now(ZoneOffset.UTC));
         var retained = usage.aggregateSpend(workspace, month.from(), month.to());
-        var balance = budget.headroom(workspace);
-        assertThat(balance.workspaceSpentUsd())
+        assertThat(budgets.read(workspace).own().spent())
                 .isEqualByComparingTo(
                         retained.getOwnProviderConfirmedUsd().add(retained.getOwnProviderUpperBoundUsd()));
     }

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
@@ -18,7 +17,7 @@ class ReviewJobTelemetryTest {
     @Test
     void shouldGiveEachPhaseBucketsThatHoldAReviewOfMinutes() {
         var registry = new SimpleMeterRegistry();
-        new ReviewJobTelemetry(registry, Tracer.NOOP);
+        new ReviewJobTelemetry(registry);
 
         assertThat(registry.get("agent.job.duration").timers())
                 .isNotEmpty()
@@ -33,7 +32,7 @@ class ReviewJobTelemetryTest {
     @Test
     void shouldExposeOnlyBoundedLifecycleLabelsWhenRecordingTerminalJob() {
         var registry = new SimpleMeterRegistry();
-        var telemetry = new ReviewJobTelemetry(registry, Tracer.NOOP);
+        var telemetry = new ReviewJobTelemetry(registry);
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace(42L).getId());
         job.setTraceId("a".repeat(32));

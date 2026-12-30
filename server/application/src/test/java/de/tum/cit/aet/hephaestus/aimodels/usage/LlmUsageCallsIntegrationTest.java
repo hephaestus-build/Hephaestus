@@ -87,6 +87,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmBudgetService budget;
 
     @Autowired
+    private WorkspaceBudgets budgets;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Test
@@ -448,18 +451,17 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID measured = open(lease, lease.epoch(), PRICED, new BigDecimal("0.900000"));
         complete(lease, measured, new LlmUsageRecorder.CallUsage(100_000, 0, 0, 0, 0, 0));
 
-        LlmBudgetHeadroom headroom = budget.headroom(lease.workspaceId());
-        assertThat(headroom.instanceSpentUsd())
+        assertThat(budgets.read(lease.workspaceId()).instance().spent())
                 .as("the unmeasured call at its bound, the measured one at its cost")
                 .isEqualByComparingTo("0.60");
-        assertThat(headroom.decide().forFunding(UsageFundingSource.INSTANCE))
+        assertThat(budget.decide(lease.workspaceId()).forFunding(UsageFundingSource.INSTANCE))
                 .as("a bound keeps the month verifiable, and a later call within the cap may start")
                 .isEqualTo(LlmBudgetBlockReason.NONE);
 
         // A call at its provider holds its bound too, so the next one finds the cap reached.
         open(lease, lease.epoch(), PRICED, new BigDecimal("0.400000"));
 
-        assertThat(budget.headroom(lease.workspaceId()).instanceSpentUsd()).isEqualByComparingTo("1.00");
+        assertThat(budgets.read(lease.workspaceId()).instance().spent()).isEqualByComparingTo("1.00");
         assertThat(budget.decide(lease.workspaceId()).forFunding(UsageFundingSource.INSTANCE))
                 .isEqualTo(LlmBudgetBlockReason.EXHAUSTED);
     }

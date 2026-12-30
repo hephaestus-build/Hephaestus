@@ -68,6 +68,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmBudgetService budgetService;
 
     @Autowired
+    private WorkspaceBudgets budgets;
+
+    @Autowired
     private MeterRegistry meterRegistry;
 
     @Autowired
@@ -311,7 +314,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         recordCachedCall(bystanders, incomplete, rise);
         assertThat(budgetService.decide(workspace.getId()).instanceFunded())
                 .isEqualTo(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
-        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("5");
+        assertThat(budgets.read(workspace.getId()).instance().spent()).isEqualByComparingTo("5");
 
         models.completePrice(
                 model.getId(), old.getId(), new CompleteLlmModelPriceRequestDTO(new BigDecimal("0.5"), null));
@@ -326,7 +329,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         tuple(old.getId(), new BigDecimal("1.500000")),
                         tuple(current.getId(), new BigDecimal("5.000000")));
         assertThat(budgetService.decide(workspace.getId()).instanceFunded()).isEqualTo(LlmBudgetBlockReason.NONE);
-        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("6.50");
+        assertThat(budgets.read(workspace.getId()).instance().spent()).isEqualByComparingTo("6.50");
         assertThat(eventsOf(bystanders)).singleElement().satisfies(call -> {
             assertThat(call.getPricingState()).isEqualTo(UsagePricingState.UNPRICED);
             assertThat(call.getCostUsd()).isNull();
@@ -391,7 +394,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(event.getPricingState()).isEqualTo(UsagePricingState.PRICED);
         assertThat(event.getFundingSource()).isEqualTo(UsageFundingSource.INSTANCE);
         assertThat(event.getAppliedPriceId()).isEqualTo(42L);
-        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("12.00");
+        assertThat(budgets.read(workspace.getId()).instance().spent()).isEqualByComparingTo("12.00");
     }
 
     @Test
@@ -457,7 +460,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var event = eventsOf(workspace).getFirst();
         assertThat(event.getPricingState()).isEqualTo(UsagePricingState.NO_CHARGE);
         assertThat(event.getCostUsd()).isEqualByComparingTo("0");
-        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("0");
+        assertThat(budgets.read(workspace.getId()).instance().spent()).isEqualByComparingTo("0");
         assertThat(budgetService.decide(workspace.getId()).blocks(UsageFundingSource.INSTANCE))
                 .isFalse();
         assertThat(meterRegistry.counter("llm.budget.exhausted").count()).isEqualTo(before);
@@ -493,7 +496,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(event.getCostUsd()).isEqualByComparingTo("200.00");
         assertThat(event.getFundingSource()).isEqualTo(UsageFundingSource.WORKSPACE);
         assertThat(event.getAppliedWorkspaceModelId()).isEqualTo(84L);
-        assertThat(budgetService.headroom(workspace.getId()).instanceSpentUsd()).isEqualByComparingTo("0");
+        assertThat(budgets.read(workspace.getId()).instance().spent()).isEqualByComparingTo("0");
         assertThat(budgetService.decide(workspace.getId()).blocks(UsageFundingSource.INSTANCE))
                 .isFalse();
     }
@@ -1014,7 +1017,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             new BigDecimal("3.33"),
                             new BigDecimal("4.44")));
             LlmUsageEvent after = reload(original.getId());
-            var headroom = budgetService.headroom(workspace.getId());
+            var spent = budgets.read(workspace.getId()).instance().spent();
 
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(worklist).extracting(UnpricedLedgerRow::id).doesNotContain(original.getId());
@@ -1037,7 +1040,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 softly.assertThat(after.getSourceAttempt()).isEqualTo(2);
                 softly.assertThat(after.getFundingSource()).isEqualTo(UsageFundingSource.INSTANCE);
                 softly.assertThat(after.getOccurredAt()).isEqualTo(original.getOccurredAt());
-                softly.assertThat(headroom.instanceSpentUsd()).isEqualByComparingTo(priced ? "3.00" : "0");
+                softly.assertThat(spent).isEqualByComparingTo(priced ? "3.00" : "0");
                 softly.assertThat(headroom.instanceHasUnpricedSpend()).isEqualTo(!priced);
                 softly.assertThat(headroom.decide().instanceFunded())
                         .isEqualTo(priced ? LlmBudgetBlockReason.NONE : LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);

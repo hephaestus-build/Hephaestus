@@ -25,12 +25,6 @@ class LlmModelResolverTest extends BaseUnitTest {
     private static final SystemSecrets SECRETS = TestSystemSecrets.systemSecrets("0123456789abcdef0123456789abcdef");
 
     @Mock
-    private LlmConnectionRepository instanceConnections;
-
-    @Mock
-    private WorkspaceLlmConnectionRepository workspaceConnections;
-
-    @Mock
     private LlmModelRepository instanceModels;
 
     @Mock
@@ -46,8 +40,7 @@ class LlmModelResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new LlmModelResolver(
-                instanceConnections, workspaceConnections, instanceModels, workspaceModels, grants, SECRETS, mock());
+        resolver = new LlmModelResolver(instanceModels, workspaceModels, grants, SECRETS, mock());
         connection = new LlmConnection();
         connection.setId(10L);
         connection.setSlug("primary");
@@ -63,7 +56,6 @@ class LlmModelResolverTest extends BaseUnitTest {
         model.setConnection(connection);
         model.setEnabled(true);
         model.setVisibility(ModelVisibility.PUBLIC);
-        lenient().when(instanceConnections.findById(10L)).thenReturn(Optional.of(connection));
         lenient().when(instanceModels.findById(20L)).thenReturn(Optional.of(model));
     }
 

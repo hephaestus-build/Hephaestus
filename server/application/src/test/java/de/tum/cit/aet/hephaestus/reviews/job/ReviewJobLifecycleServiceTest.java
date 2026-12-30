@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import io.micrometer.tracing.Tracer;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,7 +57,7 @@ class ReviewJobLifecycleServiceTest extends BaseUnitTest {
         service = new ReviewJobLifecycleService(
                 jobRepository,
                 transactionTemplate,
-                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                new ReviewJobTelemetry(new SimpleMeterRegistry()),
                 mock(AgentRuns.class));
 
         workspace = new Workspace();

@@ -75,16 +75,6 @@ public final class RunModelPortFixtures {
             }
 
             @Override
-            public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
-                return admission.withSessionLimit(frozen, sessionLimit);
-            }
-
-            @Override
-            public int sessionLimit(JsonNode frozen) {
-                return admission.sessionLimit(frozen);
-            }
-
-            @Override
             public ModelPin pin(ModelRoute route) {
                 return admission.pin(route);
             }
