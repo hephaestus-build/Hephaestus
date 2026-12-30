@@ -24,7 +24,17 @@ const queries = [
 	basis_id AS basis, kind, seq::text, revision::text, edited_at AS edited, redacted_at AS redacted, vote,
 	turn_id AS turn, slack_ts AS native, slack_post_channel_id AS channel, slack_post_team_id AS team,
 	CASE WHEN redacted_at IS NULL THEN text ELSE '' END AS words,
-	CASE WHEN redacted_at IS NULL THEN payload END AS payload FROM public.conversation_entry`,
+	CASE WHEN redacted_at IS NULL THEN payload END AS payload,
+	-- Compare at PostgreSQL precision. A visible reply still needs its parent.
+	redacted_at IS NOT NULL AND redacted_at <= COALESCE((
+	    SELECT m.cleared_through FROM public.conversation c
+	    JOIN public.conversation m ON m.id = COALESCE(c.parent_conversation_id, c.id) AND m.workspace_id = c.workspace_id
+	    WHERE c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+	), '-infinity'::timestamptz) AND NOT EXISTS (
+	    SELECT 1 FROM public.conversation child JOIN public.conversation_entry reply
+	      ON reply.conversation_id = child.id AND reply.workspace_id = child.workspace_id
+	    WHERE child.parent_entry_id = e.id AND child.workspace_id = e.workspace_id AND reply.redacted_at IS NULL
+	) AS cleared FROM public.conversation_entry e`,
 	},
 	{
 		order: "created_at,id",

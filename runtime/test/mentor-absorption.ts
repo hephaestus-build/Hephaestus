@@ -180,6 +180,7 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 			seq: kind === "USER" ? "1" : "2",
 			revision: "1",
 			edited: null,
+			cleared: false,
 			redacted: null,
 			vote: kind === "ANSWER" ? vote : null,
 			turn,

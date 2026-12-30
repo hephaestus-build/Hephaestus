@@ -474,7 +474,7 @@ const original = {
 	fork: null,
 	epoch: "1",
 	read: at,
-	cleared: null,
+	cleared: at,
 	active: at,
 	team: null,
 	user: null,
@@ -504,6 +504,7 @@ const archived = {
 	seq: "1",
 	revision: "3",
 	edited: null,
+	cleared: false,
 	redacted: null,
 	vote: "HELPFUL",
 	turn: null,
@@ -514,7 +515,25 @@ const archived = {
 	payload: null,
 };
 const second = receipt.parse(await transfer(archived, 1, first.value.digest));
-assert.deepEqual(receipt.parse(await transfer(null, 2, second.value.digest)), second);
+const removed = {
+	...archived,
+	id: randomUUID(),
+	cleared: true,
+	redacted: at,
+	words: "",
+	vote: null,
+	seq: "2",
+};
+assert.match(
+	JSON.stringify(await transfer({ ...removed, redacted: null }, 2, second.value.digest)),
+	/"ok":false/u,
+);
+const third = receipt.parse(await transfer(removed, 2, second.value.digest));
+assert.deepEqual(receipt.parse(await transfer(null, 3, third.value.digest)), third);
+assert.ok(
+	!JSON.stringify(await inspect("18")).includes(removed.id),
+	"A cleared entry returned after transfer",
+);
 assert.match(JSON.stringify(await inspect("18")), /Archived answer/u);
 assert.match(JSON.stringify(await inspect("18")), /"vote":"up"/u);
 assert.doesNotMatch(JSON.stringify(await inspect()), /Archived answer/u);

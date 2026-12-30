@@ -38,21 +38,24 @@ export const record = z.discriminatedUnion("type", [
 		error: text,
 		details: z.json(),
 	}),
-	stored.extend({
-		type: z.literal("entry"),
-		kind: z.enum(["USER", "ANSWER", "TOOL_RESULT", "SYSTEM", "SUMMARY", "DIGEST"]),
-		seq: z.string(),
-		revision: z.string(),
-		edited: text,
-		redacted: text,
-		vote: z.enum(["HELPFUL", "NOT_HELPFUL"]).nullable(),
-		turn: uuid.nullable(),
-		native: text,
-		channel: text,
-		team: text,
-		words: z.string(),
-		payload: z.json(),
-	}),
+	stored
+		.extend({
+			type: z.literal("entry"),
+			kind: z.enum(["USER", "ANSWER", "TOOL_RESULT", "SYSTEM", "SUMMARY", "DIGEST"]),
+			seq: z.string(),
+			revision: z.string(),
+			edited: text,
+			redacted: text,
+			cleared: z.boolean(),
+			vote: z.enum(["HELPFUL", "NOT_HELPFUL"]).nullable(),
+			turn: uuid.nullable(),
+			native: text,
+			channel: text,
+			team: text,
+			words: z.string(),
+			payload: z.json(),
+		})
+		.refine((row) => !row.cleared || row.redacted !== null),
 ]);
 export type RecordRow = z.infer<typeof record>;
 export const transfer = z.strictObject({
@@ -85,6 +88,36 @@ function rememberSlackQuestion(kv: SyncKvStorage, row: Extract<RecordRow, { type
 	) {
 		kv.put(`slack:${row.id}`, `dm:${row.team}:${row.channel}:${row.native}`);
 	}
+}
+function restoreMessage(
+	kv: SyncKvStorage,
+	row: Extract<RecordRow, { type: "entry" }>,
+	id: string,
+	position: number,
+) {
+	const { words, payload, ...metadata } = row;
+	const message = {
+		id: row.id,
+		imported: true,
+		turnId: row.turn ?? undefined,
+		surface: row.surface,
+		edited: row.edited ?? undefined,
+		request: row.request ?? undefined,
+		position,
+		conversation: { kind: "app", id },
+		sender: row.kind === "ANSWER" ? "mentor" : row.person,
+		nativeId: row.id,
+		revision: row.revision,
+		at: row.at,
+		text: row.redacted === null ? words : "",
+		attachments: [],
+		vote:
+			row.vote === null ? undefined : ({ HELPFUL: "up", NOT_HELPFUL: "down" } as const)[row.vote],
+		deleted: Boolean(row.redacted),
+	};
+	kv.put(`message:${String(position).padStart(16, "0")}`, message);
+	kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
+	rememberSlackQuestion(kv, row);
 }
 export async function restore(
 	storage: DurableObjectStorage,
@@ -140,37 +173,13 @@ export async function restore(
 			if (row.read !== null) {
 				kv.put(`read:${id}`, row.read);
 			}
-		} else {
+		} else if (row.type !== "entry" || !row.cleared) {
 			const id = kv.get<string>(roomKey);
 			if (id === undefined) {
 				throw new Error("Missing room");
 			}
 			if (row.type === "entry" && (row.kind === "USER" || row.kind === "ANSWER")) {
-				const { words, payload, ...metadata } = row;
-				const message = {
-					id: row.id,
-					imported: true,
-					turnId: row.turn ?? undefined,
-					surface: row.surface,
-					edited: row.edited ?? undefined,
-					request: row.request ?? undefined,
-					position,
-					conversation: { kind: "app", id },
-					sender: row.kind === "ANSWER" ? "mentor" : row.person,
-					nativeId: row.id,
-					revision: row.revision,
-					at: row.at,
-					text: row.redacted === null ? words : "",
-					attachments: [],
-					vote:
-						row.vote === null
-							? undefined
-							: ({ HELPFUL: "up", NOT_HELPFUL: "down" } as const)[row.vote],
-					deleted: Boolean(row.redacted),
-				};
-				kv.put(`message:${String(position).padStart(16, "0")}`, message);
-				kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
-				rememberSlackQuestion(kv, row);
+				restoreMessage(kv, row, id, position);
 			} else {
 				kv.put(`archive:${id}:${row.id}`, row);
 				if (row.type === "turn") {
