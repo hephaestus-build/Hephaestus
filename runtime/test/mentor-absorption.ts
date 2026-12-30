@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { Workers } from "./workers.ts";
+import { answered, Workers } from "./workers.ts";
 
 using disk = mkdtempDisposableSync(path.join(tmpdir(), "mentor-absorption-"));
 await using workers = new Workers();
@@ -72,18 +72,20 @@ async function post(
 	audience = "PERSONAL",
 	status = 200,
 ) {
-	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
-		method: "POST",
-		headers: {
-			authorization: `Bearer ${token}`,
-			"x-runtime-workspace": workspace,
-			"x-runtime-principal": principal,
-			"x-runtime-generation": "1",
-			"x-runtime-owner": owner,
-			"x-runtime-audience": audience,
-		},
-		body: JSON.stringify({ workspace, key, body, op }),
-	});
+	const response = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${token}`,
+				"x-runtime-workspace": workspace,
+				"x-runtime-principal": principal,
+				"x-runtime-generation": "1",
+				"x-runtime-owner": owner,
+				"x-runtime-audience": audience,
+			},
+			body: JSON.stringify({ workspace, key, body, op }),
+		}),
+	);
 	assert.equal(response.status, status);
 	return response.ok ? response.json() : undefined;
 }

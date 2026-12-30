@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { Workers } from "./workers.ts";
+import { answered, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
 const review = randomUUID();
@@ -380,18 +380,20 @@ async function post(
 	audience = "PERSONAL",
 	ownerAddress = "mentor:7",
 ) {
-	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
-		method: "POST",
-		headers: {
-			authorization: `Bearer ${token}`,
-			"x-runtime-workspace": workspace,
-			"x-runtime-principal": principal,
-			"x-runtime-generation": "1",
-			"x-runtime-owner": ownerAddress,
-			"x-runtime-audience": audience,
-		},
-		body: JSON.stringify({ workspace, key, body, op }),
-	});
+	const response = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${token}`,
+				"x-runtime-workspace": workspace,
+				"x-runtime-principal": principal,
+				"x-runtime-generation": "1",
+				"x-runtime-owner": ownerAddress,
+				"x-runtime-audience": audience,
+			},
+			body: JSON.stringify({ workspace, key, body, op }),
+		}),
+	);
 	assert.equal(response.status, 200);
 	return response.json();
 }

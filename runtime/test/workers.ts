@@ -1,8 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
 import { on, once } from "node:events";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { env as own } from "node:process";
 import { createInterface, type Interface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 const cwd = path.resolve(import.meta.dirname, "..");
@@ -23,7 +27,59 @@ async function listening(lines: Interface) {
 	throw new Error("No review socket");
 }
 
+/** With this bucket, an engine keeps its durable state there and starts on an empty disk. */
+export const bucket = own.WORKERD_CLUSTER_BUCKET;
+const storage = "--directory-path=do-storage=";
+
+/**
+ * An engine that replaces a lost one refuses a durable object until the lease of the lost one ends.
+ * Java sends the request again.
+ */
+export async function answered(send: () => Promise<Response>) {
+	for (let left = bucket === undefined ? 0 : 60; ; left -= 1) {
+		const response = await send();
+		if (response.status !== 503 || left === 0) {
+			return response;
+		}
+		await response.body?.cancel();
+		await delay(1000);
+	}
+}
+
 export class Workers extends AsyncDisposableStack {
+	readonly #state = `${bucket}/${randomUUID()}`;
+	readonly #key = randomBytes(32).toString("hex");
+
+	/** Only the bucket can carry state past a crash when each engine gets an empty disk. */
+	private cluster(options: string[], env: NodeJS.ProcessEnv) {
+		if (bucket === undefined || !options.some((option) => option.startsWith(storage))) {
+			return { options, env };
+		}
+		const fresh = options.map((option) => {
+			if (!option.startsWith(storage)) {
+				return option;
+			}
+			const disk = option.slice(storage.length);
+			for (const old of readdirSync(disk)) {
+				rmSync(path.join(disk, old), { recursive: true });
+			}
+			return storage + mkdtempSync(path.join(disk, "engine-"));
+		});
+		return {
+			options: [...fresh, "--cluster-addr=127.0.0.1:0"],
+			env: {
+				...env,
+				WORKERD_CLUSTER_BUCKET: this.#state,
+				WORKERD_CLUSTER_KEY: this.#key,
+				WORKERD_CLUSTER_STOP_TIMEOUT_MS: own.WORKERD_CLUSTER_STOP_TIMEOUT_MS,
+				AWS_ENDPOINT_URL_S3: own.AWS_ENDPOINT_URL_S3,
+				AWS_REGION: own.AWS_REGION,
+				AWS_ACCESS_KEY_ID: own.AWS_ACCESS_KEY_ID,
+				AWS_SECRET_ACCESS_KEY: own.AWS_SECRET_ACCESS_KEY,
+			},
+		};
+	}
+
 	private async ready(worker: ChildProcess, event: Promise<unknown[]>) {
 		const exit = once(worker, "exit");
 		this.defer(async () => {
@@ -39,7 +95,8 @@ export class Workers extends AsyncDisposableStack {
 		return first;
 	}
 
-	async serve(name: string, options: string[] = [], env: NodeJS.ProcessEnv = {}) {
+	async serve(name: string, given: string[] = [], shared: NodeJS.ProcessEnv = {}) {
+		const { options, env } = this.cluster(given, shared);
 		const worker = spawn(
 			binary,
 			[
