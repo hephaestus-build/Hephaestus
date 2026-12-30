@@ -3103,6 +3103,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 commentAnswer,
                 null,
                 null,
+                null,
+                null,
                 null));
     }
 

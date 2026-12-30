@@ -88,7 +88,8 @@ Each mark requires a reason and has a remove-mark reverse action.
 A row names the quoted item, its revision, the source, the place and the digest of the text.
 The quoted item can be other work than the item of the result.
 A row can also name the problem that the quote proves.
-The text of a quote can end before the result does: with the quoted item or passage, with the content of its connection, or with the erasure of its author.
+
+The text of a quote can end before the result does. It ends with the quoted item or passage, with the content of its connection, or with the erasure of its author.
 Then the row and the digest stay, without the text.
 
 `problem` has one row for each problem of an item, over all revisions.
@@ -113,7 +114,7 @@ Sightings of a result with a current Incorrect mark do not count.
 The newest sighting of each workflow counts:
 
 - **Open**: one of them saw the problem.
-- **Repaired**: none of them saw it, and the last look was at another revision than the last sighting that saw it.
+- **Repaired**: none of them saw it. The last look was at another revision than the last sighting that saw it.
 - **Withdrawn**: none of them saw it, and the last look was at the same revision.
 
 A problem goes with the last result that has a sighting of it.

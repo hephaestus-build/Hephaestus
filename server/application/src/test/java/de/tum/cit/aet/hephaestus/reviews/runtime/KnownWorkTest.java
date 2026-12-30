@@ -47,7 +47,12 @@ class KnownWorkTest {
             new KnownWork(new ProblemRecords(problems, sightings), sightings, evidence, targets);
 
     private final ReviewRun run = new ReviewRun(
-            WORKSPACE, UUID.randomUUID(), RuntimeProtocol.object(), RuntimeProtocol.object(), earlierRun, Instant.EPOCH);
+            WORKSPACE,
+            UUID.randomUUID(),
+            RuntimeProtocol.object(),
+            RuntimeProtocol.object(),
+            earlierRun,
+            Instant.EPOCH);
     private final ReviewTarget target = new ReviewTarget(run, PRACTICE, 6, ITEM, PERSON, "AUTHOR");
     private final ObjectNode wire = RuntimeProtocol.object();
 
@@ -55,14 +60,13 @@ class KnownWorkTest {
     void setUp() {
         when(problems.findOfSubject(WORKSPACE, ITEM, PRACTICE, PERSON, "AUTHOR"))
                 .thenReturn(List.of(problem(told), problem(erased)));
-        var placed = List.of(
-                placed(told, first, "v1", 1), placed(told, last, "v2", 2), placed(erased, last, "v2", 2));
+        var placed = List.of(placed(told, first, "v1", 1), placed(told, last, "v2", 2), placed(erased, last, "v2", 2));
         when(sightings.findPlaced(eq(WORKSPACE), any())).thenReturn(placed);
         when(sightings.findSeen(anyLong(), any()))
                 .thenReturn(List.of(seen(told, "The change has no test."), seen(erased, null)));
         when(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(anyLong(), any()))
-                .thenReturn(List.of(
-                        quote(ITEM, "return 1;"), quote(ITEM + 1, "words of other work"), quote(ITEM, null)));
+                .thenReturn(
+                        List.of(quote(ITEM, "return 1;"), quote(ITEM + 1, "words of other work"), quote(ITEM, null)));
         when(targets.answered(WORKSPACE, earlierRun)).thenReturn(List.of());
     }
 
@@ -86,13 +90,18 @@ class KnownWorkTest {
 
         known.tell(run, List.of(target), ignored -> wire);
 
-        assertThat(wire.path("earlier")).isEqualTo(JsonMapper.shared().readTree("""
+        assertThat(wire.path("earlier"))
+                .isEqualTo(JsonMapper.shared().readTree("""
                         {"run": "%s", "target": "%s", "revision": "v2", "problems": ["%s"]}
                         """.formatted(earlierRun, before.getTarget(), told)));
     }
 
     private static Problem problem(UUID id) {
-        return Problem.builder().id(id).workspaceId(WORKSPACE).key(id.toString()).build();
+        return Problem.builder()
+                .id(id)
+                .workspaceId(WORKSPACE)
+                .key(id.toString())
+                .build();
     }
 
     private static SightingRepository.Placed placed(UUID problem, UUID result, String revision, long at) {

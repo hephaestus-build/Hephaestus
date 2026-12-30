@@ -384,8 +384,8 @@ public class ReviewServiceImpl implements ReviewService {
                                 || r.requestDigest() == null
                                 || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
-                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
-                        && r.batchId() == null))
+                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
+                || ((r.cause() != null || r.question() != null) && r.requestedById() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
     }
 }

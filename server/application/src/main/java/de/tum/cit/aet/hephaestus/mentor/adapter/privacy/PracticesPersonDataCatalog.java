@@ -368,9 +368,9 @@ public class PracticesPersonDataCatalog
                                 "review",
                                 "review",
                                 "t.requested_by_id=:account",
-                                "id,workspace_id,kind,origin,requested_by_id,created_at,ordered_at,completed_at",
+                                "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
                                 "id,workspace_id",
-                                "requested_by_id=NULL,saved_case_id=NULL"),
+                                "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL"),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,

@@ -202,14 +202,17 @@ class RuntimeStarts {
         require(published.version().equals(version), "stale");
         var body = object().put("review", review.getId().toString())
                 .put("run", run.getRunId().toString());
-        var cause = body.putObject("cause").put("at", review.getCreatedAt().toString());
-        var fallback = review.getId().toString();
-        switch (review.getOrigin()) {
-            case EVENT -> cause.put("source", "event").put("id", Objects.toString(review.getEventId(), fallback));
-            case SCHEDULE, BACKFILL ->
-                cause.put("source", "schedule").put("id", Objects.toString(review.getBatchId(), fallback));
-            case REQUEST, TRIAL ->
-                cause.put("source", "person").put("id", Objects.toString(review.getRequestedById(), fallback));
+        var cause = review.cause();
+        // The time of the cause is the one that orders the reviews: when the event occurred, or when somebody asked.
+        body.putObject("cause")
+                .put("source", cause.source().wire())
+                .put("id", cause.id())
+                .put("at", review.getOrderedAt().toString())
+                .put("root", cause.first());
+        if (review.getQuestion() != null) {
+            var question = body.putObject("question").put("words", review.getQuestion());
+            var sources = review.getQuestionSources();
+            question.set("sources", sources == null ? json.createArrayNode() : sources);
         }
         body.set("version", version);
         body.set("dependencies", run.getDependencies());
