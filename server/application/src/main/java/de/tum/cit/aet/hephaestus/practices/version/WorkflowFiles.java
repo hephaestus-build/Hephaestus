@@ -81,7 +81,11 @@ class WorkflowFiles {
         checkSize(files);
         var source = files.get(ENTRY);
         if (source == null) throw problem(ENTRY, "", 0, "Add workflow.ts.");
-        var meta = meta(source);
+        if (files.size() == 1) {
+            var shipped = ShippedWorkflows.matching(source);
+            if (shipped != null) return shipped;
+        }
+        var meta = parseMeta(source);
         var phases = meta.phases().stream().map(PhaseDTO::title).collect(Collectors.toSet());
         var frozen = new TreeMap<String, String>();
         files.forEach((path, text) -> checkFile(path, text, files, phases, name -> {
@@ -99,6 +103,11 @@ class WorkflowFiles {
     }
 
     WorkflowMetaDTO meta(String source) {
+        var shipped = ShippedWorkflows.matching(source);
+        return shipped == null ? parseMeta(source) : shipped.meta();
+    }
+
+    private WorkflowMetaDTO parseMeta(String source) {
         var tokens = tokens(source);
         for (int i = 0; i + 4 < tokens.size(); i++) {
             if (!at(tokens, i, "export", "const", "meta")) continue;

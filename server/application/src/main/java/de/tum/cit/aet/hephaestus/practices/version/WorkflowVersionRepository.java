@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +14,24 @@ import org.springframework.data.repository.query.Param;
  * through a database function that takes the workspace, so they answer in the transaction of a person or a team too.
  */
 interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long> {
+    /** A key with any history or a selection already belongs to the workspace. */
+    @Modifying
+    @Query(value = """
+        WITH installed AS (
+            INSERT INTO workflow_version(workspace_id,workflow_key,version,digest,files,runtime_package,created_at)
+            SELECT :workspaceId, item->>'workflow', 1, item->>'digest', item->'files', item->'runtimePackage', now()
+            FROM jsonb_array_elements(CAST(:release AS jsonb)) item
+            WHERE NOT EXISTS (SELECT FROM workflow_version v
+                WHERE v.workspace_id=:workspaceId AND v.workflow_key=item->>'workflow')
+              AND NOT EXISTS (SELECT FROM workflow_head h
+                WHERE h.workspace_id=:workspaceId AND h.workflow_key=item->>'workflow')
+            RETURNING workspace_id,workflow_key,id
+        )
+        INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision,active_version_id)
+        SELECT workspace_id,workflow_key,0,id FROM installed
+        """, nativeQuery = true)
+    void installShipped(long workspaceId, String release);
+
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndDigest(
             long workspaceId, String workflowKey, String digest);
 
@@ -46,7 +65,14 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
           CASE WHEN p.definition->>'script' IS NOT NULL THEN 'LEGACY_SCRIPT'
             WHEN h.active_blocked_reason='READ_ONLY'
               THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), h.active_blocked_reason)
-            ELSE h.active_blocked_reason END AS blocked FROM practice_version p
+            WHEN h.active_blocked_reason IS NOT NULL THEN h.active_blocked_reason
+            WHEN h.active_version_id IS NULL THEN 'UNSUPPORTED'
+            WHEN p.workflow_version_id IS NOT NULL AND authored.runtime_package IS NULL AND NOT EXISTS (
+              SELECT FROM workflow_version successor
+              WHERE successor.workspace_id=p.workspace_id AND successor.workflow_key=authored.workflow_key
+                AND successor.runtime_package->>'convertedFrom'=CAST(authored.id AS text)
+            ) THEN COALESCE(h.conversion_refusals->>CAST(authored.id AS text), 'UNSUPPORTED')
+          END AS blocked FROM practice_version p
         LEFT JOIN workflow_version authored ON authored.workspace_id=p.workspace_id AND authored.id=p.workflow_version_id
         LEFT JOIN workflow_head h ON h.workspace_id=p.workspace_id
           AND h.workflow_key=CASE WHEN p.workflow_version_id IS NULL THEN 'default' ELSE authored.workflow_key END
@@ -122,8 +148,8 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
 
     /** All files of one package, as the JSON object that stores them. */
     @Query(
-            value =
-                    "SELECT CAST(w.files AS text) FROM public.practice_workflows(:workspaceId, ARRAY[CAST(:id AS bigint)]) w",
+            value = "SELECT CAST(w.files AS text) FROM public.practice_workflows(:workspaceId, ARRAY[CAST(:id AS"
+                    + " bigint)]) w",
             nativeQuery = true)
     Optional<String> files(@Param("workspaceId") long workspaceId, @Param("id") long id);
 }
