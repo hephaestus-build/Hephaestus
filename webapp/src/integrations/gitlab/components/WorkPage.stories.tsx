@@ -2,11 +2,11 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { EvidenceDiff } from "@/api/types.gen";
-import { EvidenceExcerpt, ReviewedItem } from "@/integrations/citations/EvidenceFrame";
 import type { ItemParts } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { merge } from "@/integrations/items/token-examples";
+import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import {
@@ -48,25 +48,18 @@ function parts(reference: ItemParts["reference"], level: 2 | 3 = 2) {
 				Open in GitLab
 			</ProviderLink>
 		),
-		review: (
-			<ReviewedItem value={reference}>
-				<section aria-label="Review" className="grid gap-2 rounded-lg border bg-card p-4 text-sm">
-					<Title className="font-semibold">Review</Title>
-					<p>Read the saved route again before the editor shows it.</p>
-					{reference.kind === "scm.pull_request" && (
-						<EvidenceExcerpt state={{ status: "ready", piece: { ...finding, source: reference } }}>
-							<p>The route can be out of date after a reload.</p>
-						</EvidenceExcerpt>
-					)}
-				</section>
-			</ReviewedItem>
+		review: itemPageReview(
+			{ reference, level },
+			"Check the route after a reload",
+			"The route can be out of date after a reload.",
+			reference.kind === "scm.pull_request" ? { ...finding, source: reference } : undefined,
 		),
 		links: (
 			<section aria-label="Linked work" className="grid gap-2 text-sm">
 				<Title className="font-semibold">Linked work</Title>
 				<ItemReference
 					to={reference.kind === "scm.issue" ? merge : issueDetail.work.reference}
-					level="rich"
+					level="named"
 				/>
 			</section>
 		),
@@ -91,7 +84,9 @@ async function expectSide(
 	const content = canvas.getByRole("tabpanel").getBoundingClientRect();
 	if (placed === "beside") {
 		await expect(side.left).toBeGreaterThanOrEqual(content.right);
-		await expect(side.top).toBeLessThan(content.bottom);
+		await expect(
+			canvas.getByRole("region", { name: "Hephaestus review" }).getBoundingClientRect().right,
+		).toBeGreaterThan(content.right);
 	} else {
 		await expect(side.top).toBeGreaterThanOrEqual(content.bottom);
 		await expect(side.left).toBe(content.left);
@@ -140,10 +135,10 @@ export const Default = meta.story({
 		await expect(overview.getByRole("heading", { name: "Description", level: 2 })).toAppearBefore(
 			plan,
 		);
-		const review = overview.getByRole("heading", { name: "Review", level: 2 });
+		const review = canvas.getByRole("heading", { name: "Hephaestus review", level: 2 });
 		const activity = overview.getByRole("heading", { name: "Activity", level: 2 });
 		await expect(plan).toAppearBefore(overview.getByText("Pipeline running"));
-		await expect(overview.getByText("Pipeline running")).toAppearBefore(review);
+		await expect(review).toAppearBefore(plan);
 		await expect(review).toAppearBefore(activity);
 		await expect(activity).toAppearBefore(overview.getByRole("heading", { name: "History" }));
 		const notes = within(overview.getByRole("region", { name: "Activity" }));
@@ -201,9 +196,7 @@ export const Keyboard = meta.story({
 		await expect(changes.getByText("The route might be out of date.")).toBeVisible();
 		await expect(changes.getByText("The route can be out of date after a reload.")).toBeVisible();
 		await userEvent.keyboard("{Home}");
-		await expect(
-			canvas.getByText("Read the saved route again before the editor shows it."),
-		).toBeVisible();
+		await expect(canvas.getByText("Check the route after a reload")).toBeVisible();
 	},
 });
 
@@ -216,7 +209,7 @@ function destination(link: HTMLElement) {
 /** A finding in the review opens the Changes tab at its line. */
 export const FromReviewToLine = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const review = within(canvas.getByRole("region", { name: "Review" }));
+		const review = within(canvas.getByRole("region", { name: "Hephaestus review" }));
 		const link = review.getByRole("link", { name: /load-route\.ts/u });
 		const id = destination(link);
 		await userEvent.click(link);
@@ -278,7 +271,7 @@ export const Issue = meta.story({
 		const notes = within(canvas.getByRole("region", { name: "Activity" }));
 		await expect(notes.getByRole("img", { name: "Nia Vale" })).toBeVisible();
 		await expect(notes.getByText("about 20 hours ago")).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Review" })).toAppearBefore(
+		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toAppearBefore(
 			canvas.getByRole("heading", { name: "Activity" }),
 		);
 	},
@@ -456,7 +449,7 @@ export const Unavailable = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(merge.title);
-		await expect(canvas.getByRole("heading", { name: "Review" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toBeVisible();
 		await expect(canvas.queryByText(/Sam Lee|Pipeline|Test plan|Nia Vale/u)).toBeNull();
 		await expect(canvas.queryByRole("tablist")).toBeNull();
 	},

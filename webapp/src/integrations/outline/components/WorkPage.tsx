@@ -97,8 +97,8 @@ export function WorkPage({
 				</header>
 			</Surface>
 			<div className={layout.columns}>
-				<div className="grid min-w-0 gap-6">
-					{review}
+				<div className={layout.review}>{review}</div>
+				<div className={cn(layout.content, "grid min-w-0 gap-6")}>
 					<WorkContent detail={detail} origin={origin} level={level} />
 					{history}
 				</div>

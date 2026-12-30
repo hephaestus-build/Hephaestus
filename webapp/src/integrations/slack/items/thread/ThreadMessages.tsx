@@ -48,7 +48,14 @@ export function ThreadMessages({
 			aria-label="Thread messages"
 			className={cn(s.root, s.surface, v.thread, "grid min-w-0 grid-cols-1 rounded-lg border py-2")}
 		>
-			{discussion.partial && <p className={cn(s.meta, v.divider)}>This is part of the thread.</p>}
+			{discussion.partial && (
+				<p className={cn(s.meta, v.divider)}>
+					Partial thread ·{" "}
+					{discussion.messages.length === 1
+						? "1 message shown"
+						: `${formatNumber(discussion.messages.length)} messages shown`}
+				</p>
+			)}
 			{discussion.messages.map(
 				({ ts, sentAt, reply, edited, author, authorName, text, details, url }) => (
 					<Fragment key={ts}>

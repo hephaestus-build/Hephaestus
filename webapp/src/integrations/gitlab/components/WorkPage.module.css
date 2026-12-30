@@ -87,7 +87,6 @@
 	outline: 2px solid transparent;
 	box-shadow: var(--gl-ring);
 }
-.body,
 .main,
 .blocks,
 .block {
@@ -96,7 +95,6 @@
 	align-content: start;
 }
 .body {
-	gap: var(--gl-space-6);
 	padding-block-start: var(--gl-space-3);
 }
 .blocks {
@@ -125,10 +123,6 @@
 }
 /* The side column stands beside the content where the page itself is wide, in a route or in a drawer level. */
 @container (width >= 64rem) {
-	.body:has(> .side) {
-		grid-template-columns: minmax(0, 1fr) clamp(15rem, 25%, 18.125rem);
-		gap: var(--gl-space-7);
-	}
 	.side {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--gl-space-5);

@@ -40,6 +40,7 @@ import { State } from "./State";
 import { decisions, pulls, unseen } from "./states";
 import { Timestamp } from "./Timestamp";
 import { sidebarParts } from "./work-sidebar";
+import layout from "@/integrations/items/item-page.module.css";
 
 import p from "./WorkPage.module.css";
 import c from "@/integrations/github/foundations/Layouts.module.css";
@@ -198,16 +199,20 @@ function StateLine({ detail, reference, now }: Shown) {
 		<span className={cn(s.line, s.muted)}>
 			{who}
 			{who !== false && (branches ? ` ${verb} ` : " opened this pull request")}
-			{hasTarget && (
-				<>
-					into <GitHubBranch name={targetBranch} />
-				</>
-			)}
-			{hasSource && (
-				<>
-					{" "}
-					from <GitHubBranch name={sourceBranch} />
-				</>
+			{branches && (
+				<span className={p.branches}>
+					{hasTarget && (
+						<>
+							into <GitHubBranch name={targetBranch} />
+						</>
+					)}
+					{hasSource && (
+						<>
+							{" "}
+							from <GitHubBranch name={sourceBranch} />
+						</>
+					)}
+				</span>
 			)}
 		</span>
 	);
@@ -275,7 +280,10 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 		return null;
 	}
 	return (
-		<div className={cn(c.sidebar, s.stack)}>
+		<aside
+			aria-label={detail.work.type === "PULL_REQUEST" ? "Pull request details" : "Issue details"}
+			className={cn(c.sidebar, s.stack)}
+		>
 			{reviewers.length > 0 && <GitHubReviewers people={reviewers} level={level} />}
 			{labels.length > 0 && (
 				<div className={s.stack}>
@@ -294,7 +302,7 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 				</div>
 			)}
 			{links && <div className={s.stack}>{links}</div>}
-		</div>
+		</aside>
 	);
 }
 
@@ -410,8 +418,11 @@ export function WorkPage({
 	const Heading = `h${level}` as const;
 	const aside = <Aside detail={detail} level={level} links={links} />;
 	const conversation = (
-		<div className={p.columns}>
-			<div className={cn(s.stack, c.conversation)}>
+		<div className={layout.columns}>
+			<div className={layout.review}>
+				<ReviewLines value={context}>{review}</ReviewLines>
+			</div>
+			<div className={cn(layout.content, s.stack, c.conversation)}>
 				<Heading className="sr-only">Description</Heading>
 				<GitHubComment
 					comment={{
@@ -428,7 +439,7 @@ export function WorkPage({
 						),
 					}}
 				/>
-				<ReviewLines value={context}>{review}</ReviewLines>
+
 				{partial && <p className={s.muted}>Only some comments are available.</p>}
 				{unplaced}
 				{history}

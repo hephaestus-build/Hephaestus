@@ -54,7 +54,8 @@ export const Default = meta.story({
 			"href",
 			"#passage:What%20the%20directions%20do",
 		);
-		await expect(side.getByText(documentWork.revision)).toBeVisible();
+		await expect(side.queryByText(documentWork.revision)).toBeNull();
+		await expect(side.getByText("Last revision")).toBeVisible();
 		// The header already names the collection and the author.
 		await expect(side.queryByText("Collection")).toBeNull();
 		await expect(side.queryByText("Author")).toBeNull();

@@ -276,18 +276,10 @@ export function DocumentFacts({
 	const threads = commentThreads(detail.comments.filter((entry) => sameSource(entry.author)));
 	const resolved = threads.filter((thread) => thread.some((entry) => entry.resolvedAt)).length;
 	const comments = threads.reduce((total, thread) => total + thread.length, 0);
-	const revision = hasText(detail.revision?.trim()) ? detail.revision : undefined;
+	const shown = revisions.find(({ id }) => id === detail.revision);
 	const headings = contents(detail.text ?? "");
 	const top = Math.min(...headings.map(({ rank }) => rank));
-	if (
-		!collection &&
-		!author &&
-		!published &&
-		!latest &&
-		comments === 0 &&
-		revision === undefined &&
-		headings.length === 0
-	) {
+	if (!collection && !author && !published && !latest && comments === 0 && headings.length === 0) {
 		return null;
 	}
 	return (
@@ -358,11 +350,11 @@ export function DocumentFacts({
 						</dd>
 					</div>
 				)}
-				{revision !== undefined && (
+				{shown && shown !== latest && (
 					<div>
 						<dt>Revision shown</dt>
 						<dd>
-							<bdi>{revision}</bdi>
+							<Timestamp at={shown.createdAt} now={now} format="absolute" />
 						</dd>
 					</div>
 				)}

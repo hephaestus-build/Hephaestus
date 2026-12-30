@@ -1,8 +1,7 @@
-import { use } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { ReviewLines } from "@/integrations/items/scm-conversation";
 import { isAvailableReference } from "@/lib/item-reference";
+import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { FilesChanged, Issue, PartialChanges, PartialChecks } from "./WorkContent.stories";
@@ -18,28 +17,36 @@ if (!isAvailableReference(issue.work.reference)) {
 	throw new Error("The example needs a visible issue.");
 }
 
-/** Stands where the shared frame puts the review. Its link goes to the files, as a cited line does. */
-function Review() {
-	const lines = use(ReviewLines);
-	return (
-		<section aria-label="Practice feedback" className="rounded-lg border p-3">
-			<p>Show what happens if saving fails.</p>
-			<button type="button" onClick={() => lines?.onNavigate?.()}>
-				route.ts:24
-			</button>
-		</section>
-	);
-}
-
 const meta = preview.meta({
 	component: WorkPage,
+	render: (args) => (
+		<WorkPage
+			{...args}
+			review={
+				args.detail.work.type === "PULL_REQUEST" && args.detail.changes
+					? itemPageReview(args, "Handle a failed save", "Show what happens if saving fails.", {
+							kind: "DIFF",
+							version: args.detail.changes.headSha,
+							source: args.reference,
+							path: "src/route-editor/route.ts",
+							side: "NEW",
+							startLine: 24,
+							endLine: 24,
+							hunk: "",
+							lines: [],
+							omissions: [],
+						})
+					: undefined
+			}
+		/>
+	),
 	args: {
 		detail,
 		reference,
 		level: 2,
 		density: "page",
 		asOf: minutesBefore(1),
-		review: <Review />,
+
 		links: <p>Closes #41</p>,
 		history: <p>Casey Park approved these changes</p>,
 		open: <a href={reference.url}>Open in GitHub</a>,
@@ -66,10 +73,10 @@ export const PullRequest = meta.story({
 		await expect(views.getByRole("tab", { name: "Files changed 3" })).toBeVisible();
 
 		const description = await canvas.findByRole("heading", { name: "How to check", level: 3 });
-		const feedback = canvas.getByRole("region", { name: "Practice feedback" });
+		const feedback = canvas.getByRole("region", { name: "Hephaestus review" });
 		const comment = canvas.getByText(/^I tried this with a saved route/u);
 		const history = canvas.getByText("Casey Park approved these changes");
-		await expect(description).toAppearBefore(feedback);
+		await expect(feedback).toAppearBefore(description);
 		await expect(feedback).toAppearBefore(comment);
 		await expect(comment).toAppearBefore(history);
 		await expect(history).toAppearBefore(canvas.getByText("Changes approved"));
@@ -104,7 +111,9 @@ export const PullRequest = meta.story({
 /** A finding in the review opens the files before the page scrolls to its line. */
 export const EvidenceJump = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "route.ts:24" }));
+		const jump = await canvas.findByRole("link", { name: /route\.ts:24/u });
+		jump.addEventListener("click", (event) => event.preventDefault(), { once: true });
+		await userEvent.click(jump);
 		await expect(canvas.getByRole("tab", { name: "Files changed 3" })).toHaveAttribute(
 			"aria-selected",
 			"true",
@@ -112,7 +121,10 @@ export const EvidenceJump = meta.story({
 		const files = canvas.getByRole("tabpanel", { name: /^Files changed/u });
 		await expect(files).toBeVisible();
 		await expect(files).toHaveTextContent("save(stops);");
-		await expect(canvasElement.querySelector('[aria-label="Practice feedback"]')).not.toBeNull();
+		const note = await within(files).findByText("Show what happens if saving fails.");
+		await expect(
+			canvasElement.ownerDocument.getElementById(jump.getAttribute("href")?.slice(1) ?? ""),
+		).toContainElement(note);
 	},
 });
 
@@ -146,8 +158,8 @@ export const Panel = meta.story({
 		await expect(reviewers.getBoundingClientRect().left).toBeGreaterThan(
 			description.getBoundingClientRect().right,
 		);
-		await expect(reviewers.getBoundingClientRect().top).toBeLessThan(
-			canvas.getByRole("region", { name: "Practice feedback" }).getBoundingClientRect().bottom,
+		await expect(reviewers.getBoundingClientRect().top).toBeGreaterThan(
+			canvas.getByRole("region", { name: "Hephaestus review" }).getBoundingClientRect().bottom,
 		);
 	},
 });
@@ -218,7 +230,10 @@ export const IssuePage = meta.story({
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		const target = canvas.getByText("main");
+		const source = canvas.getByText("fix/save-last-stop");
+		await expect(source.getBoundingClientRect().top).toBe(target.getBoundingClientRect().top);
 		await expectNoPageOverflow();
 	},
 });

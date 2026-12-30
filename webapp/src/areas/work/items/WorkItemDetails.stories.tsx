@@ -151,7 +151,9 @@ export const Default = meta.story({
 		);
 		const problem = findings.getByText("Test the reported problem").closest("li");
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
-		await expect(canvas.queryByRole("list", { name: "Observations in this review" })).toBeNull();
+		await expect(
+			canvas.queryByRole("list", { name: "Practice results in this review" }),
+		).toBeNull();
 		await expect(canvas.getByText("Not met")).toBeVisible();
 		const toggle = canvas.getByRole("button", { name: "1 practice met" });
 		await expect(problem).toAppearBefore(toggle);
@@ -163,8 +165,8 @@ export const Default = meta.story({
 		const sidebar = canvas.getByRole("complementary");
 		await expect(sidebar).toContainElement(canvas.getByRole("link", { name: /Closes.*#41/u }));
 		if (window.matchMedia("(min-width: 1024px)").matches) {
-			await expect(sidebar.getBoundingClientRect().left).toBeGreaterThan(
-				reviewHeading.getBoundingClientRect().right,
+			await expect(sidebar.getBoundingClientRect().top).toBeGreaterThan(
+				reviewHeading.getBoundingClientRect().bottom,
 			);
 		}
 		await expectNoPageOverflow();
@@ -316,7 +318,7 @@ export const PartialDiscussion = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const messages = await canvas.findByRole("region", { name: "Thread" }, { timeout: 3000 });
-		await expect(within(messages).getByText("This is part of the thread.")).toBeVisible();
+		await expect(within(messages).getByText("Partial thread · 2 messages shown")).toBeVisible();
 		await expect(canvas.getByText("Kim")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /Open in Slack/u })).toBeNull();
 		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();
@@ -526,7 +528,7 @@ export const StaffReview = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
 		await expect(
-			canvas.getByRole("list", { name: "Observations in this review" }),
+			canvas.getByRole("list", { name: "Practice results in this review" }),
 		).toHaveTextContent("1 not met");
 	},
 });

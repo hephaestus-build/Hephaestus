@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { adapter } from "@/integrations/figma/artwork";
-import { itemPageParts } from "@/stories/integrations/item-page-parts";
+import { itemPageParts, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { boardDetail, boardWork } from "./work-example";
@@ -54,11 +54,24 @@ export const Default = meta.story({
 });
 
 export const WideDrawer = meta.story({
-	args: { level: 3, density: "level" },
+	args: {
+		level: 3,
+		density: "level",
+		review: itemPageReview(
+			{ reference, level: 3 },
+			"Name the next step",
+			"Who will check the reopening date with the operator?",
+		),
+	},
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ canvas }) => {
 		const side = await canvas.findByRole("complementary");
 		const content = side.previousElementSibling;
+		const review = canvas
+			.getByRole("region", { name: "Hephaestus review" })
+			.getBoundingClientRect();
+		await expect(review.left).toBe(side.getBoundingClientRect().left);
+		await expect(review.bottom).toBeLessThan(side.getBoundingClientRect().top);
 		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
 			content?.getBoundingClientRect().right ?? Infinity,
 		);
