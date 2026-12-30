@@ -7,7 +7,10 @@
 It also removes their branch filters, generated file filters and retry records.
 It marks imports with no clear owner as removed and clears their event evidence.
 Activity records with no clear owner stay in the database without a connection.
-A sync cannot restore the filters or the event evidence.
+The migration also clears unused receipts for stopped repositories with no confirmed connection.
+It discards Slack choices for permanently erased identities and permissions to use messages where the workspace has no recorded Slack team.
+It replaces the previous workspace login with the confirmed organization login and drops organization links for purged workspaces.
+Only the backup can restore these records, the original filters, the import status and the event evidence.
 
 Before the window, run this query on 1.0.0-rc.31 with a database role that can read all workspaces.
 Resolve suspended connections first.
@@ -16,33 +19,43 @@ Write all eight groups without leading zeros, as in `https://[2606:4700:4700:0:0
 
 ```sql
 WITH sources AS (
- SELECT c.workspace_id,c.kind,(c.config->>'gitlabGroupId')::bigint AS gitlab_group_id,
+ SELECT c.workspace_id,c.kind,c.state,(c.config->>'gitlabGroupId')::bigint AS gitlab_group_id,
    coalesce((c.config->>'installationId')::bigint,
      CASE WHEN c.config->>'type'='GITHUB_APP' AND c.instance_key ~ '^[1-9][0-9]{0,17}$' THEN c.instance_key::bigint END) AS github_installation_id,
    p.id AS provider_id
  FROM public.connection c LEFT JOIN public.identity_provider p ON p.type=c.kind AND p.server_url=c.config->>'serverUrl'
  AND lower(rtrim(p.server_url,'/')) ~ '^[a-z][a-z0-9+.-]*://[^/?#@]+$'
- WHERE c.kind IN ('GITHUB','GITLAB') AND c.state='ACTIVE'
-), unproven AS (
- SELECT w.id FROM public.workspace w JOIN sources s ON s.workspace_id=w.id
- WHERE w.account_type='ORG' AND w.status<>'PURGED' AND NOT EXISTS (
+ WHERE c.kind IN ('GITHUB','GITLAB') AND (c.state<>'PENDING'
+    OR EXISTS (SELECT 1 FROM public.connection_audit WHERE connection_id=c.id)
+    OR EXISTS (SELECT 1 FROM public.connection_provider_repair WHERE connection_id=c.id)
+    OR EXISTS (SELECT 1 FROM public.sync_job WHERE connection_id=c.id))
+), rosters AS (
+ SELECT w.id, s.state, EXISTS (
    SELECT 1 FROM public.organization o WHERE o.id=w.organization_id AND o.provider_id=s.provider_id
    AND btrim(o.login)<>'' AND ((s.kind='GITLAB' AND o.native_id=s.gitlab_group_id)
     OR (s.kind='GITHUB' AND EXISTS (SELECT 1 FROM public.github_installation_request g WHERE g.workspace_id=s.workspace_id
           AND g.installation_id=s.github_installation_id AND g.status='ADOPTED'
-          AND g.account_kind='ORGANIZATION' AND g.account_id=o.native_id))))
+          AND g.account_kind='ORGANIZATION' AND g.account_id=o.native_id)))) AS proven
+ FROM public.workspace w JOIN sources s ON s.workspace_id=w.id
+ WHERE w.account_type='ORG' AND w.status<>'PURGED'
+), unproven AS (
+ SELECT id FROM rosters WHERE state='ACTIVE' AND NOT proven
 )
-SELECT (SELECT count(*) FROM (SELECT workspace_id FROM sources GROUP BY workspace_id HAVING count(*)>1) extra) AS multiple_active,
+SELECT (SELECT count(*) FROM (SELECT workspace_id FROM sources WHERE state='ACTIVE' GROUP BY workspace_id HAVING count(*)>1) extra) AS multiple_active,
  (SELECT count(*) FROM public.slack_participant_consent p WHERE p.ingestion_opted_out AND NOT EXISTS (
     SELECT 1 FROM public.connection c WHERE c.workspace_id=p.workspace_id AND c.kind='SLACK' AND (c.config->>'teamId' IS NOT NULL OR btrim(c.instance_key)<>'')
     AND (c.state<>'PENDING' OR EXISTS (SELECT 1 FROM public.connection_audit WHERE connection_id=c.id)
       OR EXISTS (SELECT 1 FROM public.connection_provider_repair WHERE connection_id=c.id)
       OR EXISTS (SELECT 1 FROM public.sync_job WHERE connection_id=c.id)))) AS unbound_refusals,
- count(DISTINCT m.workspace_id) AS affected_workspaces, count(*) AS standing_grants
+ count(DISTINCT m.workspace_id) AS affected_workspaces, count(*) AS standing_grants,
+ (SELECT count(*) FROM (SELECT id FROM rosters GROUP BY id
+    HAVING NOT bool_or(state='ACTIVE') AND count(*) FILTER (WHERE proven)<>1) disconnected) AS disconnected_unconfirmed
  FROM public.membership m WHERE m.left_at IS NULL AND m.role_source='PROVIDER' AND m.workspace_id IN (SELECT id FROM unproven);
 ```
 
-All four counts must be zero.
+The first four counts must be zero.
+The upgrade can proceed if `disconnected_unconfirmed` is positive.
+In those workspaces, the admin must manage members by hand or reconnect the source and verify who has access.
 If `multiple_active` is positive, check the unique index for the active source in the previous release.
 If `unbound_refusals` is positive, reconnect the original Slack team in the previous release.
 If `standing_grants` is positive, replace the final query from `SELECT (SELECT count(*)` to the end with this query.
@@ -61,7 +74,7 @@ This sets the role in Hephaestus without a temporary promotion.
 A sync can restore a removed member if the provider still lists that person.
 
 1. Record the selected repositories, exclusions and filters for each workspace.
-2. Stop every role. Run the counts again. If a count is positive, start the previous release and correct the problem.
+2. Stop every role. Run the counts again. If any of the first four counts is positive, start the previous release and correct the problem.
 3. Back up the database.
 4. Verify that you can restore the backup.
 5. Run the migration.
