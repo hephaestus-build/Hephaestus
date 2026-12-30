@@ -51,4 +51,14 @@ public record SlackChannelDTO(
             @NonNull String personKey,
             @Nullable String name,
             @Nullable String avatarUrl) {}
+
+    @Schema(
+            name = "SlackMemberships",
+            description = "One Slack account of a person, with the channels in which you can see that it is a member")
+    public record SlackMembershipsDTO(
+            @NonNull String personKey,
+
+            @NonNull
+            @Schema(description = "Ids of channels. An empty list does not say that the account is in no channel")
+            List<String> channelIds) {}
 }

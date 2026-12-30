@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackThreadDTO.SlackMessageDTO;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackThreadDTO.SlackThreadRowDTO;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.work.api.WorkItemPageDTO;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
@@ -17,6 +18,8 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @TeamOnly
 @WorkspaceScopedController
-@RequestMapping("/work/slack/threads")
+@RequestMapping("/work/slack")
 @RequiredArgsConstructor
 public class SlackThreadController {
     private final AdmittedWorkService work;
@@ -44,7 +47,7 @@ public class SlackThreadController {
     public record SlackThreadPageDTO(
             @NonNull WorkItemPageDTO work, @NonNull SlackThreadDTO thread) {}
 
-    @GetMapping
+    @GetMapping("/threads")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
@@ -61,7 +64,25 @@ public class SlackThreadController {
                 .orElseGet(CursorPageDTO::empty);
     }
 
-    @GetMapping("/{itemId}")
+    @GetMapping("/insights")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(
+            operationId = "getSlackInsights",
+            summary = "Count the Slack threads that you may open, also by channel, with the same filter as the list")
+    public ResponseEntity<SlackInsightsDTO> getSlackInsights(
+            WorkspaceContext workspace,
+            @ParameterObject SlackThreads.Filter filter,
+            @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
+        SlackThreads.Filter.check(parameters, Set.of());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(threads.map(all -> all.insights(workspace.id(), CurrentAccount.requireId(), filter))
+                        .orElseGet(() -> new SlackInsightsDTO(
+                                new WorkCountDTO(0, filter.query(), null), null, 0, Instant.now(), true, List.of())));
+    }
+
+    @GetMapping("/threads/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
@@ -74,7 +95,7 @@ public class SlackThreadController {
                 .body(new SlackThreadPageDTO(opened.work(), opened.content()));
     }
 
-    @GetMapping("/{itemId}/messages")
+    @GetMapping("/threads/{itemId}/messages")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(

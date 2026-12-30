@@ -53,6 +53,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String COUNTS = "/workspaces/launch/work/counts";
     private static final String THREADS = "/workspaces/launch/work/slack/threads";
     private static final String CHANNELS = "/workspaces/launch/work/slack/channels";
+    private static final String INSIGHTS = "/workspaces/launch/work/slack/insights";
+    private static final String MEMBERSHIPS = "/workspaces/launch/work/slack/memberships";
     private static final String QUESTION = "Can we retry a failed export without sending a second notification?";
     private static final String ANSWER = "Yes. Store the notification ID with the export and reuse it on retry.";
 
@@ -374,8 +376,13 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         channel.setMembersReadAt(Instant.now());
         channels.saveAndFlush(channel);
         assertThat(keys(silent, members)).containsExactlyInAnyOrder("member." + silent, "member." + author);
+        String both = MEMBERSHIPS + "?person=me&person=member." + author + "&person=member.999999&person=x";
+        assertThat(memberships(silent, both))
+                .containsExactlyInAnyOrder("member." + silent + " " + channelId, "member." + author + " " + channelId);
+        get(silent, MEMBERSHIPS).expectStatus().isBadRequest();
         setHidden(ws, author, true);
         assertThat(keys(silent, members)).containsExactly("member." + silent);
+        assertThat(memberships(silent, both)).containsExactly("member." + silent + " " + channelId);
         get(silent, THREADS)
                 .expectBody()
                 .jsonPath("$.content[0].author")
@@ -393,6 +400,67 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ids(silent, THREADS + "?person=me")).isEmpty();
         assertThat(ids(silent, THREADS + "?from=2026-12-28&to=2026-12-29")).containsExactly(unsure);
         get(silent, THREADS + "?place=x").expectStatus().isBadRequest();
+        // One thread is known to have no reply. Of another one this is not known, so no number counts it.
+        get(silent, INSIGHTS)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(3)
+                .jsonPath("$.threads.query")
+                .isEqualTo("")
+                .jsonPath("$.threads.before")
+                .doesNotExist()
+                .jsonPath("$.unanswered.count")
+                .isEqualTo(1)
+                .jsonPath("$.unanswered.query")
+                .value(query -> assertThat(ids(silent, THREADS + "?" + query)).containsExactly(quiet))
+                .jsonPath("$.messages")
+                .isEqualTo(122)
+                .jsonPath("$.complete")
+                .isEqualTo(true)
+                .jsonPath("$.channels.length()")
+                .isEqualTo(1)
+                .jsonPath("$.channels[0].channelId")
+                .isEqualTo(channelId)
+                .jsonPath("$.channels[0].threads.count")
+                .isEqualTo(3)
+                .jsonPath("$.channels[0].threads.query")
+                .isEqualTo("channel=" + channelId)
+                .jsonPath("$.channels[0].messages")
+                .isEqualTo(122)
+                .jsonPath("$.channels[0].lastMessageAt")
+                .isEqualTo("2026-12-29T13:00:00.000120Z");
+        get(silent, INSIGHTS + "?to=2026-12-29&from=2026-12-28")
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(1)
+                .jsonPath("$.threads.query")
+                .isEqualTo("from=2026-12-28&to=2026-12-29")
+                .jsonPath("$.threads.before.count")
+                .isEqualTo(1)
+                .jsonPath("$.threads.before.query")
+                .value(query -> assertThat(ids(silent, THREADS + "?" + query)).containsExactly(quiet))
+                .jsonPath("$.unanswered.count")
+                .isEqualTo(0)
+                .jsonPath("$.unanswered.before.count")
+                .isEqualTo(1)
+                .jsonPath("$.channels[0].threads.before.query")
+                .isEqualTo("channel=" + channelId + "&from=2026-12-27&to=2026-12-28");
+        get(silent, INSIGHTS + "?answered=true")
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(1)
+                .jsonPath("$.unanswered")
+                .doesNotExist();
+        get(silent, INSIGHTS + "?person=me")
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(0)
+                .jsonPath("$.channels")
+                .isEmpty();
+        get(silent, INSIGHTS + "?channel=0").expectStatus().isNotFound();
+        get(silent, INSIGHTS + "?size=1").expectStatus().isBadRequest();
         get(silent, THREADS + "?channel=0").expectStatus().isNotFound();
         get(silent, THREADS + "?size=1")
                 .expectBody()
@@ -435,6 +503,14 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.UNAVAILABLE);
         assertThat(ids(silent, THREADS)).isEmpty();
+        get(silent, INSIGHTS)
+                .expectBody()
+                .jsonPath("$.threads.count")
+                .isEqualTo(0)
+                .jsonPath("$.complete")
+                .isEqualTo(false);
+        assertThat(memberships(silent, both))
+                .containsExactlyInAnyOrder("member." + silent + " ", "member." + author + " ");
         get(silent, CHANNELS).expectBody().jsonPath("$").isEmpty();
         get(silent, members).expectStatus().isNotFound();
         get(silent, THREADS + "/" + longOne).expectStatus().isNotFound();
@@ -487,6 +563,26 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .path("members")
                 .valueStream()
                 .map(row -> row.path("personKey").asString())
+                .toList();
+    }
+
+    /** Each entry as its person and its channels. */
+    private List<String> memberships(long account, String path) {
+        var body = get(account, path)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        return Objects.requireNonNull(body)
+                .valueStream()
+                .map(row -> row.path("personKey").asString() + " "
+                        + String.join(
+                                ",",
+                                row.path("channelIds")
+                                        .valueStream()
+                                        .map(JsonNode::asString)
+                                        .toList()))
                 .toList();
     }
 
