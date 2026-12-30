@@ -114,7 +114,7 @@ describe("commandList", () => {
 	it("finds board reviews in workspace settings and the linked account in personal settings", () => {
 		const commands = commandList({ ...member, isAdmin: true });
 		const terms = (id: string) => commands.find((command) => command.id === id)?.keywords;
-		expect(terms("workspace-settings")).toEqual(expect.arrayContaining(["Figma", "FigJam"]));
+		expect(terms("workspace-settings")).toStrictEqual(expect.arrayContaining(["Figma", "FigJam"]));
 		expect(terms("integrations")).not.toContain("Figma");
 		expect(terms("user-settings")).toContain("Figma");
 	});
