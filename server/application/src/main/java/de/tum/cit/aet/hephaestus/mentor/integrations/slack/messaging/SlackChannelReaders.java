@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -47,6 +48,8 @@ import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 @Component
 @ConditionalOnServerRole
@@ -54,6 +57,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class SlackChannelReaders implements ChannelReaders {
     private static final int PAGE_SIZE = 200;
     private static final int MAX_PAGES = 10;
+    private static final String KNOWN = SlackChannelReaders.class.getName() + ".known";
 
     /** A page waits for the answer about every channel together. */
     private static final Duration DEADLINE = Duration.ofSeconds(2);
@@ -212,6 +216,8 @@ class SlackChannelReaders implements ChannelReaders {
         UNKNOWN
     }
 
+    private record KnownAnswers(Map<Reader, Answer> answers) {}
+
     /**
      * @param restricted those of {@code open} whose answer is {@link Answer#PRIVATE}
      * @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN}
@@ -220,17 +226,47 @@ class SlackChannelReaders implements ChannelReaders {
         static final Answers NONE = new Answers(Set.of(), Set.of(), Set.of());
     }
 
-    /** The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. */
+    /**
+     * The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. One
+     * HTTP request asks about a channel once and then keeps the answer until it ends. Work outside a request keeps none.
+     */
     private Answers ask(long workspaceId, Set<Reader> asked) {
+        var known = known();
+        known.putAll(askSlack(
+                workspaceId,
+                asked.stream()
+                        .filter(reader -> !known.containsKey(reader) && refusals.getIfPresent(reader) == null)
+                        .collect(Collectors.toSet())));
+        return new Answers(
+                asked.stream()
+                        .filter(reader -> known.get(reader) == Answer.PUBLIC || known.get(reader) == Answer.PRIVATE)
+                        .collect(Collectors.toUnmodifiableSet()),
+                asked.stream()
+                        .filter(reader -> known.get(reader) == Answer.PRIVATE)
+                        .collect(Collectors.toUnmodifiableSet()),
+                asked.stream()
+                        .filter(reader -> known.get(reader) == Answer.UNKNOWN)
+                        .map(reader -> reader.team().connection().connectionId())
+                        .collect(Collectors.toUnmodifiableSet()));
+    }
+
+    /** What Slack answered so far. {@link Reader} names the person, the connection's state and the channel's consent. */
+    private static Map<Reader, Answer> known() {
+        var request = RequestContextHolder.getRequestAttributes();
+        if (request == null) return new HashMap<>();
+        if (request.getAttribute(KNOWN, RequestAttributes.SCOPE_REQUEST) instanceof KnownAnswers known)
+            return known.answers();
+        var known = new KnownAnswers(new ConcurrentHashMap<>());
+        request.setAttribute(KNOWN, known, RequestAttributes.SCOPE_REQUEST);
+        return known.answers();
+    }
+
+    private Map<Reader, Answer> askSlack(long workspaceId, Set<Reader> asked) {
         long end = System.nanoTime() + DEADLINE.toNanos();
-        var people = asked.stream()
-                .filter(reader -> refusals.getIfPresent(reader) == null)
-                .collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
-        var open = new HashSet<Reader>();
-        var restricted = new HashSet<Reader>();
-        var unanswered = new HashSet<Long>();
+        var people =
+                asked.stream().collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
+        var found = new HashMap<Reader, Answer>();
         people.forEach((person, readers) -> {
-            long connection = person.team().connection().connectionId();
             var grant = grant(workspaceId, person.team());
             var standing = grant == null
                     ? Standing.UNAVAILABLE
@@ -241,7 +277,7 @@ class SlackChannelReaders implements ChannelReaders {
                             .getFirst()
                             .orElse(Standing.UNAVAILABLE);
             if (grant == null || standing == Standing.UNAVAILABLE) {
-                unanswered.add(connection);
+                readers.forEach(reader -> found.put(reader, Answer.UNKNOWN));
                 return;
             }
             var answers = answers(
@@ -250,17 +286,9 @@ class SlackChannelReaders implements ChannelReaders {
                             .toList(),
                     end);
             for (int i = 0; i < readers.size(); i++)
-                switch (answers.get(i).orElse(Answer.UNKNOWN)) {
-                    case PUBLIC -> open.add(readers.get(i));
-                    case PRIVATE -> {
-                        open.add(readers.get(i));
-                        restricted.add(readers.get(i));
-                    }
-                    case UNKNOWN -> unanswered.add(connection);
-                    case NO -> {}
-                }
+                found.put(readers.get(i), answers.get(i).orElse(Answer.UNKNOWN));
         });
-        return new Answers(Set.copyOf(open), Set.copyOf(restricted), Set.copyOf(unanswered));
+        return found;
     }
 
     /** The answers in the order of the questions, each empty if it failed or did not come in time. */

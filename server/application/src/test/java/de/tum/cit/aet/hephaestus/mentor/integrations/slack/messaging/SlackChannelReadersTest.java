@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -49,7 +50,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class SlackChannelReadersTest extends BaseUnitTest {
     private static final UUID EPOCH = UUID.randomUUID();
@@ -207,6 +211,33 @@ class SlackChannelReadersTest extends BaseUnitTest {
         channel.setConsentAnnouncementId(EPOCH);
         channel.setIngestAfter(Instant.EPOCH);
         return channel;
+    }
+
+    @Test
+    void shouldAskAboutAChannelOnceInARequestAndAgainInTheNextOne() {
+        when(channels.findByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE)).thenReturn(List.of(channel("C1")));
+        when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.PUBLIC);
+        try {
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.open(7, 9).channels()).hasSize(1);
+            assertThat(readers.check(7, 9, 8)).isPresent();
+            verify(slack).channelAccess(GRANT, "C1");
+            // The stored rows still decide at each read.
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(false);
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+            when(memberships.isActiveMember(7L, 9L)).thenReturn(true);
+
+            when(slack.channelAccess(GRANT, "C1")).thenReturn(ChannelAccess.CLOSED);
+            RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+            assertThat(readers.open(7, 9).channels()).isEmpty();
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+        clearInvocations(slack);
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        assertThat(readers.open(7, 9).channels()).isEmpty();
+        verify(slack, times(2)).channelAccess(GRANT, "C1");
     }
 
     @Test
