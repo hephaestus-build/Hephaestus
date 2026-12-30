@@ -8,7 +8,7 @@ const config :Workerd.Config = (
   (name="executor",external=(address="127.0.0.1:8790",http=())),
   (name="provider",network=(allow=["public"],tlsOptions=(trustBrowserCas=true))),
   (name="app",worker=(modules=[(name="engine.js",esModule=embed "engine.js")],
-   compatibilityDate="2026-12-01",compatibilityFlags=["rpc","experimental","enable_ctx_exports"],
+   compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    globalOutbound="java",
    durableObjectNamespaces=[(className="Run",uniqueKey="run",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
    bindings=[
@@ -19,7 +19,7 @@ const config :Workerd.Config = (
     (name="FLOW",wrapped=(moduleName="cloudflare-internal:workflows-api",innerBindings=[(name="fetcher",service= .flow)]))
    ],
    workflowsEngine=(actorClass=(name="workflows",entrypoint="Engine"),workflows=[(className="Review",name="review",bindingService= .flow)]))),
-  (name="workflows",worker=(modules=[(name="workflows.js",bundled="/workerd/workflows.js")],compatibilityDate="2026-12-01",compatibilityFlags=["rpc","streams_enable_constructors"],
+  (name="workflows",worker=(modules=[(name="workflows.js",bundled="/workerd/workflows.js")],compatibilityDate="2026-12-01",
    bindings=[(name="workflow:review",durableObjectNamespace=(className="miniflare-workflows-review",serviceName="app")),(name="WORKFLOWS",json="{\"review\":{}}")],
    durableObjectStorage=(localDisk="do-storage")))
  ]);
