@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.provider.github;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -49,6 +50,15 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         dependencies.add(current.connectionEpoch());
         dependencies.add(ScmVersion.contentHash(mapper.writeValueAsBytes(current.origin())));
         dependencies.add(ScmVersion.contentHash(mapper.writeValueAsBytes(current.detail())));
+        for (var id : current.relatedItems()) dependencies.add(SourceDependencies.item(item.workspaceId(), id));
+        if (current.detail() instanceof GitHubActivity.Pull pull) {
+            for (var comment : pull.discussion()) {
+                dependencies.add(GitHubInlineErasure.key(item.workspaceId(), item.itemId(), comment.nativeId()));
+                if (comment.replyToFeedback() != null)
+                    dependencies.add(
+                            GitHubInlineErasure.key(item.workspaceId(), item.itemId(), comment.replyToFeedback()));
+            }
+        }
         for (var writer : current.contributors()) {
             var account = identities.accountFor(writer);
             account.ifPresent(accounts::add);
@@ -148,7 +158,8 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             GitHubActivity.Snapshot current, GitHubActivity.Ticket ticket, GitHubActivity.@Nullable Pull pull) {
         var kind = pull == null ? IssueContentSource.CORE : PullRequestContentSource.CORE;
         ObjectNode record = mapper.valueToTree(ticket);
-        record.set("origin", mapper.valueToTree(current.origin()));
+        record.put("repository", current.origin().repository());
+        record.put("repositoryId", current.origin().repositoryId());
         if (pull != null) {
             record.put("base", pull.base());
             record.put("commit_sha", pull.head());

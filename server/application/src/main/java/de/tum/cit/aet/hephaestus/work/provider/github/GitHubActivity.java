@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -43,8 +44,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -88,7 +91,8 @@ public class GitHubActivity {
             Detail detail,
             RepositoryReadAccess.Grant grant,
             String connectionEpoch,
-            Set<PersonIdentity> contributors) {}
+            Set<PersonIdentity> contributors,
+            Set<Long> relatedItems) {}
 
     public sealed interface Detail permits Tree, Ticket, Pull, Decision {}
 
@@ -200,6 +204,7 @@ public class GitHubActivity {
                 item.workspaceId(), connection, repo.getNativeId(), repo.getNameWithOwner(), repo.getDefaultBranch());
         Set<PersonIdentity> writers = new LinkedHashSet<>();
         pin.roles().forEach(role -> writers.add(role.identity()));
+        Set<Long> related = new LinkedHashSet<>();
         Detail detail;
         var id = item.sourceId();
         if (item.kind().equals(ScmItemEvents.FILE) || item.kind().equals(ScmItemEvents.REPOSITORY)) {
@@ -236,7 +241,7 @@ public class GitHubActivity {
                         || !catalog.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
                         || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                                 .isEmpty()) return Optional.empty();
-                detail = pull(item, pull, provider, purpose, writers);
+                detail = pull(item, pull, provider, purpose, writers, related);
             }
         }
         var token = active.fencingToken();
@@ -247,7 +252,8 @@ public class GitHubActivity {
                         Long.toString(item.itemId()),
                         pin.version().value())
                 .value();
-        return Optional.of(new Snapshot(origin, pin.version(), detail, grant, epoch, Set.copyOf(writers)));
+        return Optional.of(
+                new Snapshot(origin, pin.version(), detail, grant, epoch, Set.copyOf(writers), Set.copyOf(related)));
     }
 
     private static Ticket ticket(Issue issue) {
@@ -274,16 +280,28 @@ public class GitHubActivity {
             PullRequest pull,
             IdentityProviderLookup.Provider provider,
             SourceUsePurpose purpose,
-            Set<PersonIdentity> writers) {
+            Set<PersonIdentity> writers,
+            Set<Long> related) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         var posted = deliveries.findForPullRequest(item.workspaceId(), pull.getId(), ScmItemEvents.PULL_REQUEST);
         List<Decision> decisions = new ArrayList<>();
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
-            for (var review : reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(), false, Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT))) {
-                if (posted.reviews().contains(review.getNativeId())) continue;
+            var recent = reviews.findRecentByPullRequestIdWithAuthor(
+                    pull.getId(), false, Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
+            var admitted = admitted(
+                    item,
+                    ScmItemEvents.PULL_REQUEST_REVIEW,
+                    item.itemId(),
+                    recent.stream().map(PullRequestReview::getId).toList(),
+                    purpose);
+            for (var review : recent) {
+                var target = admitted.get(review.getId());
+                if (target == null || posted.reviews().contains(review.getNativeId())) continue;
                 Decision value = decision(review, provider, writers);
-                if (value != null) decisions.add(value);
+                if (value != null) {
+                    decisions.add(value);
+                    related.add(target.itemId());
+                }
             }
         }
         List<Inline> discussion = new ArrayList<>();
@@ -322,26 +340,29 @@ public class GitHubActivity {
         }
         List<Closing> closing = new ArrayList<>();
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
-            for (var issue : pull.getClosingIssues().stream()
+            var targets = pull.getClosingIssues().stream()
+                    .filter(issue -> pull.requireRepository().equals(issue.getRepository())
+                            && issue.getDeletedAt() == null
+                            && !issue.isAuthoredTextErased())
                     .sorted(Comparator.comparing(Issue::getNumber))
                     .limit(LIMIT)
-                    .toList()) {
-                if (!pull.requireRepository().equals(issue.getRepository())
-                        || issue.getDeletedAt() != null
-                        || issue.isAuthoredTextErased()) continue;
-                var target = index.findOnConnection(
-                                item.workspaceId(),
-                                Objects.requireNonNull(item.connectionId()),
-                                ScmItemEvents.ISSUE.value(),
-                                issue.getId())
-                        .orElse(null);
-                if (target == null
-                        || !Objects.equals(target.parentId(), item.parentId())
-                        || !access.permits(target, purpose)) continue;
+                    .toList();
+            long repositoryItem = Objects.requireNonNull(item.parentId());
+            var admitted = admitted(
+                    item,
+                    ScmItemEvents.ISSUE,
+                    repositoryItem,
+                    targets.stream().map(Issue::getId).toList(),
+                    purpose);
+            for (var issue : targets) {
+                var target = admitted.get(issue.getId());
+                if (target == null) continue;
                 var linked = pins.currentVersion(target).orElse(null);
                 if (linked != null) {
                     var author = issue.getAuthor();
                     if (author != null && !admit(author, provider, writers)) continue;
+                    related.add(repositoryItem);
+                    related.add(target.itemId());
                     closing.add(new Closing(target.itemId(), issue.getNumber(), linked.value()));
                 }
             }
@@ -365,6 +386,30 @@ public class GitHubActivity {
                 List.copyOf(decisions),
                 List.copyOf(discussion),
                 List.copyOf(closing));
+    }
+
+    private Map<Long, ItemRef> admitted(
+            ItemRef owner, ItemKind kind, long parent, List<Long> sources, SourceUsePurpose purpose) {
+        if (sources.isEmpty()) return Map.of();
+        var requested = sources.stream()
+                .map(id -> new ItemIndexService.Source(kind.value(), id, Objects.requireNonNull(owner.connectionId())))
+                .toList();
+        var ids = index.idsOfSources(owner.workspaceId(), requested);
+        var refs = index.findAllIndexed(owner.workspaceId(), ids.keySet()).values().stream()
+                .filter(row -> !row.removed())
+                .map(ItemIndexService.IndexedItem::ref)
+                .filter(ref -> Objects.equals(ref.parentId(), parent)
+                        && Objects.equals(ref.connectionId(), owner.connectionId())
+                        && IntegrationKind.GITHUB.name().equals(ref.sourceTool())
+                        && kind.equals(ref.kind()))
+                .toList();
+        Map<Long, ItemRef> allowed = new HashMap<>();
+        var checks = access.prepareChecks(refs, purpose, SourceReadAudience.PROCESSING);
+        for (var ref : refs) {
+            var check = checks.get(ref);
+            if (check != null && check.getAsBoolean()) allowed.put(Objects.requireNonNull(ref.sourceId()), ref);
+        }
+        return allowed;
     }
 
     private @Nullable Decision decision(

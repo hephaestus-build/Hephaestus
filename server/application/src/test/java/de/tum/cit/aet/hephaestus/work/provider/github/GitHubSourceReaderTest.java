@@ -46,6 +46,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 review,
                 new RepositoryReadAccess.Grant(submitted.plusSeconds(60), "grant"),
                 "epoch",
+                Set.of(),
                 Set.of());
         var section = reader.sections(snapshot).getFirst();
         assertThat(section.scope()).isEqualTo("decisions");
