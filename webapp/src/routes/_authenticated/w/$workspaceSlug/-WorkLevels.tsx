@@ -12,13 +12,16 @@ import { activityCategory } from "@/areas/work/activity/activity-kind-defs";
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import { openCategory, type WorkStackKind } from "@/areas/work/activity/activity-search";
+import { timelineItemIds } from "@/areas/work/activity/activity-timeline";
 import { ActivityCategoryLevel } from "@/areas/work/activity/ActivityCategoryLevel";
 import type { ActivityAbsence } from "@/areas/work/activity/ActivityEmpty";
 import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import { PersonActivityLevel } from "@/areas/work/activity/PersonActivityLevel";
 import { memberRepositoryState } from "@/areas/work/activity/PersonActivitySections";
+import type { LevelStep } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DrawerBody } from "@/components/ui/drawer";
+import { useNow } from "@/hooks/use-now";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
 import { itemLevel, partLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
@@ -49,6 +52,8 @@ export interface WorkLevelsProps {
 	/** The page under the stack, as the first crumb. */
 	pageLabel: string;
 	period: ActivityPeriod;
+	/** The timeline of the page, where it is not `owner.workLog`. Its rows give Previous and Next. */
+	pageWorkLog?: ActivityWorkLogState;
 	owner: WorkLevelReads & {
 		user?: UserInfo;
 		/** The period has no matching person, or the route cannot identify them. */
@@ -72,9 +77,11 @@ export function WorkLevels({
 	removedFocusId,
 	pageLabel,
 	period,
+	pageWorkLog,
 	owner,
 }: WorkLevelsProps) {
 	const grammar = useActivityGrammar();
+	const today = new Date(useNow());
 	const { trail, backTo } = useWorkTrail(kinds);
 	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
 	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
@@ -115,12 +122,31 @@ export function WorkLevels({
 			}
 		}
 	};
+	// The rows that opened the item: the timeline of the level behind it, or the page's.
+	const stepAt = (itemId: string, { context }: WorkLevelAt): LevelStep | undefined => {
+		let log = pageWorkLog ?? owner.workLog;
+		if (context.activity !== undefined) {
+			log = owner.categoryWorkLog;
+		} else if (context.person !== undefined) {
+			log = owner.workLog;
+		}
+		if (log.status !== "ready" || log.period === undefined) {
+			return undefined;
+		}
+		const ids = timelineItemIds(log.items, log.period, today, log.sourceItems);
+		const index = ids.indexOf(itemId);
+		if (index === -1 || ids.length < 2) {
+			return undefined;
+		}
+		return { noun: "work", previous: stepLink(ids[index - 1]), next: stepLink(ids[index + 1]) };
+	};
 	const itemAt = (itemId: string, at: WorkLevelAt, part?: string): ReactNode => (
 		<ItemLevel
 			workspaceSlug={workspaceSlug}
 			itemId={itemId}
 			part={part}
 			at={at}
+			step={part === undefined ? stepAt(itemId, at) : undefined}
 			name={labelOf(itemLevel(itemId))}
 			current={part === undefined ? undefined : labelOf(partLevel(part), at.depth)}
 		/>
@@ -189,11 +215,16 @@ export function WorkLevels({
 	);
 }
 
+function stepLink(itemId: string | undefined) {
+	return itemId === undefined ? undefined : <WorkLevelLink level={itemLevel(itemId)} inPlace />;
+}
+
 function ItemLevel({
 	workspaceSlug,
 	itemId,
 	part,
 	at,
+	step,
 	name,
 	current,
 }: {
@@ -201,6 +232,7 @@ function ItemLevel({
 	itemId: string;
 	part?: string;
 	at: WorkLevelAt;
+	step?: LevelStep;
 	name: string;
 	/** The part's name, where the level is a part. */
 	current?: string;
@@ -212,6 +244,7 @@ function ItemLevel({
 				path={at.path}
 				current={current ?? name}
 				title={current === undefined ? name : `${current} · ${name}`}
+				step={step}
 				actions={
 					<LevelActions
 						actions={[

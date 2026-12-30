@@ -193,6 +193,43 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	expect(router.state.location.state.workTrail).toBeUndefined();
 });
 
+it("steps to the row after and back in the place of the level, off the trail", async () => {
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () =>
+			HttpResponse.json({
+				content: [
+					{
+						...WORK_LOG[0],
+						work: { ...WORK_LOG[0]?.work, reference: pull },
+						itemId: request.id,
+						hasLinkedWork: false,
+					},
+					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+				],
+			}),
+		),
+		readItems([]),
+	);
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	// The first row of the timeline: no row before it.
+	const next = await level.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("button", { name: "Previous work" }).hasAttribute("disabled")).toBe(true);
+	const entry = router.history.location.state.__TSR_index;
+
+	const user = userEvent.setup();
+	await user.click(next);
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${bug.id}`));
+	expect(router.history.location.state.__TSR_index).toBe(entry);
+	expect(router.state.location.state.workTrail).toBeUndefined();
+	// The row after has a level of its own, with the last row's controls.
+	const previous = await screen.findByRole("link", { name: "Previous work" }, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("button", { name: "Next work" }).hasAttribute("disabled")).toBe(true);
+
+	await user.click(previous);
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
+});
+
 it("opens the exact heading of a document and returns to the full text", async () => {
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({

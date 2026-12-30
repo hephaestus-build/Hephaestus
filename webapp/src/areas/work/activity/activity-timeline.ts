@@ -89,6 +89,18 @@ export function memberActivity(
 	};
 }
 
+/**
+ * The work that the rows of a member's timeline open, in the order of the rows. Previous and Next
+ * of an open row follow it.
+ */
+export function timelineItemIds(...activity: Parameters<typeof memberActivity>) {
+	return memberActivity(...activity).places.flatMap((place) =>
+		place.items.flatMap((item) =>
+			item.hasLinkedWork || item.itemId === undefined ? [] : [item.itemId],
+		),
+	);
+}
+
 function includesDate(period: ActivityPeriod, today: Date, date: Date) {
 	if (period.kind === "custom") {
 		return date >= startOfDay(period.from) && date < addDays(startOfDay(period.to), 1);
