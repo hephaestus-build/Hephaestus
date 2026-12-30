@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, linkOptions } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useState } from "react";
 import type {
@@ -18,6 +18,7 @@ import {
 import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspaceFeedbackSendingSettings } from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
+import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { StickyBar } from "@/components/patterns/page/StickyBar";
@@ -813,6 +814,20 @@ function PracticeFeedbackModeRow({
 	onClearFeedbackMode: (practiceSlug: string) => void;
 }) {
 	const name = practiceName(practice);
+	const detailLink = useDetailLink();
+	const destination =
+		practice.state === "ACTIVE" && reviewedByHephaestus(practice)
+			? detailLink(
+					linkOptions({
+						to: "/w/$workspaceSlug/practices/$practiceSlug",
+						params: { workspaceSlug, practiceSlug: practice.slug },
+					}),
+				)
+			: linkOptions({
+					to: "/w/$workspaceSlug/admin/practices",
+					params: { workspaceSlug },
+					search: detailSearch(practiceSetupLevel(practice.slug)),
+				});
 
 	return (
 		<Item
@@ -831,9 +846,7 @@ function PracticeFeedbackModeRow({
 				<ItemTitle className="w-full min-w-0">
 					<PracticeDetailHoverCard practice={practice}>
 						<Link
-							to="/w/$workspaceSlug/admin/practices"
-							params={{ workspaceSlug }}
-							search={detailSearch(practiceSetupLevel(practice.slug))}
+							{...destination}
 							className="rounded-sm break-words hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 						>
 							{name}

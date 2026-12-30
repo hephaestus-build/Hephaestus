@@ -375,7 +375,12 @@ export const PracticeAutomaticRequiresConfirmation = meta.story({
 	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
-		const row = canvas.getByText("States the motivation").closest("li");
+		const link = canvas.getByRole("link", { name: "States the motivation" });
+		await expect(link).toHaveAttribute(
+			"href",
+			"/w/demo/practices/pull-request-hygiene-states-the-motivation",
+		);
+		const row = link.closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
 		}
