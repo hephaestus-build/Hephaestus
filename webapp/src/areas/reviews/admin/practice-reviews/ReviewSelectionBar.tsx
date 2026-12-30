@@ -4,13 +4,19 @@ import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStac
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import type { ProviderReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 
 import { type RecordRef, traceLevel } from "./review-layers";
 import type { ReviewSelectionKind } from "./review-selection";
 
 /** The selection's name, read from its record: never its id, which no reader knows it by. */
-export type ReviewSelectionName = PanelState<{ name: string }>;
+export type ReviewSelectionName = PanelState<{
+	name: string;
+	reference?: ProviderReference;
+	time?: string;
+}>;
 
 export interface ReviewSelectionBarProps {
 	kind: ReviewSelectionKind;
@@ -55,7 +61,19 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 						</>
 					) : (
 						<span className="truncate font-medium" title={shown}>
-							{shown}
+							{name.status === "ready" && name.reference ? (
+								<>
+									{kind === "review" && "Review of "}
+									<ItemReference
+										to={name.reference}
+										level={kind === "review" ? "short" : "placed"}
+										interactive={false}
+									/>
+									{name.time && <> · {name.time}</>}
+								</>
+							) : (
+								shown
+							)}
 						</span>
 					)}
 				</ButtonGroupText>

@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { kinds } from "@/stories/integrations/examples";
 
@@ -58,7 +59,12 @@ function ResultsTab({ search }: { search: ResultsSearch }) {
 const TRACKING = (
 	<ReviewSelectionBar
 		kind="review"
-		name={{ status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" }}
+		name={{
+			status: "ready",
+			name: "Review of Hephaestus#1423 · 5 October, 2:02 pm",
+			reference: reviewItem.reference,
+			time: "5 October, 2:02 pm",
+		}}
 		trace={{ kind: "review", id: "11111111-1111-1111-1111-111111111111" }}
 		onClear={fn()}
 	/>
@@ -133,7 +139,7 @@ export const ScopeAndTracking = meta.story({
 			"1 Sep – 10 Sep 2026",
 		);
 		const tracking = within(scope).getByRole("group", { name: "Selection" });
-		within(tracking).getByText("Review of #1423 · 5 October, 2:02 pm");
+		within(tracking).getByText("Hephaestus#1423");
 		within(tracking).getByRole("button", { name: /^Stop tracking/u });
 		within(tracking).getByRole("link", { name: "Show trace" });
 		await expect(
