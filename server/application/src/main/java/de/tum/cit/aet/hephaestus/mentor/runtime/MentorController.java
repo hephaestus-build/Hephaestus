@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -42,25 +44,38 @@ public class MentorController {
     private final MentorCallbacks callbacks;
     private final ObjectMapper json;
 
-    public record MentorRoomDTO(String kind, String id, boolean archived) {}
+    public record MentorRoomDTO(
+            @NonNull String kind,
+            @NonNull String id,
 
-    public record MentorCauseDTO(String source, String id, String at) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean archived) {}
 
-    public record MentorInstructionDTO(String message, String text) {}
+    public record MentorCauseDTO(
+            @NonNull String source,
+            @NonNull String id,
+            @NonNull String at) {}
+
+    public record MentorInstructionDTO(
+            @NonNull String message, @NonNull String text) {}
 
     public record MentorTaskDTO(
-            String task,
+            @NonNull String task,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long generation,
-            String source,
-            String revision,
-            String state,
-            MentorInstructionDTO latestInstruction,
-            MentorCauseDTO cause,
-            String conversation,
+
+            @NonNull String source,
+            @NonNull String revision,
+            @NonNull String state,
+            @NonNull MentorInstructionDTO latestInstruction,
+            @NonNull MentorCauseDTO cause,
+            @NonNull String conversation,
             @Nullable String summary,
             @Nullable String reason) {}
 
-    public record MentorRepeatDTO(String rule, String zone) {}
+    public record MentorRepeatDTO(
+            @NonNull String rule, @NonNull String zone) {}
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record MentorTriggerDTO(
@@ -70,68 +85,88 @@ public class MentorController {
             @Nullable String event) {}
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    public record MentorStopDTO(String kind, @Nullable String at) {}
+    public record MentorStopDTO(
+            @NonNull String kind, @Nullable String at) {}
 
     public record MentorAutomationDTO(
-            String id,
+            @NonNull String id,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long version,
-            String instruction,
-            String conversation,
-            MentorTriggerDTO trigger,
-            MentorStopDTO stop,
-            String state) {}
+
+            @NonNull String instruction,
+            @NonNull String conversation,
+            @NonNull MentorTriggerDTO trigger,
+            @NonNull MentorStopDTO stop,
+            @NonNull String state) {}
 
     public record MentorActivityDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long position,
-            String conversation,
-            String kind,
-            String state,
+
+            @NonNull String conversation,
+            @NonNull String kind,
+            @NonNull String state,
             @Nullable String reason,
             @Nullable String run,
             @Nullable String review,
-            MentorCauseDTO cause,
+            @NonNull MentorCauseDTO cause,
             @Nullable MentorTaskDTO task,
             @Nullable MentorAutomationDTO automation,
             @Nullable String decision,
             @Nullable String copy) {}
 
-    public record MentorNoteDTO(String id, String revision, String text) {}
+    public record MentorNoteDTO(
+            @NonNull String id,
+            @NonNull String revision,
+            @NonNull String text) {}
 
     public record MentorMatchDTO(
-            MentorRoomDTO conversation,
-            String nativeId,
-            String revision,
-            String at,
+            @NonNull MentorRoomDTO conversation,
+            @NonNull String nativeId,
+            @NonNull String revision,
+            @NonNull String at,
             @Nullable UUID entryId,
             @Nullable UUID parentEntryId,
             @Nullable String roomId) {}
 
     public record MentorSearchDTO(
-            List<MentorMatchDTO> matches,
-            List<String> scope,
-            String coverage,
-            List<String> omitted,
+            @NonNull List<MentorMatchDTO> matches,
+            @NonNull List<String> scope,
+            @NonNull String coverage,
+            @NonNull List<String> omitted,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long position,
+
             @Nullable String cursor) {}
 
     public record MentorNoteChangeDTO(
-            @Nullable String expectedRevision, @NotBlank String text) {}
+            @Nullable String expectedRevision,
+            @NonNull @NotBlank String text) {}
 
     public record MentorTaskStartDTO(
-            @NotNull UUID requestId,
-            @NotBlank String source,
-            @NotBlank String revision,
-            @NotBlank String conversation,
-            @NotBlank String text) {}
+            @NonNull @NotNull UUID requestId,
+            @NonNull @NotBlank String source,
+            @NonNull @NotBlank String revision,
+            @NonNull @NotBlank String conversation,
+            @NonNull @NotBlank String text) {}
 
     public record MentorTaskChangeDTO(
-            @NotNull UUID requestId,
+            @NonNull @NotNull UUID requestId,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long generation,
-            @NotBlank String conversation,
-            @NotBlank String text,
+
+            @NonNull @NotBlank String conversation,
+            @NonNull @NotBlank String text,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean cancel) {}
 
-    public record MentorRoomChangeDTO(boolean archived) {}
+    public record MentorRoomChangeDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean archived) {}
 
     private ObjectNode query(String op) {
         return json.createObjectNode().put("op", op);

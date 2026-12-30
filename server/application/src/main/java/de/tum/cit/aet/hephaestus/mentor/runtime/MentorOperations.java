@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -108,7 +109,9 @@ public class MentorOperations {
         return msg;
     }
 
-    public record MentorPositionDTO(long position) {}
+    public record MentorPositionDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long position) {}
 
     public MentorPositionDTO change(long workspace, ObjectNode event) {
         return change(workspace, cause(UUID.randomUUID().toString()), event);

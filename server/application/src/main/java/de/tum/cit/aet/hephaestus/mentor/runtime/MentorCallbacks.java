@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -126,7 +127,10 @@ public class MentorCallbacks implements SessionCallbacks {
         }));
     }
 
-    public record ConnectedToolDTO(String connection, String provider, List<String> capabilities) {}
+    public record ConnectedToolDTO(
+            @NonNull String connection,
+            @NonNull String provider,
+            @NonNull List<String> capabilities) {}
 
     public List<ConnectedToolDTO> tools(long workspace) {
         return Arrays.stream(IntegrationKind.values())
