@@ -53,7 +53,8 @@ public final class PullRequestChecksRecord {
             return ItemChecks.PENDING;
         }
         String state = checks.path("head_checks").asString(null);
-        // A rollup that ended before its runs were listed waits for that read, which records the checks event.
+        // A rollup that ended before its runs were listed waits for that read, which records the checks
+        // event.
         return state == null || state.equals(CheckState.NONE.name()) ? ItemChecks.NONE_REPORTED : ItemChecks.PENDING;
     }
 
@@ -105,6 +106,14 @@ public final class PullRequestChecksRecord {
             var runs = node.putArray("runs");
             for (HeadCheckRuns.Run run : checkRuns.runs()) {
                 ObjectNode entry = runs.addObject();
+                var occurrence = run.occurrence();
+                if (occurrence != null) {
+                    entry.put("kind", occurrence.kind().name());
+                    entry.put("node_id", occurrence.nodeId());
+                    entry.put("status", occurrence.status());
+                    if (occurrence.appId() != null) entry.put("app_id", occurrence.appId());
+                    if (occurrence.conclusion() != null) entry.put("conclusion", occurrence.conclusion());
+                }
                 entry.put("name", run.name());
                 if (run.group() != null) entry.put("group", run.group());
                 entry.put("state", run.state());
