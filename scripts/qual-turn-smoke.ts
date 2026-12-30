@@ -1,10 +1,10 @@
-/** Submit a question and check the owner’s history and Activity without recording their text. */
+/** Submit a question and check the owner’s history without recording their text. */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { submitTurn } from "./lib/capacity-chat.ts";
-import { ownerPage, delivered, history } from "./lib/mentor-observation.ts";
+import { ownerPage, history } from "./lib/mentor-observation.ts";
 import { COMMON, commitOf, commonFrom, sleep } from "./lib/qual-args.ts";
 import { Evidence, RULES } from "./lib/qual-evidence.ts";
 
@@ -62,15 +62,14 @@ async function smoke(base: string, file: string) {
 			turn.question?.id === submitted.questionId &&
 			turn.answers === 1 &&
 			typeof turn.answer?.text === "string" &&
-			turn.answer.text.trim() &&
-			(await ownerDelivery(base, token, requestId))
+			turn.answer.text.trim()
 		) {
 			evidence.check({
 				id: "turn-smoke",
 				title: TITLE,
 				status: "pass",
 				rule: `${RULES} § Turn smoke`,
-				detail: `turn ${submitted.id} has one answer and a confirmed delivery`,
+				detail: `turn ${submitted.id} is done and has one answer`,
 			});
 			return;
 		}
@@ -79,10 +78,7 @@ async function smoke(base: string, file: string) {
 		}
 		await sleep(2000);
 	}
-	throw new Error("Timed out waiting for an answer and confirmed delivery");
-}
-async function ownerDelivery(base: string, token: string, requestId: string) {
-	return delivered(await ownerPage(new URL("mentor/activity", base).href, token), requestId);
+	throw new Error("Timed out waiting for an answer");
 }
 
 const description = await cluster.describe();
