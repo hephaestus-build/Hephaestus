@@ -339,12 +339,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             + " AND n.id <> r.id"
             + " AND NOT EXISTS (SELECT 1 FROM result_mark nm WHERE nm.workspace_id = n.workspace_id"
             + " AND nm.result_id = n.id AND nm.kind = 'INCORRECT' AND nm.removed_at IS NULL)"
-            + " AND (nv.ordered_at, n.recorded_at, nv.id::text) > (ov.ordered_at, r.recorded_at, ov.id::text)";
+            + " AND (nv.ordered_at, n.recorded_at, nv.id::text, n.id::text)"
+            + " > (ov.ordered_at, r.recorded_at, ov.id::text, r.id::text)";
 
     /**
      * Result {@code r} no longer says what holds, because a newer result of its item, practice and subject does: one of
      * the same workflow, or any when one of the two names no workflow, as each result of a release before the runs.
-     * The order is that of {@code ReviewOrder}. A result that is marked incorrect replaces nothing, so removing a mark
+     * The order is that of {@code ReviewOrder}, and then of the ids: one review can hold two results about one person
+     * after an account claim. A result that is marked incorrect replaces nothing, so removing a mark
      * changes every read at once.
      */
     String REPLACED = "EXISTS (SELECT 1" + REPLACERS + ")";

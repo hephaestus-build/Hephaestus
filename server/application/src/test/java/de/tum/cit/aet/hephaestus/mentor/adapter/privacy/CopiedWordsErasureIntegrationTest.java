@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -23,6 +24,9 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -110,6 +114,18 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewPeoplePersonDataCatalog quotes;
+
+    @Autowired
+    private EvidenceRepository storedQuotes;
+
+    @Autowired
+    private SightingRepository sightings;
+
+    @Autowired
+    private ProblemRepository storedProblems;
+
+    @Autowired
+    private OwnerScope owners;
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -620,7 +636,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameNoWriterOfAQuoteInTheExportOfAResult() {
-        wrote("result_id=?", List.of("another-person"), 987_654_321L);
+        wrote(result, "result_id=?", List.of("another-person"), 987_654_321L);
 
         assertThat(export(account()).get("result"))
                 .singleElement()
@@ -639,12 +655,18 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 Named.of("by their account", writer(WRITER_ACCOUNT, "another-subject")));
     }
 
-    /** The quote also has the words of a second person. */
+    /** The quote also has the words of a second person. A person's erasure binds no workspace and reaches each of them. */
     @ParameterizedTest
     @MethodSource("writersOfAQuote")
     void shouldEndAQuoteThatThePersonWroteWithSomebodyElseInAResultAboutAnotherDeveloper(PersonScope person) {
-        wrote("problem_id IS NOT NULL AND result_id=?", List.of("another-person", SUBJECT), WRITER_ACCOUNT);
-        wrote("problem_id IS NULL AND result_id=?", List.of("another-person"), 987_654_321L);
+        var elsewhere = data.result(
+                data.inAnotherWorkspace(scenario),
+                ResultOutcome.NOT_MET,
+                Instant.now().minus(Duration.ofHours(1)));
+        for (var each : List.of(result, elsewhere)) {
+            wrote(each, "problem_id IS NOT NULL AND result_id=?", List.of("another-person", SUBJECT), WRITER_ACCOUNT);
+            wrote(each, "problem_id IS NULL AND result_id=?", List.of("another-person"), 987_654_321L);
+        }
         var store = quotes.contributors().stream()
                 .filter(each -> each.store().equals("evidence_author"))
                 .findFirst()
@@ -652,13 +674,13 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
         var selected = store.select(person);
         assertThat(PersonDataBundles.records(store, selected, person))
-                .singleElement()
-                .satisfies(row -> {
+                .hasSize(2)
+                .allSatisfy(row -> {
                     assertThat(row.path("quote").isString()).isTrue();
                     assertThat(row.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
                 });
         Long erased = transactions.execute(status -> store.erase(selected, person));
-        assertThat(erased).isOne();
+        assertThat(erased).isEqualTo(2);
 
         assertThat(count(
                         "SELECT count(*) FROM evidence WHERE problem_id IS NOT NULL AND result_id=? AND digest IS NOT NULL"
@@ -674,7 +696,34 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(store.select(person).rows()).isEmpty();
     }
 
-    private void wrote(String quotesOfResult, List<String> subjects, long account) {
+    /** The row security of these tables limits a bound workspace. Without one, each read names the workspace itself. */
+    @Test
+    void shouldReadTheQuotesAndProblemsOfAResultOnlyInItsWorkspace() {
+        var elsewhere = data.result(data.inAnotherWorkspace(scenario), ResultOutcome.NOT_MET, Instant.now());
+        var ids = List.of(result.getId(), elsewhere.getId());
+        var problems = jdbc.queryForList(
+                "SELECT problem_id FROM sighting WHERE result_id IN (?,?)", UUID.class, ids.toArray());
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+
+        assertThat(sightings.findByWorkspaceIdAndResultIdIn(workspace, ids))
+                .isNotEmpty()
+                .allSatisfy(sighting -> assertThat(sighting.getResultId()).isEqualTo(result.getId()));
+        assertThat(storedQuotes.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspace, ids))
+                .isNotEmpty()
+                .allSatisfy(quote -> assertThat(quote.getResultId()).isEqualTo(result.getId()));
+        assertThat(storedProblems.findByWorkspaceIdAndIdIn(workspace, problems))
+                .isNotEmpty()
+                .allSatisfy(problem -> assertThat(problem.getWorkspaceId()).isEqualTo(workspace));
+        transactions.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace);
+            for (String table : List.of("problem", "sighting", "evidence"))
+                assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
+                        .as(table)
+                        .containsExactly(workspace);
+        });
+    }
+
+    private void wrote(Result of, String quotesOfResult, List<String> subjects, long account) {
         asOwnerOfHistory(() -> jdbc.update(
                 "UPDATE evidence SET writer_keys=string_to_array(?,','), writer_account_ids=ARRAY[?::bigint] WHERE "
                         + quotesOfResult,
@@ -682,7 +731,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         .map(subject -> SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, subject, null)))
                         .collect(Collectors.joining(",")),
                 account,
-                result.getId()));
+                of.getId()));
     }
 
     private static PersonScope writer(@Nullable Long account, String subject) {

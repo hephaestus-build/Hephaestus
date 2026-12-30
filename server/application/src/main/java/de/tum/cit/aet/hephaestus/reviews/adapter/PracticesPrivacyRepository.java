@@ -184,8 +184,8 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     List<UUID> lockAccountResults(long claimed, long unclaimed);
 
     /**
-     * Two results of the two accounts for one item, practice, role and workflow need no rule here: the newer one
-     * replaces the other as soon as both name the claimed account.
+     * Two results of the two accounts for one item, practice, role and workflow need no rule here, also when one
+     * review holds both: they stay, and one replaces the other as soon as both name the claimed account.
      */
     @WorkspaceAgnostic("Moves immutable result attribution between two globally locked, verified accounts")
     @Modifying
