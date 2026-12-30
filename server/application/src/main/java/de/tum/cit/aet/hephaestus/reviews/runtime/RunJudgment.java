@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -104,15 +105,17 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
             explanation.add(statement);
             if (outcome == ResultOutcome.NOT_MET) {
                 String why = claim.has("why") ? readerText(claim, "why") : statement;
+                // A start gives no known problem yet, so an answer cannot name one.
+                require(!claim.has("known"), "invalid");
                 problems.add(new ProblemCandidate(
                         problems.size(),
-                        null,
+                        claim.has("key") ? text(claim, "key") : null,
                         Severity.valueOf(text(claim, "severity")),
                         statement,
                         why,
                         quotes,
                         new StateBasis(why, search),
-                        null));
+                        claim.has("nextStep") ? readerText(claim, "nextStep") : null));
             }
         }
         var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE

@@ -39,8 +39,8 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"asks-answerable-questions",
 		{
 			original: "185a5e733b31613f4d00d7eb3ac1d39191c1a364e4f57bd901c832f45b0fff81",
-			source: "4f0eb79cdab62e4acf8d8cc0e6e13611bf90da01c9d5bfdb9927e8e0cb37eb2b",
-			executable: "5a49503957ef0fb04cf29ea944f0f7417df3bbc6ff09eca1b68bd26532c656e3",
+			source: "4daa0d5bc5bc2f500d6914686bf422bedb19a30389a790689e602aa355c829b4",
+			executable: "0b0bde2c817ebefb4d870af71670192ea981c46fcbdad26f0cd37d2892dd8d7b",
 		},
 	],
 	[

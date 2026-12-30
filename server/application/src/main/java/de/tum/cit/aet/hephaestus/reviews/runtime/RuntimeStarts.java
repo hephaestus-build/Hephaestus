@@ -198,8 +198,16 @@ class RuntimeStarts {
                 .orElseThrow();
         require(published.version().equals(version), "stale");
         var body = object().put("review", review.getId().toString())
-                .put("run", run.getRunId().toString())
-                .put("budget", review.getId().toString());
+                .put("run", run.getRunId().toString());
+        var cause = body.putObject("cause").put("at", review.getCreatedAt().toString());
+        var fallback = review.getId().toString();
+        switch (review.getOrigin()) {
+            case EVENT -> cause.put("source", "event").put("id", Objects.toString(review.getEventId(), fallback));
+            case SCHEDULE, BACKFILL ->
+                cause.put("source", "schedule").put("id", Objects.toString(review.getBatchId(), fallback));
+            case REQUEST, TRIAL ->
+                cause.put("source", "person").put("id", Objects.toString(review.getRequestedById(), fallback));
+        }
         body.set("version", version);
         body.set("dependencies", run.getDependencies());
         body.set("pin", pin);
@@ -232,7 +240,7 @@ class RuntimeStarts {
             var about = wire.putObject("about");
             if (target.getPerson() == null) about.put("kind", "work");
             else
-                about.put("kind", "person")
+                about.put("kind", "account")
                         .put("id", String.valueOf(target.getPerson()))
                         .put("role", Objects.requireNonNull(practice.about()).name());
             var definition = wire.putObject("practice");
@@ -242,8 +250,10 @@ class RuntimeStarts {
                     .put("key", assignment.practiceSlug())
                     .put("version", Long.toString(target.getPracticeVersionId()))
                     .put("name", practice.name())
-                    .put("text", practice.criteria() + "\n" + String.join("\n", practice.limits()))
+                    .put("text", practice.criteria())
+                    .put("whatCountsHere", String.join("\n", practice.limits()))
                     .set("required", json.valueToTree(RunJudgment.required(practice)));
+            wire.putArray("problems");
         }
         return body;
     }

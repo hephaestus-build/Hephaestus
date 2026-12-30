@@ -41,6 +41,12 @@ export const pin = z.strictObject({
 	manifest: ref,
 });
 export const version = ref.extend({ workflow: id, digest: z.string().regex(/^[a-f0-9]{64}$/u) });
+const span = z.strictObject({ source: id, revision: id, from: line, to: line });
+// The model writes an answer. An answer drops fields that it does not know.
+export const quote = z
+	.object({ ...span.shape, quote: detail })
+	.refine((x) => x.from <= x.to && x.quote.trim().length > 0);
+export const problemSeverity = z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]);
 export const target = z.strictObject({
 	id,
 	practice: z.strictObject({
@@ -48,23 +54,38 @@ export const target = z.strictObject({
 		version: id,
 		name: id,
 		text,
+		whatCountsHere: z.string().max(65_536),
 		required: scope.array(),
 		extensions: id.array().max(64).optional(),
 	}),
 	about: z.union([
 		z.strictObject({ kind: z.literal("work") }),
-		z.strictObject({ kind: z.literal("person"), id, role: id }),
+		z.strictObject({ kind: z.literal("account"), id, role: id }),
 	]),
-	thread: id.optional(),
+	problems: z.array(
+		z.strictObject({
+			id,
+			state: z.enum(["open", "repaired", "withdrawn"]),
+			statement,
+			severity: problemSeverity,
+			firstSeen: id,
+			lastSeen: id,
+			quotes: z.array(quote),
+		}),
+	),
+	earlier: z.strictObject({ run: id, revision: id, problems: z.array(id) }).optional(),
 });
+export const cause = z.strictObject({ source: id, id, at: z.iso.datetime() });
+export const question = z.strictObject({ words: text, sources: z.array(ref) });
 const base = z.strictObject({
 	run: id,
 	review: id,
 	version,
 	dependencies: z.array(version).max(32),
 	roles: ref,
-	budget: id,
 	pin,
+	cause,
+	question: question.optional(),
 	targets: z
 		.tuple([target], target)
 		.refine((xs) => xs.length <= 512 && new Set(xs.map((x) => x.id)).size === xs.length),
@@ -162,11 +183,6 @@ const receipt = z.strictObject({
 	matches: natural,
 });
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
-const span = z.strictObject({ source: id, revision: id, from: line, to: line });
-// The model writes an answer. An answer drops fields that it does not know.
-export const quote = z
-	.object({ ...span.shape, quote: detail })
-	.refine((x) => x.from <= x.to && x.quote.trim().length > 0);
 const page = span.extend({
 	id,
 	path: z.string().max(4096),
@@ -204,11 +220,13 @@ const missing = z.object({
 });
 const claim = z.union([observed, missing]);
 const evidence = z.tuple([claim], claim);
-export const problemSeverity = z.enum(["TRIVIAL", "MINOR", "MAJOR", "CRITICAL"]);
 const severity = {
 	statement: summary,
 	severity: problemSeverity,
 	why: statement.optional(),
+	nextStep: statement.optional(),
+	known: id.optional(),
+	key: id.optional(),
 };
 const problem = z.union([
 	observed.extend(severity),

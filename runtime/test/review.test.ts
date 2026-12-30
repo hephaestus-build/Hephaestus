@@ -10,8 +10,16 @@ export const pin = {
 };
 export const target = {
 	id: "a",
-	practice: { key: "p", version: "1", name: "P", text: "Look.", required: [] },
+	practice: {
+		key: "p",
+		version: "1",
+		name: "P",
+		text: "Look.",
+		whatCountsHere: "",
+		required: [],
+	},
 	about: { kind: "work" },
+	problems: [],
 };
 export const assignment = {
 	run: "r",
@@ -21,7 +29,7 @@ export const assignment = {
 	pin,
 	roles: { id: "roles", digest: "d" },
 	dependencies: [],
-	budget: "b",
+	cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
 	mode: "official",
 };
 void test("reject ambiguous identity, mixed trials and traversal before reads", () => {
@@ -32,7 +40,7 @@ void test("reject ambiguous identity, mixed trials and traversal before reads", 
 		{ mode: "trial" },
 		{ trial: {} },
 		{ workspace: "2" },
-		{ budget: "" },
+		{ cause: { source: "event", id: "", at: "2026-01-01T00:00:00.000Z" } },
 	]) {
 		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
 	}

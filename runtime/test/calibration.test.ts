@@ -16,9 +16,11 @@ const practice = target.parse({
 		version: "2",
 		name: "Tests",
 		text: "Look for a test.",
+		whatCountsHere: "",
 		required: ["change"],
 	},
-	about: { kind: "person", id: "4", role: "author" },
+	about: { kind: "account", id: "4", role: "author" },
+	problems: [],
 });
 const version = { id: "3", workflow: "example", digest: "a".repeat(64) };
 const trial = { mode: "full", version, pin, caseId: "case" };
@@ -26,7 +28,7 @@ const request = {
 	mode: "trial",
 	review: "review",
 	run: "run",
-	budget: "budget",
+	cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
 	targets: [practice],
 	roles: { id: "roles", digest: "role" },
 	version,
@@ -89,7 +91,7 @@ await test("a new run may rebind the same target, never a sibling or another pat
 	const packet = { ...saved, tools: [], path: [...saved.path] };
 	assert.ok(samePath(path, packet, next));
 	assert.equal(
-		samePath(path, packet, { ...next, about: { kind: "person", role: "author", id: "5" } }),
+		samePath(path, packet, { ...next, about: { kind: "account", role: "author", id: "5" } }),
 		false,
 	);
 	assert.equal(samePath(["group", next.id, "other", "1"], packet, next), false);

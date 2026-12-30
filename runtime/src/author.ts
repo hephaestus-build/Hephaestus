@@ -2,7 +2,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { z } from "zod";
 import type { Kit, Branch, Reason } from "#src/contract/kit.ts";
-import { pin, target as targetSchema, reason, answer, parseAnswer, quote, read } from "./schema.ts";
+import {
+	pin,
+	target as targetSchema,
+	cause,
+	question,
+	reason,
+	answer,
+	parseAnswer,
+	quote,
+	read,
+} from "./schema.ts";
 import workflow from "./workflow.js";
 
 const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_FAILED";
@@ -10,6 +20,8 @@ const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_F
 const payload = z.strictObject({
 	targets: z.array(targetSchema),
 	pin,
+	cause,
+	question: question.optional(),
 	input: z.unknown().optional(),
 	root: z.boolean(),
 });

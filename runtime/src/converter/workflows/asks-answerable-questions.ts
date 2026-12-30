@@ -75,7 +75,7 @@ export default (async (kit) => {
 			return { kind: "partial", missing: [first, ...rest] };
 		}
 
-		const person = target.about.kind === "person" ? target.about.id : undefined;
+		const person = target.about.kind === "account" ? target.about.id : undefined;
 		const turns = parts.filter(({ page }) => page.author === person && page.text.trim().length > 0);
 		if (person === undefined || turns.length === 0) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };

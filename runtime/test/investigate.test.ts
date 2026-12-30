@@ -567,9 +567,11 @@ const changeTarget = {
 		version: "1",
 		name: "Include tests",
 		text: "Include new tests.",
+		whatCountsHere: "",
 		required: ["change"],
 	},
 	about: { kind: "work" },
+	problems: [],
 } satisfies Target;
 const change: Read = {
 	...original,

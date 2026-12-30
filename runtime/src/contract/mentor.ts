@@ -1,4 +1,6 @@
-import type { Detail, Pin, Quote, Ref, Some } from "./review.ts";
+import type { Cause, Detail, Pin, Quote, Ref, Some } from "./review.ts";
+
+export type { Cause } from "./review.ts";
 
 export interface Mentor {
 	kind: "mentor";
@@ -48,11 +50,6 @@ export type HistoryPage = {
 	| { op: "messages"; messages: readonly Message[] }
 );
 
-export interface Cause {
-	source: string;
-	id: string;
-	at: string;
-}
 export interface Generation {
 	task: string;
 	generation: number;

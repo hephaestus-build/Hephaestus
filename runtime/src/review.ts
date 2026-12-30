@@ -419,7 +419,7 @@ export async function runReview(host: Host, a: Start) {
 		return execute(
 			host.env.EXECUTOR,
 			pkg.source,
-			{ pin, targets, input, root: prefix.length === 0 },
+			{ pin, targets, cause: a.cause, question: a.question, input, root: prefix.length === 0 },
 			async (raw) => {
 				await host.active();
 				const c = command.parse(raw);

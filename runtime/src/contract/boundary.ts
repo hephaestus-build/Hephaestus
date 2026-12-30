@@ -10,7 +10,17 @@ import type {
 	MentorPage,
 	Profile,
 } from "./mentor.ts";
-import type { Assignment, Closure, Detail, Pin, Query, Read, Ref, Result } from "./review.ts";
+import type {
+	Assignment,
+	Closure,
+	Detail,
+	Pin,
+	Query,
+	Question,
+	Read,
+	Ref,
+	Result,
+} from "./review.ts";
 
 interface Run {
 	kind: "run";
@@ -22,10 +32,12 @@ interface Session {
 }
 type Owner = Run | Mentor | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
-type Start = Assignment & { review: string; pin: Pin; budget: string } & (
-		| { mode: "official" }
-		| { mode: "trial"; trial: Trial; session?: string }
-	);
+type Start = Assignment & {
+	review: string;
+	pin: Pin;
+	cause: Cause;
+	question?: Question;
+} & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
 type Event = { cause: Cause } & (
 	| { to: Mentor; event: MentorEvent }
 	| {

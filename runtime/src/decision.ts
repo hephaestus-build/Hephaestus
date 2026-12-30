@@ -52,7 +52,7 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 		.join("\n");
 	const content = [
 		prompt,
-		`# Practice: ${target.practice.name}\n${target.practice.text}`,
+		`# Practice: ${target.practice.name}\n${[target.practice.text, target.practice.whatCountsHere].filter(Boolean).join("\n")}`,
 		...(absent
 			? [
 					'The search found no issue reference in the title, description or source branch. If that absence is a problem, use {"missing":"issue reference","statement":"...","severity":"MINOR"} for that observation. Give no page or quote for an absence. Do not cite a heading or draft flag as proof of absence.',

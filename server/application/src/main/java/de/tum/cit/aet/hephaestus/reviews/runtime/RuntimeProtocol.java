@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -311,9 +312,12 @@ final class RuntimeProtocol {
         for (var claim : claims) {
             String names = "kind statement quotes";
             if (problems) {
-                names += " severity why";
+                names += " severity why nextStep known key";
                 Severity.valueOf(text(claim, "severity"));
-                if (claim.has("why")) require(text(claim, "why").length() <= 4000, "invalid");
+                for (var optional : List.of("why", "nextStep"))
+                    if (claim.has(optional)) require(text(claim, optional).length() <= 4000, "invalid");
+                for (var optional : List.of("known", "key"))
+                    if (claim.has(optional)) require(text(claim, optional).length() <= 512, "invalid");
             }
             require(text(claim, "statement").length() <= (problems ? SUMMARY : 4000), "invalid");
             if (text(claim, "kind").equals("missing")) {

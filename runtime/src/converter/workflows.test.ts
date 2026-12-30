@@ -45,9 +45,11 @@ const target: Target = {
 		text: "Check this work.",
 		version: "ver",
 		name: "Check",
+		whatCountsHere: "",
 		required: ["record"],
 	},
-	about: { kind: "person", id: "author", role: "author" },
+	about: { kind: "account", id: "author", role: "author" },
+	problems: [],
 };
 function page(path: string, body: unknown, author = "author"): Page {
 	const text = typeof body === "string" ? body : JSON.stringify(body);
@@ -131,6 +133,7 @@ async function run(
 	const kit: Kit = {
 		pin,
 		targets,
+		cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
 		answer,
 		quotes,
 		each,

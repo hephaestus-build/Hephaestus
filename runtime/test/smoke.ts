@@ -127,8 +127,16 @@ const pin = {
 const ids = wide ? Array.from({ length: parts ? 1 : requested }, (_, n) => String(n)) : ["a", "b"];
 const targets = ids.map((id) => ({
 	id,
-	practice: { key: wide ? `p${id}` : "p", version: "1", name: "P", text: "Look.", required: [] },
+	practice: {
+		key: wide ? `p${id}` : "p",
+		version: "1",
+		name: "P",
+		text: "Look.",
+		whatCountsHere: "",
+		required: [],
+	},
 	about: { kind: "work" },
+	problems: [],
 }));
 const assignment = {
 	run,
@@ -138,7 +146,7 @@ const assignment = {
 	pin,
 	roles: { id: "roles", digest: "d" },
 	dependencies: nested && fault !== "child-missing" ? [dependency] : [],
-	budget: "b",
+	cause: { source: "event", id: "e1", at: "2026-01-01T00:00:00.000Z" },
 	...(fault === "trial"
 		? { mode: "trial", trial: { mode: "full", version, pin } }
 		: { mode: "official" }),
@@ -730,7 +738,7 @@ async function exercise() {
 	});
 	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
 	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
-	assert.deepEqual(await post({ ...assignment, budget: "other" }), {
+	assert.deepEqual(await post({ ...assignment, cause: { ...assignment.cause, id: "other" } }), {
 		ok: false,
 		reason: "conflict",
 	});

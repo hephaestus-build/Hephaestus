@@ -1,5 +1,16 @@
 import type { Graph } from "./graph.ts";
-import type { Answer, Pin, Query, Quote, Read, Reason, Target, Version } from "./review.ts";
+import type {
+	Answer,
+	Cause,
+	Pin,
+	Query,
+	Question,
+	Quote,
+	Read,
+	Reason,
+	Target,
+	Version,
+} from "./review.ts";
 
 export type * from "./review.ts";
 export type Meta = Pick<Graph, "name" | "inputs" | "roles">;
@@ -21,6 +32,10 @@ type Each = <I extends Item, T>(
 export interface Kit {
 	pin: Pin;
 	targets: readonly Target[];
+	// Why this run started.
+	cause: Cause;
+	// Another look asks one question about the pinned revision.
+	question?: Question;
 	answer: Schema<Answer>;
 	quotes: Schema<readonly Quote[]>;
 	step: <T>(

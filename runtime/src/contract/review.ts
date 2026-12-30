@@ -10,6 +10,19 @@ export interface Pin {
 	manifest: Ref;
 }
 export type Version = Ref & { workflow: string };
+export type About = { kind: "work" } | { kind: "account"; id: string; role: string };
+export type Severity = "TRIVIAL" | "MINOR" | "MAJOR" | "CRITICAL";
+export type ProblemState = "open" | "repaired" | "withdrawn";
+// A problem that an earlier result of this item, practice and about named. The workflow checks it as a claim.
+export interface KnownProblem {
+	id: string;
+	state: ProblemState;
+	statement: string;
+	severity: Severity;
+	firstSeen: string;
+	lastSeen: string;
+	quotes: readonly Quote[];
+}
 export interface Target {
 	id: string;
 	practice: {
@@ -17,11 +30,24 @@ export interface Target {
 		version: string;
 		name: string;
 		text: string;
+		whatCountsHere: string;
 		required: readonly Scope[];
 		extensions?: readonly string[];
 	};
-	about: { kind: "work" } | { kind: "person"; id: string; role: string };
-	thread?: string;
+	about: About;
+	problems: readonly KnownProblem[];
+	// The last run of this workflow on this item. A diff from `revision` gives the changes since then.
+	earlier?: { run: string; revision: string; problems: readonly string[] };
+}
+// Why a run started: the event, schedule, person or session, and when.
+export interface Cause {
+	source: string;
+	id: string;
+	at: string;
+}
+export interface Question {
+	words: string;
+	sources: readonly Ref[];
 }
 export interface Assignment {
 	run: string;
@@ -29,12 +55,6 @@ export interface Assignment {
 	targets: Some<Target>;
 	dependencies: readonly Version[];
 	roles: Ref;
-}
-export interface Review {
-	id: string;
-	pin: Pin;
-	budget: string;
-	assignments: Some<Assignment>;
 }
 
 export type Reason =
@@ -149,9 +169,13 @@ export type Claim = { statement: string } & (
 	| { kind: "observed"; quotes: Some<Quote> }
 	| (Missing & { quotes: readonly Quote[] })
 );
+// `known` names a KnownProblem that is still there. `key` is the workflow's own stable name for a new one.
 export type Problem = Claim & {
-	severity: "TRIVIAL" | "MINOR" | "MAJOR" | "CRITICAL";
+	severity: Severity;
 	why?: string;
+	nextStep?: string;
+	known?: string;
+	key?: string;
 };
 export type Judgment = { summary: string } & (
 	| { outcome: "MET"; evidence: Some<Claim>; example?: Quote }
