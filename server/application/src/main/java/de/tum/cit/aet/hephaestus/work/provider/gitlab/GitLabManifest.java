@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,17 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         if (!kind.equals(ScmItemEvents.ISSUE) && !kind.equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
         return operations.get();
     }
+
+    /** The levels of {@code AccessLevelEnum}, without the one for no access. */
+    private static final List<PlaceKind.Role> ROLES = List.of(
+new PlaceKind.Role("ADMIN", "Admin"),
+new PlaceKind.Role("OWNER", "Owner"),
+new PlaceKind.Role("MAINTAINER", "Maintainer"),
+new PlaceKind.Role("DEVELOPER", "Developer"),
+new PlaceKind.Role("REPORTER", "Reporter"),
+new PlaceKind.Role("PLANNER", "Planner"),
+new PlaceKind.Role("GUEST", "Guest"),
+new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
 
     private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
 
@@ -97,6 +110,19 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(
+new PlaceKind("GROUP", teamName(), Set.of(), ROLES),
+new PlaceKind("SUBGROUP", new ItemDescriptor.Words("subgroup", "subgroups"), Set.of("GROUP", "SUBGROUP"), ROLES),
+new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return ScmManifest.activityWords(new ItemDescriptor.Words("merge request", "merge requests"));
     }
 
     @Override

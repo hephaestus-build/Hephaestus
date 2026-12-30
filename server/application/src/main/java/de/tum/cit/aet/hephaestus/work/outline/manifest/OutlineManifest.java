@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus.work.outline.manifest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +34,16 @@ public class OutlineManifest implements SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()), new PlaceKind("COLLECTION", new ItemDescriptor.Words("collection", "collections"), Set.of("WORKSPACE")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return List.of(new ActivityWord("REVISED", DocumentEvents.DOCUMENT, "revised", new ItemDescriptor.Words("revision", "revisions")), new ActivityWord("COMMENTED", DocumentEvents.DOCUMENT, "commented", new ItemDescriptor.Words("comment", "comments")));
     }
 
     @Override

@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.work.figma.manifest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.provider.figma.FigmaReviewReader;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +34,11 @@ public class FigmaManifest implements SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.FIGMA;
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return List.of(new ActivityWord("SUBMITTED", new ItemKind(ItemKind.CAPTURED_BOARD), "submitted", new ItemDescriptor.Words("submitted board", "submitted boards")));
     }
 
     @Override

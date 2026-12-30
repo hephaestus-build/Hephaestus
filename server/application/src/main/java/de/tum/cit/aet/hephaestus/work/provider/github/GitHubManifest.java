@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
@@ -115,6 +117,19 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
             return "UNKNOWN";
         }
         return recordedCommit.equals(currentHead) ? "CURRENT_HEAD" : "OTHER_COMMIT";
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(
+new PlaceKind("ORGANIZATION", new ItemDescriptor.Words("organization", "organizations"), Set.of(), List.of(new PlaceKind.Role("ADMIN", "Owner"), new PlaceKind.Role("MEMBER", "Member"))),
+new PlaceKind("TEAM", teamName(), Set.of("ORGANIZATION", "TEAM"), List.of(new PlaceKind.Role("MAINTAINER", "Maintainer"), new PlaceKind.Role("MEMBER", "Member"))),
+new PlaceKind("REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return ScmManifest.activityWords(new ItemDescriptor.Words("pull request", "pull requests"));
     }
 
     @Override
