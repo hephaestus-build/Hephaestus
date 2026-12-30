@@ -182,7 +182,10 @@ function Rows({
 						<span className="min-w-0 px-1 wrap-anywhere">
 							{label}
 							{note !== undefined && (
-								<span className="font-normal text-muted-foreground"> {note}</span>
+								<>
+									{" "}
+									<span className="font-normal text-muted-foreground">{note}</span>
+								</>
 							)}
 						</span>
 					</WaterfallRowHeader>

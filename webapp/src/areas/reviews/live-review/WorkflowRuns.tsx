@@ -36,7 +36,9 @@ function spanOf(
 	const end = span?.end ?? axis.end;
 	// A step that is not `finished` says so in words: the bar alone cannot.
 	const words = [
-		state === "finished" || state === "running" ? undefined : definitionFor(STEP_STATE_DEFS, state).label,
+		state === "finished" || state === "running"
+			? undefined
+			: definitionFor(STEP_STATE_DEFS, state).label,
 		step.note,
 	].filter((part) => part !== undefined);
 	return {

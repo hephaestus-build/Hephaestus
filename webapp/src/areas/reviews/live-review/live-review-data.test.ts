@@ -244,7 +244,9 @@ it("keeps the open check, step or run in the address", () => {
 	expect(selectionAddress(undefined)).toStrictEqual({});
 
 	expect(recordsOf(built, { kind: "check", id: "run/mine" })).toStrictEqual(["answer"]);
-	expect(recordsOf(built, { kind: "step", run: "run", id: "mine/judge" })).toStrictEqual(["answer"]);
+	expect(recordsOf(built, { kind: "step", run: "run", id: "mine/judge" })).toStrictEqual([
+		"answer",
+	]);
 	expect(recordsOf(built, { kind: "step", run: "run", id: "source" })).toStrictEqual(["read"]);
 	expect(recordsOf(built, { kind: "run", id: "run" })).toBeUndefined();
 });

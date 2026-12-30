@@ -249,7 +249,9 @@ export function ReviewDetail({
 		return <PartDetail review={review} id={selected.id} close={close} />;
 	}
 	if (selected.kind === "run") {
-		return <RunDetail review={review} id={selected.id} now={now} onSelect={onSelect} close={close} />;
+		return (
+			<RunDetail review={review} id={selected.id} now={now} onSelect={onSelect} close={close} />
+		);
 	}
 	const check =
 		selected.kind === "check" ? review.checks.find((item) => item.id === selected.id) : undefined;
@@ -268,7 +270,11 @@ export function ReviewDetail({
 				title={check?.practiceName ?? step?.name}
 				badge={
 					<div className="flex flex-wrap items-center gap-2">
-						<StatusBadge def={check ? checkDef(check) : definitionFor(STEP_STATE_DEFS, step?.state ?? "queued")} />
+						<StatusBadge
+							def={
+								check ? checkDef(check) : definitionFor(STEP_STATE_DEFS, step?.state ?? "queued")
+							}
+						/>
 						{check && checkActions?.(check)}
 					</div>
 				}

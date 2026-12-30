@@ -68,7 +68,9 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 					{repeat.pending ? "Starting…" : "Run again"}
 				</Button>
 			)}
-			{repeat && hasEnded(state) && repeat.question === true && <RepeatWithQuestion repeat={repeat} />}
+			{repeat && hasEnded(state) && repeat.question === true && (
+				<RepeatWithQuestion repeat={repeat} />
+			)}
 			{[cancel?.failed, repeat?.failed].map(
 				(text) =>
 					text !== undefined && (
