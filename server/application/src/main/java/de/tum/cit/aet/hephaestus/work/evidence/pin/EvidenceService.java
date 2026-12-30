@@ -296,6 +296,7 @@ class EvidenceService implements PinnedEvidence {
 
     @Override
     public String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader) {
+        if (reader <= 0) return "unavailable";
         try {
             var key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
@@ -303,16 +304,17 @@ class EvidenceService implements PinnedEvidence {
             if ("deleted".equals(row.state())) return "deleted";
             if ("expired".equals(row.state()) || !clock.instant().isBefore(row.expiresAt())) return "expired";
             if (!permits(access, reviewId, runId, pin)) return "unavailable";
-            check(
-                    new PinnedSources.Access(
-                            access.workspaceId(),
-                            reader,
-                            access.ownerKind(),
-                            access.ownerId(),
-                            access.generation(),
-                            access.audience(),
-                            access.savedCase()),
-                    Optional.ofNullable(row.metadata()).orElseThrow(SecurityException::new));
+            if (reader != access.accountId()) {
+                var metadata = row.metadata();
+                if (metadata == null
+                        || !operations()
+                                .permitsReader(
+                                        access.authority(),
+                                        reader,
+                                        EvidenceQuery.text(pin, "work"),
+                                        EvidenceQuery.text(pin, "revision"),
+                                        metadata.dependencies())) return "unavailable";
+            }
             return "available";
         } catch (SecurityException | IllegalArgumentException denied) {
             return "unavailable";

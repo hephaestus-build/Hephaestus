@@ -250,12 +250,15 @@ class EvidenceServiceTest {
     @Test
     void shouldRequireTheOriginalSourceAndTheCurrentReaderAndReportLostCopies() {
         var pin = capture();
-        var other = new PinnedSources.Access(7, 5, "run", run.toString(), 2, "PERSONAL");
         when(index.hold(eq(7L), any())).thenReturn(true);
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
+            assertThat(evidence.availability(reader, review, run, pin, 0)).isEqualTo("unavailable");
+            assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("unavailable");
+            when(sources.permitsReader(reader.authority(), 5, "4", "a", List.of("origin")))
+                    .thenReturn(true);
             assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("available");
-            when(sources.permits(other.authority(), "4", "a", List.of("origin")))
+            when(sources.permitsReader(reader.authority(), 5, "4", "a", List.of("origin")))
                     .thenReturn(false);
             assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("unavailable");
             assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("available");

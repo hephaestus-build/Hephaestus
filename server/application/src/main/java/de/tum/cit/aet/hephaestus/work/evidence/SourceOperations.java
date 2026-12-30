@@ -12,6 +12,10 @@ public interface SourceOperations {
 
     boolean permits(Access access, String work, String revision, List<String> dependencies);
 
+    /** Check the original grant and the reader's access to all content in the same revision. */
+    boolean permitsReader(
+            Access original, long readerAccountId, String work, String revision, List<String> dependencies);
+
     /** The caller authenticates these values independently of the request body. Zero denotes the system principal. */
     record Access(
             long workspaceId, long accountId, String ownerKind, String ownerId, long generation, String audience) {
