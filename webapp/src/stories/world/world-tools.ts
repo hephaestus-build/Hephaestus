@@ -52,12 +52,12 @@ function addThread(draft: Draft, random: Random, week: number): void {
 		state: "ACTIVE",
 		hasBody: false,
 	});
-	emit(draft, thread, "MESSAGE_POSTED", at, author?.id);
+	emit(draft, thread, "CREATED", at, author?.id);
 	thread.commentCount = replyCount(random, byBuild);
 	let cursor = at;
 	for (let reply = 0; reply < thread.commentCount; reply += 1) {
 		cursor += random.logNormal(0.4, 1.6) * HOUR;
-		emit(draft, thread, "REPLY_POSTED", cursor, authorFor(random, weekOf(draft, cursor), pool)?.id);
+		emit(draft, thread, "REPLIED", cursor, authorFor(random, weekOf(draft, cursor), pool)?.id);
 	}
 }
 
@@ -91,7 +91,7 @@ function addDocument(draft: Draft, random: Random, week: number): void {
 		authorId: author?.id,
 		state: published ? "PUBLISHED" : "DRAFT",
 	});
-	emit(draft, document, "DOCUMENT_CREATED", at, author?.id);
+	emit(draft, document, "CREATED", at, author?.id);
 	document.commits = Math.round(random.logNormal(3, 1.1));
 	let cursor = at;
 	for (let revision = 0; revision < document.commits; revision += 1) {
@@ -99,27 +99,27 @@ function addDocument(draft: Draft, random: Random, week: number): void {
 		emit(
 			draft,
 			document,
-			"DOCUMENT_EDITED",
+			"REVISED",
 			cursor,
 			random.chance(0.6) ? author?.id : authorFor(random, weekOf(draft, cursor), pool)?.id,
 		);
 	}
 	if (published) {
-		emit(draft, document, "DOCUMENT_PUBLISHED", at + random.logNormal(2, 1) * HOUR, author?.id);
+		emit(draft, document, "PUBLISHED", at + random.logNormal(2, 1) * HOUR, author?.id);
 	}
 	document.commentCount = random.chance(0.6) ? 0 : Math.round(random.logNormal(2, 0.9));
 	for (let comment = 0; comment < document.commentCount; comment += 1) {
 		emit(
 			draft,
 			document,
-			"DOCUMENT_COMMENTED",
+			"COMMENTED",
 			at + random.next() * (draft.now - at),
 			authorFor(random, week, pool)?.id,
 		);
 	}
 }
 
-/** A board of a workshop: most notes land within one hour, then it rests. */
+/** A board of a workshop, with some 18 sticky notes. */
 export function addBoard(draft: Draft, random: Random, week: number, title?: string): WorldItem {
 	const project = random.weighted(placesOf(draft, "FIGMA", "design.project"), (entry) =>
 		entry.id === "fg:course" && week < 9 ? 0 : entry.weight,
@@ -139,14 +139,15 @@ export function addBoard(draft: Draft, random: Random, week: number, title?: str
 		state: "ACTIVE",
 		hasBody: false,
 	});
-	emit(draft, board, "BOARD_CREATED", at, author?.id);
+	emit(draft, board, "SUBMITTED", at, author?.id);
 	board.commentCount = Math.round(random.logNormal(18, 0.9));
-	for (let sticky = 0; sticky < board.commentCount; sticky += 1) {
+	// The tool reports a board when somebody submits it, not each note on it.
+	for (let again = random.int(0, 2); again > 0; again -= 1) {
 		emit(
 			draft,
 			board,
-			"STICKY_ADDED",
-			at + random.next() * (random.chance(0.8) ? HOUR : 5 * DAY),
+			"SUBMITTED",
+			at + random.logNormal(2, 1) * DAY,
 			authorFor(random, week, pool)?.id,
 		);
 	}

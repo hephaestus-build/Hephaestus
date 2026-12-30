@@ -1,7 +1,9 @@
+import { addJourneys } from "./world-journeys";
 import { buildPeople, byLogin, fillTeams } from "./world-people";
 import { buildPlaces } from "./world-places";
 import { createRandom } from "./world-random";
-import { addLinks, addStories, castOf } from "./world-story";
+import { buildMilestones, buildReleases } from "./world-releases";
+import { addLinks, addStories, castOf, sceneOf } from "./world-story";
 import { toolsWeek } from "./world-tools";
 import {
 	DAY,
@@ -107,8 +109,11 @@ export function buildWorld(options: WorldOptions = {}): World {
 		courseWeek(draft, random, week);
 		toolsWeek(draft, random, week, load);
 	}
-	const picks = addStories(draft, cast, away);
+	const scene = sceneOf(draft, cast);
+	const picks = addStories(scene, away);
+	const { developer, busyReviewer, outsider, ...journeys } = addJourneys(scene);
 	addLinks(draft);
+	const milestones = buildMilestones(draft);
 
 	events.sort(
 		(first, second) =>
@@ -130,8 +135,10 @@ export function buildWorld(options: WorldOptions = {}): World {
 		people,
 		items,
 		events,
-		cast: castOf(draft, away, left),
-		picks,
+		releases: buildReleases(draft),
+		milestones,
+		cast: castOf(draft, away, left, { developer, busyReviewer, outsider }),
+		picks: { ...picks, ...journeys },
 	};
 }
 

@@ -22,7 +22,7 @@ import {
 	weekStart,
 } from "./world-work";
 
-function link(
+export function link(
 	source: WorldItem | undefined,
 	kind: WorldLinkKind,
 	target: WorldItem | undefined,
@@ -32,7 +32,7 @@ function link(
 	}
 }
 
-interface Scene {
+export interface Scene {
 	draft: Draft;
 	random: Random;
 	cast: GitHubCast;
@@ -43,7 +43,7 @@ interface Scene {
 }
 
 /** Published documents that many people wrote together. */
-function addSharedDocument(
+export function addSharedDocument(
 	scene: Scene,
 	collection: string,
 	title: string,
@@ -63,13 +63,13 @@ function addSharedDocument(
 		authorId: maintainer.id,
 		state: "PUBLISHED",
 	});
-	emit(draft, item, "DOCUMENT_CREATED", at, maintainer.id);
+	emit(draft, item, "CREATED", at, maintainer.id);
 	for (let revision = 0; revision < size.revisions; revision += 1) {
-		emit(draft, item, "DOCUMENT_EDITED", at + random.next() * 6 * DAY, random.pick(voices).id);
+		emit(draft, item, "REVISED", at + random.next() * 6 * DAY, random.pick(voices).id);
 	}
-	emit(draft, item, "DOCUMENT_PUBLISHED", at + 6 * DAY, maintainer.id);
+	emit(draft, item, "PUBLISHED", at + 6 * DAY, maintainer.id);
 	for (let comment = 0; comment < size.comments; comment += 1) {
-		emit(draft, item, "DOCUMENT_COMMENTED", at + random.next() * 8 * DAY, random.pick(voices).id);
+		emit(draft, item, "COMMENTED", at + random.next() * 8 * DAY, random.pick(voices).id);
 	}
 	item.commits = size.revisions;
 	item.commentCount = size.comments;
@@ -123,7 +123,14 @@ function addWaitingPullRequest(scene: Scene, away: WorldPerson): WorldItem {
 		fate: "open",
 	});
 	waiting.isDraft = false;
-	waiting.reviewers = [{ personId: away.id, state: "REQUESTED" }];
+	waiting.reviewers = [
+		{
+			personId: away.id,
+			state: "REQUESTED",
+			requestedAt: new Date(waiting.createdAt.getTime() + 20 * 60_000),
+			requestedById: newcomer.id,
+		},
+	];
 	waiting.reviewDecision = "REVIEW_REQUIRED";
 	return waiting;
 }
@@ -151,13 +158,13 @@ function addIncident(scene: Scene): Incident {
 		state: "ACTIVE",
 		hasBody: false,
 	});
-	emit(draft, thread, "MESSAGE_POSTED", at, reporter.id);
+	emit(draft, thread, "CREATED", at, reporter.id);
 	thread.commentCount = 58;
 	for (let reply = 0; reply < thread.commentCount; reply += 1) {
 		emit(
 			draft,
 			thread,
-			"REPLY_POSTED",
+			"REPLIED",
 			at + random.next() * (reply < 50 ? 9 * HOUR : 4 * DAY),
 			random.pick(voices).id,
 		);
@@ -277,13 +284,25 @@ function longestTitle(items: readonly WorldItem[], fallback: WorldItem): WorldIt
 	return longest;
 }
 
-/** The pieces of work that a story asks for by name, with their links across the tools. */
-export function addStories(draft: Draft, cast: GitHubCast, away: WorldPerson): WorldPicks {
+export type StoryPicks = Pick<
+	WorldPicks,
+	| "hugePullRequest"
+	| "oldestOpenPullRequest"
+	| "waitingForAwayReviewer"
+	| "incidentThread"
+	| "postmortem"
+	| "releaseChecklist"
+	| "retroBoard"
+	| "closedToReader"
+	| "longestTitle"
+>;
+
+export function sceneOf(draft: Draft, cast: GitHubCast): Scene {
 	const maintainer = need(
 		draft.people.find((person) => person.role === "maintainer"),
 		"maintainer",
 	);
-	const scene: Scene = {
+	return {
 		draft,
 		random: draft.root.fork("stories"),
 		cast,
@@ -293,6 +312,11 @@ export function addStories(draft: Draft, cast: GitHubCast, away: WorldPerson): W
 			(person) => person.role === "maintainer" || person.role === "core",
 		),
 	};
+}
+
+/** The pieces of work that a story asks for by name, with their links across the tools. */
+export function addStories(scene: Scene, away: WorldPerson): StoryPicks {
+	const { draft } = scene;
 	const huge = addHugePullRequest(scene);
 	const waiting = addWaitingPullRequest(scene, away);
 	const incident = addIncident(scene);
@@ -348,7 +372,12 @@ export function addLinks(draft: Draft): void {
 }
 
 /** The people that a story asks for by what they are. */
-export function castOf(draft: Draft, away: WorldPerson, left: WorldPerson): WorldCast {
+export function castOf(
+	draft: Draft,
+	away: WorldPerson,
+	left: WorldPerson,
+	journeys: { developer: WorldPerson; busyReviewer: WorldPerson; outsider: WorldPerson },
+): WorldCast {
 	const maintainer = need(
 		draft.people.find((person) => person.role === "maintainer"),
 		"maintainer",
@@ -374,5 +403,8 @@ export function castOf(draft: Draft, away: WorldPerson, left: WorldPerson): Worl
 		longName: longName.id,
 		noName: firstOf((person) => person.name === undefined && person.kind === "PERSON"),
 		student: firstOf((person) => person.role === "student"),
+		developer: journeys.developer.id,
+		busyReviewer: journeys.busyReviewer.id,
+		outsider: journeys.outsider.id,
 	};
 }
