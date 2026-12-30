@@ -91,13 +91,14 @@ function filterOutputs(files: readonly string[]): Record<string, string> {
 }
 
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
-// extension change and a release note. None of them reaches the chart, the runtime or the drills.
+// extension change, an install script and a release note. None of them reaches the chart, the runtime or the drills.
 const CHANGE = filterOutputs([
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeService.java",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",
+	"scripts/enable-hooks.ts",
 	".changeset/draft-tier.md",
 ]);
 
@@ -398,7 +399,10 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 		const runs = jobRuns(cicd, name, eventName, completions);
 		// The build reports what it pushed, and the publication the index that it signed.
 		const digests: Record<string, Record<string, string>> = {
-			"Image-build": { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
+			"Image-build": {
+				"amd64-digests":
+					'{"server":"sha256:server","runtime":"sha256:runtime","postgres":"sha256:postgres"}',
+			},
 			Docker: { "server-digest": "sha256:index" },
 		};
 		completions[name] = {
