@@ -11,6 +11,7 @@ import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
+	DIRECTORY_PERSON,
 	GITLAB_WORKSPACE,
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
@@ -272,8 +273,8 @@ export const PRACTICE_ADMIN_ROUTES = {
 
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/people_/$personId": {
-		url: "/w/acme/people/1",
-		heading: "Activity",
+		url: `/w/acme/people/${DIRECTORY_PERSON.key}`,
+		heading: "Ada Lovelace",
 	},
 	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
 		url: "/w/acme/practices/explain-the-change",
