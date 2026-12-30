@@ -25,8 +25,8 @@ import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { peopleRead } from "./-people-read";
 
-function usePeople(workspaceSlug: string, where?: string, q?: string, enabled = true) {
-	const options = peopleRead(workspaceSlug, where, q);
+function usePeople(workspaceSlug: string, place?: string, q?: string, enabled = true) {
+	const options = peopleRead(workspaceSlug, place, q);
 	const query = useInfiniteQuery({ ...options, enabled });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const paused = usePausedNextPage(options.queryKey, query.fetchStatus);
@@ -78,8 +78,8 @@ function Directory({
 	retryRef: React.Ref<HTMLButtonElement>;
 }) {
 	const navigate = useNavigate();
-	const { where, q } = search;
-	const rows = usePeople(workspaceSlug, where, q, person === undefined);
+	const { place, q } = search;
+	const rows = usePeople(workspaceSlug, place, q, person === undefined);
 	const list = rows.status === "ready" && person === undefined ? rows.people : [];
 	const keys = new Set(
 		peopleStack(search)
@@ -119,7 +119,7 @@ function Directory({
 			data={data}
 			workspaceSlug={workspaceSlug}
 			workspaceName={workspaceName}
-			view={{ where, q, person }}
+			view={{ place, q, person }}
 			visiblePeople={data.people.filter((entry) => visible.has(entry.id))}
 			state={rows}
 			more={rows.status === "ready" ? rows : undefined}
@@ -131,8 +131,8 @@ function Directory({
 				void navigate({
 					to: "/w/$workspaceSlug/people",
 					params: { workspaceSlug },
-					search: { q: next.q, where: next.where },
-					replace: q !== next.q && where === next.where,
+					search: { q: next.q, place: next.place },
+					replace: q !== next.q && place === next.place,
 					resetScroll: false,
 				});
 			}}
@@ -143,7 +143,7 @@ function Directory({
 interface ScreenProps {
 	workspaceSlug: string;
 	person?: string;
-	search: Pick<DirectoryView, "where" | "q"> & { detail?: string[] };
+	search: Pick<DirectoryView, "place" | "q"> & { detail?: string[] };
 }
 export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;

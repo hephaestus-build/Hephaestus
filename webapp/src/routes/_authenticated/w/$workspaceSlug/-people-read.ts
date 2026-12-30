@@ -18,11 +18,11 @@ export function peopleRead(workspaceSlug: string, place?: string, q?: string) {
 export async function preloadPeople(
 	queryClient: QueryClient,
 	workspaceSlug: string,
-	where?: string,
+	place?: string,
 	q?: string,
 ) {
 	const places = getWorkPlacesOptions({ path: { workspaceSlug } });
-	const people = peopleRead(workspaceSlug, where, q);
+	const people = peopleRead(workspaceSlug, place, q);
 	await Promise.all([
 		queryClient
 			.query(places)

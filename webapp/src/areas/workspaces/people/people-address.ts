@@ -4,7 +4,7 @@ import { parseWorkLevels } from "@/integrations/levels/level-kinds";
 
 const kinds = ["person", "place"] as const;
 export const peopleSearch = detailStackSchema(kinds).extend({
-	where: z.string().min(1).max(512).optional().catch(undefined),
+	place: z.string().min(1).max(512).optional().catch(undefined),
 	q: z.string().max(200).optional().catch(undefined),
 });
 export function peopleStack(search: unknown) {
@@ -17,14 +17,14 @@ export function peopleStack(search: unknown) {
 
 export function workAddress(
 	workspaceSlug: string,
-	{ where, person }: { where?: string; person?: string },
+	{ place, person }: { place?: string; person?: string },
 ) {
-	const params = new URLSearchParams({ view: "workspace", list: "people" });
-	if (where !== undefined) {
-		params.set("where", where);
+	const params = new URLSearchParams({ view: "people" });
+	if (place !== undefined) {
+		params.set("place", place);
 	}
 	if (person !== undefined) {
-		params.set("who", person);
+		params.set("person", person);
 	}
 	return `/w/${encodeURIComponent(workspaceSlug)}/work?${params}`;
 }

@@ -11,10 +11,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people")(
 	validateSearch: peopleSearch,
 	head: pageHead(PAGE_LABELS.teams),
 	codeSplitGroupings: [["loader"], ["component"], ["errorComponent"], ["notFoundComponent"]],
-	loaderDeps: ({ search: { where, q } }) => ({ where, q }),
+	loaderDeps: ({ search: { place, q } }) => ({ place, q }),
 	loader: ({ context, params: { workspaceSlug }, deps, preload }) => {
 		if (context.workspace && preload) {
-			void preloadPeople(context.queryClient, workspaceSlug, deps.where, deps.q);
+			void preloadPeople(context.queryClient, workspaceSlug, deps.place, deps.q);
 		}
 	},
 	component: Directory,

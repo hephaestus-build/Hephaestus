@@ -61,7 +61,7 @@ export interface DirectoryData {
 	linkAccount?: LibraryAdapter;
 }
 export interface DirectoryView {
-	where?: string;
+	place?: string;
 	person?: string;
 	q?: string;
 	changesOnly?: boolean;
@@ -592,14 +592,14 @@ export function PeopleDirectory({
 	workspaceAccess,
 }: Props) {
 	const places = allPlaces(data.places);
-	const selected = places.find((place) => place.key === view.where);
+	const selected = places.find((place) => place.key === view.place);
 	const subject = data.people.find((entry) => entry.id === view.person);
 	const definition = selected?.tool.people?.places.get(selected.kind);
-	const choose = (where?: string) => onChange({ where });
-	const work = (entry?: DirectoryEntry, where?: string) => (
+	const choose = (place?: string) => onChange({ place });
+	const work = (entry?: DirectoryEntry, place?: string) => (
 		<InlineLink
 			tone="action"
-			href={workHref({ where: where ?? view.where, person: entry?.id })}
+			href={workHref({ place: place ?? view.place, person: entry?.id })}
 			aria-label={entry ? `Work by ${entry.name}` : undefined}
 		>
 			Work
@@ -638,7 +638,7 @@ export function PeopleDirectory({
 		workspaceAccess !== undefined &&
 		syncChanges !== undefined;
 	const rows = changesOnly ? matches.filter((entry) => changeFor(entry) !== undefined) : matches;
-	const invalid = view.where !== undefined && !selected;
+	const invalid = view.place !== undefined && !selected;
 	const path = selected && places.find((place) => place.children.includes(selected));
 	const search = useSearch({ strict: false });
 	const stack = peopleStack(search);
@@ -732,7 +732,7 @@ export function PeopleDirectory({
 								<Link
 									to="/w/$workspaceSlug/people/$personId"
 									params={{ workspaceSlug, personId: person.id }}
-									search={{ where: context?.key ?? view.where, q: view.q }}
+									search={{ place: context?.key ?? view.place, q: view.q }}
 									aria-label="Open as page"
 									className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
 								>
@@ -784,7 +784,7 @@ export function PeopleDirectory({
 		<>
 			<div className="@container/where space-y-4">
 				<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)] @5xl/where:gap-9">
-					<Where places={data.places} value={view.where} onChange={choose} />
+					<Where places={data.places} value={view.place} onChange={choose} />
 					{invalid ? (
 						<div className="space-y-3">
 							<p>Unavailable</p>
@@ -801,7 +801,7 @@ export function PeopleDirectory({
 									)}
 									<div className="flex flex-wrap items-center gap-3">
 										<PlacePicture place={selected} size="lg" />
-										<div className="min-w-0 flex-1">
+										<div className="min-w-0 grow basis-32">
 											<h2 className="text-lg font-semibold wrap-anywhere">
 												<InlineLink
 													tone="inherit"
@@ -815,13 +815,15 @@ export function PeopleDirectory({
 												{selected.tool.name} {definition?.name.toLowerCase()}
 											</div>
 										</div>
-										{work()}
-										{viewer === "admin" && manage?.(selected)}
-										{selected.href !== undefined && (
-											<InlineLink href={selected.href} external>
-												Open in {selected.tool.name}
-											</InlineLink>
-										)}
+										<div className="flex flex-wrap items-center gap-3">
+											{work()}
+											{viewer === "admin" && manage?.(selected)}
+											{selected.href !== undefined && (
+												<InlineLink href={selected.href} external>
+													Open in {selected.tool.name}
+												</InlineLink>
+											)}
+										</div>
 									</div>
 									{selected.children.length > 0 && (
 										<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm @3xl/where:hidden">

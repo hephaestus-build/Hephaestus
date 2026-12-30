@@ -8,7 +8,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-const address = "/w/acme/people/member.7?where=org%3A17";
+const address = "/w/acme/people/member.7?place=org%3A17";
 const place = {
 	key: "org:17",
 	kind: "ORGANIZATION",
@@ -74,7 +74,7 @@ it("opens a person by key, keeps the place on Work and reads its roster separate
 	await screen.findByRole("heading", { name: "Ada" }, ROUTE_RENDER_WAIT);
 	screen.getByText("Owner");
 	expect(screen.getByRole("link", { name: "Work by Ada" }).getAttribute("href")).toBe(
-		"/w/acme/work?view=workspace&list=people&where=org%3A17&who=member.7",
+		"/w/acme/work?view=people&place=org%3A17&person=member.7",
 	);
 	expect(reads).toHaveLength(0);
 	await user.click(screen.getByRole("link", { name: /^Atlas/u }));
