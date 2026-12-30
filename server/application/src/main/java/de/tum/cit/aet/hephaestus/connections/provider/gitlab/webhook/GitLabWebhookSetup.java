@@ -93,7 +93,11 @@ public class GitLabWebhookSetup implements WebhookSetup {
             // A stored group webhook that still exists stays in use, whatever the listing answers.
             Optional<WebhookInfo> live = group == null
                     ? Optional.empty()
-                    : client.getGroupWebhook(target.workspaceId(), target.groupId(), Long.parseLong(group.nativeId()));
+                    : client.getGroupWebhook(
+                            target.workspaceId(),
+                            target.connectionId(),
+                            target.groupId(),
+                            Long.parseLong(group.nativeId()));
             if (live.isPresent() || !refusesGroupWebhooks(target)) return groupWebhook(target, stored, live);
             return group == null
                     ? projectWebhooks(target, stored, monitored, readBack)
@@ -129,7 +133,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
      */
     private boolean refusesGroupWebhooks(GitLabWebhookTarget target) {
         try {
-            client.listGroupWebhooks(target.workspaceId(), target.groupId());
+            client.listGroupWebhooks(target.workspaceId(), target.connectionId(), target.groupId());
             return false;
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
@@ -217,6 +221,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
                     webhook,
                     client.getProjectWebhook(
                             target.workspaceId(),
+                            target.connectionId(),
                             Objects.requireNonNull(webhook.projectId()),
                             Long.parseLong(webhook.nativeId())));
         } catch (WebClientResponseException e) {
@@ -235,7 +240,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
         Set<Long> refused = new HashSet<>();
         for (long projectId : monitored) {
             try {
-                client.listProjectWebhooks(target.workspaceId(), projectId);
+                client.listProjectWebhooks(target.workspaceId(), target.connectionId(), projectId);
                 accepting.add(projectId);
             } catch (WebClientResponseException e) {
                 if (!GitLabWebhookClient.isLastingRefusal(e.getStatusCode())) throw e;
@@ -265,8 +270,9 @@ public class GitLabWebhookSetup implements WebhookSetup {
         Long projectId = webhook.projectId();
         WebhookConfig config = webhookConfig(webhook);
         try {
-            if (projectId == null) client.registerGroupWebhook(workspaceId, target.groupId(), config);
-            else client.registerProjectWebhook(workspaceId, projectId, config);
+            if (projectId == null)
+                client.registerGroupWebhook(workspaceId, target.connectionId(), target.groupId(), config);
+            else client.registerProjectWebhook(workspaceId, target.connectionId(), projectId, config);
         } catch (GitLabWebhookClient.NotSentException | ProviderReply.ThrottleException notCreated) {
             return new Creation.NotCreated(false);
         } catch (WebClientResponseException e) {
@@ -276,8 +282,8 @@ public class GitLabWebhookSetup implements WebhookSetup {
                     : new Creation.Unknown();
         }
         List<WebhookInfo> listed = projectId == null
-                ? client.listGroupWebhooks(workspaceId, target.groupId())
-                : client.listProjectWebhooks(workspaceId, projectId);
+                ? client.listGroupWebhooks(workspaceId, target.connectionId(), target.groupId())
+                : client.listProjectWebhooks(workspaceId, target.connectionId(), projectId);
         return listed.stream()
                 .filter(found -> webhook.url().equals(found.url()))
                 .min(Comparator.comparingLong(WebhookInfo::id))
@@ -312,9 +318,14 @@ public class GitLabWebhookSetup implements WebhookSetup {
         List<Delivery> last = binding.stored().hooks().stream()
                 .map(webhook -> webhook.projectId() == null
                         ? client.latestDelivery(
-                                workspaceId, HookParent.GROUP, groupId, Long.parseLong(webhook.nativeId()))
+                                workspaceId,
+                                binding.ref().connectionId(),
+                                HookParent.GROUP,
+                                groupId,
+                                Long.parseLong(webhook.nativeId()))
                         : client.latestDelivery(
                                 workspaceId,
+                                binding.ref().connectionId(),
                                 HookParent.PROJECT,
                                 webhook.projectId(),
                                 Long.parseLong(webhook.nativeId())))
