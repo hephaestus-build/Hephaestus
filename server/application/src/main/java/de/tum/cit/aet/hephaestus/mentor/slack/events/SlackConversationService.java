@@ -216,7 +216,7 @@ public class SlackConversationService {
             return;
         }
         if (mentor != null) {
-            mentor.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, false, text);
+            mentor.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, text);
             writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
             return;
         }

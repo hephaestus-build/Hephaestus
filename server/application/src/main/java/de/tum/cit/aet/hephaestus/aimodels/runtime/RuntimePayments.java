@@ -131,7 +131,8 @@ public class RuntimePayments {
             String role,
             int input,
             boolean deciding,
-            boolean needsDecision) {
+            boolean needsDecision,
+            @Nullable JsonNode cause) {
         long workspace = Objects.requireNonNull(attempt.workspace());
         var request = request(attempt, version, role, input);
         var held = held(attempt, request);
@@ -188,6 +189,7 @@ public class RuntimePayments {
                 scope == UsageFundingSource.INSTANCE ? target.modelId() : null));
         request.set("binding", binding(scope, Objects.requireNonNull(target.modelId()), frozen.upstreamModelId()));
         request.set("frozen", frozen.json());
+        if (cause != null) request.set("cause", cause);
         return opened(id, attempt, request, pool);
     }
 

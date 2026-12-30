@@ -605,8 +605,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                         receipt == null ? null : receipt.ts());
             }
         }
-        if (mentor != null)
-            mentor.ended(ended, Long.parseLong(key[6]), Long.parseLong(key[7]), receipt == null ? null : receipt.ts());
+        if (mentor != null) mentor.ended(ended, key[7], receipt != null);
     }
 
     private void settle(ActionEnded ended) {

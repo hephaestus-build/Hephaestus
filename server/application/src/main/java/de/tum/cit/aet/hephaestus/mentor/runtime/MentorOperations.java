@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,18 +22,29 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
+/**
+ * What Java sends to a Mentor. The Mentor is a durable session with the address
+ * {@code mentor:<workspace>/<account>}; {@code runtime/src/contract/session.ts} has the wire types.
+ */
 @Service
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
+@OwnerScope.StoredOwnerOperation
 public class MentorOperations {
     private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
     private final Members members;
     private final TransactionTemplate transactions;
     private final ConversationAdmission admission;
+    private final SessionRecordRepository sessions;
+    private final OwnerScope owners;
     private final Clock clock;
     private final ObjectMapper json;
+
+    public record MentorPositionDTO(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long position) {}
 
     public static long position(String cursor) {
         try {
@@ -47,38 +60,61 @@ public class MentorOperations {
         return PersonAct.fromPrincipal().requireSelf();
     }
 
-    private void check(long workspace, long account) {
+    static String address(long workspace, long account) {
+        return "mentor:" + workspace + "/" + account;
+    }
+
+    /** The value of the owner header. */
+    static String owner(long workspace, long account) {
+        return "session:" + address(workspace, account);
+    }
+
+    /** A body that names the Mentor as its owner. */
+    static ObjectNode body(long workspace, long account) {
+        var node = JsonNodeFactory.instance.objectNode();
+        node.putObject("owner").put("kind", "session").put("address", address(workspace, account));
+        return node;
+    }
+
+    private void check(long workspace, long account, boolean writes) {
         transactions.executeWithoutResult(status -> {
             switch (members.tryHold(workspace, account)) {
                 case ACTIVE -> absorption.check(workspace, account);
                 case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             }
+            if (writes) {
+                // The store can exist from now on, also when the answer of the runtime is lost.
+                owners.ofWorkspaceJob(workspace);
+                sessions.record(address(workspace, account), workspace, account);
+            }
         });
     }
 
-    public static ObjectNode owner(long account, String field) {
-        var node = JsonNodeFactory.instance.objectNode();
-        node.putObject(field).put("kind", "mentor").put("person", Long.toString(account));
-        return node;
+    public JsonNode inspect(long workspace, ObjectNode query) {
+        return inspect(workspace, account(), query);
     }
 
-    public JsonNode inspect(long workspace, ObjectNode query) {
-        long account = account();
+    public JsonNode inspect(long workspace, long account, ObjectNode query) {
         return request(
                         workspace,
                         account,
                         "inspect",
                         UUID.randomUUID().toString(),
-                        owner(account, "owner").set("query", query))
+                        body(workspace, account).set("query", query))
                 .required("page")
                 .required("value");
     }
 
-    public JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
-        check(workspace, account);
-        var response = runtime.post(op, workspace, "mentor:" + account, "account:" + account, 1, "PERSONAL", key, body);
-        check(workspace, account);
+    private JsonNode request(long workspace, long account, String op, String key, JsonNode body) {
+        check(workspace, account, op.equals("event"));
+        var response =
+                runtime.post(op, workspace, owner(workspace, account), "account:" + account, 1, "PERSONAL", key, body);
+        check(workspace, account, false);
+        return value(response);
+    }
+
+    static JsonNode value(JsonNode response) {
         if (!response.path("ok").isBoolean() || !response.path("ok").booleanValue()) {
             throw new ResponseStatusException(
                     switch (response.path("reason").asString("")) {
@@ -91,50 +127,68 @@ public class MentorOperations {
         return response.required("value");
     }
 
-    public ObjectNode cause(String id) {
-        return json.createObjectNode()
-                .put("source", "app")
-                .put("id", id)
-                .put("at", clock.instant().toString());
+    public ObjectNode input(String kind) {
+        return json.createObjectNode().put("kind", kind);
     }
 
-    public ObjectNode message(ObjectNode cause, String conversation, String text) {
-        var msg = json.createObjectNode()
-                .put("sender", Long.toString(account()))
+    /** The signed-in person changes something in their own conversations. */
+    public MentorPositionDTO change(long workspace, ObjectNode input) {
+        return submit(workspace, account(), UUID.randomUUID().toString(), clock.instant(), input);
+    }
+
+    /**
+     * What a person did, in their own name. The key names the act: the same key with the same input gives the first
+     * answer again, and with another input it is refused.
+     */
+    public MentorPositionDTO submit(long workspace, long account, String key, Instant at, ObjectNode input) {
+        if (input.required("kind").asString().equals("said")) {
+            admission.refusal(workspace, account).ifPresent(refusal -> {
+                throw new ConversationRefusedException(refusal);
+            });
+        }
+        return json.treeToValue(
+                request(
+                        workspace,
+                        account,
+                        "event",
+                        key,
+                        envelope(address(workspace, account), "person", Long.toString(account), key, at, input)),
+                MentorPositionDTO.class);
+    }
+
+    /** What the person writes. {@code id} names the message in the place where they wrote it. */
+    public ObjectNode said(long account, String conversation, ObjectNode surface, String id, Instant at, String text) {
+        var input = input("said");
+        var message = input.putObject("message")
+                .put("conversation", conversation)
+                .put("sender", Long.toString(account))
+                .put("nativeId", id)
                 .put("revision", "1")
-                .put("at", cause.required("at").asString())
-                .put("nativeId", cause.required("id").asString())
+                .put("at", at.toString())
                 .put("text", text);
-        msg.putObject("conversation").put("kind", "app").put("id", conversation);
-        msg.putArray("attachments");
-        return msg;
+        message.set("surface", surface);
+        message.putArray("attachments");
+        return input;
     }
 
-    public record MentorPositionDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long position) {}
-
-    public MentorPositionDTO change(long workspace, ObjectNode event) {
-        return change(workspace, cause(UUID.randomUUID().toString()), event);
+    /** The end of a call that the Mentor made, such as the delivery of an answer in a tool. */
+    public void receipt(long workspace, long account, String event, String key, String state) {
+        var input = input("receipt").put("key", key).put("state", state);
+        value(runtime.post(
+                "event",
+                workspace,
+                owner(workspace, account),
+                "system",
+                1,
+                "PERSONAL",
+                event,
+                envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
     }
 
-    public MentorPositionDTO change(long workspace, ObjectNode cause, ObjectNode event) {
-        return submit(workspace, account(), cause, event);
-    }
-
-    public MentorPositionDTO submit(long workspace, long account, ObjectNode cause, ObjectNode event) {
-        if (!cause.required("source").asString().equals("slack-edit"))
-            switch (event.required("kind").asString()) {
-                case "message", "startTask", "correct", "editAutomation" ->
-                    admission.refusal(workspace, account).ifPresent(refusal -> {
-                        throw new ConversationRefusedException(refusal);
-                    });
-                default -> {}
-            }
-        var body = owner(account, "to");
-        body.set("cause", cause);
-        body.set("event", event);
-        var ack = request(workspace, account, "event", cause.required("id").asString(), body);
-        return json.treeToValue(ack, MentorPositionDTO.class);
+    static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {
+        var envelope = JsonNodeFactory.instance.objectNode().put("to", session).put("at", at.toString());
+        envelope.putObject("cause").put("source", source).put("id", id).put("root", root);
+        envelope.set("body", input);
+        return envelope;
     }
 }

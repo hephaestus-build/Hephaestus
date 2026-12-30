@@ -87,6 +87,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Conversation",
             "ConversationEntry",
             "ConversationTurn",
+            "SessionRecord", // direct workspace_id scalar
             // Through Workspace.organizationId (ID-based relationship via JOIN)
             "OrganizationMembership", // organizationId -> Workspace.organizationId
             // Through project owner (ID-based: ownerId -> Organization/Repository/User)
@@ -128,7 +129,9 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
             // account
-            "MentorProfile", // The account owner controls both fields across workspaces.
+            "LearningGoal", // The profile goes with the person to every workspace.
+            "FeedbackPreference", // The profile goes with the person to every workspace.
+            "OwnNote", // The profile goes with the person to every workspace.
             "PersonalGoal", // Account owner policy, also before a person joins a workspace.
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
