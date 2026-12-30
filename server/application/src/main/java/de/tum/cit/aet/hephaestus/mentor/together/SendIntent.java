@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.util.List;
 import lombok.AccessLevel;
@@ -18,7 +19,12 @@ import org.jspecify.annotations.Nullable;
 
 /** A send that passed the check, with the state it was decided on. It is saved before the tool is reached. */
 @Entity
-@Table(name = "send_intent")
+@Table(
+        name = "send_intent",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_send_intent_key",
+                        columnNames = {"workspace_id", "intent_key"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class SendIntent {
