@@ -6,8 +6,10 @@ import java.util.List;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.NamedInterface;
 
 /** Read the stored connection keys on the migration session. */
+@NamedInterface(name = "connection", propagate = false)
 public final class StoppedConnections implements HistoricalConnections {
     private final JdbcTemplate jdbc;
 
