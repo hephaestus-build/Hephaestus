@@ -111,6 +111,13 @@ public class AccountWebController {
             @NonNull Long id,
             @NonNull String providerType,
             @Nullable IdentityProviderUse use,
+
+            @Schema(
+                    description =
+                            "False while no other connected account can sign this person in. An account that is only linked can always be disconnected",
+                    requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean canDisconnect,
+
             @NonNull String subject,
             @Nullable String username,
             @Nullable String displayName,
@@ -164,6 +171,7 @@ public class AccountWebController {
         long accountId = CurrentAccount.requireId();
         var identities = accountService.activeIdentities(accountId);
         var profiles = accountService.identityProfiles(identities);
+        var disconnectable = accountService.disconnectableIdentities(identities);
         var confirmation = accountService.takeLinkConfirmation(request, response, accountId);
         var instances = instances(identities);
         var names = accountService.oidcProviderNames(instances.values().stream()
@@ -174,6 +182,7 @@ public class AccountWebController {
                 .map(identity -> toView(
                         identity,
                         profiles.get(identity),
+                        disconnectable.contains(identity.getId()),
                         confirmation,
                         Objects.requireNonNull(instances.get(identity.getProviderId())),
                         names))
@@ -193,7 +202,7 @@ public class AccountWebController {
                 description = "The caller has not signed in recently (problem type step-up-required)",
                 content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
         @ApiResponse(responseCode = "404", description = "No such identity on the current account"),
-        @ApiResponse(responseCode = "409", description = "Cannot unlink the account's only remaining sign-in method"),
+        @ApiResponse(responseCode = "409", description = "No other connected account can sign this person in"),
     })
     public ResponseEntity<Void> unlinkIdentity(@PathVariable Long id) {
         passkeys.requirePersonal(SecurityContextHolder.getContext().getAuthentication());
@@ -244,6 +253,7 @@ public class AccountWebController {
     private static IdentityViewDTO toView(
             Identity il,
             GitProviderRegistry.@Nullable IdentityProfile profile,
+            boolean canDisconnect,
             AuthIntentCookie.@Nullable Confirmation confirmation,
             IdentityProviderLookup.Provider provider,
             Map<String, String> issuerNames) {
@@ -257,6 +267,7 @@ public class AccountWebController {
                 il.getId(),
                 providerType,
                 IdentityProviderUse.forIdentity(providerType),
+                canDisconnect,
                 il.getProviderUserKey(),
                 profile == null ? null : profile.login(),
                 displayName,

@@ -266,6 +266,7 @@ function SignedOutExample() {
 					session="signed-out"
 					sessionRetryPending={false}
 					onSignIn={openSignIn}
+					passkey={{ pending: false, onSignIn: fn() }}
 					onRetrySession={fn()}
 				/>
 			}
@@ -274,6 +275,7 @@ function SignedOutExample() {
 			<LandingPage onSignIn={openSignIn} />
 			<LoginDialog
 				open={signInOpen}
+				passkey={{ status: "ready", onSignIn: fn() }}
 				host="hephaestus.example.org"
 				options={{
 					status: "ready",

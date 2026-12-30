@@ -4752,6 +4752,68 @@ paths:
       summary: Log out — revoke the current token + clear the cookie
       tags:
       - Auth
+  /auth/passkey:
+    post:
+      operationId: signInWithPasskey
+      parameters:
+      - in: query
+        name: returnTo
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyPasskeyRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeySignIn"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Sign in with a passkey
+      tags:
+      - Passkeys
+  /auth/passkey/options:
+    post:
+      operationId: getPasskeySignInOptions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptions"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Start sign-in with a passkey
+      tags:
+      - Passkeys
   /auth/refresh:
     post:
       operationId: refresh
@@ -6675,7 +6737,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: Cannot unlink the account's only remaining sign-in method
+          description: No other connected account can sign this person in
         "4XX":
           content:
             application/problem+json:
@@ -31160,6 +31222,10 @@ components:
       properties:
         avatarUrl:
           type: string
+        canDisconnect:
+          type: boolean
+          description: False while no other connected account can sign this person
+            in. An account that is only linked can always be disconnected
         displayName:
           type: string
         id:
@@ -31184,6 +31250,7 @@ components:
         username:
           type: string
       required:
+      - canDisconnect
       - id
       - providerType
       - reference
@@ -34130,6 +34197,13 @@ components:
             type: string
       required:
       - codes
+    PasskeySignIn:
+      type: object
+      properties:
+        returnTo:
+          type: string
+      required:
+      - returnTo
     PasskeyStatus:
       type: object
       properties:

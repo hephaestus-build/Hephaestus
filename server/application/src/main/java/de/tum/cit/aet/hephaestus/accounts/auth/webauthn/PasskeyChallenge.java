@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(
@@ -28,9 +29,9 @@ public class PasskeyChallenge {
     @Id
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "account_id", nullable = false, foreignKey = @ForeignKey(name = "fk_passkey_challenge_account"))
-    private Account account;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "account_id", foreignKey = @ForeignKey(name = "fk_passkey_challenge_account"))
+    private @Nullable Account account;
 
     @Column(nullable = false)
     private UUID tokenId;
@@ -44,7 +45,8 @@ public class PasskeyChallenge {
     @Column(nullable = false)
     private Instant expiresAt;
 
-    public PasskeyChallenge(Account account, UUID tokenId, String purpose, String optionsJson, Instant expiresAt) {
+    public PasskeyChallenge(
+            @Nullable Account account, UUID tokenId, String purpose, String optionsJson, Instant expiresAt) {
         this.id = UUID.randomUUID();
         this.account = account;
         this.tokenId = tokenId;

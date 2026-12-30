@@ -4241,6 +4241,10 @@ export type IdentityProviderView = {
 
 export type IdentityView = {
 	avatarUrl?: string;
+	/**
+	 * False while no other connected account can sign this person in. An account that is only linked can always be disconnected
+	 */
+	canDisconnect: boolean;
 	displayName?: string;
 	id: number;
 	lastLoginAt?: Date;
@@ -6172,6 +6176,10 @@ export type PasskeyProtectionRequest = {
 
 export type PasskeyRecoveryCodes = {
 	codes: Array<string>;
+};
+
+export type PasskeySignIn = {
+	returnTo: string;
 };
 
 export type PasskeyStatus = {
@@ -17305,6 +17313,69 @@ export type LogoutResponses = {
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
 
+export type SignInWithPasskeyData = {
+	body: VerifyPasskeyRequest;
+	path?: never;
+	query?: {
+		returnTo?: string;
+	};
+	url: "/auth/passkey";
+};
+
+export type SignInWithPasskeyErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SignInWithPasskeyError = SignInWithPasskeyErrors[keyof SignInWithPasskeyErrors];
+
+export type SignInWithPasskeyResponses = {
+	/**
+	 * OK
+	 */
+	200: PasskeySignIn;
+};
+
+export type SignInWithPasskeyResponse =
+	SignInWithPasskeyResponses[keyof SignInWithPasskeyResponses];
+
+export type GetPasskeySignInOptionsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/auth/passkey/options";
+};
+
+export type GetPasskeySignInOptionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPasskeySignInOptionsError =
+	GetPasskeySignInOptionsErrors[keyof GetPasskeySignInOptionsErrors];
+
+export type GetPasskeySignInOptionsResponses = {
+	/**
+	 * OK
+	 */
+	200: PasskeyOptions;
+};
+
+export type GetPasskeySignInOptionsResponse =
+	GetPasskeySignInOptionsResponses[keyof GetPasskeySignInOptionsResponses];
+
 export type RefreshData = {
 	body?: never;
 	path?: never;
@@ -18953,7 +19024,7 @@ export type UnlinkIdentityErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Cannot unlink the account's only remaining sign-in method
+	 * No other connected account can sign this person in
 	 */
 	409: ProblemDetail;
 	/**

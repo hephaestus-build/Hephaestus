@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PasskeyController {
     private final PasskeyService service;
+    private final PasskeyChallengeStore challenges;
 
     public record RegisterPasskeyRequestDTO(
             @NotNull UUID challengeId,
@@ -84,7 +85,9 @@ public class PasskeyController {
     @PostMapping
     @Operation(operationId = "registerPasskey", summary = "Register a passkey")
     public void register(@Valid @RequestBody RegisterPasskeyRequestDTO body) {
-        service.register(CurrentAccount.requireId(), body.challengeId(), body.credentialJson(), body.label());
+        Long accountId = CurrentAccount.requireId();
+        String options = challenges.consume(body.challengeId(), accountId, CurrentAccount.requireJti(), "REGISTER");
+        service.register(accountId, options, body.credentialJson(), body.label());
     }
 
     @AuditExempt(reason = "PasskeyService records credential changes and verification")
@@ -103,7 +106,9 @@ public class PasskeyController {
             @Valid @RequestBody VerifyPasskeyRequestDTO body,
             HttpServletRequest request,
             HttpServletResponse response) {
-        service.verify(CurrentAccount.requireId(), body.challengeId(), body.credentialJson(), request, response);
+        Long accountId = CurrentAccount.requireId();
+        String options = challenges.consume(body.challengeId(), accountId, CurrentAccount.requireJti(), "VERIFY");
+        service.verify(accountId, options, body.credentialJson(), request, response);
     }
 
     @AuditExempt(reason = "PasskeyService records protection changes")

@@ -403,6 +403,7 @@ export const accountHandlers = [
 					id: "U0OCTO",
 					title: "Octo in Slack",
 				}),
+				canDisconnect: true,
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
 			},

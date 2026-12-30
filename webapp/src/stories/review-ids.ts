@@ -152,6 +152,8 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	DetailBoundary: "PT-80",
 	ReviewLink: "PT-81",
 	RemovableToken: "PT-82",
+	PasskeySignInButton: "PT-83",
+	PublicHeader: "PT-84",
 	"loading-region": "UI-70",
 	Foundations: "DS-01",
 	Library: "DS-02",

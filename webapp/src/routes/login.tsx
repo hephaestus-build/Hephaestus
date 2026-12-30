@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { loginProvider } from "@/integrations/login";
 
 import { LoginPage } from "@/areas/accounts/auth/LoginPage";
+import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
 import { pageTitle } from "@/lib/page-title";
 import {
@@ -60,8 +61,10 @@ function LoginRoute() {
 				}
 			: providers;
 
+	const passkey = usePasskeySignIn(returnTo);
 	return (
 		<LoginPage
+			passkey={passkey}
 			host={window.location.host}
 			options={options}
 			error={error}
