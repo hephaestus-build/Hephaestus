@@ -99,7 +99,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
                 LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
                 LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
-                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND\s\
+                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND
                 """ + BoardAudience.STAFF_RESULT
                 + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
                 + " ORDER BY q.created_at"
