@@ -22,16 +22,16 @@ export function activitySelection(
 	const all = canSelectAll && requested === undefined;
 	const selected = all
 		? undefined
-		: (choices.find((source) => source.sourceKey === requested) ?? choices[0]);
-	const scoped = selected !== undefined && choices.length > 1;
-	const repo = scoped ? [`source:${selected.sourceKey}`, ...(paths ?? [])] : paths;
+		: requested === undefined
+			? choices[0]
+			: choices.find((source) => source.sourceKey === requested);
+	// A saved link must never reinterpret a project path on a replacement connection.
+	const sourceKey = requested ?? (choices.length > 1 ? selected?.sourceKey : undefined);
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
 	function narrow(facets?: ActivityFacets) {
-		if (all) {
-			return { teams: [], repositories: [] };
-		}
-		if (!facets || !scoped) {
+		if (all) return { teams: [], repositories: [] };
+		if (!facets || sourceKey === undefined) {
 			return facets;
 		}
 		return {
@@ -44,6 +44,12 @@ export function activitySelection(
 		choices,
 		narrow,
 		canSelectAll,
-		repo: all ? undefined : repo,
+		sourceKey,
+		repo:
+			sourceKey === undefined
+				? all
+					? undefined
+					: paths
+				: [`source:${sourceKey}`, ...(paths ?? [])],
 	};
 }

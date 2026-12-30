@@ -21,7 +21,12 @@ it("keeps the same project path and team on two connections separate", () => {
 });
 it("never guesses a source from the name of the repository", () => {
 	expect(activitySelection([{ availability: "UNAVAILABLE" }]).selected).toBeUndefined();
-	expect(activitySelection([pull], "missing", ["org/app"]).repo).toStrictEqual(["org/app"]);
+	const missing = activitySelection([pull], "missing", ["org/app"]);
+	expect(missing.selected).toBeUndefined();
+	expect(missing.repo).toStrictEqual(["source:missing", "org/app"]);
+	expect(
+		missing.narrow({ repositories: [{ id: 1, key: "org/app", reference: pull }], teams: [] }),
+	).toStrictEqual({ repositories: [], teams: [] });
 });
 
 it("shows work across sources without offering team or path filters", () => {
@@ -48,7 +53,7 @@ it("shows work across sources without offering team or path filters", () => {
 it("keeps a stale source or a path scoped and requires two distinct available sites", () => {
 	const sources = [pull, merge];
 	expect(activitySelection(sources, "missing", undefined, true).repo).toStrictEqual([
-		"source:atlas",
+		"source:missing",
 	]);
 	const filtered = activitySelection(sources, undefined, ["org/app"], true);
 	expect(filtered.canSelectAll).toBe(false);
