@@ -215,7 +215,7 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
      */
     @Transactional(readOnly = true)
     public boolean sending(@Nullable Long account) {
-        return account != null && actions.sendingSlackMessage(account, LIMIT);
+        return account != null && actions.sendingSlackMessage(account, RunningActions.SLACK_SEND_LIMIT);
     }
 
     /**

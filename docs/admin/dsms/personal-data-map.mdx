@@ -439,7 +439,7 @@ Erasure also removes grants that belong to the account when the step runs. It re
 | `practice_version` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (`JdbcPersonDataStore.select`, `JdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (`JdbcPersonDataStore.erase` clears `created_by_account_id`) |
 | `practice_version_publication` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (`select`, `export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (`erase`) |
 | `workflow_decision` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (workflow, revision and time) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/adapter/PracticePublicationPersonDataCatalog.java` (clear the admin account) |
-| `feedback_copy_location` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`FeedbackCopyLocationPersonDataStore` exports the comment links of the person's own feedback, and only the keys of the other places, through `person_feedback_copy_locations`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`FeedbackCopyLocationPersonDataStore` deletes the listed places of the person, and stops when a place was never listed) |
+| `feedback_copy_location` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`FeedbackCopyLocationPersonDataStore` exports the person's own feedback links and Slack answer locations, and only the keys of other places, through `person_feedback_copy_locations`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`FeedbackCopyLocationPersonDataStore` deletes the listed places of the person, and stops when a place was never listed) |
 | `card_command` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`CardCommandPersonDataStore` exports the account’s commands and only the keys of other commands) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (deletion of the feedback also deletes its commands, which `CardCommandPersonDataStore` checks) |
 | `work_copy_generation` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`LiveJdbcPersonDataStore.export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`LiveJdbcPersonDataStore.erase`, `eraseAccount`) |
 | `review_feedback` | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java`, `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/ReviewFeedbackPersonDataStore.java` (`export`) | `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/ReviewFeedbackPersonDataStore.java` (`erase`) and `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/adapter/privacy/PracticesPersonDataCatalog.java` (`eraseAccount`) |
@@ -780,7 +780,13 @@ If a check could not tell whether the comment was posted, the place is the work 
 Each row belongs to the developer, or to one person whom the feedback's copy record names.
 The preview of that person's erasure then lists the place as an external copy, as it lists a copy that Hephaestus still stores.
 
-A kept place has three limits:
+Hephaestus also keeps the location of each Slack answer for the account that requested it.
+The account export includes the question ID and the location.
+These rows have no deletion date in `recorded_at`.
+Account erasure and workspace purge remove them.
+The records contain no reply text.
+
+The places of deleted feedback copies have three limits:
 
 - It exists only for feedback that this or a later release deleted.
 - Someone can have removed the comment since, so a listed place can be empty.

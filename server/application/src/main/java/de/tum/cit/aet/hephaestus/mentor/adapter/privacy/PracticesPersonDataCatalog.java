@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
@@ -264,6 +265,7 @@ public class PracticesPersonDataCatalog
     private final PersonBindings bindings;
     private final ScanReferenceErasure reports;
     private final FeedbackResultErasure lateFeedback;
+    private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
     private final OwnerScope owners;
@@ -432,7 +434,7 @@ public class PracticesPersonDataCatalog
                                         .toList();
                             }
                         },
-                        new SlackReplyDeletionPersonDataStore(copies, places, slackReplyDeletion),
+                        new SlackReplyDeletionPersonDataStore(copies, places, actions, slackReplyDeletion),
                         copies,
                         places,
                         new FeedbackPersonDataStore(

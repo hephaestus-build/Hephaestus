@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import java.util.List;
 import java.util.Map;
@@ -22,12 +24,15 @@ import tools.jackson.databind.JsonNode;
 final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final ExternalFeedbackPersonDataStore copies;
     private final FeedbackCopyLocationPersonDataStore places;
+    private final RunningActions actions;
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     SlackReplyDeletionPersonDataStore(
             ExternalFeedbackPersonDataStore copies,
             FeedbackCopyLocationPersonDataStore places,
+            RunningActions actions,
             ObjectProvider<SlackReplyDeletion> deletion) {
+        this.actions = actions;
         this.copies = copies;
         this.places = places;
         this.deletion = deletion;
@@ -41,9 +46,16 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     @Override
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
-        var messages = Stream.concat(
-                        copies.slackReplies(copies.select(person)).stream(),
-                        places.externalDeliveries(places.select(person)).stream())
+        // Read pending writes before receipts. A send that ends between these reads has a receipt.
+        var account = person.accountId();
+        var pending = account == null
+                ? List.<ExternalDelivery>of()
+                : actions.overdueSlackReplies(account, RunningActions.SLACK_SEND_LIMIT);
+        var messages = Stream.of(
+                        copies.slackReplies(copies.select(person)),
+                        places.externalDeliveries(places.select(person)),
+                        pending)
+                .flatMap(List::stream)
                 .toList();
         return new PersonDataSelection(SlackReplyDeletion.grouped(messages).stream()
                 .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
@@ -68,6 +69,7 @@ class ResultStepLockOrderTest {
                                 mock(RecordedScmWork.class)),
                         mock(ScanReferenceErasure.class),
                         lateFeedback,
+                        mock(RunningActions.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         context,
                         mock(OwnerScope.class))
