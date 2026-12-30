@@ -38,18 +38,20 @@ const meta = preview.meta({
 	},
 });
 
-async function expectStateBars(figure: HTMLElement, count = 2) {
-	await expect(figure.querySelectorAll("[data-slot=chart]")).toHaveLength(count);
-	const rows = within(figure).getAllByRole("listitem").slice(0, count);
+/** Each kind has a lane, and a kind's bars take the colour of its icon. */
+async function expectStateBars(figure: HTMLElement, lanes: number) {
+	await expect(figure.querySelectorAll("[data-slot=chart]")).toHaveLength(lanes);
 	await waitFor(async () => {
-		const colors = rows.map((row) => {
-			const icon = row.querySelector("p svg");
-			const bar = row.querySelector(".recharts-bar-rectangle path");
-			if (!icon || !bar) {
-				throw new Error("Missing activity icon or bar");
-			}
-			return { icon: getComputedStyle(icon).color, bar: getComputedStyle(bar).fill };
-		});
+		const colors = within(figure)
+			.getAllByRole("listitem")
+			.flatMap((row) => {
+				const icon = row.querySelector("p svg");
+				const bar = row.querySelector(".recharts-bar-rectangle path");
+				return icon && bar
+					? [{ icon: getComputedStyle(icon).color, bar: getComputedStyle(bar).fill }]
+					: [];
+			});
+		await expect(colors.length).toBeGreaterThan(1);
 		for (const { icon, bar } of colors) {
 			await expect(bar).toBe(icon);
 		}
@@ -57,6 +59,7 @@ async function expectStateBars(figure: HTMLElement, count = 2) {
 	});
 }
 
+/** Every category shows at once. The table under the chart holds every series. */
 export const Default = meta.story({
 	decorators: [
 		(Story) => (
@@ -66,18 +69,20 @@ export const Default = meta.story({
 		),
 	],
 	play: async ({ canvas, userEvent }) => {
-		await expectStateBars(canvas.getByRole("figure"));
-		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName("3 reviews issued");
-		await expect(canvas.getByText("Average per day").nextElementSibling).toHaveTextContent("1.0");
+		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
+		await expectStateBars(canvas.getByRole("figure", { name: "1 pull request merged" }), 3);
+		const reviews = canvas.getByRole("figure", { name: "3 reviews issued" });
+		await expect(within(reviews).getByText("Average per day").nextElementSibling).toHaveTextContent(
+			"1.0",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
-		const daily = canvas.getByRole("table", { name: "Reviews by day" });
-		await expect(within(daily).getAllByRole("row")).toHaveLength(4);
+		const daily = canvas.getByRole("table", { name: "Activity by day" });
+		await expect(within(daily).getAllByRole("row")).toHaveLength(5);
 		await expect(within(daily).getByRole("columnheader", { name: "Reviews issued" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: "Week" }));
 		await expect(
-			within(canvas.getByRole("table", { name: "Reviews by week" })).getAllByRole("row"),
-		).toHaveLength(3);
+			within(canvas.getByRole("table", { name: "Activity by week" })).getAllByRole("row"),
+		).toHaveLength(4);
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
 });
@@ -100,11 +105,9 @@ export const ByTool = meta.story({
 		</ActivityGroups>
 	),
 	play: async ({ canvas }) => {
-		const figures = canvas.getAllByRole("figure");
-		await expect(figures).toHaveLength(2);
-		for (const figure of figures) {
-			await expectStateBars(figure, 3);
-		}
+		await expect(canvas.getAllByRole("figure")).toHaveLength(8);
+		await expectStateBars(canvas.getByRole("figure", { name: /pull requests merged/u }), 3);
+		await expectStateBars(canvas.getByRole("figure", { name: /merge requests merged/u }), 3);
 		await expect(canvas.getByText("Pull requests merged")).toBeVisible();
 		await expect(canvas.getByText("Merge requests merged")).toBeVisible();
 	},
@@ -121,12 +124,11 @@ export const GitLabDark = meta.story({
 		),
 	],
 	play: async ({ canvas, userEvent }) => {
-		await expectStateBars(canvas.getByRole("figure"));
+		await expectStateBars(canvas.getByRole("figure", { name: "1 merge request merged" }), 3);
 		await expect(canvas.getByText("Merge requests merged")).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Comments" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName("7 comments");
+		await expect(canvas.getByRole("figure", { name: "7 comments" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
-		await expect(canvas.getByRole("row", { name: /3 4 7$/u })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: /3 4 7 0 0$/u })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -134,7 +136,7 @@ const empty = { ...activity, actionSeries: { days: [], weeks: [] } };
 export const Empty = meta.story({
 	args: { people: readyPeople(empty) },
 	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByText("None in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(0);
 	},
 });
@@ -163,8 +165,7 @@ export const RefreshFailed = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not refresh trends")).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName("3 reviews issued");
+		await expect(canvas.getByRole("figure", { name: "3 reviews issued" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(retryRefresh).toHaveBeenCalledOnce();
 	},
