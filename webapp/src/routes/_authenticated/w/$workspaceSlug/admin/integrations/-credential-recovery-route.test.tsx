@@ -1323,6 +1323,10 @@ const standupChannel: Wire<SlackMonitoredChannel> = {
 	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: "2026-10-01T09:00:00Z",
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: "2026-09-30T09:00:00Z",
 };
 const designChannel: Wire<SlackMonitoredChannel> = {

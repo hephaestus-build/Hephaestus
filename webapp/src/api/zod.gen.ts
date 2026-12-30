@@ -3285,6 +3285,13 @@ export const zMentoringPlanPreview = z.object({
 	timelines: z.array(zPlanPreviewTimeline),
 });
 
+/**
+ * The channels that get the notice about who can read them
+ */
+export const zPostSlackReadersNoticeRequest = z.object({
+	slackChannelIds: z.array(z.string().min(1).max(32)).min(1).max(1000),
+});
+
 export const zPracticeDefinitionField = z.enum([
 	"NAME",
 	"REVIEW_ON",
@@ -5915,6 +5922,20 @@ export const zSlackChannelConsentEvent = z.object({
 	toState: zSlackMonitoredChannelConsentState,
 });
 
+export const zSlackMonitoredChannelPauseReason = z.enum([
+	"ADMIN",
+	"ARCHIVED",
+	"APP_REMOVED",
+	"NOT_FOUND",
+]);
+
+export const zSlackMonitoredChannelReadersNotice = z.enum([
+	"NOT_POSTED",
+	"POSTING",
+	"POSTED",
+	"FAILED",
+]);
+
 /**
  * A person whose Slack messages Hephaestus does not read
  */
@@ -5934,6 +5955,13 @@ export const zSlackPersonalContext = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * The notice that tells a channel who can read it in Hephaestus
+ */
+export const zSlackReadersNotice = z.object({
+	paragraphs: z.array(z.string()),
 });
 
 /**
@@ -8462,10 +8490,14 @@ export const zScanReport = z.object({
  * An allow-listed Slack channel with its consent state
  */
 export const zSlackMonitoredChannel = z.object({
+	archived: z.boolean(),
 	consentAnnouncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	consentState: zSlackMonitoredChannelConsentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.string().regex(/^[1-9][0-9]*$/),
+	pauseReason: zSlackMonitoredChannelPauseReason.nullable(),
+	readersNotice: zSlackMonitoredChannelReadersNotice,
+	readersNoticeAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	reference: zProviderReference,
 	slackChannelId: z.string(),
 	slackTeamId: z.string(),
