@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.integrations.outline.identity.OutlineIdentityResolver;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,6 +72,8 @@ public class OutlineDocumentProjector implements DocumentProjection {
                                         .recentForReader(workspaceId, source, reader, Pageable.ofSize(16))
                                         .stream()))
                 .filter(doc -> !doc.isDeleted())
+                .sorted(Comparator.comparing(
+                        OutlineDocument::getOutlineUpdatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(16)
                 .filter(doc -> permission.permits(workspaceId, doc.getId()))
                 .map(doc -> project(doc, authorContext(doc, authors), collectionNames))

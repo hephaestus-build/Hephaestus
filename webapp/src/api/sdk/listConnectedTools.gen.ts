@@ -24,6 +24,6 @@ export const listConnectedTools = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/mentor/tools",
+		url: "/workspaces/{workspaceSlug}/connected-tools",
 		...options,
 	});

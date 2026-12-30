@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
@@ -34,16 +33,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubBranchRefDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -215,7 +211,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private GitHubGraphQlClientProvider clients;
     private ErasedCommitActors erased;
     private GitHubPullRequestCommitSyncService service;
-    private CommitAuthorEnrichmentService people;
     private CommitMetadataEnrichmentService metadata;
     private IdentityProvider provider;
     private Repository repository;
@@ -250,17 +245,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         var coordinator = context.getBean(GitHubGraphQlSyncCoordinator.class);
         var classifier = context.getBean(GitHubExceptionClassifier.class);
         service = service();
-        people = new CommitAuthorEnrichmentService(
-                commits,
-                contributors,
-                context.getBean(CommitIdentityResolutionRepository.class),
-                context.getBean(CommitAuthorResolver.class),
-                context.getBean(CommitErasure.class),
-                clients,
-                coordinator,
-                classifier,
-                context.getBean(GitHubUserProcessor.class),
-                sourceWrites);
         metadata = new CommitMetadataEnrichmentService(
                 commits, contributors, clients, coordinator, classifier, sourceWrites, erased);
     }
@@ -768,7 +752,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    /** The signature of GitHub names the login of the signer, and the sync does not even ask for it. */
+    /** The signature of a commit names the login of the signer. */
     @Test
     void shouldNotAskGitHubWhoSignedACommit() {
         lists(pullRequest(1, Issue.State.CLOSED, NOW), commit("a"));
@@ -777,7 +761,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(document).doesNotContain("sign");
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
 
-        assertThat(document).contains("signature").doesNotContain("signer");
+        assertThat(document).doesNotContain("sign");
     }
 
     /** A commit of the list holds before any enrichment what a commit of the clone holds after it. */
@@ -817,7 +801,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     /** What the sync runs after the lists. */
     private void enrich() {
-        people.enrichCommitAuthors(repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()));
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
     }
 
@@ -1152,7 +1135,6 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     private void whole(ObjectNode node, OnGitHub commit) {
         facts(node, commit);
         node.put("messageHeadline", "Headline").put("messageBody", "Body").put("additions", 7);
-        node.putObject("signature").put("isValid", true).put("state", "VALID");
         node.putObject("parents").put("totalCount", 0).putArray("nodes");
         ObjectNode authors = node.putObject("authors").put("totalCount", commit.coAuthor() == null ? 1 : 2);
         authors.putObject("pageInfo").put("hasNextPage", false);

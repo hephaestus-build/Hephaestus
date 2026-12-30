@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -20,18 +19,15 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Data;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failed;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failure;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Wait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
@@ -44,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -53,11 +48,11 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
@@ -65,14 +60,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.ClientResponseField;
-import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.graphql.client.HttpGraphQlClient;
-import reactor.core.publisher.Mono;
 
 /**
  * The centre of gravity here is {@link FailsClosed}. A phantom row is a visible, self-correcting
@@ -100,18 +89,6 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private RepositoryRepository repositoryRepository;
 
     @Mock
-    private GitHubGraphQlClientProvider graphQlClientProvider;
-
-    @Mock
-    private GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-
-    @Mock
-    private HttpGraphQlClient client;
-
-    @Mock
-    private GraphQlClient.RequestSpec requestSpec;
-
-    @Mock
     private SyncExecutionHandle handle;
 
     @Mock
@@ -119,8 +96,11 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     private GitHubDeletionSweepService service;
 
-    /** Responses handed to the client in order, so a multi-page listing can be scripted. */
-    private final Deque<Mono<ClientGraphQlResponse>> scriptedResponses = new ArrayDeque<>();
+    /** The answers of GitHub in order, so a multi-page listing can be scripted. */
+    private final Deque<Supplier<GitHubContent.Answer>> scriptedResponses = new ArrayDeque<>();
+
+    /** The documents asked for, one for each request. */
+    private final List<String> asked = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -129,34 +109,19 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         // Default: GitHub names no missing issue as deleted, so it only gets a mark.
         lenient().when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(true));
         service = service();
-
-        lenient()
-                .when(graphQlClientProvider.forConnection(eq(SCOPE_ID), any(), any()))
-                .thenReturn(client);
-        lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
-        lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-        lenient()
-                .when(requestSpec.execute())
-                .thenAnswer(invocation -> scriptedResponses.isEmpty() ? Mono.empty() : scriptedResponses.poll());
     }
 
     private GitHubDeletionSweepService service() {
-        GitHubSyncProperties syncProperties = new GitHubSyncProperties(
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofSeconds(120),
-                Duration.ZERO,
-                Duration.ofMinutes(5),
-                10);
         return new GitHubDeletionSweepService(
                 issueRepository,
                 deletedIssues,
                 repositoryRepository,
-                graphQlClientProvider,
-                graphQlSyncHelper,
-                syncProperties,
                 syncTargets,
                 SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                GitHubRepositoryPagesFixture.reads((source, document, arguments, waiter) -> {
+                    asked.add(document);
+                    return Objects.requireNonNull(scriptedResponses.poll()).get();
+                }),
                 meters);
     }
 
@@ -169,79 +134,48 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         return repository;
     }
 
-    /** A valid response whose issues connection carries the given numbers. */
-    private static ClientGraphQlResponse issuePage(List<Integer> numbers, boolean hasNextPage, int totalCount) {
-        return issuePage(numbers, pageInfo(hasNextPage), totalCount);
+    private static Data issuePage(List<Integer> numbers, boolean hasNextPage, int totalCount) {
+        return page("issues", numbers, hasNextPage ? "cursor" : null, hasNextPage, totalCount);
     }
 
-    /** A valid issues response with an explicitly-built {@code pageInfo}, for malformed-paging cases. */
-    private static ClientGraphQlResponse issuePage(List<Integer> numbers, GHPageInfo pageInfo, int totalCount) {
-        GHIssueConnection connection = new GHIssueConnection();
-        connection.setNodes(numbers.stream()
-                .map(number -> {
-                    GHIssue issue = new GHIssue();
-                    issue.setNumber(number);
-                    return issue;
-                })
-                .toList());
-        connection.setPageInfo(pageInfo);
-        connection.setTotalCount(totalCount);
-        return validResponse("repository.issues", connection);
+    private static Data pullRequestPage(List<Integer> numbers, boolean hasNextPage, int totalCount) {
+        return page("pullRequests", numbers, hasNextPage ? "cursor" : null, hasNextPage, totalCount);
     }
 
-    private static ClientGraphQlResponse pullRequestPage(List<Integer> numbers, boolean hasNextPage, int totalCount) {
-        GHPullRequestConnection connection = new GHPullRequestConnection();
-        connection.setNodes(numbers.stream()
-                .map(number -> {
-                    GHPullRequest pullRequest = new GHPullRequest();
-                    pullRequest.setNumber(number);
-                    return pullRequest;
-                })
-                .toList());
-        connection.setPageInfo(pageInfo(hasNextPage));
-        connection.setTotalCount(totalCount);
-        return validResponse("repository.pullRequests", connection);
+    private static Data page(
+            String field, List<Integer> numbers, @Nullable String cursor, boolean hasNextPage, int totalCount) {
+        String nodes = numbers.stream()
+                .map(number -> "{\"number\":%d,\"fullDatabaseId\":\"%d\"}".formatted(number, 9_000 + number))
+                .collect(Collectors.joining(","));
+        return new Data(
+                """
+                {"repository":{"databaseId":%d,"%s":{"nodes":[%s],"totalCount":%d,"pageInfo":{"hasNextPage":%b,"endCursor":%s}}}}
+                """.formatted(
+                                NATIVE_ID,
+                                field,
+                                nodes,
+                                totalCount,
+                                hasNextPage,
+                                cursor == null ? "null" : "\"" + cursor + "\""),
+                List.of());
     }
 
-    private static ClientGraphQlResponse validResponse(String fieldPath, Object entity) {
-        ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
-        ClientResponseField field = mock(ClientResponseField.class);
-        lenient().when(response.isValid()).thenReturn(true);
-        lenient().when(response.field(fieldPath)).thenReturn(field);
-        lenient().when(field.toEntity(ArgumentMatchers.<Class<Object>>any())).thenReturn(entity);
-        return answeredBy(response, NATIVE_ID);
+    private static Data answeredBy(Data page, @Nullable Long databaseId) {
+        return new Data(page.text().replace("\"databaseId\":" + NATIVE_ID, "\"databaseId\":" + databaseId), List.of());
     }
 
-    private static ClientGraphQlResponse answeredBy(ClientGraphQlResponse response, @Nullable Long databaseId) {
-        ClientResponseField field = mock(ClientResponseField.class);
-        lenient().when(field.getValue()).thenReturn(databaseId);
-        lenient().when(response.field("repository.databaseId")).thenReturn(field);
-        return response;
-    }
-
-    /**
-     * Stubs a repository-level feature flag onto an already-built page mock.
-     *
-     * <p>Left unstubbed by {@link #validResponse}, the flag reads as {@code null} — "unknown" — which is
-     * what an unselected or restricted field looks like and which the sweep deliberately does not treat
-     * as evidence. Tests that care about the flag say so explicitly.
-     */
-    private static ClientGraphQlResponse withFlag(ClientGraphQlResponse response, String path, Boolean value) {
-        ClientResponseField field = mock(ClientResponseField.class);
-        lenient().when(field.getValue()).thenReturn(value);
-        lenient().when(response.field(path)).thenReturn(field);
-        return response;
-    }
-
-    private static ClientGraphQlResponse issuePage(
-            List<Integer> numbers, boolean hasNextPage, int totalCount, Boolean hasIssuesEnabled) {
-        return withFlag(issuePage(numbers, hasNextPage, totalCount), "repository.hasIssuesEnabled", hasIssuesEnabled);
+    /** Without this flag the answer does not say if the feature is on, and the sweep takes that as no evidence. */
+    private static Data issuePage(List<Integer> numbers, boolean hasNextPage, int totalCount, boolean issuesEnabled) {
+        String text = issuePage(numbers, hasNextPage, totalCount).text();
+        return new Data(
+                text.replace("{\"repository\":{", "{\"repository\":{\"hasIssuesEnabled\":" + issuesEnabled + ","),
+                List.of());
     }
 
     /** Both entity classes report an empty, provably-complete upstream — the inert default. */
     private void scriptEmptyUpstream() {
-        scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
-        scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+        scriptedResponses.add(() -> issuePage(List.of(), false, 0));
+        scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
     }
 
     private void stubLocalNumbers(List<Integer> issues, List<Integer> pullRequests) {
@@ -293,60 +227,22 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                     numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
                     return numbers.size();
                 });
-        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
-        lenient()
-                .when(graphQlSyncHelper.classifyGraphQlErrors(any()))
-                .thenReturn(ClassificationResult.rateLimited(Duration.ofMinutes(30), "rate limited"));
-        Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
-        Mono<ClientGraphQlResponse> second = switch (answer) {
-            case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
-            case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.error(new TimeoutException("GitHub did not answer in time"));
-            case LIMITED -> Mono.just(refused);
+        GitHubContent.Answer second = switch (answer) {
+            case COMPLETE -> issuePage(List.of(3), false, 2);
+            case INCOMPLETE -> issuePage(List.of(), false, 2);
+            case SLOW -> new Failed(Failure.RETRYABLE);
+            case LIMITED -> new Failed(new Wait(Instant.now().plus(Duration.ofMinutes(30))));
         };
-        Mono<ClientGraphQlResponse> pullRequests = Mono.just(pullRequestPage(List.of(), false, 0));
-        // Each query has its own answers, so a repeated issue page never reads the pull requests.
-        AtomicInteger calls = new AtomicInteger();
-        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second);
-        var pullRequestRequest = answering(() -> pullRequests);
-        lenient().when(client.documentName("GetRepositoryIssueNumbers")).thenReturn(issueRequest);
-        lenient().when(client.documentName("GetRepositoryPullRequestNumbers")).thenReturn(pullRequestRequest);
+        scriptedResponses.add(() -> issuePage(List.of(1), true, 2));
+        scriptedResponses.add(() -> second);
+        scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
         service.sweepRepository(SCOPE_ID, repository(), handle);
         return removed;
-    }
-
-    private static GraphQlClient.RequestSpec answering(Supplier<Mono<ClientGraphQlResponse>> response) {
-        GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
-        lenient().when(request.variable(anyString(), any())).thenReturn(request);
-        lenient().when(request.execute()).thenAnswer(call -> response.get());
-        return request;
     }
 
     /** The sweep hid these items before, and nobody edits them, so no other sync stores them again. */
     @Nested
     class ShowsWhatUpstreamListsAgain {
-
-        private ClientGraphQlResponse issues(int totalCount) {
-            GHIssue issue = new GHIssue();
-            issue.setNumber(2);
-            issue.setFullDatabaseId(BigInteger.valueOf(9_002));
-            GHIssueConnection connection = new GHIssueConnection();
-            connection.setNodes(List.of(issue));
-            connection.setPageInfo(pageInfo(false));
-            connection.setTotalCount(totalCount);
-            return validResponse("repository.issues", connection);
-        }
-
-        private ClientGraphQlResponse pullRequests() {
-            GHPullRequest pullRequest = new GHPullRequest();
-            pullRequest.setNumber(3);
-            pullRequest.setFullDatabaseId(BigInteger.valueOf(9_003));
-            GHPullRequestConnection connection = new GHPullRequestConnection();
-            connection.setNodes(List.of(pullRequest));
-            connection.setPageInfo(pageInfo(false));
-            connection.setTotalCount(1);
-            return validResponse("repository.pullRequests", connection);
-        }
 
         private void stubHidden() {
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(hidden(2, 9));
@@ -355,8 +251,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldShowTheHiddenItemsWhoseIdsACompleteListNames() {
-            scriptedResponses.add(Mono.just(issues(1)));
-            scriptedResponses.add(Mono.just(pullRequests()));
+            scriptedResponses.add(() -> issuePage(List.of(2), false, 1));
+            scriptedResponses.add(() -> pullRequestPage(List.of(3), false, 1));
             stubHidden();
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -369,12 +265,11 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldShowOnlyWhatWasHiddenBeforeTheListBegan() {
             AtomicReference<Instant> asked = new AtomicReference<>();
-            var issues = issues(1);
-            scriptedResponses.add(Mono.fromSupplier(() -> {
+            scriptedResponses.add(() -> {
                 asked.set(Instant.now());
-                return issues;
-            }));
-            scriptedResponses.add(Mono.just(pullRequests()));
+                return issuePage(List.of(2), false, 1);
+            });
+            scriptedResponses.add(() -> pullRequestPage(List.of(3), false, 1));
             stubHidden();
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -386,8 +281,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldShowNothingWhenTheListIsIncomplete() {
-            scriptedResponses.add(Mono.just(issues(2)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(2), false, 2));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubHidden();
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -402,8 +297,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldMarkOnlyTheMissingIssuesThatWereNotErased() {
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1), false, 1));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
             when(deletedIssues.erase(any(), any(), eq(Set.of(1)), any()))
                     .thenReturn(DeletedIssuesFixture.found(true, 2));
@@ -434,8 +329,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldAskForNoIssueWhenTheListIsShort() {
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1), false, 900));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2), List.of());
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -445,8 +340,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldReportASkippedPartWhenGitHubDidNotAnswer() {
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1), false, 1));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2), List.of());
             when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(false));
 
@@ -462,8 +357,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldTombstoneIssuePresentLocallyButAbsentUpstream() {
             // Upstream has #1 and #3; the mirror also thinks it has #2, which was deleted upstream and
             // — absent a redelivered webhook — would otherwise live forever.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1, 3), false, 2));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
             when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
@@ -482,8 +377,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldTombstonePullRequestPresentLocallyButAbsentUpstream() {
             // GitHub emits no pull_request.deleted event at all, so this sweep is the only thing that
             // will ever notice a vanished pull request.
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(10), false, 1)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0));
+            scriptedResponses.add(() -> pullRequestPage(List.of(10), false, 1));
             stubLocalNumbers(List.of(), List.of(10, 11));
             when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
@@ -499,8 +394,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldTombstoneNothingWhenMirrorAgreesWithUpstream() {
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 2), false, 2)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1, 2), false, 2));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -513,9 +408,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldAssembleTheUpstreamSetAcrossPagesBeforeDiffing() {
             // Pagination is where a naive sweep goes wrong: page one alone says #3 does not exist.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 2), true, 3)));
-            scriptedResponses.add(Mono.just(issuePage(List.of(3), false, 3)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1, 2), true, 3));
+            scriptedResponses.add(() -> issuePage(List.of(3), false, 3));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -542,11 +437,11 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             List<Integer> mirror = new ArrayList<>(List.of(1, 3));
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
             lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
-            scriptedResponses.add(Mono.fromSupplier(() -> {
+            scriptedResponses.add(() -> {
                 mirror.add(4); // the webhook insert, landing mid-listing
                 return issuePage(List.of(1, 3), false, 2);
-            }));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            });
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
@@ -562,11 +457,11 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             List<Integer> mirror = new ArrayList<>(List.of(1, 2, 3));
             lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
             lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
-            scriptedResponses.add(Mono.fromSupplier(() -> {
+            scriptedResponses.add(() -> {
                 mirror.add(4);
                 return issuePage(List.of(1, 3), false, 2);
-            }));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            });
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
 
@@ -592,9 +487,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldDeleteNothingWhenPaginationAbortsMidListing() {
             // Page one arrives and says there is more; page two never does. The accumulator holds a
             // real-looking {1,2} — acting on it would tombstone every issue from #3 up.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 2), true, 4000)));
-            scriptedResponses.add(Mono.error(new IllegalStateException("connection reset")));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1, 2), true, 4000));
+            scriptedResponses.add(() -> new Failed(Failure.UNAVAILABLE));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3, 4), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -609,8 +504,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The single most dangerous shape: pagination claims it finished (hasNextPage=false) but
             // handed over fewer nodes than the server's own totalCount. Indistinguishable from a small
             // repository except for this cross-check.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1), false, 900));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -621,13 +516,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldDeleteNothingWhenTheResponseCarriesGraphQlErrors() {
-            ClientGraphQlResponse invalid = mock(ClientGraphQlResponse.class);
-            when(invalid.isValid()).thenReturn(false);
-            scriptedResponses.add(Mono.just(invalid));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> new Failed(Failure.CLIENT_ERROR));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            // No classification and no retry advice — the coordinator says abort.
-            when(graphQlSyncHelper.classifyGraphQlErrors(any())).thenReturn(null);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
@@ -637,14 +528,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldDeleteNothingWhenRateLimitedAndTheCoordinatorRefusesToRetry() {
-            ClientGraphQlResponse invalid = mock(ClientGraphQlResponse.class);
-            when(invalid.isValid()).thenReturn(false);
-            scriptedResponses.add(Mono.just(invalid));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> new Failed(new Wait(Instant.now().plus(Duration.ofMinutes(30)))));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(graphQlSyncHelper.classifyGraphQlErrors(any()))
-                    .thenReturn(ClassificationResult.rateLimited(Duration.ofMinutes(30), "rate limited"));
-            when(graphQlSyncHelper.handleGraphQlClassification(any())).thenReturn(false);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
@@ -656,8 +542,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldDeleteNothingWhenUpstreamClaimsMorePagesButHandsBackNoCursor() {
             // hasNextPage=true with a null endCursor: there is more and we have no way to ask for it.
             // The page itself is perfectly valid, so only the cursor check catches this.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), pageInfo(null, true), 50)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> page("issues", List.of(1), null, true, 50));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -670,8 +556,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldStillSweepPullRequestsWhenOnlyTheIssueListingIsIncomplete() {
             // The two connections fail independently. One being unverifiable must not indefinitely
             // suppress the other, or a single flaky listing freezes drift repair for the repository.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(10), false, 1)));
+            scriptedResponses.add(() -> issuePage(List.of(1), false, 900));
+            scriptedResponses.add(() -> pullRequestPage(List.of(10), false, 1));
             stubLocalNumbers(List.of(1, 2), List.of(10, 11));
             when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
@@ -713,8 +599,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The isolating case for the flag guard: the mirror is empty, so the emptiness guard cannot
             // fire and the ONLY thing that can mark this degraded is reading hasIssuesEnabled. Without the
             // flag, a repository with Issues switched off reads as a clean, complete, empty no-op.
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, false)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0, false));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -732,13 +618,13 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             appender.start();
             logger.addAppender(appender);
             try {
-                scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, false)));
-                scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+                scriptedResponses.add(() -> issuePage(List.of(), false, 0, false));
+                scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
                 stubLocalNumbers(List.of(), List.of());
                 service.sweepRepository(SCOPE_ID, repository(), handle);
 
-                scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, true)));
-                scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+                scriptedResponses.add(() -> issuePage(List.of(), false, 0, true));
+                scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
                 stubLocalNumbers(List.of(1, 2, 3), List.of());
                 service.sweepRepository(SCOPE_ID, repository(), handle);
             } finally {
@@ -772,8 +658,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldTombstoneNothingWhenIssuesAreDisabledUpstreamButTheMirrorHasLiveIssues() {
             // The consequential case: switching Issues off hides them. It does not delete them, and
             // switching the feature back on returns every one.
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, false)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0, false));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -790,8 +676,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The flag says Issues are ON, so the flag guard is deliberately inert and only the emptiness
             // guard can save these three issues. "Every issue in the repository was deleted since the last
             // sync" is a far worse bet than "this listing is wrong".
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, true)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0, true));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -805,8 +691,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldDeleteNothingWhenUpstreamPullRequestsAreEmptyButTheMirrorStillHasLiveOnes() {
             // Pull requests have no toggle to interrogate, so the emptiness guard is the only cover this
             // entity class gets — and it is the class GitHub emits no deletion event for at all.
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, true)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0, true));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(), List.of(10, 11));
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -820,8 +706,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldStayACleanNoOpWhenUpstreamAndMirrorAreBothEmpty() {
             // The guard must not turn every genuinely empty repository into a permanent warning: with
             // nothing local at risk there is nothing to protect, so this stays a non-degraded no-op.
-            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0, true)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(), false, 0, true));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -835,8 +721,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldStillTombstoneAGenuinelyAbsentIssueWhenUpstreamIsNotEmpty() {
             // The guards are scoped to the empty listing and nothing else — an ordinary sweep with a
             // non-empty, feature-enabled upstream must still retire the row that upstream really lost.
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2, true)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1, 3), false, 2, true));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
             when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
@@ -863,26 +749,23 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
             verifyNothingTombstoned();
-            verify(client, never()).documentName(anyString());
+            assertThat(asked).isEmpty();
         }
 
         @Test
         void shouldDeleteNothingWhenCancelledMidListing() {
-            // Cancel AFTER page one of a two-page listing, so the accumulator genuinely holds a partial
-            // set {1,2} — the dangerous case. The cancellation flag is polled at: sweepRepository entry
-            // (false), the entity loop for ISSUE (false), the listing's while-loop before page one
-            // (false → page one IS fetched), then the while-loop before page two (true → abort with a
-            // populated accumulator). A cancel here must tombstone nothing rather than act on {1,2}.
-            when(handle.isCancellationRequested()).thenReturn(false, false, false, true);
-            scriptedResponses.add(Mono.just(issuePage(List.of(1, 2), true, 4)));
-            scriptedResponses.add(Mono.just(issuePage(List.of(3, 4), false, 4)));
+            // The flag is polled at the entry, before the issues and after each page. The cancel comes after page one
+            // of two, so the set {1,2} is a part of the list, and acting on it would hide the rest.
+            when(handle.isCancellationRequested()).thenReturn(false, false, true);
+            scriptedResponses.add(() -> issuePage(List.of(1, 2), true, 4));
+            scriptedResponses.add(() -> issuePage(List.of(3, 4), false, 4));
             stubLocalNumbers(List.of(1, 2, 3, 4, 5), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
             // Exactly one page was fetched before the cancel — proof the accumulator was mid-listing,
             // not empty as it would be for a cancel-before-page-one.
-            verify(requestSpec, times(1)).execute();
+            assertThat(asked).hasSize(1);
             verifyNothingTombstoned();
             assertThat(outcome.total()).isZero();
         }
@@ -911,8 +794,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldDeleteNothingWhenTheNameBelongsToAnotherRepository() {
-            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(1), false, 1), 9999L)));
-            scriptedResponses.add(Mono.just(answeredBy(pullRequestPage(List.of(2), false, 1), 9999L)));
+            scriptedResponses.add(() -> answeredBy(issuePage(List.of(1), false, 1), 9999L));
+            scriptedResponses.add(() -> answeredBy(pullRequestPage(List.of(2), false, 1), 9999L));
             stubLocalNumbers(List.of(1, 40), List.of(2, 41));
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -923,9 +806,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldDeleteNothingWhenTheNamePassesOnBetweenTwoPages() {
-            scriptedResponses.add(Mono.just(issuePage(List.of(1), true, 2)));
-            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(2), false, 2), 9999L)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> issuePage(List.of(1), true, 2));
+            scriptedResponses.add(() -> answeredBy(issuePage(List.of(2), false, 2), 9999L));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 2, 40), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -936,8 +819,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
         @Test
         void shouldDeleteNothingWhenTheAnswerDoesNotSayWhichRepositoryItIs() {
-            scriptedResponses.add(Mono.just(answeredBy(issuePage(List.of(1), false, 1), null)));
-            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            scriptedResponses.add(() -> answeredBy(issuePage(List.of(1), false, 1), null));
+            scriptedResponses.add(() -> pullRequestPage(List.of(), false, 0));
             stubLocalNumbers(List.of(1, 40), List.of());
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -958,7 +841,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
 
-            verify(requestSpec, never()).execute();
+            assertThat(asked).isEmpty();
             verifyNothingTombstoned();
             assertThat(outcome.skipped()).isTrue();
         }
@@ -999,7 +882,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
 
-            verify(client, never()).documentName(anyString());
+            assertThat(asked).isEmpty();
             verifyNothingTombstoned();
             assertThat(outcome.skipped()).isFalse();
         }
@@ -1025,20 +908,6 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .toList();
         when(syncTargets.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(targets);
-    }
-
-    private static GHPageInfo pageInfo(@Nullable String endCursor, boolean hasNextPage) {
-        GHPageInfo pageInfo = new GHPageInfo();
-        pageInfo.setHasNextPage(hasNextPage);
-        if (endCursor != null) pageInfo.setEndCursor(endCursor);
-        return pageInfo;
-    }
-
-    private static GHPageInfo pageInfo(boolean hasNextPage) {
-        GHPageInfo pageInfo = new GHPageInfo();
-        pageInfo.setHasNextPage(hasNextPage);
-        if (hasNextPage) pageInfo.setEndCursor("cursor");
-        return pageInfo;
     }
 
     @Test

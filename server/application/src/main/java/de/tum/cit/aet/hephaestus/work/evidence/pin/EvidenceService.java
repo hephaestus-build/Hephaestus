@@ -39,9 +39,9 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
     private final PersonDataCopyFence fence;
     private final Clock clock;
     /** Answers from an immutable commit. Each use passes the access checks before and after, as every other read. */
-    private final Cache<List<Object>, JsonNode> repositoryReads = Caffeine.newBuilder()
+    private final Cache<PinnedRead.Asked, JsonNode> repositoryReads = Caffeine.newBuilder()
             .maximumWeight(64L * 1024 * 1024)
-            .weigher((List<Object> key, JsonNode value) -> 1024
+            .weigher((PinnedRead.Asked key, JsonNode value) -> 1024
                     + value.path("pages")
                             .valueStream()
                             .mapToInt(page -> 2 * page.path("text").asString("").length())
@@ -432,6 +432,7 @@ class EvidenceService implements PinnedEvidence, CaseEvidence {
                 pin,
                 binding,
                 snapshot,
+                access.workspaceId(),
                 tree -> operations()
                         .files(access.authority(), EvidenceQuery.text(pin, "work"), snapshot.revision(), tree)
                         .orElseThrow(SecurityException::new),

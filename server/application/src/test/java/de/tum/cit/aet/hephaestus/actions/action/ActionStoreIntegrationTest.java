@@ -72,6 +72,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
+    private ActionAttempts attempts;
+
+    @Autowired
     private ActionRevisions revisions;
 
     @Autowired
@@ -508,9 +511,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheLastAttemptWithoutWhatWasWithheldOrHeldByARestore() {
         settledEmail(new ActionResult.Done("ref"));
-        assertThat(actions.lastAttempt(EmailAdapter.KIND))
-                .map(LastAttempt::state)
-                .contains(ActionState.DONE);
+        assertThat(attempts.last(EmailAdapter.KIND)).map(LastAttempt::state).contains(ActionState.DONE);
 
         settledEmail(new ActionResult.Cancelled(ActionStopReason.EXPIRED));
         settledEmail(new ActionResult.Cancelled(ActionStopReason.SILENCED));
@@ -519,18 +520,18 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(context.getBean(RestoreCheckStore.class).suppress(stopped, ActionStoreIntegrationTest::ignore))
                 .isPresent();
         assertThat(row(stopped)).containsEntry("stop_reason", "RESTORE_UNPROVEN");
-        assertThat(actions.lastAttempt(EmailAdapter.KIND))
+        assertThat(attempts.last(EmailAdapter.KIND))
                 .as("none of these reached the provider")
                 .map(LastAttempt::state)
                 .contains(ActionState.DONE);
 
         UUID waiting = settledEmail(new ActionResult.Retry(Duration.ofHours(1)));
-        var failed = actions.lastAttempt(EmailAdapter.KIND).orElseThrow();
+        var failed = attempts.last(EmailAdapter.KIND).orElseThrow();
         assertThat(failed.state()).isEqualTo(ActionState.ADMITTED);
         assertThat(failed.waitingForRetry()).isPositive();
         try {
             holdForRestore(waiting);
-            var held = actions.lastAttempt(EmailAdapter.KIND).orElseThrow();
+            var held = attempts.last(EmailAdapter.KIND).orElseThrow();
             assertThat(held.state()).isEqualTo(ActionState.DONE);
             assertThat(held.waitingForRetry()).isEqualTo(failed.waitingForRetry() - 1);
         } finally {
@@ -549,9 +550,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var again = claimOwn(List.of(failed)).getFirst();
         store.settle(again, new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
 
-        assertThat(actions.lastAttempt(EmailAdapter.KIND))
-                .map(LastAttempt::state)
-                .contains(ActionState.CANCELLED);
+        assertThat(attempts.last(EmailAdapter.KIND)).map(LastAttempt::state).contains(ActionState.CANCELLED);
     }
 
     private void holdForRestore(UUID id) {

@@ -172,7 +172,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         stubLiveCollections(
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
 
-        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, COLLECTION_ID);
+        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, CONNECTION_ID, COLLECTION_ID);
 
         assertThat(outcome.created()).isTrue();
         assertThat(outcome.collection().collectionId()).isEqualTo(COLLECTION_ID);
@@ -206,7 +206,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                             COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
                 });
 
-        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
+                .isInstanceOf(ConnectionEndedException.class);
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncRuns);
     }
@@ -220,7 +221,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                         WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(5L);
 
-        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, COLLECTION_ID);
+        OutlineCollectionAdminService.RegistrationOutcome outcome = service.register(WS, CONNECTION_ID, COLLECTION_ID);
 
         assertThat(outcome.created()).isFalse();
         assertThat(outcome.collection().documentCount()).isEqualTo(5L);
@@ -237,7 +238,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         stubLiveCollections(OutlineClientModels.collection("other-id", "Other", null, null, null, null));
 
-        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID))
+        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
                 .isInstanceOf(UnknownOutlineCollectionException.class);
         verify(collectionRepository, never()).save(any());
         verifyNoInteractions(syncRuns);
@@ -254,7 +255,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         stubLiveCollections(
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, overLongDescription));
 
-        service.register(WS, COLLECTION_ID);
+        service.register(WS, CONNECTION_ID, COLLECTION_ID);
 
         ArgumentCaptor<OutlineCollection> saved = ArgumentCaptor.forClass(OutlineCollection.class);
         verify(collectionRepository).save(saved.capture());
@@ -267,7 +268,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         OutlineCollectionAdminService service = service();
         workspaces.disconnect(WS);
 
-        assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> service.register(WS, CONNECTION_ID, COLLECTION_ID))
+                .isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
@@ -277,7 +279,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                         WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
 
-        OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
+        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -298,7 +300,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 .when(syncRuns)
                 .sourceAdded(SOURCE);
 
-        OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.ENABLED);
+        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.ENABLED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
@@ -312,7 +314,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                         WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
 
-        OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
+        OutlineCollectionDTO dto = service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         verify(collectionRepository, never()).save(any());
@@ -331,7 +333,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                         WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(row));
 
-        assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, target))
+        assertThatThrownBy(() -> service.updateState(WS, CONNECTION_ID, COLLECTION_ID, target))
                 .isInstanceOf(UnknownOutlineCollectionException.class);
 
         assertThat(row.getState()).isEqualTo(MirrorState.DELETED);
@@ -345,7 +347,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                         WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED))
+        assertThatThrownBy(() -> service.updateState(WS, CONNECTION_ID, COLLECTION_ID, MirrorState.PAUSED))
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
@@ -357,7 +359,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(7L));
         when(collectionRepository.findById(7L)).thenReturn(Optional.of(row));
 
-        service.delete(WS, COLLECTION_ID);
+        service.delete(WS, CONNECTION_ID, COLLECTION_ID);
 
         verify(documentErasure).eraseCollection(WS, CONNECTION_ID, COLLECTION_ID);
         verify(collectionRepository).delete(row);
@@ -384,7 +386,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null),
                 OutlineClientModels.collection("col-2", "Archive", "col2", null, null, null));
 
-        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS);
+        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS, CONNECTION_ID);
 
         assertThat(candidates).hasSize(2);
         // Sorted by name: Archive before Design.
@@ -400,7 +402,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WS)).thenReturn(List.of());
         stubCandidateCollections(OutlineClientModels.collection(COLLECTION_ID, "Design", null, null, null, null));
 
-        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS);
+        List<OutlineCollectionCandidateDTO> candidates = service.listCandidates(WS, CONNECTION_ID);
 
         assertThat(candidates).hasSize(1);
         // The interactive proxy must request exactly the 5-page budget (500 collections), never the

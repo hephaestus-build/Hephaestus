@@ -80,9 +80,13 @@ only when all three conditions hold.
 
 `problem`, `sighting` and `evidence` are the one exception, because they are parts of `result`.
 They contain words, and a quote can name its writers.
-Each reader joins them with `result`, which has no owner policy: it is on the list of older tables.
+`result` has no owner policy: it is on the list of older tables.
 Under the strict policy, a reader without a bound workspace would see a result without its problems and quotes.
 That result would look like one without a problem.
+
+So the policy alone does not separate workspaces here.
+An ordinary read of these tables names the workspace, also when it does not join `result`.
+A personal export or an erasure can cross workspaces, and selects by the person.
 
 The erasure of a person ends their quotes in every workspace while the account is bound.
 When `result` gets its strict policy, these three tables get it in the same change.

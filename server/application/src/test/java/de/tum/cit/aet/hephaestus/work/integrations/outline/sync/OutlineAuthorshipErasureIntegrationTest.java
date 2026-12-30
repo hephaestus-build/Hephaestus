@@ -247,7 +247,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         Instant archivedAt = Instant.now();
 
         mirror.updateDocument(
-                outlineAccess.access(workspace.getId()).orElseThrow(),
+                outlineAccess.access(workspace.getId(), connection.getId()).orElseThrow(),
                 written.getDocumentId(),
                 null,
                 doc -> {
@@ -310,7 +310,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
             List<String> collaborators) {
         String documentId = UUID.randomUUID().toString();
         mirror.upsertDocument(
-                outlineAccess.access(workspace.getId()).orElseThrow(),
+                outlineAccess.access(workspace.getId(), connection.getId()).orElseThrow(),
                 documentId,
                 Instant.now(),
                 doc -> {

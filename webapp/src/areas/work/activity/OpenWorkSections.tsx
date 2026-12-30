@@ -1,8 +1,6 @@
 import { cn } from "cn";
 import { CircleCheckIcon } from "lucide-react";
 import { ItemGroup } from "@/components/ui/item";
-import { LoadingRegion } from "@/components/ui/loading-region";
-import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { ItemLinks } from "@/integrations/define-integration";
@@ -13,7 +11,6 @@ import { Section, sectionTitleVariants } from "@/components/patterns/page/Sectio
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { Skeleton } from "@/components/ui/skeleton";
 import { providerGrammar } from "@/integrations/items/grammar";
 import { ItemScope, ItemReference } from "@/integrations/items/ItemReference";
 import { groupCount } from "@/integrations/items/phrasing";
@@ -35,6 +32,7 @@ import {
 	type OpenWorkGroup,
 	type OpenWorkSource,
 } from "./open-work-groups";
+import { NeedsYouLoading, OpenWorkLoading } from "./OpenWorkLoading";
 import { WorkItemRow } from "./WorkItemRow";
 
 /** One person's open work, with the viewer ID that identifies their own reviews. */
@@ -59,7 +57,7 @@ const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].c
 const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
 const grammar = providerGrammar({ kinds: [] });
 
-interface NeedsYouProps extends Pick<ItemLinks, "itemLink"> {
+export interface NeedsYouProps extends Pick<ItemLinks, "itemLink"> {
 	state: OpenWorkState;
 	groups?: GroupState<Pick<OwnActivitySource, "source" | "openWork">>;
 }
@@ -124,14 +122,13 @@ function needsAttention(openWork: OpenWork) {
 
 export function NeedsYou({ state, groups, itemLink }: NeedsYouProps) {
 	const read = groups ?? state;
-	if (read.status !== "ready") {
+	if (read.status === "loading") {
+		return <NeedsYouLoading />;
+	}
+	if (read.status === "error") {
 		return (
 			<Section size="lg" title="Needs your attention">
-				{read.status === "error" ? (
-					<QueryErrorAlert title="We could not load open work" {...read} />
-				) : (
-					<GroupSkeleton rows={2} />
-				)}
+				<QueryErrorAlert title="We could not load open work" {...read} />
 			</Section>
 		);
 	}
@@ -190,61 +187,49 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 			</Section>
 		);
 	}
-	const ready =
-		state.status === "ready" ? { ...state, groups: groupOpenWork(state.openWork) } : undefined;
+	if (state.status === "loading") {
+		return <OpenWorkLoading />;
+	}
+	const { openWork } = state;
+	const groups = groupOpenWork(openWork);
 	return (
 		<ItemScope
-			items={
-				ready
-					? [...Object.values(ready.groups).flat(), ...ready.openWork.issues.content].map(
-							(work) => work.reference,
-						)
-					: []
-			}
+			items={[...Object.values(groups).flat(), ...openWork.issues.content].map(
+				(work) => work.reference,
+			)}
 		>
 			<Section size="lg" title="Needs your attention">
-				{ready ? (
-					<div className="space-y-4">
-						<GroupLists groups={COUNTED} items={ready.groups} reviewNow={reviewNow} />
-						{COUNTED.every((group) => ready.groups[group].length === 0) && (
-							<div className="space-y-1 text-sm text-muted-foreground">
-								<p className="flex items-center gap-2">
-									<CircleCheckIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success)} />
-									Nothing needs your attention
-								</p>
-								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
-								<p>Hephaestus checks which work you can access before showing it here.</p>
-							</div>
-						)}
-						<WaitingOnOthers items={ready.groups} reviewNow={reviewNow} />
-						<Truncation
-							lists={[
-								{ list: ready.openWork.reviewRequests, of: "your review requests" },
-								{ list: ready.openWork.teamReviewRequests, of: "your shared review requests" },
-								{
-									list: ready.openWork.pullRequests,
-									of: "your open work",
-								},
-							]}
-						/>
-					</div>
-				) : (
-					<GroupSkeleton rows={2} />
-				)}
+				<div className="space-y-4">
+					<GroupLists groups={COUNTED} items={groups} reviewNow={reviewNow} />
+					{COUNTED.every((group) => groups[group].length === 0) && (
+						<div className="space-y-1 text-sm text-muted-foreground">
+							<p className="flex items-center gap-2">
+								<CircleCheckIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success)} />
+								Nothing needs your attention
+							</p>
+							{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
+							<p>Hephaestus checks which work you can access before showing it here.</p>
+						</div>
+					)}
+					<WaitingOnOthers items={groups} reviewNow={reviewNow} />
+					<Truncation
+						lists={[
+							{ list: openWork.reviewRequests, of: "your review requests" },
+							{ list: openWork.teamReviewRequests, of: "your shared review requests" },
+							{ list: openWork.pullRequests, of: "your open work" },
+						]}
+					/>
+				</div>
 			</Section>
 			<Section size="lg" title="Assigned issues">
-				{ready ? (
-					<div className="space-y-4">
-						<WorkList
-							items={ready.openWork.issues.content}
-							reviewNow={reviewNow}
-							empty="No assigned issues to show"
-						/>
-						<Truncation lists={[{ list: ready.openWork.issues, of: "your assigned issues" }]} />
-					</div>
-				) : (
-					<GroupSkeleton rows={1} />
-				)}
+				<div className="space-y-4">
+					<WorkList
+						items={openWork.issues.content}
+						reviewNow={reviewNow}
+						empty="No assigned issues to show"
+					/>
+					<Truncation lists={[{ list: openWork.issues, of: "your assigned issues" }]} />
+				</div>
 			</Section>
 		</ItemScope>
 	);
@@ -376,19 +361,5 @@ function WorkHeading({
 				<span className="text-xs font-normal text-muted-foreground">{ordinal}</span>
 			)}
 		</h3>
-	);
-}
-
-/** A group's shape while open work loads: its header and a bordered list of rows. */
-function GroupSkeleton({ rows }: { rows: number }) {
-	return (
-		<LoadingRegion label="Loading open work…">
-			<div className="space-y-2">
-				<div className="space-y-2">
-					<Skeleton className="h-4 w-36" />
-					<WorkLogRowsSkeleton rows={rows} />
-				</div>
-			</div>
-		</LoadingRegion>
 	);
 }

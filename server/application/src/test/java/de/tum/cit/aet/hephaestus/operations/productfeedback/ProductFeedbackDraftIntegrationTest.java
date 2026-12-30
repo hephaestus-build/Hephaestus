@@ -443,9 +443,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 ? meetings.meet(Tx.stopping(erase, "ORDER BY feedback_id FOR UPDATE"), Tx.running(write))
                 : meetings.meet(Tx.stopping(write, "for no key update"), Tx.running(erase));
 
-        assertThat(met.secondWaited()).isTrue();
-        assertThat(met.first()).isTrue();
-        assertThat(met.second()).isEqualTo(!deleteFirst);
+        // In one assertion, so a failure also shows whether each of them found the report.
+        assertThat(met).isEqualTo(new MeetingTransactions.Outcome<>(true, true, !deleteFirst));
         assertThat(filings.findById(report)).isEmpty();
         assertThat(calls(report)).isZero();
         verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());

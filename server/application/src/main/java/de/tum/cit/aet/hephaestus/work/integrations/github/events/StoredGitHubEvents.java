@@ -36,7 +36,7 @@ class StoredGitHubEvents implements GitHubWaitingEvents {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
             workspaces.holdForErasure(List.of(workspaceId));
             if (deletion.claim("github.end-waiting"))
-                Objects.requireNonNull(inbox).endAbout(workspaceId, IntegrationKind.GITHUB, item.key());
+                Objects.requireNonNull(inbox).endAbout(workspaceId, IntegrationKind.GITHUB, null, item.key());
         });
     }
 }

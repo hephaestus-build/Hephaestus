@@ -12,7 +12,7 @@ import type {
 } from "../../types.gen.js";
 
 export const listConnectedToolsQueryKey = (options: Options<ListConnectedToolsData>) =>
-	createQueryKey("listConnectedTools", options, false, ["Conversation"]);
+	createQueryKey("listConnectedTools", options, false, ["Connections"]);
 
 export const listConnectedToolsOptions = (options: Options<ListConnectedToolsData>) =>
 	queryOptions<

@@ -9,6 +9,7 @@ import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
+import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
 import { ActivityPage } from "@/areas/work/overview/ActivityPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
@@ -40,6 +41,11 @@ import type { RunningBuild } from "@/lib/running-build";
 import { ada, OPEN_WORK, OVERVIEW, readyOverview, WORK_LOG } from "./activity-story-data";
 import { overviewOf } from "./overview-story-data";
 import { SettingsExample } from "./settings-example";
+
+/** The code that the pages load when a list opens, for a story that reads a list at once. */
+export async function loadShellPages() {
+	await loadActivityLists();
+}
 
 export const ORBIT = {
 	displayName: "Orbit Labs",

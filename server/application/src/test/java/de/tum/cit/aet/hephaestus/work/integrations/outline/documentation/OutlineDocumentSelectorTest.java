@@ -67,6 +67,33 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldShareThePageBetweenTheConnectionsThatTheReaderMayRead() {
+        var first = connected(7L);
+        var second = connected(8L);
+        var closed = OutlineClientFixture.server(
+                9L, WORKSPACE_ID, true, "https://wiki.example.com", "https://wiki.example.com", "team-9");
+        when(sources.active(WORKSPACE_ID)).thenReturn(List.of(first.server(), closed, second.server()));
+        when(readers.viewer(WORKSPACE_ID, 15L, closed)).thenReturn(Optional.empty());
+
+        assertThat(selector.select(WORKSPACE_ID, 15L, "deploy", 3))
+                .containsExactly(first.best(), second.best(), first.next());
+    }
+
+    private record Connected(Outline.Server server, OutlineDocument best, OutlineDocument next) {}
+
+    private Connected connected(long id) {
+        var server = OutlineClientFixture.server(
+                id, WORKSPACE_ID, true, "https://wiki.example.com", "https://wiki.example.com", "team-" + id);
+        var reader = Mockito.mock(OutlineReaders.Reader.class);
+        var best = new OutlineDocument();
+        var next = new OutlineDocument();
+        when(readers.viewer(WORKSPACE_ID, 15L, server)).thenReturn(Optional.of(reader));
+        when(documentRepository.searchForReader(WORKSPACE_ID, server, reader, "deploy", 3))
+                .thenReturn(List.of(best, next));
+        return new Connected(server, best, next);
+    }
+
+    @Test
     void shouldReadNoDocumentWithoutAConnectedOutline() {
         when(sources.active(WORKSPACE_ID)).thenReturn(List.of());
 

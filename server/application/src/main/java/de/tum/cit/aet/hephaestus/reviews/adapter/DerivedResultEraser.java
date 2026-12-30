@@ -162,6 +162,7 @@ class DerivedResultEraser {
         var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
         // Before the results, which tell what the review judged.
         rows.deleteJudgedItems(ws, selected);
+        results.keepReplaced(ws, selected);
         erased += rows.deleteResults(ws, selected);
         return erased + rows.deleteProblemsWithoutSighting(ws, problems);
     }

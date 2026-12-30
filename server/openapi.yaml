@@ -11536,6 +11536,42 @@ paths:
       summary: Count this workspace's configuration changes a filter matches
       tags:
       - Config Audit
+  /workspaces/{workspaceSlug}/connected-tools:
+    get:
+      operationId: listConnectedTools
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConnectedTool"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Connections
   /workspaces/{workspaceSlug}/connections:
     get:
       operationId: list
@@ -15345,42 +15381,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MentorPosition"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/mentor/tools:
-    get:
-      operationId: listConnectedTools
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ConnectedTool"
           description: OK
         "4XX":
           content:
@@ -42754,9 +42754,8 @@ components:
         practicesEnded:
           type: integer
           format: int32
-          description: "Practices that an attempt ended, with a result or a recorded\
-            \ reason. Their results stay private until the review's last attempt admits\
-            \ them."
+          description: "Practices that the review ended for each person, with a result\
+            \ or a recorded reason."
         practicesTotal:
           type: integer
           format: int32

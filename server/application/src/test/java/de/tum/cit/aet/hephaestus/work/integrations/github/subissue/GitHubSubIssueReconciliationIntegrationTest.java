@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -73,8 +72,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         childNode.setParent(node(foreignParent, parentPath));
         var allowedChildNode = node(allowedChild, current.getNameWithOwner());
         allowedChildNode.setParent(node(allowedParent, current.getNameWithOwner()));
-        var page = new GHIssueConnection();
-        page.setNodes(List.of(childNode, allowedChildNode));
+        var page = List.of(childNode, allowedChildNode);
 
         int linked =
                 Objects.requireNonNull(transactions.execute(status -> service.processIssueNodes(page, current, 1L)));
@@ -219,9 +217,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     }
 
     private void sync(Repository repository, GHIssue... nodes) {
-        var page = new GHIssueConnection();
-        page.setNodes(List.of(nodes));
-        transactions.executeWithoutResult(status -> service.processIssueNodes(page, repository, 1L));
+        transactions.executeWithoutResult(status -> service.processIssueNodes(List.of(nodes), repository, 1L));
     }
 
     private IssueProgress progress(Issue parent) {

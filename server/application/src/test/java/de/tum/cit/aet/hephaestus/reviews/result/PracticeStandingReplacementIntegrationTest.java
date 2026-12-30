@@ -241,6 +241,28 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         assertThat(processingSnapshot().liveRuns()).isEmpty();
     }
 
+    /** A deletion of the newer result, as by an erasure, does not bring the older statement back. */
+    @Test
+    void shouldNotStandOnAResultWhoseNewerResultIsDeleted() {
+        var older = asLive(admit(ResultOutcome.NOT_MET, itemVersion));
+        var newer = asLive(admit(ResultOutcome.MET, itemVersion));
+        assertOnlyReplaced(older, newer);
+        long workspace = scenario.workspace().getId();
+        var deleted = new UUID[] {newer.getId()};
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            results.keepReplaced(workspace, deleted);
+            assertThat(results.deleteWithoutFeedbackBasis(workspace, deleted)).isOne();
+        });
+
+        var practice = snapshot();
+        assertThat(practice.evidence()).isEmpty();
+        assertThat(practice.liveRuns()).isEmpty();
+        assertThat(practice.dto().toWorkOn()).isEmpty();
+        assertThat(now.holdsNow(workspace, older.getItemId(), older.getPracticeId(), older.about()))
+                .isEmpty();
+    }
+
     private void assertOnlyReplaced(Result earlier, Result replacement) {
         assertThat(results.findReplacedIds(
                         scenario.workspace().getId(), new UUID[] {earlier.getId(), replacement.getId()}))

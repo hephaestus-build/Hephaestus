@@ -38,8 +38,6 @@ import tools.jackson.databind.ObjectMapper;
  * by the declared proof. It names no tool and no action.
  */
 final class DeclaredActionAdapter implements ActionAdapter {
-    static final String IDEMPOTENCY_PREFIX = "act:";
-
     private static final Logger log = LoggerFactory.getLogger(DeclaredActionAdapter.class);
     private static final Duration REREAD = Duration.ofMinutes(1);
     private static final String EGRESS_OPERATION = "declared-action";
@@ -218,7 +216,8 @@ final class DeclaredActionAdapter implements ActionAdapter {
 
     @Override
     public void holdOwner(ActionRef action) {
-        store.hold(Objects.requireNonNull(action.workspaceId()), key(action.idempotencyKey()));
+        long workspaceId = Objects.requireNonNull(action.workspaceId());
+        store.hold(workspaceId, key(workspaceId, action.idempotencyKey()));
     }
 
     @Override
@@ -230,16 +229,25 @@ final class DeclaredActionAdapter implements ActionAdapter {
             case CANCELLED -> ActionOutcome.NOT_ATTEMPTED;
             case ADMITTED, EXECUTING -> throw new IllegalStateException("The action has not ended");
         };
+        long workspaceId = Objects.requireNonNull(ended.workspaceId());
         store.end(
-                Objects.requireNonNull(ended.workspaceId()),
-                key(ended.idempotencyKey()),
+                workspaceId,
+                key(workspaceId, ended.idempotencyKey()),
                 outcome,
                 ended.readbackRef(),
                 words(ended.reason()));
     }
 
-    private static String key(String idempotencyKey) {
-        return idempotencyKey.substring(IDEMPOTENCY_PREFIX.length());
+    /**
+     * The key of the outbox row. An action key is unique in its workspace and an outbox key on the whole server, so the
+     * outbox key names the workspace.
+     */
+    static String idempotencyKey(long workspaceId, String key) {
+        return "act:" + workspaceId + ":" + key;
+    }
+
+    private static String key(long workspaceId, String idempotencyKey) {
+        return idempotencyKey.substring(idempotencyKey(workspaceId, "").length());
     }
 
     /** Why an action ended without a confirmed outcome, when no attempt said more. */

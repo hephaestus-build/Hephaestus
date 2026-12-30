@@ -30,7 +30,7 @@ import { contributionWeekRows } from "./activity-tally";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
 import { ActivityEmpty } from "./ActivityEmpty";
 import { CategoryLink } from "./CategoryLink";
-import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
+import { PeopleListLoading } from "./PeopleListLoading";
 import { PersonLastWork } from "./PersonLastWork";
 import type { WorkspacePeopleRow, WorkspacePeopleState } from "./workspace-people";
 import { countedCategories, type CountedPerson } from "./workspace-people-counts";
@@ -380,13 +380,7 @@ export function WorkspacePeopleList({
 	const [nameOrderSelected, setNameOrderSelected] = useState(false);
 	const byName = controlledByName ?? nameOrderSelected;
 	if (state.status === "loading") {
-		return (
-			<Table bordered aria-label="Loading people" aria-busy="true">
-				<TableBody>
-					<PeopleSkeletonRows />
-				</TableBody>
-			</Table>
-		);
+		return <PeopleListLoading />;
 	}
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load people" {...state} />;

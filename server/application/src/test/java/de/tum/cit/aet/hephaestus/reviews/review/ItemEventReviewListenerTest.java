@@ -1,0 +1,72 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class ItemEventReviewListenerTest {
+    private static final Instant NOW = Instant.parse("2026-12-27T12:00:00Z");
+    private static final ItemEventRecorded RECORDED = new ItemEventRecorded(1, UUID.randomUUID(), 2);
+
+    private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
+    private final ReviewDue due = mock(ReviewDue.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final ItemEventReviewListener listener = new ItemEventReviewListener(
+            mock(ReviewOccasions.class),
+            mock(ItemIndexService.class),
+            transactions,
+            due,
+            new ReviewStarts(true),
+            new ReviewOccasionAttempts(meters),
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @BeforeEach
+    void storeTheOccasion() {
+        when(transactions.write(any())).thenReturn(true);
+    }
+
+    @Test
+    void shouldCountAFailedClaimAndLeaveTheStoredOccasionToThePass() {
+        assertThat(failures()).isZero();
+        doThrow(new IllegalStateException()).when(due).run(1, 2, RECORDED.eventId(), NOW, true, Instant.EPOCH);
+
+        assertThatCode(() -> listener.on(RECORDED)).doesNotThrowAnyException();
+
+        assertThat(failures()).isOne();
+    }
+
+    @Test
+    void shouldRepeatThePublicationWhenTheOccasionCouldNotBeStored() {
+        when(transactions.write(any())).thenThrow(new IllegalStateException());
+
+        assertThatThrownBy(() -> listener.on(RECORDED)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldReportAFailedClaimToTheRecoveryThatAskedForIt() {
+        doThrow(new IllegalStateException()).when(due).run(1, 2, RECORDED.eventId(), NOW, true, Instant.EPOCH);
+
+        assertThatThrownBy(() -> listener.recover(RECORDED)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private double failures() {
+        return meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES).counter().count();
+    }
+}

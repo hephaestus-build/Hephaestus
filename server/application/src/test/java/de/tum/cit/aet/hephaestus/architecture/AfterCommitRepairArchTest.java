@@ -97,6 +97,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.SyncRuns.tick",
                             true)),
             Map.entry(
+                    "reviews.runtime.RunEvaluationWork.changed",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The signal only ends the wait of an evaluation early. The wait reads the open runs again every 100 ms.",
+                            "platform.evaluation.EvaluationObserver.await",
+                            false)),
+            Map.entry(
                     "reviews.runtime.RunUpdates.changed",
                     new Repair(
                             RepairKind.POLL,

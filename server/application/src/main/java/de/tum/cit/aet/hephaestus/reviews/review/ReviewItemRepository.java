@@ -22,16 +22,21 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewItem.Id> {
     /**
-     * The items of a practice that an attempt took up. A run stores when it decided an item. The item of an earlier
-     * release has the job that worked on it.
+     * Whether an item {@code m} of the review {@code r} still waits for a run. A run dates the item when it closes the
+     * last person of its practice, so an item with one saved result can still wait. The item of an earlier release has
+     * the job that worked on it, and that job closed it with its state.
      */
-    String ATTEMPTED = "COUNT(*) FILTER(WHERE job_id IS NOT NULL OR attempted_at IS NOT NULL)";
+    String OPEN = "(m.attempted_at IS NULL AND (m.state='LISTED'"
+            + " OR m.job_id IS NULL AND m.state<>'WITHHELD' AND r.completed_at IS NULL))";
+
+    /** Whether a run took up the item. The end of a review also dates the items of a review that never started. */
+    String TAKEN_UP = "(m.job_id IS NOT NULL OR m.attempted_at IS NOT NULL AND r.checks->>'startedAt' IS NOT NULL)";
 
     /**
-     * Whether a practice ended after it was taken up, over that practice's items in one review: none of them is still
-     * listed. The progress of a review and the state of each practice read this one rule.
+     * Whether a practice ended after a run took it up, over that practice's items in one review. The progress of a
+     * review and the state of each practice read this one rule.
      */
-    String ENDED = "(COUNT(*) FILTER(WHERE state='LISTED')=0 AND " + ATTEMPTED + ">0)";
+    String ENDED = "(COUNT(*) FILTER(WHERE " + OPEN + ")=0 AND COUNT(*) FILTER(WHERE " + TAKEN_UP + ")>0)";
 
     /** The items of one review by state and recorded reason, which only a withheld item has. */
     @Query(value = """
@@ -126,39 +131,37 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /** The item counts of each review on the page, per practice, in one read. */
     @Query(value = """
-        SELECT review_id AS reviewId,practice_id AS practiceId,COUNT(*) AS listed,
-          COUNT(*) FILTER(WHERE state='JUDGED') AS reviewed,
-          COUNT(*) FILTER(WHERE state='WITHHELD') AS withheld,
-          COUNT(*) FILTER(WHERE state='LISTED') AS pending,
-        """ + ENDED + """
-          AS ended FROM review_item
-        WHERE workspace_id=:ws AND review_id IN (:ids) GROUP BY review_id,practice_id
+        SELECT m.review_id AS reviewId,m.practice_id AS practiceId,COUNT(*) AS listed,
+          COUNT(*) FILTER(WHERE m.state='JUDGED') AS reviewed,
+          COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
+          COUNT(*) FILTER(WHERE\s""" + OPEN + ") AS pending," + ENDED + """
+          AS ended FROM review_item m JOIN review r ON r.workspace_id=m.workspace_id AND r.id=m.review_id
+        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) GROUP BY m.review_id,m.practice_id
         """, nativeQuery = true)
     List<ReviewPracticeCounts> practiceCounts(long ws, Collection<UUID> ids);
 
     /**
      * Each item review's practices that its attempts work on, how many of them an attempt ended, and how its items
      * stand. {@link #ENDED} says when an attempt ended a practice.
-     * A practice decided at creation, such as one withheld for readiness, is not counted. The end of a review also dates
-     * the items that no run took up, so a review that ended before its start counts nothing.
+     * A practice decided at creation, such as one withheld for readiness, is not counted. A review that ended before its
+     * start counts nothing.
      */
     @Query(value = """
         SELECT q.id AS reviewId,
-          COUNT(*) FILTER(WHERE p.listed>0
-            OR p.attempted>0 AND (p.bound>0 OR q.checks->>'startedAt' IS NOT NULL)) AS practices,
-          COUNT(*) FILTER(WHERE p.ended AND (p.bound>0 OR q.checks->>'startedAt' IS NOT NULL)) AS ended,
+          COUNT(*) FILTER(WHERE p.unsettled>0 OR p.ended) AS practices,
+          COUNT(*) FILTER(WHERE p.ended) AS ended,
           COALESCE(SUM(p.unsettled),0) AS unsettled,
           COALESCE(SUM(p.checked),0) AS checked,
           COALESCE(SUM(p.withheld),0) AS withheld
         FROM review q LEFT JOIN (
-          SELECT m.review_id,COUNT(*) FILTER(WHERE m.state='LISTED') AS listed,
-            COUNT(*) FILTER(WHERE m.job_id IS NOT NULL) AS bound,
-            COUNT(*) FILTER(WHERE m.state='LISTED') AS unsettled,
+          SELECT m.review_id,COUNT(*) FILTER(WHERE\s""" + OPEN + """
+            ) AS unsettled,
             COUNT(*) FILTER(WHERE m.state IN ('JUDGED','TRIED')) AS checked,
             COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
-        """ + ATTEMPTED + " AS attempted," + ENDED + """
+        """ + ENDED + """
             AS ended
-          FROM review_item m WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
+          FROM review_item m JOIN review r ON r.workspace_id=m.workspace_id AND r.id=m.review_id
+          WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
           GROUP BY m.review_id,m.practice_id) p ON p.review_id=q.id
         WHERE q.workspace_id=:ws AND q.id IN (:ids)
         GROUP BY q.id

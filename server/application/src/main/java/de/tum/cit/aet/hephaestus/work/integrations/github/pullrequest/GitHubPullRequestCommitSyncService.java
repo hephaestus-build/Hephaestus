@@ -56,8 +56,8 @@ import org.springframework.stereotype.Service;
  * and a commit names its pull requests only while they are open or merged, so neither gives the commits of a closed pull
  * request or of a deleted branch.
  *
- * <p>A commit that is not stored yet is stored as a push stores it, without its text. {@code CommitAuthorEnrichmentService}
- * and {@code CommitMetadataEnrichmentService} run later in the same sync and bring its people and its text.
+ * <p>A commit that is not stored yet is stored as a push stores it, without its text. {@code CommitMetadataEnrichmentService}
+ * runs later in the same sync and brings its text. {@code CommitIdentityResolutionJob} links its people.
  *
  * <p>GitHub is asked with no transaction open. Each pull request is stored in its own transaction.
  */
@@ -349,8 +349,8 @@ public class GitHubPullRequestCommitSyncService {
     }
 
     /**
-     * The actor with the stored user whom GitHub names, so the choice of a known person holds before the enrichment. The
-     * author enrichment brings the others.
+     * The actor with the stored user whom GitHub names, so the choice of a known person holds from the start. The
+     * commit identity job links the others.
      */
     private CommitObservation.Actor actor(Repository repository, @Nullable GHGitActor actor) {
         Long account = nativeId(actor);

@@ -10,6 +10,7 @@ import { expectNoPanelOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import { categoryChartStateOf } from "./activity-category-chart";
+import { loadActivityLists } from "./activity-lists";
 import { categoryLevel } from "./activity-search";
 import { ActivityCategoryLevel } from "./ActivityCategoryLevel";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -31,6 +32,8 @@ const reviews = WORK_LOG.flatMap((item) => {
 
 // The level has no page of its own, so every story mounts a real drawer over a real page.
 const meta = preview.meta({
+	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
+	loaders: [loadActivityLists],
 	component: ActivityCategoryLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],

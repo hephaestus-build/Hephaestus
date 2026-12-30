@@ -78,7 +78,8 @@ public class OutlineCollectionAdminController {
             description = "The workspace has no ACTIVE Outline connection",
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<List<OutlineCollectionDTO>> listOutlineCollections(WorkspaceContext workspace) {
-        return ResponseEntity.ok(adminService.listCollections(workspace.id()));
+        return ResponseEntity.ok(
+                adminService.listCollections(workspace.id(), adminService.onlyConnection(workspace.id())));
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
@@ -106,7 +107,7 @@ public class OutlineCollectionAdminController {
             WorkspaceContext workspace) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(adminService.listCandidates(workspace.id()));
+                .body(adminService.listCandidates(workspace.id(), adminService.onlyConnection(workspace.id())));
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)
@@ -148,7 +149,8 @@ public class OutlineCollectionAdminController {
                     "which collections are mirrored is ingestion scope, not a control that gates delivery; not recorded")
     public ResponseEntity<OutlineCollectionDTO> registerOutlineCollection(
             WorkspaceContext workspace, @Valid @RequestBody RegisterOutlineCollectionRequestDTO request) {
-        RegistrationOutcome outcome = adminService.register(workspace.id(), request.collectionId());
+        RegistrationOutcome outcome = adminService.register(
+                workspace.id(), adminService.onlyConnection(workspace.id()), request.collectionId());
         if (!outcome.created()) {
             return ResponseEntity.ok(outcome.collection());
         }
@@ -188,7 +190,10 @@ public class OutlineCollectionAdminController {
             @PathVariable String collectionId,
             @Valid @RequestBody UpdateOutlineCollectionStateRequestDTO request) {
         return ResponseEntity.ok(adminService.updateState(
-                workspace.id(), collectionId, request.state().mirrorState()));
+                workspace.id(),
+                adminService.onlyConnection(workspace.id()),
+                collectionId,
+                request.state().mirrorState()));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the collection again, and the next sync restores it")
@@ -206,7 +211,7 @@ public class OutlineCollectionAdminController {
             reason =
                     "which collections are mirrored is ingestion scope, not a control that gates delivery; not recorded")
     public ResponseEntity<Void> deleteOutlineCollection(WorkspaceContext workspace, @PathVariable String collectionId) {
-        adminService.delete(workspace.id(), collectionId);
+        adminService.delete(workspace.id(), adminService.onlyConnection(workspace.id()), collectionId);
         return ResponseEntity.noContent().build();
     }
 }

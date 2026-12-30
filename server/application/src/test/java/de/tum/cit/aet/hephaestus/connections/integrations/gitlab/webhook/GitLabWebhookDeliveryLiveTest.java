@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -60,7 +60,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabCalls gitlab;
+    private GitLabServers gitlab;
 
     @Autowired
     private GitLabWebhookSecretToken webhookSecretToken;
@@ -115,7 +115,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         String host = Objects.requireNonNull(System.getenv("HEPHAESTUS_LIVE_GITLAB_WEBHOOK_HOST"));
         try (var fixture = new GitLabWebhookFixture(mapper)) {
             fixture.create();
-            assertThat(gitlab.defaultServerUrl()).isEqualTo(fixture.server());
+            assertThat(gitlab.require(null)).isEqualTo(fixture.server());
             long connectionId = connect(fixture);
             long repository = Objects.requireNonNull(repositoryId);
             long workspace = Objects.requireNonNull(workspaceId);
@@ -182,8 +182,8 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
         ConnectionFixtures.connect(connectionLifecycle, connection);
-        Repository repository =
-                projects.syncProject(workspace.getId(), fixture.projectPath()).orElseThrow();
+        Repository repository = projects.syncProject(workspace.getId(), fixture.server(), fixture.projectPath())
+                .orElseThrow();
         repositoryId = repository.getId();
         monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));

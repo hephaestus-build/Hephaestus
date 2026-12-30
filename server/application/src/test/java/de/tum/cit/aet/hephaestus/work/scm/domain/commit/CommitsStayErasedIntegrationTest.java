@@ -851,25 +851,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         read.storeProviderCommit(commits, 1, 1, 1);
         read.storePush(commits, false, 1);
         read.storeGitCapture(commits, 1, 1, 1);
-        commits.updateEnrichmentMetadata(
-                commit,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "Headline",
-                "Body",
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null);
+        commits.updateEnrichmentMetadata(commit, null, null, null, null, null, "Headline", "Body", null, null, null);
         storeContributors(commit, place);
     }
 

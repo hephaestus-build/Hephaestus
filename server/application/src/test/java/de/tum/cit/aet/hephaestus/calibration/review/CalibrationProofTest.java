@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CaseDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SettingDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -33,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -154,8 +160,14 @@ class CalibrationProofTest {
         var drafts = mock(WorkflowDrafts.class);
         var trials = mock(CalibrationTrials.class);
         var history = mock(TrialHistory.class);
-        var service =
-                new WorkflowAdoption(drafts, mock(RuntimePackages.class), history, trials, Clock.systemUTC(), JSON);
+        var service = new WorkflowAdoption(
+                drafts,
+                mock(RuntimePackages.class),
+                history,
+                trials,
+                Clock.systemUTC(),
+                JSON,
+                TransactionOperations.withoutTransaction());
         var at = Instant.parse("2026-03-04T01:02:03.123456Z");
         var criteria = List.of(new CaseDTO(saved, at.toString()));
         var setting = new SettingDTO("demo", 1, "automatic", criteria, false, BigDecimal.ONE);
@@ -178,6 +190,25 @@ class CalibrationProofTest {
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(next);
         var stale = new SettingDTO("demo", 2, "automatic", criteria, false, BigDecimal.ONE);
         assertThatThrownBy(() -> service.configure(8, 3, stale)).isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void shouldEndWithoutAnAdoptionWhenTheWorkflowIsGone() {
+        var drafts = mock(WorkflowDrafts.class);
+        var service = new WorkflowAdoption(
+                drafts,
+                mock(RuntimePackages.class),
+                mock(TrialHistory.class),
+                mock(CalibrationTrials.class),
+                Clock.systemUTC(),
+                JSON,
+                TransactionOperations.withoutTransaction());
+        when(drafts.read(8, 3, "demo", null, true)).thenThrow(new EntityNotFoundException("Workflow", "demo"));
+
+        assertThatCode(() -> service.completed(new TrialFinished(8, 3, initial, "demo")))
+                .doesNotThrowAnyException();
+
+        verify(drafts, never()).decide(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test

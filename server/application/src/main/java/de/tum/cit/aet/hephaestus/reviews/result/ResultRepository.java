@@ -142,13 +142,17 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         boolean getMarkedIncorrect();
 
         @Nullable
+        Instant getReplacedAt();
+
+        @Nullable
         String getSeverity();
     }
 
     // Each read of results names its audience. The rows that reach this read passed the same fragment before.
     @Query(
             value = "SELECT r.id AS id, r.workflow_key AS \"workflowKey\", " + MARKED_INCORRECT
-                    + " AS \"markedIncorrect\", " + SEVERITY + " AS severity FROM result r"
+                    + " AS \"markedIncorrect\", r.replaced_at AS \"replacedAt\", " + SEVERITY
+                    + " AS severity FROM result r"
                     + " WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[])) AND "
                     + BoardAudience.RESULT,
             nativeQuery = true)
@@ -336,35 +340,29 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
      * the same workflow, or any when one of the two names no workflow, as each result of a release before the runs.
      * The order is that of {@code ReviewOrder}, and then of the ids: one review can hold two results about one person
      * after an account claim. A result that is marked incorrect replaces nothing, so removing a mark
-     * changes every read at once.
+     * changes every read at once. When the newer result is deleted, {@link #keepReplaced} stores that it replaced this
+     * one, so an old statement does not come back.
      */
-    String REPLACED = "EXISTS (SELECT 1" + REPLACERS + ")";
+    String REPLACED = "(r.replaced_at IS NOT NULL OR EXISTS (SELECT 1" + REPLACERS + "))";
 
     /** As {@link #REPLACED}, by a result that was recorded by {@code :at}: what was true at that time. */
-    String REPLACED_BY_THEN = "EXISTS (SELECT 1" + REPLACERS + " AND n.recorded_at <= :at)";
+    String REPLACED_BY_THEN =
+            "(COALESCE(r.replaced_at <= :at, false) OR EXISTS (SELECT 1" + REPLACERS + " AND n.recorded_at <= :at))";
 
     /**
      * When result {@code r} stopped to say what holds: when the first result that replaces it was recorded, or when
-     * {@code r} itself was, if that was later. Null while nothing replaces it. Nothing stores it.
+     * {@code r} itself was, if that was later. Null while nothing replaces it.
      */
-    String REPLACED_AT = "(SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + ")";
+    String REPLACED_AT = "LEAST(r.replaced_at, (SELECT min(GREATEST(r.recorded_at, n.recorded_at))" + REPLACERS + "))";
 
-    /** When review {@code v} recorded its first result. Nothing stores it. */
-    String FIRST_RESULT_AT = "(SELECT min(first.recorded_at) FROM result first"
-            + " WHERE first.workspace_id = v.workspace_id AND first.review_id = v.id)";
-
-    /**
-     * When the board review recorded its first result; empty when it recorded none, or when the mentor writes no
-     * feedback for it.
-     */
-    @Query(value = "SELECT " + FIRST_RESULT_AT + """
-         FROM review v
-        WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId AND v.id = :reviewId
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
-          AND EXISTS (SELECT 1 FROM result r WHERE r.workspace_id = v.workspace_id AND r.review_id = v.id)
+    /** Writes when the review recorded its first result, once. */
+    @Modifying
+    @Query(value = """
+        UPDATE review SET sealed_at = :at
+        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
         """, nativeQuery = true)
-    Optional<Instant> findBoardReviewSeal(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
+    int recordFirstSeal(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
 
     /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
     @Query(
@@ -372,12 +370,32 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Locks the results in id order, the order every deletion of results takes them in. */
+    /** The items and practices of the results {@code ids}, where the results that they replaced are. */
+    String WORK_OF_IDS = "(SELECT g.item_id, g.practice_id FROM result g WHERE g.workspace_id=:workspaceId"
+            + " AND g.id=ANY(CAST(:ids AS uuid[])))";
+
+    /**
+     * Locks the results in id order, the order every deletion of results takes them in, with the other results of
+     * their items and practices: {@link #keepReplaced} can write those.
+     */
     @Query(
-            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " ORDER BY r.id FOR UPDATE",
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND (r.item_id, r.practice_id) IN "
+                    + WORK_OF_IDS + " ORDER BY r.id FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /**
+     * Stores on each result that one of {@code ids} replaced when it was replaced. Every deletion of results calls it
+     * first, after {@link #lockInIdOrder}: without it, a result would hold again once its newer result is gone.
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE result r SET replaced_at=" + REPLACED_AT + " WHERE r.workspace_id=:workspaceId"
+                    + " AND r.replaced_at IS NULL AND r.id<>ALL(CAST(:ids AS uuid[]))"
+                    + " AND (r.item_id, r.practice_id) IN " + WORK_OF_IDS + " AND EXISTS (SELECT 1" + REPLACERS
+                    + " AND n.id=ANY(CAST(:ids AS uuid[])))",
+            nativeQuery = true)
+    int keepReplaced(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /**
      * Share-locks the results in id order, until the transaction ends. A mark takes {@code FOR NO KEY UPDATE}, which

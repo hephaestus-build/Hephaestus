@@ -136,9 +136,15 @@ const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 		variable: "GITLAB_DEFAULT_SERVER_URL",
 		path: "hephaestus.integration.gitlab.default-server-url",
 		readBy: ["server"],
+		why: "GitLabServers admits a connection, and an event, only at this server and the further ones",
+	},
+	{
+		variable: "GITLAB_FURTHER_SERVER_URLS",
+		path: "hephaestus.integration.gitlab.further-server-urls",
+		readBy: ["server"],
 		why:
-			"GitLabRouteHold takes events only for a connection to this server, and GitLabProjectSyncService " +
-			"stores the projects of a sync under it",
+			"GitLabServers admits a connection, and an event, only at a declared server; without it the " +
+			"server refuses the events of every connection to a further one",
 	},
 	{
 		variable: "HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",

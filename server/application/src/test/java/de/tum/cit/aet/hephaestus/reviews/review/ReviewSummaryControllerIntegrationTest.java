@@ -526,10 +526,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportObservationsAsReadyOnlyOnceTheyAreSealed() {
-        // Every practice ended, but the attempt keeps what it staged private until the seal.
+        // Every practice ended, and none of them has a result.
         var staged = data.continuingReview(scenario, scenarioAccountId, 2, 2);
         var sealed = data.result(
                 scenario, ResultOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
+        jdbc.sql("UPDATE review_item SET attempted_at = now() WHERE review_id = :id AND workspace_id = :ws")
+                .param("id", sealed.getReviewId())
+                .param("ws", scenario.workspace().getId())
+                .update();
 
         get("/practices/reviews/" + staged.getId())
                 .expectStatus()

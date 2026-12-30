@@ -84,7 +84,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | Feedback on a board review (ADR 0160) | The mentor writes one feedback for everybody on the board. |
 | Lasting advice on the Practice profile (ADR 0160) | Not built. |
-| A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Personal goal](/user/our-work). Private answers in the app use it in the workspace that the person chose. No review or digest reads it. |
+| Learning goals, feedback preferences and one own note (ADR 0157) | Exists. A person writes them on [Goals and preferences](/user/our-work). The Mentor of the person reads them in each workspace, and can write a goal or a preference after the person agrees. No review, digest or Slack answer reads them. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
 | Board reviews | Each current member who opens the plugin on a board can read the results of its reviews. |
@@ -152,7 +152,7 @@ Each concept links to the one entry that defines it.
 | [Conversation](./practice-feedback-language.mdx#conversation) | Exists. The design adds to it. |
 | [Item card](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal exists on **Personal goal**. |
+| [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. Learning goals, preferences and one note exist on **Goals and preferences**. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
@@ -402,7 +402,7 @@ The [practice pages](/user/practice-profile) exist. The design adds the item car
 
 ### Check-ins, goals and help settings
 
-Check-ins and help settings are planned. One personal goal exists: a person saves, edits and forgets it on **Personal goal** (ADR 0157). Private answers in the app use it in the workspace that the person chose. No review or digest reads it.
+Check-ins and help settings are planned. Learning goals exist: a person writes them on **Goals and preferences** (ADR 0157). The private answers in the app use them in each workspace. No review, digest or Slack answer reads them.
 
 The [product vocabulary](./practice-feedback-language.mdx#mentoring-planned) defines the **check-in**, the **goal** and the **help settings**.
 Only the person creates a check-in: in the rhythm choice at first sign-in, in the app, or by accepting an offer.
@@ -636,7 +636,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 
 | Intent | What it is | Owner | Home | Decided in | Status |
 | --- | --- | --- | --- | --- | --- |
-| Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Personal goal**. Private answers in the app use it in one workspace. No review or digest reads it. |
+| Learning goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists as a learning goal on **Goals and preferences**. The private answers in the app use it. No review, digest or Slack answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team | None | Not built |
 | Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | Admins can publish a plan on the page **Manage mentoring plans**, and its people see it on **Mentoring plans**. No message uses it yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
@@ -648,7 +648,7 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 - A milestone needs no new practice. Reaching it does not show good practice.
 - A plan is optional. Without one, the brief, the evidence and the practices are enough.
 - An MCP client can draft a plan. Only the app publishes it (ADR 0196).
-- A personal goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
+- A learning goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
 
 ### From observation to support
 
@@ -732,7 +732,7 @@ This table answers what continues, and for whom. Look at the last column: each c
 
 | Context | What continues | Where | Who reads it |
 | --- | --- | --- | --- |
-| A person | The personal goal, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
+| A person | The learning goals, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
 | A board | The review history | The board (ADR 0165) | Current members who open the plugin on it (ADR 0165) |
 | A project | The brief, or a Mentoring Plan with its milestones | The workspace (ADR 0196) | The people that the plan is for, and admins. A person's own changes: only that person |
 
@@ -784,7 +784,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Personal goal | Exists | `PersonalGoalController` at `/user/personal-goal` and the route `our-work.tsx`. No answer reads it |
+| Learning goal | Exists | `MentorProfileController` at `/user/mentor-profile` and the route `our-work.tsx` |
 | Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ReviewItemState` |
 | Board reviews | Each member on the board reads its feedback. | ADR 0165 |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |

@@ -129,6 +129,7 @@ SPA over plain http through the dev-login — see the `README.md` in that direct
 
 The session of a person answers a question in the [workflow runtime](./system-design.mdx).
 `scripts/e2e-runtime.ts` starts one for the packaged browser suite and for the promise tests, with a stand-in for the model.
+It also serves the evidence bucket of the server from memory.
 The stand-in answers one question. Each other question stays in progress until somebody stops it.
 Four tests cover a turn:
 
@@ -296,6 +297,7 @@ The stand-in model writes nothing, so the test does not show what happens to an 
 That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
 
 To run them, start `scripts/e2e-runtime.ts` and the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+Give both the `HEPHAESTUS_EVIDENCE_*` values of the workflow.
 Set `HEPHAESTUS_MCP_ENABLED` to `true`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` and `SPRING_MAIL_PORT`.

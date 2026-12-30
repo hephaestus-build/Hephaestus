@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 import { board, notes, thread } from "@/stories/integrations/examples";
 
 import { openWorkTableState } from "@/areas/work/open-work-table";
@@ -83,6 +84,8 @@ function pageMaxWidth(heading: HTMLElement): string | undefined {
 }
 
 const meta = preview.meta({
+	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
+	loaders: [loadActivityLists],
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [

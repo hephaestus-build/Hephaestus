@@ -14,7 +14,7 @@ import type {
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
-	PersonalGoal,
+	MentorProfile,
 	ProductFeedbackSharing,
 	ReviewCalls,
 	ReviewTrace,
@@ -138,7 +138,9 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
-	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
+	http.get("*/user/mentor-profile", () =>
+		HttpResponse.json({ goals: [], preferences: [] } satisfies MentorProfile),
+	),
 	// Never restored: every signed-in page reads the notice, and no banner shows.
 	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
