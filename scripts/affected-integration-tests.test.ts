@@ -169,15 +169,15 @@ void test("a changed fragment selects the database tests only when a repository 
 	const repositories = new Map([
 		[
 			main("reviews/problem/SightingRepository.java"),
-			"public interface SightingRepository extends JpaRepository<Sighting, Sighting.Key> {\n}",
+			"public interface SightingRepository extends JpaRepository<Sighting, Sighting.Key>, SightingStandingQueries {\n}",
 		],
 	]);
 	const changes = (file: string) =>
 		affected([main(file)], testFiles, repositories, durations).repository;
-	assert.equal(changes("reviews/result/ProblemStandingQueriesImpl.java"), true);
+	assert.equal(changes("reviews/problem/SightingStandingQueriesImpl.java"), true);
 	assert.equal(changes("delivery/action/ActionSinkImpl.java"), false);
 	assert.equal(
-		changes("reviews/result/ProblemStandingImpl.java"),
+		changes("reviews/problem/SightingStandingImpl.java"),
 		false,
 		"the name must match a whole word",
 	);
