@@ -107,6 +107,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -167,6 +168,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -177,6 +179,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+@Import(EmptyMentorHistory.class)
 class AccountErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ExportRunner exportRunner;

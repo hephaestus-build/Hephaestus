@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -44,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,6 +59,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>The teammate's feedback comes from a review whose evidence copied the erased developer's data, as the erasure
  * selects it. The teammate's other feedback names no one else.
  */
+@Import(EmptyMentorHistory.class)
 class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String DERIVED = "Pin the base image by digest in the release workflow.";
