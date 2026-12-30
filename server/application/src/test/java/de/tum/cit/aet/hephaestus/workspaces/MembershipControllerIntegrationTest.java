@@ -935,7 +935,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.accounts[*].id")
+                .jsonPath("$.content[*].member.id")
                 .value(ids -> assertThat((List<?>) ids)
                         .map(Object::toString)
                         .contains(Long.toString(accountId(owner)))
@@ -943,9 +943,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 String.valueOf(hidden.getAccountId()),
                                 String.valueOf(left.getAccountId()),
                                 Long.toString(accountId(elsewhere))))
-                .jsonPath("$.accounts[*].role")
+                .jsonPath("$.content[*].member.role")
                 .doesNotExist()
-                .jsonPath("$.accounts[*].publicActivity")
+                .jsonPath("$.content[*].member.publicActivity")
                 .doesNotExist();
         String detail = "/workspaces/{slug}/members/{accountId}";
         webTestClient

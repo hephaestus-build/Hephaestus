@@ -38,12 +38,21 @@ public class SlackManifest implements SourceOperationManifest {
 
     @Override
     public List<PlaceKind> placeKinds() {
-        return List.of(new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()), new PlaceKind("CHANNEL", new ItemDescriptor.Words("channel", "channels"), Set.of("WORKSPACE")));
+        return List.of(
+                new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
+                new PlaceKind("CHANNEL", new ItemDescriptor.Words("channel", "channels"), Set.of("WORKSPACE")));
     }
 
     @Override
     public List<ActivityWord> activityWords() {
-        return List.of(new ActivityWord("CREATED", ThreadEvents.THREAD, "started a thread", new ItemDescriptor.Words("thread", "threads")), new ActivityWord("REPLIED", ThreadEvents.THREAD, "replied", new ItemDescriptor.Words("reply", "replies")));
+        return List.of(
+                new ActivityWord(
+                        "CREATED",
+                        ThreadEvents.THREAD,
+                        "started a thread",
+                        new ItemDescriptor.Words("thread", "threads")),
+                new ActivityWord(
+                        "REPLIED", ThreadEvents.THREAD, "replied", new ItemDescriptor.Words("reply", "replies")));
     }
 
     @Override

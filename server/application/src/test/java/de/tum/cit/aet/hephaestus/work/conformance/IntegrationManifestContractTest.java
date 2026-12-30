@@ -83,12 +83,12 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         var kind = manifest().kind();
         var off = Map.of(kind.path(), new Connections.Tool(false, kind.family().name(), kind.displayName()));
 
-        assertThatCode(new IntegrationFrameworkBootstrap(
-                                new IntegrationManifestRegistry(List.of(manifest())),
-                                () -> off,
-                                List.of(),
-                                validator())
-                        ::validate)
+        assertThatCode(
+                        new IntegrationFrameworkBootstrap(
+                                        new IntegrationManifestRegistry(List.of(manifest())),
+                                        () -> off,
+                                        List.of(),
+                                        validator())::validate)
                 .doesNotThrowAnyException();
     }
 

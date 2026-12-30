@@ -39,6 +39,9 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     static final String ROLES = """
         SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT id,merged_by_id FROM issue
+        UNION ALL SELECT id,closed_by_id FROM issue
+        UNION ALL SELECT pull_request_id,requested_by_id FROM pull_request_requested_reviewers
+        UNION ALL SELECT pull_request_id,requested_by_id FROM pull_request_requested_team
         UNION ALL SELECT issue_id,user_id FROM issue_assignee
         UNION ALL SELECT pull_request_id,user_id FROM pull_request_requested_reviewers
         UNION ALL SELECT issue_id,author_id FROM issue_comment

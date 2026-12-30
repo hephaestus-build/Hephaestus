@@ -420,7 +420,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new GitLabGroupMemberResponse(
                         new GitLabGroupMemberResponse.GitLabMemberUser(
                                 "gid://gitlab/User/24", "late", null, null, null, false),
-                        new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30))));
+                        new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30),
+                        null,
+                        null)));
         when(collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
                         anyString(), anyLong(), anyLong(), anyList()))
                 .thenReturn(List.of());
@@ -475,7 +477,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         return new GitLabGroupMemberResponse(
                 new GitLabGroupMemberResponse.GitLabMemberUser(
                         "gid://gitlab/User/" + nativeId, "user-" + nativeId, null, null, null, false),
-                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel),
+                null,
+                null);
     }
 
     private GitLabTeamSyncService service(GitLabUserService users) {

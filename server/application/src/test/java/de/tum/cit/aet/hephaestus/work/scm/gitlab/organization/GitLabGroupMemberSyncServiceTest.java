@@ -132,7 +132,8 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         lenient().when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(GROUP_ID));
         // Default: the database stores each membership row; it refuses only an erased person's.
         lenient()
-                .when(organizationMembershipRepository.upsertMembership(anyLong(), anyLong(), any(), any(), any()))
+                .when(organizationMembershipRepository.upsertMembership(
+                        anyLong(), anyLong(), any(), any(OrganizationMembershipRepository.Grant.class)))
                 .thenReturn(1);
 
         service = new GitLabGroupMemberSyncService(
@@ -293,9 +294,17 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             assertThat(result).isEqualTo(2);
 
             verify(organizationMembershipRepository)
-                    .upsertMembership(42L, 1010L, OrganizationMemberRole.MEMBER, "DEVELOPER", null);
+                    .upsertMembership(
+                            42L,
+                            1010L,
+                            OrganizationMemberRole.MEMBER,
+                            new OrganizationMembershipRepository.Grant("DEVELOPER", null, null, null));
             verify(organizationMembershipRepository)
-                    .upsertMembership(42L, 1020L, OrganizationMemberRole.ADMIN, "OWNER", null);
+                    .upsertMembership(
+                            42L,
+                            1020L,
+                            OrganizationMemberRole.ADMIN,
+                            new OrganizationMembershipRepository.Grant("OWNER", null, null, null));
 
             verify(userRepository, times(2))
                     .upsertUser(
@@ -361,9 +370,17 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             service.syncGroupMemberships(SCOPE_ID, GROUP_PATH, testOrg);
 
             verify(organizationMembershipRepository)
-                    .upsertMembership(42L, 1010L, OrganizationMemberRole.ADMIN, "MAINTAINER", null);
+                    .upsertMembership(
+                            42L,
+                            1010L,
+                            OrganizationMemberRole.ADMIN,
+                            new OrganizationMembershipRepository.Grant("MAINTAINER", null, null, null));
             verify(organizationMembershipRepository, never())
-                    .upsertMembership(42L, 1010L, OrganizationMemberRole.MEMBER, "DEVELOPER", null);
+                    .upsertMembership(
+                            42L,
+                            1010L,
+                            OrganizationMemberRole.MEMBER,
+                            new OrganizationMembershipRepository.Grant("DEVELOPER", null, null, null));
         }
 
         @Test
@@ -487,7 +504,8 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         /** GraphQL lists an e-mail invitation nobody has accepted with no user; it grants nobody access. */
         @Test
         void pendingInvitation_isSkippedAndTheRosterStaysComplete() {
-            var pendingInvitation = new GitLabGroupMemberResponse(null, new GitLabAccessLevel("DEVELOPER", 30));
+            var pendingInvitation =
+                    new GitLabGroupMemberResponse(null, new GitLabAccessLevel("DEVELOPER", 30), null, null);
             var validMember = createMember("gid://gitlab/User/10", "alice", "Alice", 30);
 
             ClientGraphQlResponse response = mockMembersPage(List.of(pendingInvitation, validMember), LAST_PAGE);
@@ -502,7 +520,11 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
 
             assertThat(result).isEqualTo(1);
             verify(organizationMembershipRepository)
-                    .upsertMembership(42L, 1010L, OrganizationMemberRole.MEMBER, "DEVELOPER", null);
+                    .upsertMembership(
+                            42L,
+                            1010L,
+                            OrganizationMemberRole.MEMBER,
+                            new OrganizationMembershipRepository.Grant("DEVELOPER", null, null, null));
             verify(organizationMembershipRepository).deleteByOrganizationIdAndUserIdIn(42L, Set.of(1030L));
             verify(organizationMembershipListener).onOrganizationMembershipsSynced(any());
         }
@@ -524,7 +546,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             verify(organizationMembershipListener, never()).onOrganizationMembershipsSynced(any());
             // Nothing is written from an incomplete listing, not even the readable member.
             verify(organizationMembershipRepository, never())
-                    .upsertMembership(anyLong(), anyLong(), any(), any(), any());
+                    .upsertMembership(anyLong(), anyLong(), any(), any(OrganizationMembershipRepository.Grant.class));
             verify(userRepository, never())
                     .upsertUser(
                             anyLong(),
@@ -859,7 +881,9 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private GitLabGroupMemberResponse createMember(String gid, String username, String name, int accessLevel) {
         return new GitLabGroupMemberResponse(
                 new GitLabMemberUser(gid, username, name, null, "https://gitlab.com/" + username, null),
-                new GitLabAccessLevel(accessLevelName(accessLevel), accessLevel));
+                new GitLabAccessLevel(accessLevelName(accessLevel), accessLevel),
+                null,
+                null);
     }
 
     private static String accessLevelName(int level) {

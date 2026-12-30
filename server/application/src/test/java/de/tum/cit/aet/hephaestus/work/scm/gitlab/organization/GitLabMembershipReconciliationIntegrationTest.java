@@ -1629,7 +1629,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         null,
                         GITLAB_URL + "/back-" + nativeUserId,
                         null),
-                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
+                new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel),
+                null,
+                null);
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
                 currentGrant(),
                 nativeUserId,
@@ -2119,7 +2121,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                                     null,
                                                     GITLAB_URL + "/student",
                                                     null),
-                                            new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
+                                            new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40),
+                                            null,
+                                            null)));
                             GitLabRouteTestFixtures.handleMembership(
                                     route,
                                     projectAdmission

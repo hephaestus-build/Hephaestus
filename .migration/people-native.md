@@ -3,4 +3,4 @@
 - **When:** in the window
 - **Action:** Stop every role before you apply the migration. Start all roles with the new release.
 
-The new release stores inherited GitLab group memberships. The previous release cannot include this store in a request to erase a person’s data.
+The new release stores inherited GitLab group memberships, the person who closed work, and the person who asked for a review. The previous release cannot include these stores in a request to erase a person’s data.

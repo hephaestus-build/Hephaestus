@@ -8,12 +8,18 @@ import java.util.Set;
  *
  * @param code the kind that the tool's activity reads send
  * @param on the kinds of work that it happens on
+ * @param measure the count that it belongs to; activities with one measure count each item once together
  * @param did what the person who acted did, for example "merged"
- * @param counted what a count of it is called for the person that it is credited to, for example "merged pull requests"
+ * @param counted what a count of the measure is called for the person that it is credited to, for example "merged pull requests"
  */
-public record ActivityWord(String code, Set<ItemKind> on, String did, ItemDescriptor.Words counted) {
+public record ActivityWord(String code, Set<ItemKind> on, String measure, String did, ItemDescriptor.Words counted) {
     public ActivityWord {
         on = Set.copyOf(on);
+    }
+
+    /** An activity with a count of its own. */
+    public ActivityWord(String code, Set<ItemKind> on, String did, ItemDescriptor.Words counted) {
+        this(code, on, code, did, counted);
     }
 
     public ActivityWord(String code, ItemKind on, String did, ItemDescriptor.Words counted) {

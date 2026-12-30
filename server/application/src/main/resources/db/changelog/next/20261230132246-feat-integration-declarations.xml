@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798636966132-1" author="hephaestus">
+        <createTable tableName="team_inherited_member">
+            <column name="team_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_team_inherited_member"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_team_inherited_member"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="granted_by_group_id" type="BIGINT"/>
+            <column name="native_role" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1798636966132-2" author="hephaestus">
+        <addColumn tableName="issue">
+            <column name="closed_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-3" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-4" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-5" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="feature_access_read_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-6" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="granted_by_group_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-7" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="granted_by_group_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-8" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="issues_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-9" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="membership_origin" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-10" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="membership_origin" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-11" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="merge_requests_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-12" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="native_role" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-13" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="native_role" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-14" author="hephaestus">
+        <addColumn tableName="pull_request_requested_reviewers">
+            <column name="requested_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-15" author="hephaestus">
+        <addColumn tableName="pull_request_requested_team">
+            <column name="requested_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-16" author="hephaestus">
+        <addColumn tableName="pull_request_requested_reviewers">
+            <column name="requested_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-17" author="hephaestus">
+        <addColumn tableName="pull_request_requested_team">
+            <column name="requested_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-18" author="hephaestus">
+        <addColumn tableName="membership">
+            <column name="work_visited_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-19" author="hephaestus">
+        <createIndex indexName="idx_issue_closed_by_id" tableName="issue">
+            <column name="closed_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-20" author="hephaestus">
+        <createIndex indexName="idx_requested_reviewer_requested_by" tableName="pull_request_requested_reviewers">
+            <column name="requested_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-21" author="hephaestus">
+        <createIndex indexName="idx_requested_team_requested_by" tableName="pull_request_requested_team">
+            <column name="requested_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-22" author="hephaestus">
+        <createIndex indexName="idx_team_inherited_member_user" tableName="team_inherited_member">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-23" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="closed_by_id" baseTableName="issue" constraintName="fk_issue_closed_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-24" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="requested_by_id" baseTableName="pull_request_requested_reviewers" constraintName="fk_requested_reviewer_requested_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-25" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="requested_by_id" baseTableName="pull_request_requested_team" constraintName="fk_requested_team_requested_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-26" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="team_id" baseTableName="team_inherited_member" constraintName="fk_team_inherited_member_team" onDelete="CASCADE" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="team" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-27" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="user_id" baseTableName="team_inherited_member" constraintName="fk_team_inherited_member_user" onDelete="CASCADE" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-28" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="repository_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-29" author="hephaestus">
+        <comment>A membership of an erased person is not stored again.</comment>
+        <sql>
+            CREATE TRIGGER trg_team_inherited_member_skips_erased_user
+                BEFORE INSERT OR UPDATE ON public.team_inherited_member
+                FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
+            ALTER TABLE public.team_inherited_member ENABLE ALWAYS TRIGGER trg_team_inherited_member_skips_erased_user;
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_team_inherited_member_skips_erased_user ON public.team_inherited_member;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798636966132-30" author="hephaestus">
+        <comment>An erased person is not named again as the closer of work or as the requester of a review.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.issue_closer_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.closed_by_id IS NOT NULL AND public.scm_user_erased(NEW.closed_by_id) THEN
+        NEW.closed_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE FUNCTION public.review_requester_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.requested_by_id IS NOT NULL AND public.scm_user_erased(NEW.requested_by_id) THEN
+        NEW.requested_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER trg_issue_closer_skips_erased_user BEFORE INSERT OR UPDATE OF closed_by_id ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_closer_skips_erased_user();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_closer_skips_erased_user;
+CREATE TRIGGER trg_requested_reviewer_requester_skips_erased_user
+    BEFORE INSERT OR UPDATE OF requested_by_id ON public.pull_request_requested_reviewers
+    FOR EACH ROW EXECUTE FUNCTION public.review_requester_skips_erased_user();
+ALTER TABLE public.pull_request_requested_reviewers
+    ENABLE ALWAYS TRIGGER trg_requested_reviewer_requester_skips_erased_user;
+CREATE TRIGGER trg_requested_team_requester_skips_erased_user
+    BEFORE INSERT OR UPDATE OF requested_by_id ON public.pull_request_requested_team
+    FOR EACH ROW EXECUTE FUNCTION public.review_requester_skips_erased_user();
+ALTER TABLE public.pull_request_requested_team ENABLE ALWAYS TRIGGER trg_requested_team_requester_skips_erased_user;
+        ]]></sql>
+        <rollback><sql>
+DROP TRIGGER trg_requested_team_requester_skips_erased_user ON public.pull_request_requested_team;
+DROP TRIGGER trg_requested_reviewer_requester_skips_erased_user ON public.pull_request_requested_reviewers;
+DROP TRIGGER trg_issue_closer_skips_erased_user ON public.issue;
+DROP FUNCTION public.review_requester_skips_erased_user();
+DROP FUNCTION public.issue_closer_skips_erased_user();
+        </sql></rollback>
+    </changeSet>
+</databaseChangeLog>

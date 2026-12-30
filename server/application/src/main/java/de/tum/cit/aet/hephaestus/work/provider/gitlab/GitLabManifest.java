@@ -44,14 +44,14 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
 
     /** The levels of {@code AccessLevelEnum}, without the one for no access. */
     private static final List<PlaceKind.Role> ROLES = List.of(
-new PlaceKind.Role("ADMIN", "Admin"),
-new PlaceKind.Role("OWNER", "Owner"),
-new PlaceKind.Role("MAINTAINER", "Maintainer"),
-new PlaceKind.Role("DEVELOPER", "Developer"),
-new PlaceKind.Role("REPORTER", "Reporter"),
-new PlaceKind.Role("PLANNER", "Planner"),
-new PlaceKind.Role("GUEST", "Guest"),
-new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
+            new PlaceKind.Role("ADMIN", "Admin"),
+            new PlaceKind.Role("OWNER", "Owner"),
+            new PlaceKind.Role("MAINTAINER", "Maintainer"),
+            new PlaceKind.Role("DEVELOPER", "Developer"),
+            new PlaceKind.Role("REPORTER", "Reporter"),
+            new PlaceKind.Role("PLANNER", "Planner"),
+            new PlaceKind.Role("GUEST", "Guest"),
+            new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
 
     private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
 
@@ -72,6 +72,16 @@ new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
     public boolean inheritedRoleIsHigher(String inherited, String direct) {
         int level = GROUP_ROLES.indexOf(direct);
         return level >= 0 && GROUP_ROLES.indexOf(inherited) > level;
+    }
+
+    @Override
+    public String rootPlace(String path) {
+        return path.contains("/") ? "SUBGROUP" : "GROUP";
+    }
+
+    @Override
+    public PlaceCodes placeCodes() {
+        return new PlaceCodes("SUBGROUP", "PROJECT");
     }
 
     @Override
@@ -148,9 +158,13 @@ new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
     @Override
     public List<PlaceKind> placeKinds() {
         return List.of(
-new PlaceKind("GROUP", teamName(), Set.of(), ROLES),
-new PlaceKind("SUBGROUP", new ItemDescriptor.Words("subgroup", "subgroups"), Set.of("GROUP", "SUBGROUP"), ROLES),
-new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
+                new PlaceKind("GROUP", teamName(), Set.of(), ROLES),
+                new PlaceKind(
+                        "SUBGROUP",
+                        new ItemDescriptor.Words("subgroup", "subgroups"),
+                        Set.of("GROUP", "SUBGROUP"),
+                        ROLES),
+                new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
     }
 
     @Override

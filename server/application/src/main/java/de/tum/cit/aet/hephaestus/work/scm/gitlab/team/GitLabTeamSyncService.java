@@ -583,7 +583,7 @@ public class GitLabTeamSyncService {
                         user,
                         Objects.requireNonNull(listed.role()),
                         listed.nativeRole(),
-                        evidence.map(e -> e.origin(listed.nativeId(), listed.nativeRole(), false))
+                        evidence.map(e -> e.source(listed.nativeId(), listed.nativeRole(), false))
                                 .orElse(null),
                         existingMemberships);
             });
@@ -596,7 +596,12 @@ public class GitLabTeamSyncService {
                     groupFullPath, teamNativeId, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
                 if (syncedMemberIds.add(collaborator.getId())) {
                     applyMembership(
-                            team, collaborator, TeamMembership.Role.MEMBER, null, "PROJECT", existingMemberships);
+                            team,
+                            collaborator,
+                            TeamMembership.Role.MEMBER,
+                            null,
+                            new GitLabMembershipEvidence.Source("PROJECT", null, null),
+                            existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);
@@ -606,16 +611,17 @@ public class GitLabTeamSyncService {
     }
 
     private void replaceInherited(Team team, long providerId, GitLabMembershipEvidence evidence) {
-        var roles = new HashMap<Long, String>();
+        var grants = new HashMap<Long, GitLabMembershipEvidence.Grant>();
         for (var entry : evidence.inherited().entrySet()) {
             var grant = entry.getValue();
             if (mapAccessLevel(grant.role()) == null || gitLabUserService.isErased(grant.user(), providerId)) continue;
             var user = gitLabUserService.findOrCreateUser(grant.user(), providerId);
             if (user == null) return;
-            roles.put(user.getId(), grant.role());
+            grants.put(user.getId(), grant);
         }
         teamRepository.clearInherited(team.getId());
-        roles.forEach((userId, role) -> teamRepository.insertInherited(team.getId(), userId, role));
+        grants.forEach((userId, grant) ->
+                teamRepository.insertInherited(team.getId(), userId, grant.role(), grant.groupId(), grant.expiresAt()));
     }
 
     /**
@@ -770,13 +776,15 @@ public class GitLabTeamSyncService {
             User user,
             TeamMembership.Role role,
             @Nullable String nativeRole,
-            @Nullable String origin,
+            GitLabMembershipEvidence.@Nullable Source source,
             Map<Long, TeamMembership> existingMemberships) {
         TeamMembership existing = existingMemberships.get(user.getId());
         TeamMembership membership = existing == null ? new TeamMembership(team, user, role) : existing;
         membership.setRole(role);
         membership.setNativeRole(nativeRole);
-        membership.setMembershipOrigin(origin);
+        membership.setMembershipOrigin(source == null ? null : source.origin());
+        membership.setGrantedByGroupId(source == null ? null : source.groupId());
+        membership.setExpiresAt(source == null ? null : source.expiresAt());
         if (existing == null) teamMembershipRepository.save(membership);
     }
 

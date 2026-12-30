@@ -44,7 +44,10 @@ public class QuillroomWork {
             @Override
             public List<ActivityWord> activityWords() {
                 return List.of(new ActivityWord(
-                        "INKED", DocumentEvents.DOCUMENT, "inked", new ItemDescriptor.Words("inked page", "inked pages")));
+                        "INKED",
+                        DocumentEvents.DOCUMENT,
+                        "inked",
+                        new ItemDescriptor.Words("inked page", "inked pages")));
             }
 
             @Override

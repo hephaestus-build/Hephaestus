@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders.Reader;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Comment;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineWorkRepository.Occurrence;
@@ -19,14 +21,17 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO.OutlineRevisionDTO;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,10 +47,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources {
+class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources, PlaceReader {
     private final Outline sources;
     private final OutlineReaders viewers;
     private final OutlineWorkRepository documents;
+    private final OutlineCollectionRepository collections;
 
     private record Access(Server server, Reader reader, Origin origin) {
         ItemRef item(Occurrence row) {
@@ -94,29 +100,107 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                                         server.connectionId(), IntegrationKind.OUTLINE, server.serverUrl()))));
     }
 
+    private static final int EVERYTHING = Integer.MAX_VALUE;
+
+    private List<Occurrence> rows(Access access, long item, int items) {
+        var server = access.server();
+        var allowed = viewers.permittedSubjects(
+                server, documents.subjects(server.workspaceId(), server, access.reader(), item));
+        return documents.occurrences(
+                server.workspaceId(),
+                server,
+                access.reader(),
+                item,
+                allowed.toArray(String[]::new),
+                new Window(null, null, false, null, 0, items, List.of()));
+    }
+
     private List<Occurrence> rows(Access access, long item, @Nullable Query query) {
+        if (query == null) return rows(access, item, 1);
         var server = access.server();
         var reader = access.reader();
         var subjects = documents.subjects(server.workspaceId(), server, reader, item);
         var allowed = viewers.permittedSubjects(server, subjects);
-        var team = query == null ? null : query.team();
+        var team = query.team();
         var selected = team == null
                 ? List.<String>of()
                 : List.copyOf(viewers.teamSubjects(server, allowed, team.accountIds()));
         if (team != null && selected.isEmpty()) return List.of();
-        var before = query == null ? null : query.before();
-        var window = query == null
-                ? new Window(null, null, false, null, 0, 1, selected)
-                : new Window(
-                        query.range().from(),
-                        query.range().to(),
-                        query.own(),
-                        before == null ? null : before.at(),
-                        before == null ? 0 : before.itemId(),
-                        query.limit(),
-                        selected);
+        var before = query.before();
+        var window = new Window(
+                query.range().from(),
+                query.range().to(),
+                query.own(),
+                before == null ? null : before.at(),
+                before == null ? 0 : before.itemId(),
+                query.limit(),
+                selected);
         return documents.occurrences(
                 server.workspaceId(), server, reader, item, allowed.toArray(String[]::new), window);
+    }
+
+    @Override
+    public Set<IntegrationKind> kinds() {
+        return Set.of(IntegrationKind.OUTLINE);
+    }
+
+    @Override
+    public List<Place> places(long workspaceId, long accountId) {
+        return access(workspaceId, accountId, null).stream()
+                .flatMap(grant -> places(grant).stream())
+                .toList();
+    }
+
+    private List<Place> places(Access access) {
+        var server = access.server();
+        var origin = access.origin();
+        var readable = documents.registrations(server.workspaceId(), server, access.reader(), 0);
+        var shown = collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
+                .filter(collection -> readable.contains(collection.getId()))
+                .toList();
+        if (shown.isEmpty()) return List.of();
+        var top = PlaceReader.key(IntegrationKind.OUTLINE, "workspace", server.connectionId());
+        var result = new ArrayList<Place>();
+        var read = new ArrayList<Coverage>();
+        for (var collection : shown) {
+            var coverage = new Coverage(
+                    null,
+                    collection.getDocumentsSyncedAt(),
+                    collection.getSyncStatus() == OutlineCollection.SyncStatus.COMPLETE,
+                    null);
+            read.add(coverage);
+            result.add(new Place(
+                    PlaceReader.key(IntegrationKind.OUTLINE, "collection", collection.getId()),
+                    top,
+                    "COLLECTION",
+                    origin.collection(Long.toString(collection.getId()), collection.getName(), false),
+                    List.of(origin),
+                    coverage,
+                    false));
+        }
+        result.addFirst(
+                new Place(top, null, "WORKSPACE", origin.tool(null, false), List.of(origin), Coverage.of(read), false));
+        return result;
+    }
+
+    @Override
+    public List<Person> people(long workspaceId, long accountId) {
+        var grant = access(workspaceId, accountId, null);
+        if (grant.isEmpty()) return List.of();
+        var access = grant.get();
+        var names = new LinkedHashMap<String, @Nullable String>();
+        for (var row : rows(access, 0, EVERYTHING)) {
+            if (row.creator() != null && !row.creator().isBlank()) names.putIfAbsent(row.creator(), row.creatorName());
+            if (row.actor() != null) names.putIfAbsent(row.actor(), row.actorName());
+        }
+        var accounts = viewers.accounts(access.server(), names.keySet());
+        return names.entrySet().stream()
+                .map(person -> new Person(
+                        PlaceReader.key(IntegrationKind.OUTLINE, "account", person.getKey()),
+                        access.origin().person(person.getKey(), null, person.getValue(), null),
+                        false,
+                        accounts.get(person.getKey())))
+                .toList();
     }
 
     @Override

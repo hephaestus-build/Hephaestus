@@ -51,9 +51,13 @@ public record ActivityWorkDTO(
             @NonNull @Schema(description = "The person credited in this activity, who can differ from the operator")
             Long actorId,
 
-            @Nullable String url) {
+            @Nullable String url,
+
+            @Nullable
+            @Schema(description = "Who merged or closed it; null when the provider did not say, or for another kind")
+            UserInfoDTO actedBy) {
         public ActivityOccurrenceDTO(ActivityKind kind, Instant occurredAt, Long actorId) {
-            this(kind, occurredAt, actorId, null);
+            this(kind, occurredAt, actorId, null, null);
         }
     }
 }

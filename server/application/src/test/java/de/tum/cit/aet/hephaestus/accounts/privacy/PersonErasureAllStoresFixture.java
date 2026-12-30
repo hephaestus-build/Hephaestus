@@ -1091,6 +1091,8 @@ final class PersonErasureAllStoresFixture {
                 user,
                 "merged_by_id",
                 user,
+                "closed_by_id",
+                user,
                 "number",
                 1,
                 "state",
@@ -1100,7 +1102,8 @@ final class PersonErasureAllStoresFixture {
                 "body",
                 CANARY);
         row("issue_assignee", "issue_id", base + 4, "user_id", user);
-        row("pull_request_requested_reviewers", "pull_request_id", base + 4, "user_id", user);
+        row("pull_request_requested_reviewers", "pull_request_id", base + 4, "user_id", user, "requested_by_id", user);
+        row("pull_request_requested_team", "pull_request_id", base + 4, "team_id", base + 1, "requested_by_id", user);
         row(
                 "issue_comment",
                 "id",

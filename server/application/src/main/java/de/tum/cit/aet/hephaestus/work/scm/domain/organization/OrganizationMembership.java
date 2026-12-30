@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
@@ -40,4 +41,11 @@ public class OrganizationMembership {
 
     @Nullable
     private String membershipOrigin;
+
+    /** The provider's id of the GitLab group that grants the membership; null where no single group was named. */
+    @Nullable
+    private Long grantedByGroupId;
+
+    @Nullable
+    private Instant expiresAt;
 }

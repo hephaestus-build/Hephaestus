@@ -38,12 +38,25 @@ public class OutlineManifest implements SourceOperationManifest {
 
     @Override
     public List<PlaceKind> placeKinds() {
-        return List.of(new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()), new PlaceKind("COLLECTION", new ItemDescriptor.Words("collection", "collections"), Set.of("WORKSPACE")));
+        return List.of(
+                new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
+                new PlaceKind(
+                        "COLLECTION", new ItemDescriptor.Words("collection", "collections"), Set.of("WORKSPACE")));
     }
 
     @Override
     public List<ActivityWord> activityWords() {
-        return List.of(new ActivityWord("REVISED", DocumentEvents.DOCUMENT, "revised", new ItemDescriptor.Words("revision", "revisions")), new ActivityWord("COMMENTED", DocumentEvents.DOCUMENT, "commented", new ItemDescriptor.Words("comment", "comments")));
+        return List.of(
+                new ActivityWord(
+                        "PUBLISHED",
+                        DocumentEvents.DOCUMENT,
+                        "published",
+                        new ItemDescriptor.Words("published document", "published documents")),
+                new ActivityWord(
+                        "REVISED",
+                        DocumentEvents.DOCUMENT,
+                        "revised",
+                        new ItemDescriptor.Words("revision", "revisions")));
     }
 
     @Override

@@ -11,10 +11,19 @@ import org.jspecify.annotations.Nullable;
  *
  * @param user        the member user data
  * @param accessLevel the member's access level in the group
+ * @param group       the group that grants the membership
+ * @param expiresAt   when the membership ends (nullable)
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitLabGroupMemberResponse(
-        @Nullable GitLabMemberUser user, @Nullable GitLabAccessLevel accessLevel) {
+        @Nullable GitLabMemberUser user,
+        @Nullable GitLabAccessLevel accessLevel,
+        @Nullable GitLabGrantingGroup group,
+        @Nullable String expiresAt) {
+
+    /** The group whose member list holds the entry; GitLab leaves it out when the token cannot read the group. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GitLabGrantingGroup(@Nullable String id) {}
 
     /**
      * Everyone the connected group grants access: its own members, those it inherits from its ancestors and the

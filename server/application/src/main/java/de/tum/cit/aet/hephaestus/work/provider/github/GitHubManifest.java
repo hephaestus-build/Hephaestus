@@ -47,6 +47,16 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
     @Override
+    public String rootPlace(String path) {
+        return "ORGANIZATION";
+    }
+
+    @Override
+    public PlaceCodes placeCodes() {
+        return new PlaceCodes("TEAM", "REPOSITORY");
+    }
+
+    @Override
     public RootPage rootPage(String path) {
         return new RootPage(
                 "GITHUB_ORGANIZATION",
@@ -138,9 +148,20 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     @Override
     public List<PlaceKind> placeKinds() {
         return List.of(
-new PlaceKind("ORGANIZATION", new ItemDescriptor.Words("organization", "organizations"), Set.of(), List.of(new PlaceKind.Role("ADMIN", "Owner"), new PlaceKind.Role("MEMBER", "Member"))),
-new PlaceKind("TEAM", teamName(), Set.of("ORGANIZATION", "TEAM"), List.of(new PlaceKind.Role("MAINTAINER", "Maintainer"), new PlaceKind.Role("MEMBER", "Member"))),
-new PlaceKind("REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+                new PlaceKind(
+                        "ORGANIZATION",
+                        new ItemDescriptor.Words("organization", "organizations"),
+                        Set.of(),
+                        List.of(new PlaceKind.Role("ADMIN", "Owner"), new PlaceKind.Role("MEMBER", "Member"))),
+                new PlaceKind(
+                        "TEAM",
+                        teamName(),
+                        Set.of("ORGANIZATION", "TEAM"),
+                        List.of(
+                                new PlaceKind.Role("MAINTAINER", "Maintainer"),
+                                new PlaceKind.Role("MEMBER", "Member"))),
+                new PlaceKind(
+                        "REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
     }
 
     @Override

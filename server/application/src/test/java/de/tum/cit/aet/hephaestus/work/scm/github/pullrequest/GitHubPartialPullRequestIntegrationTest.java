@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
@@ -123,6 +124,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     private static final String VERSION = "2025-10-28T21:37:58Z";
     private static final String MERGED_AT = "2025-10-28T21:37:00Z";
+
+    @Autowired
+    private GitHubTimelineRecorder timelineRecorder;
 
     @Autowired
     private GitHubPullRequestReviewEventHandler reviews;
@@ -931,6 +935,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 clients,
                 writer,
+                timelineRecorder,
                 new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),

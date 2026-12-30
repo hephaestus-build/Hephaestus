@@ -75,6 +75,15 @@ class GuardTriggerTimingDatabaseTest {
                     "issue.trg_issue_merger_skips_erased_user",
                     "clears an erased merger by setting NEW.merged_by_id; no writer names an unchanged key column"),
             Map.entry(
+                    "issue.trg_issue_closer_skips_erased_user",
+                    "clears an erased closer by setting NEW.closed_by_id; no writer names an unchanged key column"),
+            Map.entry(
+                    "pull_request_requested_reviewers.trg_requested_reviewer_requester_skips_erased_user",
+                    "clears an erased requester by setting NEW.requested_by_id; no foreign key references the table"),
+            Map.entry(
+                    "pull_request_requested_team.trg_requested_team_requester_skips_erased_user",
+                    "clears an erased requester by setting NEW.requested_by_id; no foreign key references the table"),
+            Map.entry(
                     "pull_request_review_thread.trg_review_thread_resolver_skips_erased_user",
                     "clears an erased resolver by setting NEW.resolved_by_id; no writer names an unchanged key column"),
             Map.entry(

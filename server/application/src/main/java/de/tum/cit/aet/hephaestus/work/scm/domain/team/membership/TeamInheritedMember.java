@@ -12,10 +12,12 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.jspecify.annotations.Nullable;
 
 /** Display evidence only. A subgroup's inherited access never contributes to workspace grants. */
 @Entity
@@ -42,4 +44,9 @@ public class TeamInheritedMember {
 
     @Column(nullable = false)
     private String nativeRole;
+
+    /** The provider's id of the GitLab group that grants the membership; null where no single group was named. */
+    private @Nullable Long grantedByGroupId;
+
+    private @Nullable Instant expiresAt;
 }

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
 import java.time.ZonedDateTime;
@@ -58,7 +59,12 @@ class GitHubPullRequestEventHandlerTest extends BaseUnitTest {
                         .doInTransaction(mock(TransactionStatus.class)));
 
         TestEventAttempt.handle(
-                new GitHubPullRequestEventHandler(contextFactory, prProcessor, syncService, transactionTemplate),
+                new GitHubPullRequestEventHandler(
+                        contextFactory,
+                        prProcessor,
+                        syncService,
+                        transactionTemplate,
+                        mock(GitHubTimelineRecorder.class)),
                 event,
                 TestEventAttempt.receivedAt(storedAt.toInstant()));
 

@@ -264,7 +264,7 @@ class SourceActivityService {
                             .map(event -> new SourceOccurrenceDTO(
                                     event.kind().name(),
                                     event.occurredAt(),
-                                    actors.get(event.actorId()),
+                                    actor(event, actors),
                                     null,
                                     null,
                                     null,
@@ -277,6 +277,15 @@ class SourceActivityService {
             if (inRange(entry, query.range())) result.add(new Row(root, entry, row));
         }
         return result;
+    }
+
+    /** Who did it. An outcome counts for the author, but the author did not have to be the one who merged or closed it. */
+    private static @Nullable Visible actor(ActivityWorkDTO.ActivityOccurrenceDTO event, Map<Long, Visible> credited) {
+        return switch (event.kind()) {
+            case PULL_REQUEST_MERGED, PULL_REQUEST_CLOSED, ISSUE_CLOSED ->
+                event.actedBy() != null && event.actedBy().reference() instanceof Visible person ? person : null;
+            default -> credited.get(event.actorId());
+        };
     }
 
     private static boolean validSource(String source) {

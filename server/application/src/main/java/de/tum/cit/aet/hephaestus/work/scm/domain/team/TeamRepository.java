@@ -38,11 +38,13 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
     @Modifying
     @Query(value = """
-        INSERT INTO team_inherited_member (team_id, user_id, native_role)
-        VALUES (:teamId, :userId, :nativeRole)
-        ON CONFLICT (team_id, user_id) DO UPDATE SET native_role = EXCLUDED.native_role
+        INSERT INTO team_inherited_member (team_id, user_id, native_role, granted_by_group_id, expires_at)
+        VALUES (:teamId, :userId, :nativeRole, CAST(:grantedBy AS bigint), CAST(:expiresAt AS timestamptz))
+        ON CONFLICT (team_id, user_id) DO UPDATE SET native_role = EXCLUDED.native_role,
+            granted_by_group_id = EXCLUDED.granted_by_group_id, expires_at = EXCLUDED.expires_at
         """, nativeQuery = true)
-    void insertInherited(long teamId, long userId, String nativeRole);
+    void insertInherited(
+            long teamId, long userId, String nativeRole, @Nullable Long grantedBy, @Nullable Instant expiresAt);
 
     @EntityGraph(attributePaths = {"inheritedMembers", "inheritedMembers.user"})
     List<Team> findWithInheritedMembersByOrganizationIdAndProviderId(long organizationId, long providerId);

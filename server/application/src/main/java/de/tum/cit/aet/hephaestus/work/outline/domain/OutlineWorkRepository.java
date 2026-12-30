@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders.Reade
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -40,6 +41,14 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
             + " UNION ALL SELECT e.value->>'author' " + REVISIONS + ") w " + SELECTED
             + " AND btrim(w.subject)<>''")
     List<String> subjects(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    /** The registrations of the collections in which this reader may list a document. */
+    @NativeQuery("SELECT DISTINCT d.reader_registration " + IMPORTED + SELECTED)
+    Set<Long> registrations(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
             @Param("reader") Reader reader,

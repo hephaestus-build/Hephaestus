@@ -81,6 +81,9 @@ WORK git_commit
 WORK git_commit_committer
 WORK issue
 WORK issue_merger
+WORK issue_closer
+WORK requested_reviewer_requester
+WORK requested_team_requester
 WORK milestone
 WORK outline_document_collaborator
 WORK outline_document_editor

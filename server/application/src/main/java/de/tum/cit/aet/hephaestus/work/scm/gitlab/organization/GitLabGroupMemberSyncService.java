@@ -310,16 +310,18 @@ public class GitLabGroupMemberSyncService {
                         // Checked again in the transaction that writes: an erasure admitted since the first check
                         // keeps the row out, and the check wakes the restricted-identity sweep after this commit.
                         if (erased.erased(providerId, listed.nativeId())) return;
+                        var source = evidence.map(e -> e.source(
+                                        listed.nativeId(), listed.accessLevel().stringValue(), true))
+                                .orElse(null);
                         if (organizationMembershipRepository.upsertMembership(
                                         organization.getId(),
                                         userId,
                                         mapAccessLevel(listed.accessLevel()),
-                                        listed.accessLevel().stringValue(),
-                                        evidence.map(e -> e.origin(
-                                                        listed.nativeId(),
-                                                        listed.accessLevel().stringValue(),
-                                                        true))
-                                                .orElse(null))
+                                        new OrganizationMembershipRepository.Grant(
+                                                listed.accessLevel().stringValue(),
+                                                source == null ? null : source.origin(),
+                                                source == null ? null : source.groupId(),
+                                                source == null ? null : source.expiresAt()))
                                 > 0) {
                             kept.add(userId);
                         }

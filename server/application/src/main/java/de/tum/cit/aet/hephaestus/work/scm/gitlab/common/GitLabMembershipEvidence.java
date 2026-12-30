@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -19,17 +20,27 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) {
     private static final Logger log = LoggerFactory.getLogger(GitLabMembershipEvidence.class);
 
-    public record Grant(GitLabUserLookup user, String role, int level) {}
+    public record Grant(
+            GitLabUserLookup user,
+            String role,
+            int level,
+            @Nullable Long groupId,
+            @Nullable Instant expiresAt) {}
+
+    /** What supplied a role. GitLab does not name the group to a token that cannot read it. */
+    public record Source(
+            String origin, @Nullable Long groupId, @Nullable Instant expiresAt) {}
 
     /** A tie between two grants does not identify a unique source for the role. */
-    public @Nullable String origin(long userId, @Nullable String role, boolean effective) {
-        String found = null;
+    public @Nullable Source source(long userId, @Nullable String role, boolean effective) {
+        Source found = null;
         for (String relation :
                 effective ? GitLabGroupMemberResponse.EFFECTIVE_RELATIONS : GitLabGroupMemberResponse.TEAM_RELATIONS) {
             var grant = relations.getOrDefault(relation, Map.of()).get(userId);
             if (grant == null || !grant.role().equals(role)) continue;
             if (found != null) return null;
-            found = relation.equals("SHARED_FROM_GROUPS") ? "INVITED" : relation;
+            found = new Source(
+                    relation.equals("SHARED_FROM_GROUPS") ? "INVITED" : relation, grant.groupId(), grant.expiresAt());
         }
         return found;
     }
@@ -120,7 +131,12 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
                         user.id(), user.username(), user.name(), user.avatarUrl(), user.webUrl(), user.bot());
                 grants.merge(
                         id,
-                        new Grant(lookup, access.stringValue(), access.integerValue()),
+                        new Grant(
+                                lookup,
+                                access.stringValue(),
+                                access.integerValue(),
+                                groupId(member),
+                                BaseGitLabProcessor.parseGitLabTimestamp(member.expiresAt())),
                         (a, b) -> a.level() >= b.level() ? a : b);
             }
             var info = response.field("group.groupMembers.pageInfo").toEntity(GitLabPageInfo.class);
@@ -130,5 +146,10 @@ public record GitLabMembershipEvidence(Map<String, Map<Long, Grant>> relations) 
             if (members.isEmpty() || cursor == null || cursor.isBlank() || !cursors.add(cursor)) return false;
         }
         return false;
+    }
+
+    private static @Nullable Long groupId(GitLabGroupMemberResponse member) {
+        var group = member.group();
+        return group == null || group.id() == null ? null : GitLabSyncConstants.extractNumericId(group.id());
     }
 }

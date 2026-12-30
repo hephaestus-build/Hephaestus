@@ -38,7 +38,11 @@ public class FigmaManifest implements SourceOperationManifest {
 
     @Override
     public List<ActivityWord> activityWords() {
-        return List.of(new ActivityWord("SUBMITTED", new ItemKind(ItemKind.CAPTURED_BOARD), "submitted", new ItemDescriptor.Words("submitted board", "submitted boards")));
+        return List.of(new ActivityWord(
+                "SUBMITTED",
+                new ItemKind(ItemKind.CAPTURED_BOARD),
+                "submitted",
+                new ItemDescriptor.Words("submitted board", "submitted boards")));
     }
 
     @Override

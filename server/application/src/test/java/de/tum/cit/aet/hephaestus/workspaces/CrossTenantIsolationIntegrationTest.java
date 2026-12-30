@@ -713,6 +713,54 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         @WithMentorUser
+        void shouldShowNeitherPlacesNorPeopleOfTheOtherWorkspace() {
+            connectActivitySource(workspaceB, ensureGitHubProvider());
+            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
+            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Team ownTeam = seedTeam("own-team", 900_600L, own);
+            Team foreignTeam = seedTeam("foreign-team", 900_601L, foreign);
+            teamMembershipRepository.save(new TeamMembership(foreignTeam, bobOnlyB, TeamMembership.Role.MEMBER));
+
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/places", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.places[?(@.key=='github.team." + ownTeam.getId() + "')]")
+                    .exists()
+                    .jsonPath("$.places.length()")
+                    .isEqualTo(2);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/people", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[?(@.key=='member." + accountId(overlapUser) + "')]")
+                    .exists()
+                    .jsonPath("$.content[?(@.key=='member." + accountId(bobOnlyB) + "')]")
+                    .doesNotExist();
+            expectDetailStatus("/people/{key}", "member." + accountId(overlapUser))
+                    .isOk()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people/{key}", "member." + accountId(bobOnlyB))
+                    .isNotFound()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people?place={key}", "github.team." + ownTeam.getId())
+                    .isOk()
+                    .expectBody(Void.class);
+            expectDetailStatus("/people?place={key}", "gitlab.team." + foreignTeam.getId())
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
+
+        @Test
+        @WithMentorUser
         void memberRosterExposesOnlyOwnWorkspaceTeams() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());

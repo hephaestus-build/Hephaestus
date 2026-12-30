@@ -82,9 +82,16 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             List.of("organization_membership", "team_membership", "team_inherited_member", "repository_collaborator");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     static final String ACTOR = "item_event";
-    /** The stores that link a person to an item: assignee, reviewer, merger, thread resolver and actor (#6188). */
+    /** The stores that link a person to an item: assignee, reviewer, merger, closer, requester, thread resolver and actor (#6188). */
     static final List<String> LINKS = List.of(
-            "issue_assignee", "pull_request_requested_reviewers", "issue_merger", "pull_request_review_thread", ACTOR);
+            "issue_assignee",
+            "pull_request_requested_reviewers",
+            "issue_merger",
+            "issue_closer",
+            "requested_reviewer_requester",
+            "requested_team_requester",
+            "pull_request_review_thread",
+            ACTOR);
     /**
      * The stores of an item's authored text: issue and pull request, milestone, comment, review and review comment. A
      * write whose trigger ran before the erasure committed can still store the person as author (#6208).
@@ -273,6 +280,9 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                     OR EXISTS (SELECT 1 FROM issue_assignee m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue m WHERE m.merged_by_id = u.id)
+                    OR EXISTS (SELECT 1 FROM issue m WHERE m.closed_by_id = u.id)
+                    OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.requested_by_id = u.id)
+                    OR EXISTS (SELECT 1 FROM pull_request_requested_team m WHERE m.requested_by_id = u.id)
                     OR EXISTS (SELECT 1 FROM pull_request_review_thread m WHERE m.resolved_by_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue m WHERE m.author_id = u.id)
                     OR EXISTS (SELECT 1 FROM milestone m WHERE m.creator_id = u.id)
