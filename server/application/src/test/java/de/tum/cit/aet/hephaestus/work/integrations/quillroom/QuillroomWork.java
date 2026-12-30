@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,19 +35,17 @@ public class QuillroomWork {
             }
 
             @Override
-            public List<PlaceKind> placeKinds() {
-                var words = new ItemDescriptor.Words("shelf", "shelves");
-                return List.of(new PlaceKind(
-                        "SHELF", words, Set.of("SHELF"), List.of(new PlaceKind.Role("KEEPER", "Keeper"))));
-            }
-
-            @Override
             public List<ActivityWord> activityWords() {
                 return List.of(new ActivityWord(
                         "INKED",
                         DocumentEvents.DOCUMENT,
                         "inked",
                         new ItemDescriptor.Words("inked page", "inked pages")));
+            }
+
+            @Override
+            public List<WorkType> workTypes() {
+                return List.of(new WorkType(QuillroomPages.TYPE, DocumentEvents.DOCUMENT));
             }
 
             @Override
