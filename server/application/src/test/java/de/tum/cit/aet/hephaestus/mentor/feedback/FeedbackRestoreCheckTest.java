@@ -11,13 +11,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +45,7 @@ class FeedbackRestoreCheckTest {
     private final ActionCheck action = new ActionCheck(
             UUID.randomUUID(),
             WS,
-            ActionKind.WORK_COMMENT,
+            FeedbackSendAdapter.KIND,
             "feedback:" + feedbackId + ":1:POST",
             KEY,
             JsonNodeFactory.instance.objectNode(),
@@ -84,7 +84,7 @@ class FeedbackRestoreCheckTest {
         var check = new ActionCheck(
                 action.id(),
                 WS,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 action.idempotencyKey(),
                 KEY,
                 JsonNodeFactory.instance.objectNode().put(FeedbackSendQueue.CHECK_EARLIER_COMMENT, true),
@@ -122,7 +122,7 @@ class FeedbackRestoreCheckTest {
         var reconciling = new ActionCheck(
                 action.id(),
                 WS,
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 action.idempotencyKey(),
                 KEY,
                 JsonNodeFactory.instance

@@ -31,13 +31,13 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -228,7 +228,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         var body = mapper.createObjectNode().put("turnId", UUID.randomUUID().toString());
         body.putObject("reply").put("team", TEAM).put("channel", channel).put("kind", "ANSWER");
         UUID id = actions.enqueue(new ActionRequest(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 workspaceId,
                 lane,
                 lane,

@@ -10,7 +10,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -54,12 +55,16 @@ public class RestoreChecks {
     private final RestoreCheckStore store;
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
-    private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
+    private final Map<ActionKind, ActionAdapter> adapters = new HashMap<>();
     private final ActionOwners owners;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
-    public RestoreChecks(
-            RestoreCheckStore store, ObjectMapper mapper, List<ActionAdapter> adapters, MeterRegistry meters) {
+    @Autowired
+    public RestoreChecks(RestoreCheckStore store, ObjectMapper mapper, ActionKinds kinds, MeterRegistry meters) {
+        this(store, mapper, List.copyOf(kinds.adapters()), meters);
+    }
+
+    RestoreChecks(RestoreCheckStore store, ObjectMapper mapper, List<ActionAdapter> adapters, MeterRegistry meters) {
         this.store = store;
         this.mapper = mapper;
         this.meters = meters;

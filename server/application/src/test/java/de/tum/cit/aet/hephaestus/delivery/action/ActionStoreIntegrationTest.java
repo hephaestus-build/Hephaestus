@@ -12,7 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -42,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -96,7 +100,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 store,
                 context.getBean(ObjectMapper.class),
                 context.getBean(Workspaces.class),
-                List.copyOf(context.getBeansOfType(ActionAdapter.class).values()),
+                context.getBean(ActionKinds.class),
                 new SimpleMeterRegistry());
     }
 
@@ -367,7 +371,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /** The database states each kind's rules again; this keeps them equal to {@link ActionKind}. */
     @ParameterizedTest
-    @EnumSource(ActionKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport#kinds")
     void shouldEnforceInDatabaseWhatEachKindDeclares(ActionKind kind) {
         String key = "kind:" + UUID.randomUUID();
         UUID id = UUID.randomUUID();
@@ -504,7 +508,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheLastAttemptWithoutWhatWasWithheldOrHeldByARestore() {
         settledEmail(new ActionResult.Done("ref"));
-        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+        assertThat(actions.lastAttempt(EmailAdapter.KIND))
                 .map(LastAttempt::state)
                 .contains(ActionState.DONE);
 
@@ -515,18 +519,18 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(context.getBean(RestoreCheckStore.class).suppress(stopped, ActionStoreIntegrationTest::ignore))
                 .isPresent();
         assertThat(row(stopped)).containsEntry("stop_reason", "RESTORE_UNPROVEN");
-        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+        assertThat(actions.lastAttempt(EmailAdapter.KIND))
                 .as("none of these reached the provider")
                 .map(LastAttempt::state)
                 .contains(ActionState.DONE);
 
         UUID waiting = settledEmail(new ActionResult.Retry(Duration.ofHours(1)));
-        var failed = actions.lastAttempt(ActionKind.EMAIL).orElseThrow();
+        var failed = actions.lastAttempt(EmailAdapter.KIND).orElseThrow();
         assertThat(failed.state()).isEqualTo(ActionState.ADMITTED);
         assertThat(failed.waitingForRetry()).isPositive();
         try {
             holdForRestore(waiting);
-            var held = actions.lastAttempt(ActionKind.EMAIL).orElseThrow();
+            var held = actions.lastAttempt(EmailAdapter.KIND).orElseThrow();
             assertThat(held.state()).isEqualTo(ActionState.DONE);
             assertThat(held.waitingForRetry()).isEqualTo(failed.waitingForRetry() - 1);
         } finally {
@@ -545,7 +549,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var again = claimOwn(List.of(failed)).getFirst();
         store.settle(again, new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
 
-        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+        assertThat(actions.lastAttempt(EmailAdapter.KIND))
                 .map(LastAttempt::state)
                 .contains(ActionState.CANCELLED);
     }
@@ -622,7 +626,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         String key = "expiry:" + UUID.randomUUID();
         return store.start(
                         ActionRequest.keyedByIdempotency(
-                                ActionKind.FILE_ISSUE,
+                                IssueActions.KIND,
                                 null,
                                 key,
                                 key,
@@ -637,7 +641,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     void shouldCancelAnActionThatExpiredBeforeItStarted() {
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 key,
                 key,
@@ -662,7 +666,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
      * ActionKind#atMostOnce()}, so each kind runs it.
      */
     @ParameterizedTest
-    @EnumSource(ActionKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport#kinds")
     void shouldRetryALostLeaseBeforeItExpiresAndEndItOnceExpired(ActionKind kind) {
         UUID expired = lostLease(kind, Instant.now().minusSeconds(1), false, 3);
         UUID current = lostLease(kind, Instant.now().plusSeconds(3600), false, 3);
@@ -712,7 +716,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
      * ends uncertain when it cannot.
      */
     @ParameterizedTest
-    @EnumSource(ActionKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport#kinds")
     void shouldReadBackALostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
         UUID id = lostLease(kind, Instant.now().plusSeconds(3600), true, 3);
         assertThat(row(id)).containsEntry("expires_at", null);
@@ -743,7 +747,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** At its last attempt, an expired lost lease that wrote nothing ends EXPIRED, not ATTEMPTS_EXHAUSTED. */
     @Test
     void shouldEndAnExpiredLostLeaseAsExpiredEvenAtItsLastAttempt() {
-        UUID id = lostLease(ActionKind.EMAIL, Instant.now().minusSeconds(1), false, 1);
+        UUID id = lostLease(EmailAdapter.KIND, Instant.now().minusSeconds(1), false, 1);
 
         assertThat(endStale(ActionStoreIntegrationTest::ignore))
                 .filteredOn(settled -> settled.id().equals(id))
@@ -799,7 +803,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
             var payload = JsonNodeFactory.instance.objectNode().put("kind", "ROLE_CHANGED");
             payload.putObject("event").putObject("change").put(field, accountId);
             mentioned.add(actions.enqueue(ActionRequest.keyedByIdempotency(
-                    ActionKind.EMAIL,
+                    EmailAdapter.KIND,
                     null,
                     key,
                     key,
@@ -849,7 +853,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .put("actorAccountId", actor);
         String otherKey = "role-export:" + UUID.randomUUID();
         UUID other = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 otherKey,
                 otherKey,
@@ -891,7 +895,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .put("role", "ADMIN");
         String key = "role-immutable:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 key,
                 key,
@@ -909,7 +913,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeliverAllThreeSlackMessagesThroughTheSameAdapter() {
-        var kinds = Set.of(ActionKind.SLACK_POST, ActionKind.SLACK_NOTICE, ActionKind.SLACK_CONSENT);
+        var kinds = Set.of(SlackMessageAdapter.POST, SlackMessageAdapter.NOTICE, SlackMessageAdapter.CONSENT);
         assertThat(context.getBeansOfType(ActionAdapter.class).values())
                 .filteredOn(adapter -> kinds.contains(adapter.kind()))
                 .allSatisfy(adapter -> assertThat(adapter).isExactlyInstanceOf(SlackMessageAdapter.class))
@@ -929,7 +933,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         body.putObject("reply").put("team", "T1").put("channel", "D1").put("kind", type);
         return store.start(
                         ActionRequest.keyedByIdempotency(
-                                ActionKind.SLACK_POST,
+                                SlackMessageAdapter.POST,
                                 workspace(),
                                 key,
                                 key,
@@ -1256,7 +1260,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         long subject = account("ACTIVE");
         var expiresAt = Instant.parse("2030-01-02T03:04:05Z");
         var second = new ActionRequest(
-                        ActionKind.SLACK_NOTICE,
+                        SlackMessageAdapter.NOTICE,
                         workspace(),
                         key,
                         key,
@@ -1528,10 +1532,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /** A copy on reviewed work has its own records, and nobody can look for an email. */
     @ParameterizedTest
-    @EnumSource(ActionKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport#kinds")
     void shouldRefuseInDatabaseANewRevisionThatNoLookCanMakeSafe(ActionKind kind) {
         boolean ownRecords =
-                Set.of(ActionKind.WORK_COMMENT, ActionKind.WORK_THREAD).contains(kind);
+                Set.of(FeedbackSendAdapter.KIND, ThreadMessageAdapter.KIND).contains(kind);
         String again =
                 "UPDATE agent_action SET state = 'ADMITTED', wanted_revision = wanted_revision + %d, attempts = 0,"
                         + " payload = '{}', ended_at = NULL, stop_reason = NULL, write_started_at = NULL WHERE id = ?";
@@ -1543,7 +1547,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                         leased_until = NULL, ended_at = now() WHERE id = ?""", started, started, id);
 
             assertThatThrownBy(() -> jdbc.update(again.formatted(0), id)).hasMessageContaining("action is immutable");
-            if (ownRecords || (started && kind == ActionKind.EMAIL))
+            if (ownRecords || (started && kind.equals(EmailAdapter.KIND)))
                 assertThatThrownBy(() -> jdbc.update(again.formatted(1), id))
                         .hasMessageContaining("takes no new revision");
             else assertThat(jdbc.update(again.formatted(1), id)).isEqualTo(1);
@@ -1628,7 +1632,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         long ws = workspace();
         String key = "notice:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 ws,
                 key,
                 key,
@@ -1813,7 +1817,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private ActionRequest notice(String key, String lane, String n) {
         return ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_NOTICE,
+                SlackMessageAdapter.NOTICE,
                 workspace(),
                 lane,
                 key,
@@ -1823,7 +1827,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private static ActionRequest removingIssue(String key, Instant expires) {
         return new ActionRequest(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 key,
                 key,
@@ -1840,7 +1844,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {
         return ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 key,
                 key,
@@ -1850,7 +1854,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private static ActionRequest request(String lane, String key, @Nullable Long subject, int maxAttempts) {
         return ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 null,
                 lane,
                 key,

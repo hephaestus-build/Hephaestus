@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -51,6 +51,6 @@ public final class SlackPostTestSupport {
                         beans.getBeanProvider(SlackOnboardingService.class),
                         mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
-                .adapter(ActionKind.SLACK_POST);
+                .adapter(SlackMessageAdapter.POST);
     }
 }

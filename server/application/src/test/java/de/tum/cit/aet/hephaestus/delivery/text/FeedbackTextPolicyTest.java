@@ -1,9 +1,9 @@
-package de.tum.cit.aet.hephaestus.mentor.feedback.text;
+package de.tum.cit.aet.hephaestus.delivery.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Refusal;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Rule;
+import de.tum.cit.aet.hephaestus.delivery.text.FeedbackTextPolicy.Refusal;
+import de.tum.cit.aet.hephaestus.delivery.text.FeedbackTextPolicy.Rule;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.LinkedHashMap;
 import java.util.List;

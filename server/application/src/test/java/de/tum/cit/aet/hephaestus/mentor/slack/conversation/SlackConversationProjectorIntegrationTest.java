@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -258,7 +257,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard, Workspaces summaries) {
         return ActionTestSupport.withAdapter(
-                context, contentFor(transport, guard, summaries).adapter(ActionKind.SLACK_POST));
+                context, contentFor(transport, guard, summaries).adapter(SlackMessageAdapter.POST));
     }
 
     private SlackMessageContent contentFor(
@@ -2255,7 +2254,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldTakeBackTheUnknownFirstPostWhenTheQuestionIsDeletedWhileTheRepeatWaits() {
         var asked = reserveSecondPost();
         var owner = spy(contentFor(slack, EgressGuards.open(), workspaceSummaries));
-        executor = ActionTestSupport.withAdapter(context, owner.adapter(ActionKind.SLACK_POST));
+        executor = ActionTestSupport.withAdapter(context, owner.adapter(SlackMessageAdapter.POST));
         entries.deleteMessage(workspace.getId(), asked.question().getId());
         attempt(asked);
 

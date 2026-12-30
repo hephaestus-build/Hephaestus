@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -93,7 +92,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var requests = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions, times(4)).enqueue(requests.capture());
         var first = requests.getAllValues().getFirst();
-        assertThat(first.kind()).isEqualTo(ActionKind.REVIEW_COMMAND_REPLY);
+        assertThat(first.kind()).isEqualTo(ReviewCommandReplyAdapter.KIND);
         assertThat(first.deliveryKey()).startsWith("reply:v1:");
         assertThat(first.idempotencyKey()).isEqualTo("review-command:2:GITHUB:45");
         assertThat(requests.getAllValues().get(1).idempotencyKey()).isEqualTo(first.idempotencyKey());

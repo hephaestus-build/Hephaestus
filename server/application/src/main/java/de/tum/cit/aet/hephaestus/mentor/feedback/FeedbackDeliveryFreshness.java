@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.EnumSet;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -67,7 +67,7 @@ class FeedbackDeliveryFreshness {
                     e.getClass().getName());
         }
         try {
-            sendAttempts.set(actions.maxLiveAttempts(EnumSet.of(ActionKind.WORK_COMMENT)));
+            sendAttempts.set(actions.maxLiveAttempts(Set.of(FeedbackSendAdapter.KIND)));
         } catch (RuntimeException e) {
             sendAttempts.set(null);
             log.warn(

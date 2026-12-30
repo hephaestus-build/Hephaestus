@@ -513,6 +513,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
                     "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
                     // model is set up, so readiness and the call agree
+                    "ToolActionStore", // Whoever proposes actions may supply a gate and take receipts. A server without
+                    // such an owner asks nobody
+                    "OutlineCommentCalls", // The Outline clients are conditional on Outline; without them the actions
+                    // are not offered
                     "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
                     // runtime reports the queue stall without its dispatch hold counts
                     );

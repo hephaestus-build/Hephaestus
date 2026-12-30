@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
@@ -29,7 +30,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Writes one GitHub issue of a product-feedback report ({@link ActionKind#FILE_ISSUE}, {@link ReportIssues}). What the
+ * Writes one GitHub issue of a product-feedback report ({@link IssueActions#KIND}, {@link ReportIssues}). What the
  * action wants of the issue now is its {@link Wish}: file it, publish the report as it, move it to the private
  * repository, or remove what it shows.
  *
@@ -127,7 +128,7 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
 
     @Override
     public ActionKind kind() {
-        return ActionKind.FILE_ISSUE;
+        return IssueActions.KIND;
     }
 
     /**

@@ -68,7 +68,7 @@ export const RESTORE_OUTCOME_DEFS = {
 } satisfies StatusDefs<string>;
 
 /** What a held send would do, in the words of the person who reads the list. Read it with `restoreSendLabel`. */
-export const RESTORE_SEND_KIND_LABELS = {
+const RESTORE_SEND_KIND_LABELS = {
 	EMAIL: "Email",
 	FILE_ISSUE: "Product feedback issue",
 	WORK_COMMENT: "Feedback on the work",

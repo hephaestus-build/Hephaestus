@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.feedback.text;
+package de.tum.cit.aet.hephaestus.delivery.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
@@ -27,7 +27,7 @@ import org.commonmark.parser.Parser;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The text policy for model-written feedback on every destination. Hephaestus places line notes and adds its own
+ * The text policy for model-written feedback and actions on every destination. Hephaestus places line notes and adds its own
  * links, so a composed text carries no link that a cited quote of the work did not supply, no provider mention, no raw
  * HTML, no image and no hidden or bidirectional control character.
  * Nor does a text repeat a key, token or password of a known form that the work holds: a comment, a message and a page
@@ -37,16 +37,27 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FeedbackTextPolicy {
     public enum Rule {
-        CREDENTIAL,
-        HIDDEN_CHARACTER,
-        MENTION,
-        HTML,
-        IMAGE,
-        LINK
+        CREDENTIAL("without the credential"),
+        HIDDEN_CHARACTER("without the hidden character"),
+        MENTION("without the mention"),
+        HTML("without raw HTML"),
+        IMAGE("without the image"),
+        LINK("without the link that the evidence does not supply");
+
+        private final String repair;
+
+        Rule(String repair) {
+            this.repair = repair;
+        }
     }
 
     /** The rule that a text broke and the field that holds it, such as {@code notes[1].text}. */
-    public record Refusal(Rule rule, String field) {}
+    public record Refusal(Rule rule, String field) {
+        /** What the writer does about it. */
+        public String repair() {
+            return "Rewrite " + field + " " + rule.repair + ".";
+        }
+    }
 
     private static final Parser MARKDOWN = Parser.builder().build();
 

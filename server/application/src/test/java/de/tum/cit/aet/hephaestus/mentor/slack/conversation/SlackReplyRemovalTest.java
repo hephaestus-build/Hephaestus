@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -108,7 +107,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         beans.getBeanProvider(SlackOnboardingService.class),
                         mock(MessageTeams.class),
                         mock(SlackChannelActivation.class))
-                .adapter(ActionKind.SLACK_POST);
+                .adapter(SlackMessageAdapter.POST);
     }
 
     private SlackMessageAdapter adapter() {
@@ -132,7 +131,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         return adapter.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 WORKSPACE,
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 ConversationSlackReplies.replyKey(QUESTION),
                 KEY,
                 payload,

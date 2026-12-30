@@ -104,6 +104,14 @@ public final class DeliveryKeys {
         return "<!-- hephaestus:v1 key=" + key + " part=reply -->";
     }
 
+    /** The part that the marker of a declared action names. */
+    public static final String ACTION_PART = "action";
+
+    /** The marker of a text that a declared action writes on the work. It has no lane and no generation. */
+    public static String actionMarker(String key) {
+        return "<!-- hephaestus:v1 key=" + key + " part=" + ACTION_PART + " -->";
+    }
+
     /** A parsed GitHub or GitLab marker; {@code lane} and {@code gen} are absent on a reply. */
     public record WorkMarker(
             @Nullable String lane, @Nullable Integer gen, String key, String part) {}

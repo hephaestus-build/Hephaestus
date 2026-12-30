@@ -15,7 +15,7 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,7 +96,7 @@ public class ActionExecutor implements SmartLifecycle {
     private final ActionStore store;
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
-    private final Map<ActionKind, ActionAdapter> adapters = new EnumMap<>(ActionKind.class);
+    private final Map<ActionKind, ActionAdapter> adapters = new HashMap<>();
     private final MeterRegistry meters;
     private final ActionOwners owners;
     private final Duration lease;
@@ -112,6 +112,11 @@ public class ActionExecutor implements SmartLifecycle {
 
     @Autowired
     public ActionExecutor(
+            ActionStore store, ObjectMapper mapper, Workspaces workspaces, ActionKinds kinds, MeterRegistry meters) {
+        this(store, mapper, workspaces, List.copyOf(kinds.adapters()), meters, LEASE);
+    }
+
+    ActionExecutor(
             ActionStore store,
             ObjectMapper mapper,
             Workspaces workspaces,
@@ -136,12 +141,10 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionAdapter adapter : adapters)
             if (this.adapters.put(adapter.kind(), adapter) != null)
                 throw new IllegalStateException("Two adapters carry out " + adapter.kind());
-        for (ActionKind kind : ActionKind.values())
-            if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         owners = new AdapterOwners(this.adapters);
         // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
         // increase to Prometheus, so each of these series exists at 0 from the start.
-        for (ActionKind kind : ActionKind.values()) {
+        for (ActionKind kind : this.adapters.keySet()) {
             for (ActionStopReason reason : ActionStopReason.values()) {
                 if (reason.outcomeUnknown()) endCounter(meters, kind, ActionState.UNCERTAIN, reason);
             }
