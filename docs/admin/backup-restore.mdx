@@ -363,7 +363,7 @@ Then a mistake in the values cannot change the source's backups.
    The restored clone holds provider changes until an instance admin confirms the address.
    Without a hold, a server can store its own public address in a database that has none.
    If the SQL prints an error, stop, and start no server.
-   Then close the public pages, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
+   Then close the Statistics page, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
    The Statistics page answers without sign-in.
 9. Upgrade with `server.stopped=false`.
    Directly after the start, open **Instance settings** and read **Public address of this server**.
@@ -458,7 +458,7 @@ An account that you create after the restore sees no banner.
    If you change to a later release here, use the chart of that release.
    If the backup is then from before `v1.0.0-rc.31`, first do this step with each release that the [upgrade path](./compatibility-policy#upgrade-path) names, in that order.
 
-   Before any server Pod starts, close the public pages with the SQL from the verified chart:
+   Before any server Pod starts, close the Statistics page with the SQL from the verified chart:
 
    ```bash
    kubectl -n hephaestus exec -i hephaestus-postgresql-0 -c postgresql -- \
@@ -466,9 +466,8 @@ An account that you create after the restore sees no banner.
      < "chart-$VERSION/hephaestus/files/restore-close-public-pages.sql"
    ```
 
-   It turns off the Statistics page.
-   It also closes the public activity pages, which only an earlier release serves.
-   For this, it turns off their stored settings and changes each stored choice to show into a choice to hide.
+   It turns off the Statistics page, and in a database of `v1.0.0-rc.31` or an earlier release also the public activity pages.
+   It also changes each stored choice of a person to show public activity into a choice to hide. No page uses this choice.
    The last line is `COMMIT`. If it prints an error, it changed nothing. Stop, and start no server.
 
    If the chart has no such file, [get the verified chart](./kubernetes#verify-the-release-chart) of a later release, and take only this file from it.
@@ -636,7 +635,7 @@ Leave on one login provider that you know, so that an instance admin can sign in
 ### Open the Statistics page again
 
 Do this after step 10 of [Recover the live installation](#recover-the-live-installation).
-If you left out closing the public pages in step 6, or if the Statistics page was off before, skip this section.
+If you left out closing the Statistics page in step 6, or if the Statistics page was off before, skip this section.
 
 As an instance admin, [turn on the Statistics page](./public-usage#turn-on-the-page).
 
@@ -659,7 +658,7 @@ You can omit the recovery and return to the earlier release only if both of thes
 
 Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
-In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
+In step 6, leave out closing the Statistics page: no choice of an admin or a person can be lost.
 Skip steps 7 and 11.
 In step 10, skip the opening of the Statistics page.
 

@@ -87,8 +87,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
-            // The stored switch of the removed public activity pages: the choice and its version, no account.
-            "public_activity_policy",
             // The time of an upgrade, from which a review is context for later reviews.
             "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
@@ -286,9 +284,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
             Map.entry(
                     "workspace_llm_model.operated_by", "Who operates the model: the own organisation or the provider"),
-            Map.entry(
-                    "workspace.public_activity_contributors_without_account",
-                    "Whether the public activity page names contributors without an account: a workspace setting"),
             Map.entry("sync_job.held_by", "The random value of the claim of the server that runs the job"),
             Map.entry(
                     "organization_membership.granted_by_group_id",
