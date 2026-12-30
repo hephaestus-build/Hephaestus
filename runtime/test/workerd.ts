@@ -8,6 +8,7 @@ execFileSync(execPath, ["build.ts"], { cwd });
 for (const scenario of [
 	"success",
 	"wide",
+	"parts",
 	"notify",
 	"isolated",
 	"trial",
