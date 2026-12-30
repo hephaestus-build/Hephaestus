@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.Optional;
@@ -62,7 +63,13 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
-                .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(LEFT_AT), eq("bot removed from channel"), any());
+                .pauseForPlatformEvent(
+                        eq(WORKSPACE),
+                        eq(CHANNEL),
+                        eq(LEFT_AT),
+                        eq(PauseReason.APP_REMOVED),
+                        eq("bot removed from channel"),
+                        any());
     }
 
     @Test
@@ -70,7 +77,13 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventSteps.untracked());
 
         verify(consentService)
-                .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(LEFT_AT), eq("channel archived"), any());
+                .pauseForPlatformEvent(
+                        eq(WORKSPACE),
+                        eq(CHANNEL),
+                        eq(LEFT_AT),
+                        eq(PauseReason.ARCHIVED),
+                        eq("channel archived"),
+                        any());
     }
 
     @Test
@@ -89,7 +102,13 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
         service.onBotRemoved(TEAM, event, EventSteps.untracked());
 
         verify(consentService)
-                .pauseForPlatformEvent(eq(WORKSPACE), eq(CHANNEL), eq(null), eq("bot removed from channel"), any());
+                .pauseForPlatformEvent(
+                        eq(WORKSPACE),
+                        eq(CHANNEL),
+                        eq(null),
+                        eq(PauseReason.APP_REMOVED),
+                        eq("bot removed from channel"),
+                        any());
     }
 
     @Test

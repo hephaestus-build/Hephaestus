@@ -605,6 +605,10 @@ const slackChannels = [
 		}),
 		consentState: "ACTIVE",
 		consentAnnouncedAt: CREATED,
+		pauseReason: null,
+		archived: false,
+		readersNotice: "NOT_POSTED",
+		readersNoticeAt: null,
 		createdAt: CREATED,
 	},
 	{
@@ -620,6 +624,10 @@ const slackChannels = [
 		}),
 		consentState: "PAUSED",
 		consentAnnouncedAt: CREATED,
+		pauseReason: null,
+		archived: false,
+		readersNotice: "NOT_POSTED",
+		readersNoticeAt: null,
 		createdAt: CREATED,
 	},
 ] satisfies Wire<SlackMonitoredChannel>[];

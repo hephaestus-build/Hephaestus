@@ -12798,6 +12798,25 @@ export const PlanSilenceSchema = {
 	],
 } as const;
 
+export const PostSlackReadersNoticeRequestSchema = {
+	type: "object",
+	description: "The channels that get the notice about who can read them",
+	properties: {
+		slackChannelIds: {
+			type: "array",
+			description: "Slack channel IDs",
+			items: {
+				type: "string",
+				maxLength: 32,
+				minLength: 0,
+			},
+			maxItems: 1000,
+			minItems: 0,
+		},
+	},
+	required: ["slackChannelIds"],
+} as const;
+
 export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
@@ -23256,6 +23275,10 @@ export const SlackMonitoredChannelSchema = {
 	type: "object",
 	description: "An allow-listed Slack channel with its consent state",
 	properties: {
+		archived: {
+			type: "boolean",
+			description: "Whether the channel is archived in Slack. A restored channel stays paused",
+		},
 		consentAnnouncedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -23276,6 +23299,31 @@ export const SlackMonitoredChannelSchema = {
 			description: "Internal allow-list row id",
 			pattern: "^[1-9][0-9]*$",
 		},
+		pauseReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/SlackMonitoredChannelPauseReason",
+					description:
+						"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
+		},
+		readersNotice: {
+			$ref: "#/components/schemas/SlackMonitoredChannelReadersNotice",
+			description:
+				"Whether the channel was told that everyone who can open it can read its threads",
+		},
+		readersNoticeAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When that notice was posted. Before that, only people who wrote in a thread can read it.",
+		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
@@ -23289,10 +23337,14 @@ export const SlackMonitoredChannelSchema = {
 		},
 	},
 	required: [
+		"archived",
 		"consentAnnouncedAt",
 		"consentState",
 		"createdAt",
 		"id",
+		"pauseReason",
+		"readersNotice",
+		"readersNoticeAt",
 		"reference",
 		"slackChannelId",
 		"slackTeamId",
@@ -23302,6 +23354,16 @@ export const SlackMonitoredChannelSchema = {
 export const SlackMonitoredChannelConsentStateSchema = {
 	type: "string",
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
+} as const;
+
+export const SlackMonitoredChannelPauseReasonSchema = {
+	type: "string",
+	enum: ["ADMIN", "ARCHIVED", "APP_REMOVED", "NOT_FOUND"],
+} as const;
+
+export const SlackMonitoredChannelReadersNoticeSchema = {
+	type: "string",
+	enum: ["NOT_POSTED", "POSTING", "POSTED", "FAILED"],
 } as const;
 
 export const SlackOptOutSchema = {
@@ -23346,6 +23408,21 @@ export const SlackPersonalContextSchema = {
 		},
 	},
 	required: ["granted", "termsVersion"],
+} as const;
+
+export const SlackReadersNoticeSchema = {
+	type: "object",
+	description: "The notice that tells a channel who can read it in Hephaestus",
+	properties: {
+		paragraphs: {
+			type: "array",
+			description: "The exact words of the notice, one entry for each paragraph",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["paragraphs"],
 } as const;
 
 export const SlackScopesSchema = {

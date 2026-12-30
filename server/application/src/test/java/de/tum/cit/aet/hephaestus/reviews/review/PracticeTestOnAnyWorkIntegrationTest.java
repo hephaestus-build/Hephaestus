@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -76,6 +77,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -85,7 +87,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
@@ -166,12 +169,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     private ReviewPermission permission;
 
     /** Whether the admin can open the work in its tool. The tests of each tool prove the answer itself. */
-    @MockitoSpyBean
+    @Autowired
     private OpenWork openWork;
 
     @BeforeEach
     void openEveryWork() {
-        doReturn(true).when(openWork).opens(anyLong(), any(), anyLong());
+        doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
+    }
+
+    private OpenWork opens() {
+        return AopTestUtils.getUltimateTargetObject(openWork);
     }
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
@@ -489,6 +496,17 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .getResponseBody());
     }
 
+    /** A call without a request still acts as the signed-in admin. */
+    private static <T> T asAdmin(Tried tried, Supplier<T> call) {
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Long.toString(tried.admin()), new String[0], "mock-jwt-user-sub-" + tried.admin()));
+        try {
+            return call.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private void assertDetailWithheld(Tried tried, TrialDTO before, PracticeTrialService trials) {
         var current = read(tried, before.id());
         assertThat(current.outcomeRemoved()).isFalse();
@@ -500,7 +518,10 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(outcome.citations()).isEmpty();
         assertThat(outcome.problems()).isEmpty();
         assertThat(outcome.notRead()).isNull();
-        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail())
+        assertThat(asAdmin(
+                        tried,
+                        () -> trials.forClient(tried.workspace(), before, tried.admin())
+                                .mayReadDetail()))
                 .isFalse();
     }
 
@@ -514,10 +535,11 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var saved = save(tried);
         var before = read(tried, trial);
         assertThat(Objects.requireNonNull(before.outcome()).summary()).isNotEmpty();
-        assertThat(saved.reference()).isNotEqualTo(ProviderReference.UNAVAILABLE);
+        // Slack and Outline do not confirm the reader here, so only the repository has a title and a link to hide.
+        if (kind == Kind.REPOSITORY) assertThat(saved.reference()).isNotEqualTo(ProviderReference.UNAVAILABLE);
 
         doReturn(false)
-                .when(openWork)
+                .when(opens())
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertDetailWithheld(tried, before, trials);
@@ -581,8 +603,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
         var step = ReviewStepFixtures.store(
                 ws, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"%s\"}".formatted(WORDS));
-        assertThat(Objects.requireNonNull(
-                                steps.one(ws, trial, step, tried.admin()).answer())
+        assertThat(Objects.requireNonNull(asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin()))
+                                .answer())
                         .asString())
                 .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
@@ -617,7 +639,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
                     .isOne();
             assertDetailWithheld(tried, before, trials);
-            var hidden = steps.one(ws, trial, step, tried.admin());
+            var hidden = asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin()));
             assertThat(hidden.call().contentState()).isEqualTo(ContentState.HIDDEN);
             assertThat(hidden.answer()).isNull();
             assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))

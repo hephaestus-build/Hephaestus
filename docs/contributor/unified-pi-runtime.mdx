@@ -874,7 +874,9 @@ Each document obeys these rules:
   Where the work needs them, it also has the names and words of other people on that work.
   Examples are review comments on a pull request and comments on an issue.
 - Slack messages come only from threads that the developer took part in, in monitored channels whose consent is active (`ThreadProjection`).
-  Other members' messages in those threads are included and marked as untrusted content.
+  Slack must confirm that the developer can open the channel now (`ChannelReaders`). If it does not, the thread is left out.
+  A thread with a message of a person who opted out is left out as a whole.
+  Other members' messages in the threads are included and marked as untrusted content.
 - It reads only repositories that the workspace monitors on its connected instance.
 - It reads no repository that a team hides from contributions.
 - It reads the work of other people only from a confirmed repository, with one exception below.

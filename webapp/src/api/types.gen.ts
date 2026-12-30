@@ -6534,6 +6534,16 @@ export type PlanSilence =
 	| "WROTE_TODAY";
 
 /**
+ * The channels that get the notice about who can read them
+ */
+export type PostSlackReadersNoticeRequest = {
+	/**
+	 * Slack channel IDs
+	 */
+	slackChannelIds: Array<string>;
+};
+
+/**
  * The copy is on the work.
  */
 export type PostedCard = {
@@ -10300,6 +10310,10 @@ export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
  */
 export type SlackMonitoredChannel = {
 	/**
+	 * Whether the channel is archived in Slack. A restored channel stays paused
+	 */
+	archived: boolean;
+	/**
 	 * When the in-channel consent announcement was posted (stamped on first activation)
 	 */
 	consentAnnouncedAt: Date | null;
@@ -10315,6 +10329,18 @@ export type SlackMonitoredChannel = {
 	 * Internal allow-list row id
 	 */
 	id: string;
+	/**
+	 * Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause
+	 */
+	pauseReason: SlackMonitoredChannelPauseReason | null;
+	/**
+	 * Whether the channel was told that everyone who can open it can read its threads
+	 */
+	readersNotice: SlackMonitoredChannelReadersNotice;
+	/**
+	 * When that notice was posted. Before that, only people who wrote in a thread can read it.
+	 */
+	readersNoticeAt: Date | null;
 	reference: ProviderReference;
 	/**
 	 * Slack channel id (stable C…/G… id; the natural key)
@@ -10333,6 +10359,10 @@ export type SlackMonitoredChannelConsentState =
 	| "FAILED"
 	| "PAUSED"
 	| "REVOKED";
+
+export type SlackMonitoredChannelPauseReason = "ADMIN" | "ARCHIVED" | "APP_REMOVED" | "NOT_FOUND";
+
+export type SlackMonitoredChannelReadersNotice = "NOT_POSTED" | "POSTING" | "POSTED" | "FAILED";
 
 /**
  * A person whose Slack messages Hephaestus does not read
@@ -10368,6 +10398,16 @@ export type SlackPersonalContext = {
 	 * the current retention and export terms
 	 */
 	termsVersion: number;
+};
+
+/**
+ * The notice that tells a channel who can read it in Hephaestus
+ */
+export type SlackReadersNotice = {
+	/**
+	 * The exact words of the notice, one entry for each paragraph
+	 */
+	paragraphs: Array<string>;
 };
 
 /**
@@ -31445,6 +31485,98 @@ export type ListSlackOptOutsResponses = {
 };
 
 export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
+
+export type GetSlackReadersNoticeData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
+};
+
+export type GetSlackReadersNoticeErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSlackReadersNoticeError =
+	GetSlackReadersNoticeErrors[keyof GetSlackReadersNoticeErrors];
+
+export type GetSlackReadersNoticeResponses = {
+	/**
+	 * The text of the notice
+	 */
+	200: SlackReadersNotice;
+};
+
+export type GetSlackReadersNoticeResponse =
+	GetSlackReadersNoticeResponses[keyof GetSlackReadersNoticeResponses];
+
+export type PostSlackReadersNoticeData = {
+	body: PostSlackReadersNoticeRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice";
+};
+
+export type PostSlackReadersNoticeErrors = {
+	/**
+	 * No channel is named, or too many
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no channel with one of these IDs, or Slack is not connected
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type PostSlackReadersNoticeError =
+	PostSlackReadersNoticeErrors[keyof PostSlackReadersNoticeErrors];
+
+export type PostSlackReadersNoticeResponses = {
+	/**
+	 * Each named channel, with the state of its notice
+	 */
+	200: Array<SlackMonitoredChannel>;
+};
+
+export type PostSlackReadersNoticeResponse =
+	PostSlackReadersNoticeResponses[keyof PostSlackReadersNoticeResponses];
 
 export type UpdateSlackChannelConsentData = {
 	body: UpdateSlackChannelConsentRequest;
