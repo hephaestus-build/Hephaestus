@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -228,7 +229,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(tuple(People.person(maya), null));
     }
 
-    private List<String> subjectsOf(String session) {
+    private List<@Nullable String> subjectsOf(String session) {
         return jdbc.queryForList(
                 "SELECT subject FROM session_person WHERE workspace_id = ? AND session = ?", String.class, ws, session);
     }

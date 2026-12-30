@@ -116,7 +116,7 @@ public class ReviewDue {
                     .orElseThrow();
             decisions.decide(workspace, id, state, decision.state(), decision.reason());
         }
-        return occasions.claim(workspace, item, id, token, now, now.plus(Duration.ofMinutes(10)), enabled) == 1
+        return occasions.claim(workspace, item, id, token, now, enabled) == 1
                 ? new ReviewRequest.OccasionClaim(id, token)
                 : null;
     }

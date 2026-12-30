@@ -469,8 +469,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .map(ann -> String.valueOf(ann.getProperties().get("value")));
     }
 
+    /** The flag of a role. The other properties below the prefix say where the agent runtime is, and have no default. */
     private static boolean isRoleProperty(String name) {
-        return name.startsWith(RuntimeRole.PROPERTY_PREFIX);
+        return name.startsWith(RuntimeRole.PROPERTY_PREFIX) && name.endsWith(".enabled");
     }
 
     /**
