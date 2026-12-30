@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { GitLabDetail } from "@/api/types.gen";
+import { CopyButton } from "@/components/ui/copy-button";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO } from "@/integrations/gitlab/foundations/glyphs";
 import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
@@ -88,6 +89,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 									register="compact"
 								/>
 							</ProviderLink>
+							<CopyButton value={headSha} aria-label="Copy commit hash" />
 						</div>
 					)}
 					{checkRuns && (
@@ -119,6 +121,7 @@ function PipelineJobs({
 						register="compact"
 					/>
 				</ProviderLink>
+				<CopyButton value={checkRuns.sha} aria-label="Copy checked commit hash" />
 				<span className={css.subtle}>
 					Checked <Timestamp at={checkRuns.observedAt} />
 				</span>

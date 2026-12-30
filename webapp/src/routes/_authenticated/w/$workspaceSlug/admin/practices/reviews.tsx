@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
+	redirect,
 	Link,
 	Outlet,
 	stripSearchParams,
@@ -14,7 +15,11 @@ import {
 	getPracticeSettingsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { PracticeReviewsLayout } from "@/areas/reviews/admin/practice-reviews/PracticeReviewsLayout";
-import { recordLevel, type RecordRef } from "@/areas/reviews/admin/practice-reviews/review-layers";
+import {
+	levelRecord,
+	recordLevel,
+	type RecordRef,
+} from "@/areas/reviews/admin/practice-reviews/review-layers";
 import {
 	PRACTICE_REVIEWS_SEARCH_DEFAULTS,
 	type PracticeReviewsSearch,
@@ -40,6 +45,18 @@ import { PracticeReviewDrawer } from "./reviews/-PracticeReviewDrawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews")({
 	validateSearch: practiceReviewsSearchSchema,
+	beforeLoad: ({ context, params, search }) => {
+		// A nonmember instance admin can read the review records only inside administration.
+		const front = parsePracticeReviewLevels(search.detail).at(-1);
+		if (context.workspace && front?.kind === "item" && levelRecord(front)) {
+			throw redirect({
+				to: "/w/$workspaceSlug/work/items/$itemId",
+				params: { workspaceSlug: params.workspaceSlug, itemId: front.id },
+				hash: "reviews",
+				replace: true,
+			});
+		}
+	},
 	// The range is the overview's, not the lists': a list has its own dates,
 	// so the range is not carried to the tabs, and its default stays out of every address.
 	search: {

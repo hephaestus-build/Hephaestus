@@ -23,6 +23,8 @@ import { ResultEvidence } from "./ResultEvidence";
 
 interface CitationEvidenceProps {
 	citations: readonly EvidenceCitation[];
+	/** Positions before removing the passages already shown with a problem. */
+	originalIndices?: readonly number[];
 	reference?: ProviderReference;
 	/** Supply only in an open detail for the signed-in developer's own observation. */
 	resultId?: string;
@@ -52,6 +54,25 @@ export function CitationLocation({
 	);
 }
 
+/** A problem keeps its own passage and suggestion together. Unverified quotes can repeat at different locations. */
+export function additionalEvidence(
+	result: readonly EvidenceCitation[],
+	problems: readonly { citations: readonly EvidenceCitation[] }[],
+) {
+	const shown = new Set(
+		problems.flatMap(({ citations }) => citations.map((citation) => JSON.stringify(citation))),
+	);
+	const citations: EvidenceCitation[] = [];
+	const originalIndices: number[] = [];
+	for (const [index, citation] of result.entries()) {
+		if (!citation.verification || shown.size === 0 || !shown.has(JSON.stringify(citation))) {
+			citations.push(citation);
+			originalIndices.push(index);
+		}
+	}
+	return { citations, originalIndices };
+}
+
 function groupKey([index, citation]: [number, EvidenceCitation]) {
 	const { piece, path, sourcePath, sourceKind, commit } = citation;
 	if (piece?.kind === "DIFF" && isAvailableReference(piece.source) && hasText(piece.path)) {
@@ -78,6 +99,7 @@ function groupKey([index, citation]: [number, EvidenceCitation]) {
 /** The order of occurrences in the result determines which passage a reader can open. */
 export function CitationEvidence({
 	citations,
+	originalIndices,
 	reference,
 	resultId,
 	problemId,
@@ -91,11 +113,12 @@ export function CitationEvidence({
 
 	function occurrence([index, citation]: [number, EvidenceCitation], grouped: boolean) {
 		const note = index === citations.length - 1 ? children : undefined;
+		const position = originalIndices?.[index] ?? index;
 		const target =
 			locator ??
 			(problemId === undefined
-				? { piece: "CITATION" as const, index }
-				: { piece: "PROBLEM" as const, problemId, index });
+				? { piece: "CITATION" as const, index: position }
+				: { piece: "PROBLEM" as const, problemId, index: position });
 		const own =
 			scope !== null &&
 			hasText(resultId) &&

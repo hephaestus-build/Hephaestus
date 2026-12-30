@@ -6,6 +6,7 @@ import {
 	PersonIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
 import { firstNonBlank } from "@/lib/text";
@@ -42,18 +43,17 @@ export function GitHubAvatar({
 }) {
 	const SymbolIcon = symbols[actor.kind];
 	return (
-		<span
+		<Avatar
 			aria-hidden
 			className={cn(s.base, s.avatar)}
 			data-square={actor.kind !== "person" || undefined}
 			style={{ "--face": `${size}px` }}
 		>
-			{actor.avatar === undefined ? (
+			<AvatarImage alt="" src={actor.avatar} referrerPolicy="no-referrer" />
+			<AvatarFallback className="bg-transparent text-inherit">
 				<SymbolIcon size={size * 0.75} />
-			) : (
-				<img alt="" width={size} height={size} src={actor.avatar} />
-			)}
-		</span>
+			</AvatarFallback>
+		</Avatar>
 	);
 }
 export function GitHubIdentity({

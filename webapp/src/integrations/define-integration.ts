@@ -85,6 +85,7 @@ export interface Artwork {
 	) =>
 		| {
 				content: ReactElement;
+				shownCommit?: string;
 				work?: WorkItem;
 		  }
 		| undefined;

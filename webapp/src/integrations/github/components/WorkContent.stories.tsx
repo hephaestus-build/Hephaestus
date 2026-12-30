@@ -118,6 +118,7 @@ const meta = preview.meta({
 export const PullRequest = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("All checks have passed")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy checked commit hash" })).toBeVisible();
 		await expect(canvas.getByText("Changes approved")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Casey Park/u })).toHaveAttribute(
 			"href",
