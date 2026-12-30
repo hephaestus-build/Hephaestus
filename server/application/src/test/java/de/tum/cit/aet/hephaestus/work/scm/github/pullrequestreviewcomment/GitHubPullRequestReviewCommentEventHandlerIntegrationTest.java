@@ -177,12 +177,17 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
                 required(event.pullRequest().getDatabaseId()),
                 event.pullRequest().number());
 
+        pullRequestRepository.recordDiscussionRead(testPullRequest.getId(), true);
         // Verify comment doesn't exist initially
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
                 .isEmpty();
 
         handleIn(workspaceId, handler, event);
 
+        assertThat(jdbc.queryForObject(
+                        "SELECT discussion_read_whole FROM issue WHERE id = ?", Boolean.class, testPullRequest.getId()))
+                .isFalse();
+        assertThat(visibleReplies(required(event.comment().id()))).isZero();
         // Then - verify comment is created with required fields
         assertThat(commentRepository.findByNativeIdAndProviderId(event.comment().id(), gitProviderId()))
                 .isPresent()

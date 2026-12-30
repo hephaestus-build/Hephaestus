@@ -241,6 +241,13 @@ const openWork = {
 } satisfies OpenWork;
 const workPage = { content: [] } satisfies CursorPageDtoActivityWork;
 
+/** The complete table of people stands at its own address. */
+async function showAllPeople(router: ReturnType<typeof renderRouteAtWithRouter>["router"]) {
+	await act(async () => {
+		await router.navigate({ to: ".", search: (previous) => ({ ...previous, list: "people" }) });
+	});
+}
+
 function workItem(id: number): Wire<ActivityWork> {
 	return {
 		id: `work:${id}`,
@@ -670,8 +677,11 @@ describe("Your activity", () => {
 			}),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work");
-		await screen.findByRole("tab", { name: "People", selected: true }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search.view).toBe("workspace");
+		await waitFor(
+			() => expect(router.state.location.search.view).toBe("workspace"),
+			ROUTE_RENDER_WAIT,
+		);
+		await screen.findByRole("combobox", { name: "Tool" });
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
 		expect(readsOf("/activity/me/by-source")).toHaveLength(1);
 	});
@@ -1859,6 +1869,15 @@ describe("Workspace activity", () => {
 				record(request);
 				return HttpResponse.json(workPage);
 			}),
+			// The Overview reads what waits for the reader and what the other tools counted.
+			http.get("*/workspaces/:workspaceSlug/activity/me/open-work", ({ request }) => {
+				record(request);
+				return HttpResponse.json(openWork);
+			}),
+			http.get("*/workspaces/:workspaceSlug/work/activity/summary", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ current: { counts: [], from: people.from, to: people.to } });
+			}),
 			http.patch(
 				"*/workspaces/:workspaceSlug/activity/people/:userId/public-visibility",
 				({ request }) => {
@@ -2098,7 +2117,8 @@ describe("Workspace activity", () => {
 		await screen.findByText("Which map should we cache offline?");
 		expect(screen.queryByText("Keep routes offline")).toBeNull();
 		expect(screen.queryByText("Trail planning")).toBeNull();
-		expect(screen.queryByRole("tab", { name: "People" })).toBeNull();
+		// A source without code has no trends.
+		expect(screen.queryByRole("heading", { name: "Trends" })).toBeNull();
 		expect(readsOf("/activity/work")).toHaveLength(0);
 	});
 
@@ -2149,7 +2169,12 @@ describe("Workspace activity", () => {
 				expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:17"]),
 			);
 		}
-		await user.click(screen.getByRole("tab", { name: "Items" }));
+		await act(async () => {
+			await router.navigate({
+				to: ".",
+				search: (previous) => ({ ...previous, list: "timeline" }),
+			});
+		});
 		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: "All tools" }));
 		await waitFor(() =>
@@ -2159,8 +2184,12 @@ describe("Workspace activity", () => {
 		);
 		expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
 		expect(router.state.location.search.source).toBeUndefined();
-		await user.click(screen.getByRole("tab", { name: "Trends" }));
-		await waitFor(() => expect(router.state.location.search.list).toBe("trends"));
+		await act(async () => {
+			await router.navigate({
+				to: ".",
+				search: (previous) => ({ ...previous, list: undefined }),
+			});
+		});
 		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1));
 		expect(screen.getByRole("combobox", { name: "Tool" }).textContent).toContain("All tools");
 		expect(router.state.location.search.source).toBeUndefined();
@@ -2469,25 +2498,27 @@ describe("Workspace activity", () => {
 		});
 	});
 
-	it("opens the timeline independently and retains the scope and sort when switching views", async () => {
-		const user = userEvent.setup();
+	it("shows all work at its address and retains the scope and sort on the way back", async () => {
 		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=name",
+			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=name&list=people",
 		);
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("tab", { name: "Items" }));
-		await screen.findByRole("tabpanel", { name: "Items" });
+		await act(async () => {
+			await router.navigate({
+				to: ".",
+				search: (previous) => ({ ...previous, list: "timeline" }),
+			});
+		});
 		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
+		expect(screen.queryByRole("table", { name: "People" })).toBeNull();
 		expect(readsOf("/activity/work")[0]?.searchParams.get("range")).toBe("30d");
 		expect(readsOf("/activity/work")[0]?.searchParams.get("team")).toBe("core");
 		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual(["acme/api"]);
 		// The people already read hold the pickers' options.
 		expect(readsOf("/activity/facets")).toStrictEqual([]);
-		expect(router.state.location.search.list).toBe("timeline");
-		await user.click(screen.getByRole("tab", { name: "Trends" }));
-		await screen.findByRole("tabpanel", { name: "Trends" });
-		expect(router.state.location.search.list).toBe("trends");
-		await user.click(screen.getByRole("tab", { name: "People" }));
+		act(() => {
+			router.history.back();
+		});
 		await waitFor(() =>
 			expect(router.state.location.href).toBe(
 				"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=name&list=people",
@@ -2496,12 +2527,20 @@ describe("Workspace activity", () => {
 		expect(screen.getByRole("button", { name: "Name" }).getAttribute("aria-pressed")).toBe("true");
 	});
 
+	it("reads nobody's open work and nothing outside code for one tool with code", async () => {
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await waitFor(() => expect(readsOf("/activity/people")).toHaveLength(1), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(readsOf("/activity/me/open-work")).toStrictEqual([]);
+		expect(readsOf("/work/activity/summary")).toStrictEqual([]);
+	});
+
 	it("opens by item without counting people and reads its filter options once", async () => {
 		const user = userEvent.setup();
 		const { router, queryClient } = renderRouteAtWithRouter(
 			"/w/acme/work?view=workspace&list=timeline",
 		);
-		await screen.findByRole("tab", { name: "Items", selected: true }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1), ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 		expect(screen.getByRole("main").querySelector('[data-slot="skeleton"]')).toBeNull();
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
@@ -3423,7 +3462,7 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await switchWorkspace(user, "acme", "beta");
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/work"));
-			await user.click(await screen.findByRole("tab", { name: "People" }));
+			await showAllPeople(router);
 			await user.click(
 				within(await screen.findByRole("table", { name: "People" })).getByRole("link", {
 					name: /\bAda\b/u,
@@ -3452,13 +3491,9 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await switchWorkspace(user, "beta", "acme");
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
-			await user.click(await screen.findByRole("tab", { name: "People" }));
+			await showAllPeople(router);
 			await waitFor(() => expect(queryClient.getQueryState(acmeKey)?.fetchStatus).toBe("idle"));
-			await waitFor(() =>
-				expect(screen.queryByRole("heading", { name: "Automation" }), ownership).not.toBeNull(),
-			);
-			const automationList = within(screen.getByRole("region", { name: "Automation" }));
-			automationList.getByRole("link", { name: /\bBob\b/u });
+			await waitFor(() => expect(screen.queryByText("Automation · 1"), ownership).not.toBeNull());
 			expect(
 				within(screen.getByRole("table", { name: "People" })).queryByRole("link", {
 					name: /\bBob\b/u,

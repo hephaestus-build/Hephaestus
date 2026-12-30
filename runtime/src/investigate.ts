@@ -67,7 +67,7 @@ export function inputBound(messages: readonly Message[], tool?: ResponseTool) {
 	return new TextEncoder().encode(JSON.stringify({ messages, ...tool })).length + 256;
 }
 export interface Message {
-	role: "user" | "assistant";
+	role: "system" | "user" | "assistant";
 	content: string;
 }
 interface Rejection {

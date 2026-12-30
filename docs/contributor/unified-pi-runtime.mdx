@@ -345,7 +345,7 @@ A run reconstructs its Pi session from the conversation ledger.
 
 ### The session factory
 
-`openRunSession` in `pi-session.ts` builds every Pi session: conversation turns, report drafts and practice reviews.
+`openRunSession` in `pi-session.ts` builds every Pi session: conversation turns and practice reviews.
 The run gives it a run descriptor.
 The descriptor holds the model and its runtime, the system prompt, the tools and the run kind's extensions.
 It also holds the settings and the session manager.
@@ -358,9 +358,7 @@ The factory adds nothing that the descriptor does not name:
 - The system prompt is the descriptor's alone.
 - Cache warming is off.
 
-A report draft opens a tool-free session in the sandbox.
-The filing and model call use the same run and lease.
-[Product feedback architecture](./product-feedback.mdx#the-draft-run) gives the instance-level checks.
+A report draft opens no Pi session. [Product feedback architecture](./product-feedback.mdx#the-draft-run) describes its text run.
 
 The server's capability probes enter the model proxy directly.
 `ModelCallBoundaryArchTest` refuses any other caller of that in-process route.

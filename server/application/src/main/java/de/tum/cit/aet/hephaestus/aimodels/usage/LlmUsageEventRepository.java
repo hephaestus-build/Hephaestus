@@ -171,6 +171,10 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     Optional<LlmUsageEvent> findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
             long workspaceId, UUID sourceId, String runtimeCall, int sourceAttempt);
 
+    @WorkspaceAgnostic("A call of the instance has no workspace; the source id and the call name exactly one row")
+    Optional<LlmUsageEvent> findByWorkspaceIdIsNullAndSourceIdAndRuntimeCallAndSourceAttempt(
+            UUID sourceId, String runtimeCall, int sourceAttempt);
+
     interface Capacity {
         int getBusy();
 
@@ -234,7 +238,9 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     List<ExpiredGrant> expiredGrants(Instant now);
 
     interface ExpiredGrant {
-        long getWorkspaceId();
+        /** {@code null} for a call of the instance. */
+        @Nullable
+        Long getWorkspaceId();
 
         UUID getId();
     }
@@ -318,18 +324,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     boolean hasReportDraftCall(@Param("runId") UUID runId, @Param("epoch") int epoch);
 
     /**
-     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls and mentor
-     * attempts' calls. A settled call keeps its upper bound, so a personal call still counts against both personal caps
+     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls, mentor
+     * attempts' calls and report drafts. A settled call keeps its upper bound, so a personal call still counts against both personal caps
      * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound. None of these kinds
      * has a run, and {@code run_id IS NULL} lets the query use {@code idx_llm_usage_runless_open}.
      */
     @WorkspaceAgnostic(
-            "Recovery settles the expired calls of capability probes, of the personal purse and of mentor attempts")
+            "Recovery settles the expired calls of capability probes, report drafts, the personal purse and mentor attempts")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT')
+        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT','PRODUCT_FEEDBACK_DRAFT')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();

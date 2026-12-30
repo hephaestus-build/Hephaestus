@@ -429,7 +429,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.
-  A report draft locks its filing and its run before the budget, and the row of the GitHub destinations after the model.
+  A report draft locks its filing before the budget, and the row of the GitHub destinations after the model.
   To delete reports, Instance locks the filings in report ID order, then the reports in ID order.
   AI locks their draft runs in run ID order, then the calls of those runs in call ID order.
   A call can still refer to a run after an earlier erasure step removed the report ID from the call.

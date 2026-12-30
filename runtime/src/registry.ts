@@ -1,6 +1,6 @@
 import type { Pin } from "#src/contract/kit.ts";
 import { Erasable } from "./erasable.ts";
-import { start, equal } from "./schema.ts";
+import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
 import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
 
@@ -8,7 +8,8 @@ export const refused = (reason: string) => ({ ok: false, reason });
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
-	pin: Pin;
+	/** Absent for a text run, which reads no work and takes no event. */
+	pin?: Pin;
 	digest: string;
 	stopped: boolean;
 	started: boolean;
@@ -21,6 +22,11 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	}
 	return equal(binding, auth);
 }
+/** The evidence that a run reads. A text run reads none. */
+function pinOf(body: ReviewStart | TextStart): Pin | undefined {
+	return body.mode === "text" ? undefined : body.pin;
+}
+
 export class Run extends Erasable<Env> {
 	async watch(type: string, w: Subscription) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -49,6 +55,7 @@ export class Run extends Erasable<Env> {
 			}
 			const { pin } = saved;
 			if (
+				!pin ||
 				s.event.pin.work !== pin.work ||
 				Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
 				Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
@@ -161,10 +168,11 @@ export class Run extends Erasable<Env> {
 					return this.current(instance, existing);
 				}
 				const body = start.parse(JSON.parse(raw));
+				const pin = pinOf(body);
 				if (!existing) {
 					await storage.put("registration", {
 						binding: auth,
-						pin: body.pin,
+						pin,
 						digest,
 						stopped: false,
 						started: false,
@@ -175,7 +183,7 @@ export class Run extends Erasable<Env> {
 					await this.env.FLOW.create({ id: instance, params: { binding: auth, body } });
 					await storage.put("registration", {
 						binding: auth,
-						pin: body.pin,
+						pin,
 						digest,
 						stopped: false,
 						started: true,
