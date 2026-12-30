@@ -404,7 +404,7 @@ const change: Read = {
 };
 void test("a complete change asks for a verdict with single-line observations and pins the cited page", async () => {
 	const observed = {
-		path: "a.ts",
+		page: 1,
 		quote: "two",
 		statement: "The change includes a test.",
 	};
@@ -450,7 +450,7 @@ void test("a complete change asks for a verdict with single-line observations an
 });
 
 void test("a change asks for severity on each problem and repairs a missing one", async () => {
-	const observation = { path: "a.ts", quote: "two", statement: "There is no reason." };
+	const observation = { page: 1, quote: "two", statement: "There is no reason." };
 	const result = await investigate(
 		{ ...options, tools: false },
 		[change],
@@ -463,7 +463,9 @@ void test("a change asks for severity on each problem and repairs a missing one"
 			assert.deepEqual(schema.oneOf?.[0], {
 				properties: {
 					outcome: { const: "NOT_MET" },
-					observations: { items: { required: ["severity"] } },
+					observations: {
+						items: { required: ["severity"], properties: { statement: { maxLength: 160 } } },
+					},
 				},
 			});
 			assert.match(JSON.stringify(schema), /"TRIVIAL","MINOR","MAJOR","CRITICAL"/u);
@@ -501,7 +503,7 @@ void test("a Met observation drops an extra severity without a correction on eit
 					summary: "Checked.",
 					observations: [
 						{
-							path: "a.ts",
+							page: 1,
 							quote: "two",
 							statement: evidence.statement,
 							severity: evidence.severity,
@@ -523,12 +525,12 @@ void test("a Met observation drops an extra severity without a correction on eit
 	}
 });
 void test("a rejected decision identifies the field without changing the model answer", async () => {
-	const observation = { path: "a.ts", quote: "two", statement: "The change has a test." };
+	const observation = { page: 1, quote: "two", statement: "The change has a test." };
 	const valid = { outcome: "MET", summary: "It has a test.", observations: [observation] };
 	for (const [raw, field] of [
 		[{ ...valid, observations: [{ ...observation, quote: "invented" }] }, "observations.0.quote"],
 		[{ ...valid, observations: [{ ...observation, quote: "o" }] }, "observations.0.quote"],
-		[{ ...valid, observations: [{ ...observation, path: "other.ts" }] }, "observations.0.path"],
+		[{ ...valid, observations: [{ ...observation, page: 2 }] }, "observations.0.page"],
 		[{ ...valid, summary: "x".repeat(161) }, "summary"],
 		[{ summary: "Missing outcome", observations: [observation] }, "outcome"],
 		[{ ...valid, extra: true }, "root"],
@@ -598,7 +600,7 @@ void test("a complete change and record distinguish an empty list of issues from
 				summary: "The change closes no issue.",
 				observations: [
 					{
-						path: "item/description.md",
+						page: 1,
 						quote: "Adjust the parser.",
 						statement: "The description covers a parser adjustment.",
 					},
@@ -683,4 +685,97 @@ void test("a missing reference cites the verified empty search without an unrela
 		),
 		/INVALID_ANSWER/u,
 	);
+});
+
+void test("a short citation selects only the numbered page, even with repeated paths", async () => {
+	const second = { ...page, source: "second", text: "separate line", from: 55, to: 55 };
+	const session = conversation();
+	const result = await investigate(
+		{ ...options, tools: false },
+		[{ ...change, pages: [page, second] }],
+		async () => assert.fail(),
+		async (messages, index) => {
+			assert.match(messages[0]?.content ?? "", /Page 2 .*a\.ts/u);
+			return JSON.stringify({
+				outcome: "MET",
+				summary: "Checked.",
+				observations: [{ page: index + 1, quote: "separate line", statement: "Separate." }],
+			});
+		},
+		changeTarget,
+		session,
+	);
+	assert.deepEqual(session.rejections, [
+		{ attempt: 1, reason: "BAD_QUOTE", field: "observations.0.quote" },
+	]);
+	const accepted = answer.parse(result.value);
+	assert.ok(accepted.kind === "result" && accepted.judgment.outcome === "MET");
+	assert.deepEqual(accepted.judgment.evidence[0].quotes, [
+		{ source: "second", revision: "r", from: 55, to: 55, quote: "separate line" },
+	]);
+});
+
+void test("an encoded array still needs valid JSON and a checked citation", async () => {
+	const observations = [{ page: 1, quote: "two", statement: "Checked." }];
+	const encoded = JSON.stringify(observations);
+	for (const first of [
+		encoded,
+		encoded.slice(0, -1),
+		JSON.stringify(encoded),
+		encoded.replace("two", "invented"),
+	]) {
+		const session = conversation();
+		await investigate(
+			{ ...options, tools: false },
+			[change],
+			async () => assert.fail(),
+			async (messages, index) => {
+				if (index === 1 && !first.includes("invented")) {
+					assert.match(messages.at(-1)?.content ?? "", /array.*string/u);
+				}
+				return JSON.stringify({
+					outcome: "MET",
+					summary: "Checked.",
+					observations: index === 0 ? first : observations,
+				});
+			},
+			changeTarget,
+			session,
+		);
+		assert.equal(session.calls, first === encoded ? 1 : 2);
+		if (first.includes("invented")) {
+			assert.equal(session.rejections[0]?.reason, "BAD_QUOTE");
+		}
+	}
+});
+
+void test("the single correction names the actual problem length and asks for a shorter statement", async () => {
+	const session = conversation();
+	await investigate(
+		{ ...options, tools: false },
+		[change],
+		async () => assert.fail(),
+		async (messages, index) => {
+			if (index === 1) {
+				assert.match(messages.at(-1)?.content ?? "", /observations\.0\.statement.*168.*160/u);
+			}
+			return JSON.stringify({
+				outcome: "NOT_MET",
+				summary: "Fix it.",
+				observations: [
+					{
+						page: 1,
+						quote: "two",
+						severity: "MINOR",
+						statement: index === 0 ? "x".repeat(168) : "Too long.",
+					},
+				],
+			});
+		},
+		changeTarget,
+		session,
+	);
+	assert.deepEqual(session.rejections, [
+		{ attempt: 1, field: "observations.0.statement", reason: "TOO_LONG" },
+	]);
 });

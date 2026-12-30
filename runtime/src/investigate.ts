@@ -349,6 +349,7 @@ function firstRequest(
 	return turn(options, initial, target, session.messages.length > 0, allowance(options));
 }
 interface Decoded {
+	length?: number;
 	value?: unknown;
 	field?: string;
 	reason?: string;
@@ -387,6 +388,9 @@ function decode(raw: string, short: Short, format: Options["format"]): Decoded {
 	}
 	if (format === "answer" && typeof value === "object" && value !== null) {
 		if (short) {
+			if ("observations" in value) {
+				value.observations = unpack(value.observations);
+			}
 			dropSeverity(value);
 		} else if ("judgment" in value) {
 			value.judgment = unpack(value.judgment);
@@ -431,9 +435,20 @@ function repair(
 	}
 	session.corrected = true;
 	if (short) {
+		if (decoded.length !== undefined) {
+			return {
+				correction: `${field} has ${decoded.length} characters. The limit is 160. Rewrite it as a short caption in fewer than 15 words. Keep the claim, page, quote and severity.`,
+			};
+		}
+		if (field === "observations") {
+			return {
+				correction:
+					"Write a fresh answer. Supply observations as a JSON array of objects, never as a quoted string. Use the page number for each quote.",
+			};
+		}
 		const instruction =
 			issue === "BAD_QUOTE"
-				? "BAD_QUOTE. Copy a distinctive exact substring from one line of the named file. It must occur exactly once. If this observation is redundant, omit it and its claim."
+				? "BAD_QUOTE. Copy a distinctive exact substring from one line of the selected page. It must occur exactly once. If this observation is redundant, omit it and its claim."
 				: `Use the schema. Keep the summary and each problem within 160 characters. For NOT_MET include severity on every observation. Choose one of ${problemSeverity.options.join(", ")}. Omit severity otherwise. Give question and settledBy only for COULD_NOT_DETERMINE.`;
 		return { correction: `Check ${field}. ${instruction}` };
 	}
@@ -528,7 +543,7 @@ function unpack(value: unknown) {
 	}
 	try {
 		const parsed: unknown = JSON.parse(value);
-		if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+		if (typeof parsed === "object" && parsed !== null) {
 			return parsed;
 		}
 	} catch {
