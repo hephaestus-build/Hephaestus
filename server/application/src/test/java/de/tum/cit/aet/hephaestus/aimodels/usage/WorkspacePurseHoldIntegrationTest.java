@@ -78,12 +78,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         UUID other = UUID.randomUUID();
         transactions.executeWithoutResult(tx -> {
             tx.setRollbackOnly();
-            var modelPool = new LlmCallPool();
-            modelPool.setSlug("turn-" + UUID.randomUUID());
-            modelPool.setDisplayName("Shared");
-            modelPool.setMaxConcurrentCalls(1);
-            long pool = pools.saveAndFlush(modelPool).getId();
-            assertThat(pools.lockAdmission(pool)).isPresent();
+            long pool = onePlacePool();
             pools.waitForTurn(pool, first, wide);
             pools.waitForTurn(pool, first, wide);
             pools.waitForTurn(pool, first, next);
@@ -131,6 +126,52 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(usage.runtimeCapacity(pool, first, wide).getBusy()).isZero();
             assertThat(openBounds(second)).isEqualByComparingTo(DIME);
         });
+    }
+
+    @Test
+    void shouldReleaseOnlyTheStoppedRunsPlacesAcrossPoolsWithoutReleasingItsOpenCharge() {
+        long workspace = workspace("stopped-run", null, null);
+        long other = workspace("still-waiting", null, null);
+        UUID stopped = UUID.randomUUID();
+        UUID waiting = UUID.randomUUID();
+        transactions.executeWithoutResult(tx -> {
+            tx.setRollbackOnly();
+            long first = onePlacePool();
+            long second = onePlacePool();
+            grant(first, workspace, stopped);
+            for (long pool : List.of(first, second)) {
+                pools.waitForTurn(pool, workspace, stopped);
+                pools.waitForTurn(pool, workspace, stopped);
+                pools.waitForTurn(pool, workspace, waiting);
+                pools.waitForTurn(pool, other, stopped);
+                assertThat(waiters(pool, workspace)).containsExactlyInAnyOrder(stopped, waiting);
+            }
+
+            pools.leaveQueue(null, workspace, stopped);
+            for (long pool : List.of(first, second)) {
+                assertThat(waiters(pool, workspace)).containsExactly(waiting);
+                assertThat(waiters(pool, other)).containsExactly(stopped);
+            }
+            assertThat(openBounds(workspace)).isEqualByComparingTo(DIME);
+        });
+    }
+
+    private List<UUID> waiters(long pool, long workspace) {
+        return jdbc.queryForList(
+                "SELECT source_id FROM llm_call_permit WHERE pool_id=? AND workspace_id=?",
+                UUID.class,
+                pool,
+                workspace);
+    }
+
+    private long onePlacePool() {
+        var modelPool = new LlmCallPool();
+        modelPool.setSlug("turn-" + UUID.randomUUID());
+        modelPool.setDisplayName("Shared");
+        modelPool.setMaxConcurrentCalls(1);
+        long pool = pools.saveAndFlush(modelPool).getId();
+        assertThat(pools.lockAdmission(pool)).isPresent();
+        return pool;
     }
 
     private void grant(long pool, long workspace, UUID run) {
