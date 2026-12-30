@@ -57,6 +57,7 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
+import { WorkItem } from "./-WorkItem";
 
 /** The reads that list an account among the people or the automation, or only the work of people. */
 const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson", "getActivityWork"]);
@@ -330,6 +331,9 @@ export function WorkspaceActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
+				renderItem={({ itemId, ...drawer }) => (
+					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
+				)}
 				stack={detailStack}
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}

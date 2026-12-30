@@ -15,14 +15,14 @@ export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "iss
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-/** Your Activity opens one category of your own activity: `activity:reviews`. */
-export const SELF_ACTIVITY_LEVEL_KINDS = ["activity"] as const;
+/** A member can open an item from the timeline or from a category's timeline. */
+export const SELF_ACTIVITY_LEVEL_KINDS = ["activity", "item"] as const;
 
 /**
  * Workspace activity opens a person by login, `person:ada`, and one category of that person's
  * activity over it: `[person:ada, activity:reviews]` is Ada's reviews.
  */
-export const WORKSPACE_ACTIVITY_LEVEL_KINDS = ["person", "activity"] as const;
+export const WORKSPACE_ACTIVITY_LEVEL_KINDS = ["person", ...SELF_ACTIVITY_LEVEL_KINDS] as const;
 
 export type ActivityLevel = DetailStackEntry<(typeof WORKSPACE_ACTIVITY_LEVEL_KINDS)[number]>;
 
@@ -46,6 +46,10 @@ type ActivityLevelTarget =
 /** A level of the stack, with what it shows. */
 export type ActivityStackEntry = ActivityLevel & { target: ActivityLevelTarget };
 
+export type WorkStackEntry =
+	| ActivityStackEntry
+	| (DetailStackEntry<"item"> & { target: { kind: "item"; itemId: string } });
+
 /**
  * The levels the URL opens on a page with these kinds, up to the first a hand-edited URL could not
  * have reached: a category the page does not know, a second person, a second category level for
@@ -54,12 +58,25 @@ export type ActivityStackEntry = ActivityLevel & { target: ActivityLevelTarget }
  */
 export function parseActivityStack(
 	raw: string[] | undefined,
+	kinds: typeof PUBLIC_ACTIVITY_LEVEL_KINDS,
+): ActivityStackEntry[];
+export function parseActivityStack(
+	raw: string[] | undefined,
 	kinds: readonly ActivityLevel["kind"][],
-): ActivityStackEntry[] {
-	const entries: ActivityStackEntry[] = [];
+): WorkStackEntry[];
+export function parseActivityStack(
+	raw: string[] | undefined,
+	kinds: readonly ActivityLevel["kind"][],
+): WorkStackEntry[] {
+	const entries: WorkStackEntry[] = [];
 	const owners = new Set<string>();
 	let person: string | undefined;
 	for (const level of parseDetailStack(raw, kinds)) {
+		if (level.kind === "item") {
+			// Following a link from the drawer opens the item's page.
+			entries.push({ kind: "item", id: level.id, target: { kind: "item", itemId: level.id } });
+			break;
+		}
 		const target = levelTarget(level, person);
 		const owner = level.kind === "person" ? "person" : `activity:${person ?? ""}`;
 		const ownerless =

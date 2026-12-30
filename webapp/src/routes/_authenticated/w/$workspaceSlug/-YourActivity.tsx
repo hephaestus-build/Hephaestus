@@ -36,6 +36,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
+import { WorkItem } from "./-WorkItem";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -77,7 +78,7 @@ export function YourActivity() {
 	);
 
 	const stackControls = useDetailStack();
-	const openCategory = detailStack.at(-1)?.target;
+	const openCategory = detailStack.find(({ target }) => target.kind === "activity")?.target;
 
 	const period = periodFromSearch(search);
 	const scope = {
@@ -212,6 +213,9 @@ export function YourActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
+				renderItem={({ itemId, ...drawer }) => (
+					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
+				)}
 				stack={scope.enabled ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}
