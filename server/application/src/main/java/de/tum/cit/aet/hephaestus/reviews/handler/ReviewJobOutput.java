@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
@@ -36,10 +37,6 @@ public class ReviewJobOutput {
     private final EvidenceFileReads files;
     private final ObjectMapper mapper;
     private final ResultStore results;
-
-    public AdmissionReceipt save(ReviewJob job, List<ResultCandidate> candidates) {
-        return save(job, candidates, quoteProbe(job));
-    }
 
     AdmissionReceipt save(ReviewJob job, List<ResultCandidate> candidates, CapturedTextProbe captured) {
         return results.admit(
@@ -83,21 +80,14 @@ public class ReviewJobOutput {
                         WorkflowFacts.empty(),
                         List.of()));
         }
-        if (!admitted.isEmpty()) save(job, admitted);
+        if (!admitted.isEmpty()) save(job, admitted, CapturedTextProbe.NONE);
     }
 
-    /**
-     * Problem lineage asks whether an earlier problem's quoted text is still in this attempt's capture. An attempt
-     * whose capture no longer reads as a whole manifest answers that it cannot say.
-     */
-    CapturedTextProbe quoteProbe(ReviewJob job) {
-        var capture = Objects.requireNonNull(job.getCapture());
-        if (!capture.path("manifest").isObject()) return CapturedTextProbe.NONE;
-        try {
-            return new CapturedQuoteProbe(CapturedEvidence.of(capture, mapper), new AttemptEvidence(job, files));
-        } catch (RuntimeException unreadable) {
-            return CapturedTextProbe.NONE;
-        }
+    CapturedTextProbe quoteProbe(ReviewJob job, RecordedManifest selected) {
+        var probe = new CapturedQuoteProbe(CapturedEvidence.of(selected.index()), new AttemptEvidence(job, files));
+        return cited -> selected.incompleteChanges().contains(cited.sourceKind().value())
+                ? CapturedTextProbe.Presence.UNKNOWN
+                : probe.presence(cited);
     }
 
     public record AttemptEvidence(ReviewJob job, EvidenceFileReads files, boolean localOnly) implements ReviewEvidence {

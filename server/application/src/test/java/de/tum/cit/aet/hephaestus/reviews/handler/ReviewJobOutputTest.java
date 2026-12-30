@@ -72,7 +72,7 @@ class ReviewJobOutputTest extends BaseUnitTest {
         snapshot.putObject("readiness")
                 .putObject("applicability")
                 .set(assignment.practiceSlug(), mapper.valueToTree(check));
-        job.setCapture(snapshot);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(snapshot));
 
         output.applicability(job);
 

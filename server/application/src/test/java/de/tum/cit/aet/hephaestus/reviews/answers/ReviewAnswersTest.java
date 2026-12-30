@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
@@ -77,7 +75,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -96,6 +93,13 @@ class ReviewAnswersTest extends BaseUnitTest {
     Path folder;
 
     private final JsonMapper json = new JsonMapper();
+
+    private record Fixture(ReviewAnswers answers, JobFolderIndex manifest) {
+        ReviewAnswers.Capture capture(ReviewEvidence files, ReviewAssignmentSnapshot assignment) {
+            return answers.new Capture(files, assignment, manifest, answers.prepareCheck(assignment));
+        }
+    }
+
     private final ObjectNode snapshot = json.createObjectNode();
     private final ReviewEvidence files = mock(ReviewEvidence.class);
     private final ClasspathSourceCatalogRegistry catalogs = mock(ClasspathSourceCatalogRegistry.class);
@@ -109,9 +113,8 @@ class ReviewAnswersTest extends BaseUnitTest {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         var admission = mock(AnswerAdmission.class);
         doAnswer(call -> {
-                    BiFunction<ReviewJob, ReviewAssignmentSnapshot, AnswerAdmission.PracticeEnd> check =
-                            call.getArgument(4);
-                    var _ = check.apply(job, assignment);
+                    AnswerAdmission.AnswerCheck check = call.getArgument(4);
+                    var _ = check.prepare(job, assignment, Set.of()).get();
                     return null;
                 })
                 .when(admission)
@@ -152,7 +155,7 @@ class ReviewAnswersTest extends BaseUnitTest {
     void matchesTypographyAndRejectsAnInventedQuote() throws IOException {
         var assignment = document(DOC);
         register(DOC, "doc.txt", "doc.txt", "Heading\n“That works” — Jane&apos;s check.\n");
-        var captured = captured(assignment.item().kind(), List.of()).new Capture(files, assignment);
+        var captured = captured(assignment.item().kind(), List.of()).capture(files, assignment);
         var place = captured.locate(new Answer.Evidence("doc.txt", 1, "+2| \"That works\" - Jane's check.", "call"));
         assertThat(place.startLine()).isEqualTo(2);
         assertThat(place.quote()).isEqualTo("“That works” — Jane&apos;s check.");
@@ -167,7 +170,7 @@ class ReviewAnswersTest extends BaseUnitTest {
         var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
         var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
         register(THREAD, "thread.txt", "thread.txt", "Visible words.\n" + LeftOutWords.MARKER);
-        var captured = captured(item.kind(), List.of(LeftOutWords.LIMITATION)).new Capture(files, assignment);
+        var captured = captured(item.kind(), List.of(LeftOutWords.LIMITATION)).capture(files, assignment);
 
         assertThat(captured.locate(new Answer.Evidence("thread.txt", 1, "Visible words.", null))
                         .quote())
@@ -181,7 +184,7 @@ class ReviewAnswersTest extends BaseUnitTest {
         var item = new ItemRef(1, 2, new ItemKind("chat.thread"), 9L, null, null);
         var assignment = assignment(item, new ItemVersion("thread:1", null), 7L, THREAD);
         register(THREAD, "thread.txt", "thread.txt", "Read this");
-        var captured = captured(item.kind(), List.of()).new Capture(files, assignment);
+        var captured = captured(item.kind(), List.of()).capture(files, assignment);
         var answer = new Answer.Result("clear-names", "8", ResultOutcome.MET, "Clear", null, null, null, null);
         assertThatThrownBy(() -> captured.candidate(answer, WorkflowFacts.empty()))
                 .isInstanceOf(JobDeliveryException.class)
@@ -204,7 +207,7 @@ class ReviewAnswersTest extends BaseUnitTest {
         snapshot.putObject("program")
                 .putObject("files")
                 .put("review.json", Base64.getEncoder().encodeToString(json.writeValueAsBytes(input)));
-        var captured = answers.new Capture(files, assignment);
+        var captured = answers.capture(files, assignment);
 
         assertThat(captured.locate(new Answer.Evidence("doc.txt", 3, "I agree.", null))
                         .by())
@@ -219,10 +222,10 @@ class ReviewAnswersTest extends BaseUnitTest {
         var assignment = document(DOC);
         register(DOC, "doc.txt", "doc.txt", "A line of an older version.\n");
         var verifier = documents();
-        when(verifier.verify(any()))
-                .thenReturn(CitationVerdict.refused(List.of(
+        when(verifier.prepare(any(), any()))
+                .thenReturn(_ -> CitationVerdict.refused(List.of(
                         new CitationRefusal(0, CandidateRefusal.QUOTE_UNVERIFIED, "Quote the reviewed version."))));
-        var captured = captured(assignment.item().kind(), List.of(), verifier).new Capture(files, assignment);
+        var captured = captured(assignment.item().kind(), List.of(), verifier).capture(files, assignment);
 
         assertThatThrownBy(
                         () -> captured.locate(new Answer.Evidence("doc.txt", 1, "A line of an older version.", null)))
@@ -234,7 +237,7 @@ class ReviewAnswersTest extends BaseUnitTest {
     void keepsALongProblemWholeInItsExplanation() throws IOException {
         var assignment = document(DOC);
         register(DOC, "doc.txt", "doc.txt", "The plan has no owner.\n");
-        var captured = captured(assignment.item().kind(), List.of()).new Capture(files, assignment);
+        var captured = captured(assignment.item().kind(), List.of()).capture(files, assignment);
         var what = "a".repeat(161);
 
         var problem = captured.candidate(problem(what), WorkflowFacts.empty())
@@ -264,7 +267,7 @@ class ReviewAnswersTest extends BaseUnitTest {
     private static CitationVerifier documents() {
         var verifier = mock(CitationVerifier.class);
         when(verifier.kinds()).thenReturn(Set.of(new ItemKind("docs.document")));
-        lenient().when(verifier.verify(any())).thenReturn(new CitationVerdict(List.of(), Map.of()));
+        lenient().when(verifier.prepare(any(), any())).thenReturn(_ -> new CitationVerdict(List.of(), Map.of()));
         return verifier;
     }
 
@@ -287,7 +290,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 .put("diff", diff);
         register(DIFF, "context/change.json", "context/change.json", json.writeValueAsString(change));
         register(DIFF, "log.txt", "context/citable/new/log.txt", "existing\nadd that\n", CitationSide.NEW, HEAD);
-        var captured = captured(item.kind(), List.of()).new Capture(files, assignment);
+        var captured = captured(item.kind(), List.of()).capture(files, assignment);
         assertThat(captured.locate(new Answer.Evidence("log.txt", 2, "add that", "call"))
                         .change())
                 .isEqualTo("added");
@@ -347,16 +350,16 @@ class ReviewAnswersTest extends BaseUnitTest {
         lenient().when(files.readText(staged, digest)).thenReturn(Optional.of(body));
     }
 
-    private ReviewAnswers captured(ItemKind kind, List<String> limitations, CitationVerifier... verifiers) {
+    private Fixture captured(ItemKind kind, List<String> limitations, CitationVerifier... verifiers) {
         return captured(kind, limitations, true, verifiers);
     }
 
-    private ReviewAnswers captured(
+    private Fixture captured(
             ItemKind kind, List<String> limitations, boolean installVerifier, CitationVerifier... verifiers) {
         return captured(kind, limitations, null, installVerifier, verifiers);
     }
 
-    private ReviewAnswers captured(
+    private Fixture captured(
             ItemKind kind,
             List<String> limitations,
             @Nullable SourceExtent extent,
@@ -406,8 +409,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 List.of(),
                 paths,
                 texts);
-        snapshot.set("manifest", json.valueToTree(manifest));
-        when(files.capture()).thenReturn(snapshot);
+        lenient().when(files.capture()).thenReturn(snapshot);
         lenient().when(files.workspaceId()).thenReturn(1L);
         lenient().when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", folder));
         var installed = new ArrayList<>(List.of(verifiers));
@@ -416,17 +418,10 @@ class ReviewAnswersTest extends BaseUnitTest {
             if (chat.kinds().contains(kind)) installed.add(chat);
             else {
                 var adapter = new ScmCitationVerifier(json);
-                if (adapter.kinds().contains(kind)) {
-                    var scm = spy(adapter);
-                    lenient()
-                            .doReturn(new CitationVerdict(List.of(), Map.of()))
-                            .when(scm)
-                            .verify(any());
-                    installed.add(scm);
-                }
+                if (adapter.kinds().contains(kind)) installed.add(adapter);
             }
         }
-        return new ReviewAnswers(
+        var answers = new ReviewAnswers(
                 installed,
                 catalogs,
                 json,
@@ -435,5 +430,6 @@ class ReviewAnswersTest extends BaseUnitTest {
                 mock(ReviewJobAssignments.class),
                 mock(EvidenceFileReads.class),
                 mock(Validator.class));
+        return new Fixture(answers, manifest);
     }
 }

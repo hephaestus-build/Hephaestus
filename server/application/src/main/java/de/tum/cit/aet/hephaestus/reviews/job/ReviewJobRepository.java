@@ -131,22 +131,21 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             + " AND j.admissionAttempt IS NOT NULL AND j.admissionDigest IS NOT NULL")
     List<ReviewJobCall> findAdmitted(@Param("reviewId") UUID reviewId, @Param("workspaceId") long workspaceId);
 
-    /** The capture manifest that each job retains, read without the rest of its capture, input and output. */
+    /** The source summary that each job retains, read without the rest of its capture, input and output. */
     @Query(value = """
-        SELECT j.id,j.review_id AS "reviewId",CAST(j.capture->'manifest' AS text) AS manifest
+        SELECT j.id,j.review_id AS "reviewId",CAST(j.capture->'sourceSummary' AS text) AS summary
         FROM review_job j WHERE j.workspace_id=:workspaceId AND j.id IN (:ids)
         """, nativeQuery = true)
-    List<CaptureManifest> findCaptureManifests(
-            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+    List<SourceSummary> findSourceSummaries(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    interface CaptureManifest {
+    interface SourceSummary {
         UUID getId();
 
         UUID getReviewId();
 
-        /** The manifest as JSON text, or {@code null} when the job retains no capture or no manifest. */
+        /** The source summary as JSON text, or {@code null} when the job retains none. */
         @Nullable
-        String getManifest();
+        String getSummary();
     }
 
     /** The job that a run drives, in the run's workspace. */
@@ -200,10 +199,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """)
     List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /**
-     * The fields of a review job that a sandbox request reads, without the capture. With a repository tree, the capture
-     * lists the citable text of every captured file, megabytes that each request would otherwise parse and copy.
-     */
+    /** The fields of a review job that a sandbox request reads, without the frozen program. */
     record ReviewJobCall(
             UUID id,
             long workspaceId,
@@ -887,7 +883,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         boolean isCaptured();
     }
 
-    /** Locks the owning job without reading its captured file inventory. */
+    /** Locks the owning job without reading its frozen program. */
     @NativeQuery("""
         SELECT review_id AS "reviewId", evidence_copy_id AS "copyId",
                admission_digest IS NOT NULL AND admission_attempt IS NOT NULL AS admitted,
@@ -983,21 +979,4 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("runId") UUID runId,
             @Param("key") String key,
             @Param("diagnosis") String diagnosis);
-
-    /**
-     * Drops the list of captured files from an admitted capture that no attempt reads any more. A running job keeps it.
-     * Its own transaction: a caller may run outside one.
-     */
-    @Transactional
-    @Modifying(flushAutomatically = true)
-    @Query(
-            value = "UPDATE review_job SET capture = capture #- '{manifest,files}' #- '{manifest,citableTexts}' WHERE"
-                    + " id = :jobId AND workspace_id = :workspaceId AND run_id = :runId"
-                    + " AND attempt = :attempt AND status <> 'RUNNING' AND admission_digest IS NOT NULL",
-            nativeQuery = true)
-    int expireCaptureInventory(
-            @Param("jobId") UUID jobId,
-            @Param("workspaceId") long workspaceId,
-            @Param("attempt") int attempt,
-            @Param("runId") UUID runId);
 }

@@ -143,9 +143,14 @@ public class ReviewCompletion {
         };
     }
 
-    CapturedTextProbe answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd answer) {
-        return answer.failedStepId() == null && answer.unrecordedFailure() == null
-                ? output.quoteProbe(job)
+    Set<String> earlierProblemPaths(ReviewJob job, ReviewAssignmentSnapshot assignment) {
+        return results.earlierProblemPaths(
+                job.getWorkspaceId(), assignment.id().itemId(), assignment.id().practiceId());
+    }
+
+    CapturedTextProbe answerInputs(ReviewJob job, AnswerAdmission.PracticeEnd answer, boolean hasEarlierPaths) {
+        return hasEarlierPaths && answer.failedStepId() == null && answer.unrecordedFailure() == null
+                ? output.quoteProbe(job, Objects.requireNonNull(answer.manifest()))
                 : CapturedTextProbe.NONE;
     }
 

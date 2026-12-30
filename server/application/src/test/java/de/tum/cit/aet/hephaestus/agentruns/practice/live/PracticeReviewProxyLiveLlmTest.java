@@ -457,6 +457,10 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     results);
             String diagnostic = "capture %s%n%s%n%s".formatted(ended.getCapture(), String.join("\n", calls), runnerLog);
             assertThat(exit).as("runner exit, %s", diagnostic).isEqualTo(interrupted ? 137 : 0);
+            var capture = Objects.requireNonNull(ended.getCapture());
+            assertThat(capture.has("manifest")).isFalse();
+            assertThat(capture.path("sourceSummary").path("capturedAt").isString())
+                    .isTrue();
             assertThat((Long) Objects.requireNonNull(agents.get("answered")))
                     .as("successful agent call, %s", diagnostic)
                     .isPositive();

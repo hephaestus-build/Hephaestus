@@ -96,7 +96,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var submitted = submit(null, VERSION_1);
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(check(submitted, List.of(cite(0, sticky.firstLine(), sticky.lastLine()))));
+        var verdict = verify(check(submitted, List.of(cite(0, sticky.firstLine(), sticky.lastLine()))));
 
         assertThat(verdict.refusals()).isEmpty();
         assertThat(verdict.anchors())
@@ -112,7 +112,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var section = element(submitted, "10:1");
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(check(
+        var verdict = verify(check(
                 submitted,
                 List.of(
                         cite(0, section.firstLine(), section.firstLine()),
@@ -133,7 +133,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var section = element(submitted, "10:1");
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(check(submitted, List.of(cite(0, section.firstLine(), sticky.lastLine()))));
+        var verdict = verify(check(submitted, List.of(cite(0, section.firstLine(), sticky.lastLine()))));
 
         assertUnresolved(verdict, 0);
     }
@@ -143,7 +143,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var submitted = submit(null, VERSION_1);
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(check(submitted, List.of(cite(0, sticky.lastLine() + 1, sticky.lastLine() + 1))));
+        var verdict = verify(check(submitted, List.of(cite(0, sticky.lastLine() + 1, sticky.lastLine() + 1))));
 
         assertUnresolved(verdict, 0);
     }
@@ -153,7 +153,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var submitted = submit(null, VERSION_1);
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(check(
+        var verdict = verify(check(
                 submitted,
                 List.of(
                         cite(0, sticky.firstLine(), sticky.firstLine()),
@@ -195,7 +195,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
                 sticky.lastLine(),
                 "Return the cup");
 
-        var verdict = verifier.verify(check(submitted, List.of(otherKey, otherPath, otherSource)));
+        var verdict = verify(check(submitted, List.of(otherKey, otherPath, otherSource)));
 
         assertThat(verdict.anchors()).isEmpty();
         assertThat(verdict.refusals())
@@ -214,7 +214,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var renamedTo = element(second, "10:1");
         assertThat(renamedTo.label()).isNotEqualTo(renamedFrom.label());
 
-        var verdict = verifier.verify(check(first, List.of(cite(0, renamedFrom.firstLine(), renamedFrom.firstLine()))));
+        var verdict = verify(check(first, List.of(cite(0, renamedFrom.firstLine(), renamedFrom.firstLine()))));
 
         assertThat(verdict.refusals()).isEmpty();
         assertThat(verdict.anchors().get(0))
@@ -223,11 +223,11 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadNoElementForACandidateWithoutCitations() {
+    void shouldNeedNoElementForACandidateWithoutCitations() {
         var submitted = submit(null, VERSION_1);
         owner.update("DELETE FROM captured_version WHERE id = ?", submitted.versionId());
 
-        var verdict = verifier.verify(check(submitted, List.of()));
+        var verdict = verify(check(submitted, List.of()));
 
         assertThat(verdict.refusals()).isEmpty();
         assertThat(verdict.anchors()).isEmpty();
@@ -238,7 +238,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var submitted = submit(null, VERSION_1);
         var sticky = element(submitted, "1:1");
 
-        var verdict = verifier.verify(new CitationCheck(
+        var verdict = verify(new CitationCheck(
                 id(course),
                 ref(submitted),
                 version(submitted),
@@ -260,7 +260,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var citation = cite(0, sticky.firstLine(), sticky.firstLine());
         owner.update("DELETE FROM captured_version WHERE id = ?", submitted.versionId());
 
-        var verdict = verifier.verify(check(submitted, List.of(citation)));
+        var verdict = verify(check(submitted, List.of(citation)));
 
         assertThat(verdict.anchors()).isEmpty();
         assertThat(verdict.refusals())
@@ -274,7 +274,7 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         var other = submit(null, VERSION_1);
         var sticky = element(other, "1:1");
 
-        var verdict = verifier.verify(new CitationCheck(
+        var verdict = verify(new CitationCheck(
                 id(course),
                 ref(mine),
                 version(other),
@@ -287,6 +287,10 @@ class BoardCitationVerifierIntegrationTest extends BaseIntegrationTest {
         assertThat(verdict.refusals())
                 .extracting(CitationRefusal::reason)
                 .containsExactly(CandidateRefusal.SOURCE_UNAVAILABLE);
+    }
+
+    private CitationVerdict verify(CitationCheck check) {
+        return verifier.prepare(check.item(), check.version()).apply(check);
     }
 
     private static void assertUnresolved(CitationVerdict verdict, int index) {
