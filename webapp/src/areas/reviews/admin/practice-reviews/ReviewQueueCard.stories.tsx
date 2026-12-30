@@ -118,9 +118,9 @@ export const TestWorkspace = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(figuresIn(canvas, "Queue now")).toEqual([
-			"0 waiting",
+			"1 waiting",
 			"2 running",
-			"Needs a look: 1 on hold for budget",
+			"Needs a look: 1 d 18 h oldest wait",
 		]);
 		// Nothing waits, so there is no oldest wait to tell.
 		await expect(canvas.queryByText(/oldest wait/u)).toBeNull();
