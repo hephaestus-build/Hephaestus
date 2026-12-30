@@ -164,31 +164,39 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         // Hephaestus sees a refused token. It does not see who ended it, or why.
         assertThat(message.text()).doesNotContainIgnoringCase("revoked").doesNotContain("%s");
         assertThat(link(message)).startsWith(WORKSPACE + "/");
+        String[] address = link(message).substring(WORKSPACE.length()).split("\\?", 2);
         assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
-                .contains("'/w/$workspaceSlug" + link(message).substring(WORKSPACE.length()) + "'");
+                .contains("'/w/$workspaceSlug" + address[0] + "'");
+        // The page opens the level that its address names. It reads the kind of level from this list.
+        assertThat(address[1]).isEqualTo("detail=connection:3");
+        assertThat(
+                        Files.readString(
+                                Path.of(
+                                        "../../webapp/src/routes/_authenticated/w/$workspaceSlug/admin/integrations/-integrations-search.ts")))
+                .contains("INTEGRATION_LEVELS = [\"connection\"");
     }
 
     /** Every alert that the server reports today. */
     @ParameterizedTest
     @CsvSource({
-        "GITHUB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
-        "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
-        "GITHUB,PROVIDER_SUSPENDED,false,/admin/integrations/scm,The Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_REFUSED,false,/admin/integrations/scm,GitHub refuses the Hephaestus app for Owned",
-        "GITHUB,PROVIDER_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub refuses the Hephaestus app for Owned",
-        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
-        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
-        "GITLAB,CREDENTIAL_SHARED,false,/admin/integrations/scm,Another workspace uses the GitLab token for Owned",
-        "GITLAB,CREDENTIAL_SHARED,true,/admin/integrations/scm,Alert closed: another workspace uses the GitLab token for Owned",
-        "GITLAB,CREDENTIAL_REFUSED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
-        "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
-        "OUTLINE,WEBHOOK_UNAVAILABLE,false,/admin/integrations/outline,Hephaestus could not confirm live changes from Outline for Owned",
-        "OUTLINE,WEBHOOK_UNAVAILABLE,true,/admin/integrations/outline,Alert closed: Hephaestus could not confirm live changes from Outline for Owned",
-        "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations/slack,Slack did not confirm the token for Owned",
-        "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations/slack,Alert closed: Slack did not confirm the token for Owned"
+        "GITHUB,CREDENTIAL_REFUSED,false,/admin/integrations?detail=connection:3,GitHub no longer accepts the connection to Owned",
+        "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations?detail=connection:3,Alert closed: GitHub no longer accepts the connection to Owned",
+        "GITHUB,PROVIDER_SUSPENDED,false,/admin/integrations?detail=connection:3,The Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations?detail=connection:3,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_REFUSED,false,/admin/integrations?detail=connection:3,GitHub refuses the Hephaestus app for Owned",
+        "GITHUB,PROVIDER_REFUSED,true,/admin/integrations?detail=connection:3,Alert closed: GitHub refuses the Hephaestus app for Owned",
+        "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations?detail=connection:3,The GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations?detail=connection:3,Alert closed: the GitLab token for Owned needs a replacement",
+        "GITLAB,CREDENTIAL_SHARED,false,/admin/integrations?detail=connection:3,Another workspace uses the GitLab token for Owned",
+        "GITLAB,CREDENTIAL_SHARED,true,/admin/integrations?detail=connection:3,Alert closed: another workspace uses the GitLab token for Owned",
+        "GITLAB,CREDENTIAL_REFUSED,false,/admin/integrations?detail=connection:3,GitLab no longer accepts the connection to Owned",
+        "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations?detail=connection:3,Alert closed: GitLab no longer accepts the connection to Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations?detail=connection:3,Hephaestus could not confirm live changes from GitLab for Owned",
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations?detail=connection:3,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,false,/admin/integrations?detail=connection:3,Hephaestus could not confirm live changes from Outline for Owned",
+        "OUTLINE,WEBHOOK_UNAVAILABLE,true,/admin/integrations?detail=connection:3,Alert closed: Hephaestus could not confirm live changes from Outline for Owned",
+        "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations?detail=connection:3,Slack did not confirm the token for Owned",
+        "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations?detail=connection:3,Alert closed: Slack did not confirm the token for Owned"
     })
     void shouldNameTheProblemAndOpenThePageThatFixesIt(
             IntegrationKind kind, ConnectionProblemType problem, boolean recovered, String path, String subject) {
