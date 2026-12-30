@@ -41,7 +41,6 @@ A problem has the RFC 9457 members `type`, `title`, `status` and `detail`.
 - To add a member, call `ProblemDetail.setProperty` with a constant key.
   Add the same name and type to `OpenAPIConfiguration.declareProblemExtensions`.
   `ProblemDetailArchitectureTest` compares the public fields with the generated schema.
-  The sandbox gateway has a separate API description.
 - A module that owns the codes of a member adds the member with its own `OpenApiCustomizer`.
   `CallbackErrorSchema` adds `callbackError`. Thus `OpenAPIConfiguration` does not use a type of Connections.
 - Each 4xx or 5xx response that an operation lists is `application/problem+json` with `ProblemDetail`.

@@ -291,7 +291,7 @@ These principles come from the research above. The design keeps each one with a 
 - **Not a judge of people.** Practice feedback and any assessment of a person show no score, rank, streak, badge or level. ADR 0093 owns what Activity shows to each reader.
 - **Not a friend, a therapist, a companion or an HR channel.**
 - **Not a ghostwriter.** It never writes what the person submits as their own work.
-- **Not an agent.** The sandboxed runtime is the agent. Hephaestus and its answers are not.
+- **Not an agent.** The runtime runs the agent. Hephaestus and its answers are not.
 - **Not a mentor in the bare sense.** "Mentor" alone means a person. Use [Hephaestus](./practice-feedback-language.mdx#people-and-product-surfaces) for the product.
 
 ## The person's experience
@@ -809,7 +809,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 
 | Condition | What the person sees | Decided in |
 | --- | --- | --- |
-| All sandbox places are busy | A sandbox place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
+| All places are busy | A place is a slot where one agent run can start. "Queued". On shared capacity, an estimate is static or comes from the person's own turns, never from other people's load. Background work waits first. | ADR 0147 |
 | The answer is unread when its turn ends | If the answer is still unread 30 seconds after its turn ends, one push goes out, unless the person is active in that workspace. | [ADR 0116](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0116-a-push-is-one-web-push-message-from-the-instance.md) |
 | The model provider is down | A circuit breaker stops background work. Check-ins still get their due entry, with no model. | ADR 0147 |
 | No copy for the work after two hours | The copy stays withheld, and the person reads its words on the practice page. The next review can post a new copy. | ADR 0122 |
@@ -819,7 +819,7 @@ Hephaestus degrades honestly. A question is never refused for load.
 | The database is restored from a backup | Erasures stay erased. Each person sees one notice that names the recovery point. | ADR 0140 |
 
 One place in the turn capacity stays free for a person who waits. The next free place goes to a person, and a question is never refused for load.
-The deadline of the copy on the work needs no sandbox, so a full queue never delays it.
+The deadline of the copy on the work needs no place, so a full queue never delays it.
 
 ## Trade-offs and rejected alternatives
 
