@@ -4012,6 +4012,33 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldBoundEachItemsHistoryWithoutTruncatingItsActionCounts() {
+            PullRequest busy = pullRequest(zoe, monitored, work -> work);
+            PullRequest quiet = pullRequest(zoe, monitored, work -> work);
+            for (int i = 1; i <= 21; i++) {
+                record(
+                        ada,
+                        ActivityEventType.COMMENT_CREATED,
+                        ActivityTargetType.ISSUE_COMMENT,
+                        comment(busy, ada).getId(),
+                        DAY.plusSeconds(i));
+            }
+            record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, quiet.getId(), DAY);
+
+            var page = work(uri -> uri);
+            var active = entry(page, busy);
+            assertThat(active.actions()).containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 21));
+            assertThat(active.occurrences())
+                    .extracting(ActivityWorkDTO.ActivityOccurrenceDTO::occurredAt)
+                    .containsExactlyElementsOf(java.util.stream.IntStream.range(0, 20)
+                            .mapToObj(index -> DAY.plusSeconds(21L - index))
+                            .toList());
+            assertThat(entry(page, quiet).occurrences())
+                    .containsExactly(new ActivityWorkDTO.ActivityOccurrenceDTO(
+                            ActivityKind.PULL_REQUEST_OPENED, DAY, zoe.getId()));
+        }
+
+        @Test
         void shouldNotMoveWorkUpWhenOnlyAnAutomationActsOnIt() {
             User machine = persistUser("machine-contributor");
             PullRequest older = pullRequest(zoe, monitored, work -> work);
@@ -4199,6 +4226,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             assertThat(reviews.content()).singleElement().satisfies(entry -> {
                 assertThat(entry.actions()).containsExactly(new ActivityActionDTO(ActivityKind.REVIEW_APPROVED, 1));
+                assertThat(entry.occurrences())
+                        .containsExactly(new ActivityWorkDTO.ActivityOccurrenceDTO(
+                                ActivityKind.REVIEW_APPROVED, DAY, ada.getId()));
                 assertThat(entry.lastOccurredAt()).isEqualTo(DAY);
                 assertThat(Objects.requireNonNull(entry.work()).id()).isEqualTo(zoesWork.getId());
             });
