@@ -104,8 +104,8 @@ class SlackChannelReaders implements ChannelReaders {
 
     private record Reader(
             MessageTeam team, String channel, IdentityView identity, UUID consentId, Instant ingestAfter) {
-        Channel address() {
-            return new Channel(team.connection().connectionId(), team.teamId(), channel);
+        Channel address(boolean restricted) {
+            return new Channel(team.connection().connectionId(), team.teamId(), channel, restricted);
         }
     }
 
@@ -164,7 +164,9 @@ class SlackChannelReaders implements ChannelReaders {
     }
 
     private Open found(long workspaceId, long reader, Answers answers) {
-        var addresses = answers.open().stream().map(Reader::address).collect(Collectors.toUnmodifiableSet());
+        var addresses = answers.open().stream()
+                .map(channel -> channel.address(answers.restricted().contains(channel)))
+                .collect(Collectors.toUnmodifiableSet());
         return new Open() {
             @Override
             public Set<Channel> channels() {
@@ -202,15 +204,20 @@ class SlackChannelReaders implements ChannelReaders {
     private record Person(MessageTeam team, IdentityView identity) {}
 
     private enum Answer {
-        YES,
+        PUBLIC,
+        /** Open to the reader as a member of a private channel. */
+        PRIVATE,
         NO,
         /** Slack did not answer in time, or not with an answer that settles it. It opens nothing. */
         UNKNOWN
     }
 
-    /** @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN} */
-    private record Answers(Set<Reader> open, Set<Long> unanswered) {
-        static final Answers NONE = new Answers(Set.of(), Set.of());
+    /**
+     * @param restricted those of {@code open} whose answer is {@link Answer#PRIVATE}
+     * @param unanswered the connections with a channel whose answer is {@link Answer#UNKNOWN}
+     */
+    private record Answers(Set<Reader> open, Set<Reader> restricted, Set<Long> unanswered) {
+        static final Answers NONE = new Answers(Set.of(), Set.of(), Set.of());
     }
 
     /** The channels that Slack opens for the reader now. An answer that is late, missing or a failure opens none. */
@@ -220,6 +227,7 @@ class SlackChannelReaders implements ChannelReaders {
                 .filter(reader -> refusals.getIfPresent(reader) == null)
                 .collect(Collectors.groupingBy(reader -> new Person(reader.team(), reader.identity())));
         var open = new HashSet<Reader>();
+        var restricted = new HashSet<Reader>();
         var unanswered = new HashSet<Long>();
         people.forEach((person, readers) -> {
             long connection = person.team().connection().connectionId();
@@ -243,12 +251,16 @@ class SlackChannelReaders implements ChannelReaders {
                     end);
             for (int i = 0; i < readers.size(); i++)
                 switch (answers.get(i).orElse(Answer.UNKNOWN)) {
-                    case YES -> open.add(readers.get(i));
+                    case PUBLIC -> open.add(readers.get(i));
+                    case PRIVATE -> {
+                        open.add(readers.get(i));
+                        restricted.add(readers.get(i));
+                    }
                     case UNKNOWN -> unanswered.add(connection);
                     case NO -> {}
                 }
         });
-        return new Answers(Set.copyOf(open), Set.copyOf(unanswered));
+        return new Answers(Set.copyOf(open), Set.copyOf(restricted), Set.copyOf(unanswered));
     }
 
     /** The answers in the order of the questions, each empty if it failed or did not come in time. */
@@ -317,8 +329,8 @@ class SlackChannelReaders implements ChannelReaders {
         return switch (slack.channelAccess(grant, candidate.channel())) {
             case UNAVAILABLE -> Answer.UNKNOWN;
             case CLOSED -> Answer.NO;
-            case PUBLIC -> standing == Standing.MEMBER ? Answer.YES : isMember(grant, candidate);
-            case PRIVATE -> isMember(grant, candidate);
+            case PUBLIC -> standing == Standing.MEMBER ? Answer.PUBLIC : isMember(grant, candidate, Answer.PUBLIC);
+            case PRIVATE -> isMember(grant, candidate, Answer.PRIVATE);
         };
     }
 
@@ -392,13 +404,13 @@ class SlackChannelReaders implements ChannelReaders {
         return identity;
     }
 
-    private Answer isMember(MessageGrant grant, Reader candidate) {
+    private Answer isMember(MessageGrant grant, Reader candidate, Answer open) {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
             for (int page = 0; page < MAX_PAGES; page++) {
                 var response = slack.memberPageOnce(grant, candidate.channel(), cursor, PAGE_SIZE);
-                if (response.members().contains(candidate.identity().providerUserKey())) return Answer.YES;
+                if (response.members().contains(candidate.identity().providerUserKey())) return open;
                 cursor = response.nextCursor();
                 if (cursor == null) {
                     refusals.put(candidate, true);

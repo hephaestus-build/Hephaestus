@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -43,6 +44,22 @@ public class SlackChannelMembers {
     public void add(SlackMonitoredChannel channel, String slackUserId) {
         owners.ofWorkspaceJob(channel.getWorkspaceId());
         insert(channel, List.of(slackUserId));
+    }
+
+    /** The Slack user ids of the stored people. The caller checked the reader and that the channel shows its members. */
+    public List<String> of(SlackMonitoredChannel channel) {
+        owners.ofWorkspaceJob(channel.getWorkspaceId());
+        return jdbc.query(
+                """
+                SELECT slack_user_id FROM slack_channel_member
+                WHERE workspace_id=? AND connection_id=? AND slack_team_id=? AND slack_channel_id=?
+                ORDER BY slack_user_id
+                """,
+                (row, _) -> Objects.requireNonNull(row.getString(1)),
+                channel.getWorkspaceId(),
+                channel.getConnectionId(),
+                channel.getSlackTeamId(),
+                channel.getSlackChannelId());
     }
 
     private void insert(SlackMonitoredChannel channel, Collection<String> slackUserIds) {

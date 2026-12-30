@@ -179,7 +179,7 @@ class SlackChannelReadersTest extends BaseUnitTest {
             return ChannelAccess.PUBLIC;
         });
         var open = readers.open(7, 9);
-        assertThat(open.channels()).containsExactly(new ChannelReaders.Channel(42, "T1", "C1"));
+        assertThat(open.channels()).containsExactly(new ChannelReaders.Channel(42, "T1", "C1", false));
         assertThat(open.unanswered()).containsExactly(42L);
         assertThat(open.recheck(List.of(8L))).containsOnlyKeys(8L);
         when(first.getSlackChannelId()).thenReturn("C2");
