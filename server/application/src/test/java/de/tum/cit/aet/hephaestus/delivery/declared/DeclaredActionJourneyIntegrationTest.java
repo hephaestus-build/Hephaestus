@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKinds;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Account;
@@ -38,8 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,7 +48,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * setting of the workspace, the outbox, the receipt and the lookup of a lost answer, and nothing but the declaration was
  * written for them.
  */
-@Import({StampIntegration.class, QuillroomConnection.Stored.class})
 class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
@@ -82,9 +78,6 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private OwnerScope owners;
-
-    @Autowired
-    private ApplicationContext context;
 
     @Autowired
     private DeclaredActionPurge purge;
@@ -536,75 +529,6 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(receipts.ended).isEmpty();
     }
 
-    @Test
-    void shouldFindAConfirmedStampAgainAfterARestoreFromBeforeItWasSent() {
-        stamp("sent");
-        var backup = backup("sent");
-        run();
-
-        restore(backup);
-
-        assertThat(actions.find(workspaceId, "sent").orElseThrow().outcome()).isEqualTo(ActionOutcome.CONFIRMED);
-        assertThat(actions.find(workspaceId, "sent").orElseThrow().nativeId()).isEqualTo("stamp-1");
-        assertThat(run()).isEmpty();
-        assertThat(tool.writes).hasValue(1);
-    }
-
-    @Test
-    void shouldLeaveALostAnswerUncertainAfterARestoreWhenTheStampIsNotFound() {
-        tool.losesAnswer = true;
-        stamp("unsure");
-        run();
-        var backup = backup("unsure");
-        tool.stamps.clear();
-
-        restore(backup);
-
-        assertThat(actions.find(workspaceId, "unsure").orElseThrow().outcome()).isEqualTo(ActionOutcome.UNCERTAIN);
-        assertThat(run()).isEmpty();
-        assertThat(tool.writes).as("nothing is sent a second time").hasValue(1);
-    }
-
-    private record Backup(String outbox, String action) {}
-
-    private Backup backup(String key) {
-        return new Backup(
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT to_jsonb(a)::text FROM agent_action a WHERE workspace_id = ? AND idempotency_key = ?",
-                        String.class,
-                        workspaceId,
-                        "act:" + key)),
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT to_jsonb(a)::text FROM tool_action a WHERE workspace_id = ? AND action_key = ?",
-                        String.class,
-                        workspaceId,
-                        key)));
-    }
-
-    /** Puts both rows back as the backup has them, raises the barrier and runs the checks, as after a restore. */
-    private void restore(Backup backup) {
-        transaction.executeWithoutResult(_ -> {
-            jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", workspaceId);
-            jdbc.update("DELETE FROM tool_action WHERE workspace_id = ?", workspaceId);
-            jdbc.update(
-                    "INSERT INTO agent_action SELECT * FROM jsonb_populate_record(NULL::agent_action, ?::jsonb)",
-                    backup.outbox());
-            jdbc.update(
-                    "INSERT INTO tool_action SELECT * FROM jsonb_populate_record(NULL::tool_action, ?::jsonb)",
-                    backup.action());
-        });
-        var adapter = context.getBean(ActionKinds.class).adapters().stream()
-                .filter(each -> each.kind().name().equals(StampIntegration.STAMP.value()))
-                .findFirst()
-                .orElseThrow();
-        ActionTestSupport.raiseBarrier(context);
-        try {
-            ActionTestSupport.restoreChecksWith(context, adapter).runDue();
-        } finally {
-            jdbc.update("DELETE FROM restore_barrier");
-        }
-    }
-
     private List<Offer> offered() {
         return actions.offered(widget, StampIntegration.TOOL, Account.APP);
     }
@@ -649,11 +573,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private long connect(long workspace) {
-        var connection = new Connection(
-                workspace,
-                QuillroomConnection.KIND,
-                new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team-" + workspace));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        return Objects.requireNonNull(
+                connections.saveAndFlush(StampIntegration.connection(workspace)).getId());
     }
 }

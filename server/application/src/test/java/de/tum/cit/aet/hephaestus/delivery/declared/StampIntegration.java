@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.delivery.declared;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Asked;
@@ -19,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -27,28 +30,29 @@ import org.springframework.context.annotation.Bean;
  * off. Only this class declares them. The setting, the offer, the outbox, the receipt and the lookup learn them from
  * the declaration.
  *
- * <p>The tool is one that only the tests have. {@link QuillroomConnection} declares how a workspace connects it.
+ * <p>The tool is one that only the tests have. {@link QuillroomConnection} declares how a workspace connects it. All
+ * integration tests share this tool, so a test resets what it told the tool to answer.
  */
-@TestConfiguration(proxyBeanMethods = false)
-class StampIntegration {
-    static final IntegrationKind TOOL = QuillroomConnection.KIND;
-    static final ActionName STAMP = new ActionName("STAMP_WIDGET");
-    static final ActionName UNSTAMP = new ActionName("UNSTAMP_WIDGET");
-    static final ItemKind WIDGET = new ItemKind("fixture.widget");
+@TestComponent
+public class StampIntegration {
+    public static final IntegrationKind TOOL = QuillroomConnection.KIND;
+    public static final ActionName STAMP = new ActionName("STAMP_WIDGET");
+    public static final ActionName UNSTAMP = new ActionName("UNSTAMP_WIDGET");
+    public static final ItemKind WIDGET = new ItemKind("fixture.widget");
 
     /** The tool: the stamps that it holds by the key in their text, and how it answers the next call. */
-    static final class StampTool {
-        final Map<String, String> stamps = new ConcurrentHashMap<>();
-        final AtomicInteger writes = new AtomicInteger();
+    public static final class StampTool {
+        public final Map<String, String> stamps = new ConcurrentHashMap<>();
+        public final AtomicInteger writes = new AtomicInteger();
         /** The next write arrives, and its answer does not. */
-        volatile boolean losesAnswer;
+        public volatile boolean losesAnswer;
 
         volatile @Nullable String refuses;
         volatile @Nullable String forbids;
         /** Runs while the tool is asked, between the claim of an action and the start of its write. */
         volatile Runnable whenAsked = () -> {};
 
-        void reset() {
+        public void reset() {
             stamps.clear();
             writes.set(0);
             losesAnswer = false;
@@ -86,23 +90,31 @@ class StampIntegration {
         }
     }
 
+    /** A connection of the workspace to the tool. */
+    public static Connection connection(long workspace) {
+        var connection = new Connection(
+                workspace, TOOL, new QuillroomConnection.Settings(QuillroomConnection.SERVER, "team-" + workspace));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connection;
+    }
+
     @Bean
-    Gate stampGate() {
+    static Gate stampGate() {
         return new Gate();
     }
 
     @Bean
-    StampTool stampTool() {
+    static StampTool stampTool() {
         return new StampTool();
     }
 
     @Bean
-    Receipts stampReceipts() {
+    static Receipts stampReceipts() {
         return new Receipts();
     }
 
     @Bean
-    ToolActions stampActions(StampTool tool) {
+    static ToolActions stampActions(StampTool tool) {
         return actions(tool);
     }
 

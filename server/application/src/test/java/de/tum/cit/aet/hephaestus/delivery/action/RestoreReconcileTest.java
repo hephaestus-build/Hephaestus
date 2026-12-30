@@ -13,6 +13,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionOutcome;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Target;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions.Proposal;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions.Proposed;
+import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration;
+import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
@@ -106,6 +115,15 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private DeclaredActions declared;
+
+    @Autowired
+    private StampTool stamps;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     /** One scripted adapter per kind under test: a check returns what its payload's {@code n} names. */
     private final Map<String, CheckResult> script = new ConcurrentHashMap<>();
@@ -246,6 +264,103 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", absent);
         runNow(absent);
         assertThat(executed).containsExactly(absent);
+    }
+
+    @Test
+    void shouldFindAConfirmedDeclaredActionAgainAfterARestoreFromBeforeItWasSent() {
+        long workspaceId = workspace(997_963L);
+        String lane = stamp(workspaceId);
+        var backup = StampBackup.of(jdbc, workspaceId);
+        runStamp(lane);
+
+        restore(backup);
+
+        var stored = declared.find(workspaceId, "stamp").orElseThrow();
+        assertThat(stored.outcome()).isEqualTo(ActionOutcome.CONFIRMED);
+        assertThat(stored.nativeId()).isEqualTo("stamp-1");
+        assertThat(runStamp(lane)).isEmpty();
+        assertThat(stamps.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldLeaveADeclaredActionUncertainAfterARestoreWhenItsLostWriteIsNotFound() {
+        long workspaceId = workspace(997_964L);
+        String lane = stamp(workspaceId);
+        stamps.losesAnswer = true;
+        runStamp(lane);
+        var backup = StampBackup.of(jdbc, workspaceId);
+        stamps.stamps.clear();
+
+        restore(backup);
+
+        assertThat(declared.find(workspaceId, "stamp").orElseThrow().outcome()).isEqualTo(ActionOutcome.UNCERTAIN);
+        assertThat(runStamp(lane)).isEmpty();
+        assertThat(stamps.writes).as("nothing is sent a second time").hasValue(1);
+    }
+
+    /** Proposes one stamp through a connection of its own, and returns its lane. */
+    private String stamp(long workspaceId) {
+        stamps.reset();
+        long connectionId = Objects.requireNonNull(connections
+                .saveAndFlush(StampIntegration.connection(workspaceId))
+                .getId());
+        var proposed = declared.propose(new Proposal(
+                new Target(workspaceId, connectionId, StampIntegration.WIDGET, "widget-1"),
+                StampIntegration.TOOL,
+                StampIntegration.STAMP,
+                ActionDeclaration.Account.APP,
+                null,
+                Map.of("text", "Seen"),
+                List.of(),
+                "stamp",
+                Instant.now()));
+        assertThat(proposed).isEqualTo(new Proposed.Accepted("stamp", ActionOutcome.PENDING));
+        return "act:" + connectionId + ":fixture.widget:widget-1";
+    }
+
+    private Optional<ActionResult> runStamp(String lane) {
+        ActionTestSupport.due(jdbc, lane);
+        return ActionTestSupport.runLane(context.getBean(ActionExecutor.class), jdbc, lane);
+    }
+
+    /** The outbox row and the row of the proposed action, as a backup holds them. */
+    private record StampBackup(long workspaceId, UUID id, String outbox, String action) {
+        static StampBackup of(JdbcTemplate jdbc, long workspaceId) {
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                    SELECT a.id, to_jsonb(a)::text AS outbox, to_jsonb(t)::text AS action
+                      FROM agent_action a JOIN tool_action t ON t.workspace_id = a.workspace_id
+                       AND a.idempotency_key = 'act:' || t.action_key
+                     WHERE a.workspace_id = ?
+                    """,
+                    (rs, _) -> new StampBackup(
+                            workspaceId,
+                            rs.getObject("id", UUID.class),
+                            rs.getString("outbox"),
+                            rs.getString("action")),
+                    workspaceId));
+        }
+    }
+
+    /** Puts both rows back as the backup has them, raises the barrier and runs the check of the stamp. */
+    private void restore(StampBackup backup) {
+        transactions.executeWithoutResult(_ -> {
+            jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", backup.workspaceId());
+            jdbc.update("DELETE FROM tool_action WHERE workspace_id = ?", backup.workspaceId());
+            jdbc.update(
+                    "INSERT INTO agent_action SELECT * FROM jsonb_populate_record(NULL::agent_action, ?::jsonb)",
+                    backup.outbox());
+            jdbc.update(
+                    "INSERT INTO tool_action SELECT * FROM jsonb_populate_record(NULL::tool_action, ?::jsonb)",
+                    backup.action());
+        });
+        raise(List.of(backup.id()));
+        new RestoreChecks(
+                        checks,
+                        mapper,
+                        List.copyOf(context.getBean(ActionKinds.class).adapters()),
+                        new SimpleMeterRegistry())
+                .runDue();
     }
 
     @Test
