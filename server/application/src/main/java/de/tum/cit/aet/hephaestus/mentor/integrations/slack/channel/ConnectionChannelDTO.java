@@ -41,7 +41,7 @@ public record ConnectionChannelDTO(
 
         @NonNull
         @Schema(description = "Whether the channel was told that everyone who can open it can read its threads")
-        SlackReadersNotice readersNotice,
+        SlackReadersNoticeState readersNotice,
 
         @Nullable
         @Schema(description = "When that notice was posted. Before that, only people who wrote in a thread can read it")
@@ -61,7 +61,7 @@ public record ConnectionChannelDTO(
     static ConnectionChannelDTO from(SlackMonitoredChannel channel, boolean active) {
         var name = channel.getChannelName();
         var state = SlackChannelReading.of(channel);
-        var notice = SlackReadersNotice.of(channel);
+        var notice = SlackReadersNoticeState.of(channel);
         return new ConnectionChannelDTO(
                 channel.getSlackChannelId(),
                 Long.toString(channel.getId()),
@@ -149,8 +149,8 @@ public record ConnectionChannelDTO(
         }
     }
 
-    @Schema(name = "SlackReadersNotice")
-    public enum SlackReadersNotice {
+    @Schema(name = "SlackReadersNoticeState")
+    public enum SlackReadersNoticeState {
         @JsonProperty("not_posted")
         NOT_POSTED,
         /** Asked for, and Slack did not confirm it yet. */
@@ -162,7 +162,7 @@ public record ConnectionChannelDTO(
         @JsonProperty("failed")
         FAILED;
 
-        private static SlackReadersNotice of(SlackMonitoredChannel channel) {
+        private static SlackReadersNoticeState of(SlackMonitoredChannel channel) {
             if (channel.getReadersNoticeAt() != null) return POSTED;
             if (channel.getReadersNoticeRequestId() != null) return POSTING;
             return channel.isReadersNoticeFailed() ? FAILED : NOT_POSTED;
@@ -184,12 +184,12 @@ public record ConnectionChannelDTO(
         @JsonProperty("end")
         END;
 
-        private static List<SlackChannelAction> of(ConsentState consent, SlackReadersNotice notice) {
+        private static List<SlackChannelAction> of(ConsentState consent, SlackReadersNoticeState notice) {
             return switch (consent) {
                 case PENDING, FAILED -> List.of(ACTIVATE, END);
                 case ACTIVATING -> List.of(END);
                 case ACTIVE ->
-                    notice == SlackReadersNotice.NOT_POSTED || notice == SlackReadersNotice.FAILED
+                    notice == SlackReadersNoticeState.NOT_POSTED || notice == SlackReadersNoticeState.FAILED
                             ? List.of(PAUSE, POST_READERS_NOTICE, END)
                             : List.of(PAUSE, END);
                 case PAUSED -> List.of(RESUME, END);
