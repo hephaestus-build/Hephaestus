@@ -18,12 +18,15 @@ export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "iss
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-/** Your tab opens one category of the reader's work, an item, and a part of the item. */
-export const SELF_WORK_LEVEL_KINDS = ["activity", "item", "part"] as const;
+/**
+ * Your tab opens the work of a query (`list:type=github.pull_request`), one category of the
+ * reader's work, an item, and a part of the item.
+ */
+export const SELF_WORK_LEVEL_KINDS = ["list", "activity", "item", "part"] as const;
 
 /**
  * The Workspace tab also opens a person, by login as today's reads name them: `person:ada`. A
- * category opens over its person: `[person:ada, activity:reviews]` is Ada's reviews.
+ * category or a list opens over its person: `[person:ada, activity:reviews]` is Ada's reviews.
  */
 export const WORKSPACE_WORK_LEVEL_KINDS = ["person", ...SELF_WORK_LEVEL_KINDS] as const;
 

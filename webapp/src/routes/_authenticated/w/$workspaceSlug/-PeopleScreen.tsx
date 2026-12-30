@@ -18,6 +18,7 @@ import {
 	PeopleTable,
 	type DirectoryView,
 } from "@/areas/workspaces/people/PeopleDirectory";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
@@ -72,7 +73,6 @@ function Roster({
 			state={state}
 			more={state.status === "ready" ? state : undefined}
 			rows={data.people}
-			places={data.places}
 			selected={selected}
 		/>
 	);
@@ -122,8 +122,10 @@ function Directory({
 }) {
 	const navigate = useNavigate();
 	const { place, q } = search;
-	const rows = usePeople(workspaceSlug, place, q, person === undefined);
-	const list = rows.status === "ready" && person === undefined ? rows.people : [];
+	const readable =
+		place === undefined || filters.places.some((node) => node.key === place && node.membersVisible);
+	const rows = usePeople(workspaceSlug, place, q, person === undefined && readable);
+	const list = rows.status === "ready" && person === undefined && readable ? rows.people : [];
 	const keys = new Set(
 		peopleStack(search)
 			.filter((entry) => entry.kind === "person")
@@ -271,25 +273,28 @@ export function PeopleScreen(props: ScreenProps) {
 	return (
 		<PageLayout>
 			{person === undefined && (
-				<PageHeader
-					title="People"
-					headingId={headingId}
-					actions={
-						adminRole && hasRoster === false ? (
-							<Button
-								render={
-									<Link
-										to="/w/$workspaceSlug/admin/members"
-										params={{ workspaceSlug }}
-										hash="invite"
-									/>
-								}
-							>
-								Invite
-							</Button>
-						) : undefined
-					}
-				/>
+				<PageSectionContext
+					value={{
+						title: "People",
+						tabs: null,
+						actions:
+							adminRole && hasRoster === false ? (
+								<Button
+									render={
+										<Link
+											to="/w/$workspaceSlug/admin/members"
+											params={{ workspaceSlug }}
+											hash="invite"
+										/>
+									}
+								>
+									Invite
+								</Button>
+							) : undefined,
+					}}
+				>
+					<PageHeader title="People" headingId={headingId} />
+				</PageSectionContext>
 			)}
 			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
 			{state.status === "loading" && <PageHeaderSkeleton />}

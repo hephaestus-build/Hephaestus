@@ -30,7 +30,10 @@ import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { resetWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	invalidateWorkspaceReads,
+	resetWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 export function useMemberActions({
@@ -102,6 +105,12 @@ export function useMemberActions({
 				void queryClient.invalidateQueries({
 					queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: path.workspaceSlug } }),
 				});
+			} else {
+				void invalidateWorkspaceReads(
+					queryClient,
+					path.workspaceSlug,
+					new Set(["getPerson", "listPeople"]),
+				);
 			}
 			// The admin may have changed their own role, which the navigation and guards read.
 			void queryClient.invalidateQueries({
