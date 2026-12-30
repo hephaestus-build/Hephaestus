@@ -27,7 +27,7 @@ public class MyReviewsController {
     private final MyReviewsQueryService reviews;
     private final OwnItemTraceQueryService traces;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{reviewId}")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getMyReview", summary = "Read a review of your work and its runs")

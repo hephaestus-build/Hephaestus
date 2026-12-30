@@ -27,14 +27,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeProfileReviewController {
     private final PracticeProfileReviewService reviews;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(operationId = "listOwnReviews", summary = "List reviews with results about you")
     public OffsetPageDTO<ProfileReviewDTO> list(WorkspaceContext ws, @ParameterObject OwnReviewListParams query) {
         return OffsetPageDTO.from(reviews.list(ws, query.filter(), query.pageable()));
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}")
     @Operation(operationId = "getOwnReview", summary = "Get your results from a review")
     public ProfileReviewDetailDTO get(WorkspaceContext ws, @PathVariable UUID reviewId) {

@@ -31,7 +31,7 @@ public class PracticeStandingController {
 
     private final PracticeStandingService practiceStandingService;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "getOwnPracticeStandings",

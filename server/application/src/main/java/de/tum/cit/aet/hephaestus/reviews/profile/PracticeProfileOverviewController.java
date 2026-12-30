@@ -32,7 +32,7 @@ public class PracticeProfileOverviewController {
 
     private final PracticeProfileOverviewService overviewService;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/overview")
     @Operation(
             operationId = "getOwnPracticeProfileOverview",

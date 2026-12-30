@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class PracticesAcrossWorkspaceController {
     private final PracticesAcrossWorkspaceService service;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/workspace-overview")
     @Operation(
             operationId = "getPracticeWorkspaceOverview",
@@ -39,7 +39,7 @@ public class PracticesAcrossWorkspaceController {
         return service.read(ws);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/tiles")
     @Operation(
             operationId = "getPracticeWorkspaceTiles",

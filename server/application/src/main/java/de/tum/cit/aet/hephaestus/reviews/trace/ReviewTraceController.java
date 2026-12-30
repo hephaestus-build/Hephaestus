@@ -30,7 +30,7 @@ public class ReviewTraceController {
     private final ReviewTraceService traces;
     private final ReviewStepsService steps;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/trace")
     @Operation(
             operationId = "getReviewTrace",
@@ -44,7 +44,7 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls")
     @Operation(
             operationId = "listReviewCalls",
@@ -55,7 +55,7 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls/{callId}")
     @Operation(
             operationId = "getReviewCall",

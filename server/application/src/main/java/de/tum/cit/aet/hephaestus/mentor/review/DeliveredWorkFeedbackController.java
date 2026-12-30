@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class DeliveredWorkFeedbackController {
     private final DeliveredWorkFeedbackService feedback;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(

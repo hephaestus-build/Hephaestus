@@ -31,7 +31,7 @@ public class PracticeGroupStandingController {
 
     private final PracticeGroupStandingService practiceGroupStandingService;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "getOwnGroupStandings",

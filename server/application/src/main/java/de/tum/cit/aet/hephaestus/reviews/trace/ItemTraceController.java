@@ -36,7 +36,7 @@ public class ItemTraceController {
         return query.trace(ws.id(), itemId);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/own-trace")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getOwnItemTrace", summary = "Trace your results from an item review")

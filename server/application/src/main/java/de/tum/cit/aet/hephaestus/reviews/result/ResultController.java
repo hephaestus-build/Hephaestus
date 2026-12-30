@@ -43,7 +43,7 @@ public class ResultController {
     private final ResultQueryService resultQueryService;
     private final OpenEvidence evidence;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "listOwnResults",

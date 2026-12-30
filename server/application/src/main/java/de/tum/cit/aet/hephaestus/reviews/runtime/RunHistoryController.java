@@ -50,7 +50,7 @@ public class RunHistoryController {
         return history.list(ws.id(), reader(ws, null).account(), reviewId, page, size);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/runs/{run}/events")
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "listRunEvents", summary = "Read recorded run events after a position")
@@ -62,7 +62,7 @@ public class RunHistoryController {
         return history.events(reader(ws, null), run, cursor, size);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/runs/{run}/steps/{path}")
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getStep", summary = "Read a step by its recorded detail ID")
@@ -70,7 +70,7 @@ public class RunHistoryController {
         return history.step(reader(ws, null), run, path);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/runs/{run}/evidence/{id}")
     @RequireWorkspaceAdminMembership
     @Operation(operationId = "getEvidence", summary = "Read the recorded evidence coverage of a target")
@@ -78,7 +78,7 @@ public class RunHistoryController {
         return history.evidence(reader(ws, null), run, id);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{review}/runs/{run}/events")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "listMyRunEvents", summary = "Read the events of a run for your work")
@@ -91,7 +91,7 @@ public class RunHistoryController {
         return history.events(reader(ws, review), run, cursor, size);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{review}/runs/{run}/steps/{path}")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getMyRunStep", summary = "Read a step of a run for your work")
@@ -101,7 +101,7 @@ public class RunHistoryController {
     }
 
     @Hidden
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping(value = "/my-reviews/{review}/runs/{run}/live", produces = "text/event-stream")
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     public SseEmitter ownLive(
@@ -110,7 +110,7 @@ public class RunHistoryController {
     }
 
     @Hidden
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping(value = "/runs/{run}/live", produces = "text/event-stream")
     @RequireWorkspaceAdminMembership
     public SseEmitter adminLive(WorkspaceContext ws, @PathVariable UUID run, HttpServletResponse response) {
@@ -123,7 +123,7 @@ public class RunHistoryController {
         return updates.subscribe(reader, run);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{review}/runs/{run}/page")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getMyRunPage", summary = "Read the workflow pinned to your run")

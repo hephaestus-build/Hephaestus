@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class MyReviewStepsController {
     private final ReviewStepsService steps;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{reviewId}/calls")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(
@@ -34,7 +34,7 @@ public class MyReviewStepsController {
         return steps.ofOwnReview(workspace.id(), itemId, reviewId);
     }
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/my-reviews/{reviewId}/calls/{callId}")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getMyReviewCall", summary = "Open a call that wrote your feedback")

@@ -39,7 +39,7 @@ public class WorkAcrossWorkspacesController {
 
     private final WorkAcrossWorkspacesService work;
 
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             summary = "Find a piece of work in every workspace of the caller",
