@@ -5,7 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturingMembers;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,13 @@ class WorkDirectoryIndex {
 
     public List<Candidate> page(long workspaceId, PersonAct act, long before) {
         return rows.page(workspaceId, members.require(act, workspaceId), before, BATCH);
+    }
+
+    /** Membership, withdrawal and expiry can change during a provider call. */
+    public Map<Long, Candidate> current(long workspaceId, PersonAct act, List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return rows.current(workspaceId, members.require(act, workspaceId), ids.toArray(Long[]::new)).stream()
+                .collect(Collectors.toMap(Candidate::id, Function.identity()));
     }
 
     public Optional<Candidate> item(long workspaceId, PersonAct act, long id) {

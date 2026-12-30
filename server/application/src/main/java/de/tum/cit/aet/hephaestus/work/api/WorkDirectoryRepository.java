@@ -50,6 +50,9 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
     @NativeQuery(CANDIDATES + " AND i.id<:before ORDER BY i.id DESC LIMIT :batch")
     List<Candidate> page(long workspaceId, long accountId, long before, int batch);
 
+    @NativeQuery(CANDIDATES + " AND i.id=ANY(CAST(:ids AS bigint[]))")
+    List<Candidate> current(long workspaceId, long accountId, Long[] ids);
+
     @NativeQuery(CANDIDATES + " AND i.id=:itemId")
     Optional<Candidate> item(long workspaceId, long accountId, long itemId);
 

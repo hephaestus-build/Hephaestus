@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,18 +49,25 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final PersonAct person = mock(PersonAct.class);
     private final ItemReferenceSource reader = mock(ItemReferenceSource.class);
     private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
+    private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final AdmittedWorkService work;
 
     AdmittedWorkServiceTest() {
         when(person.requireSelf()).thenReturn(9L);
+        when(index.current(eq(4L), eq(person), anyList())).thenAnswer(call -> {
+            List<Long> ids = call.getArgument(2);
+            var active = new HashMap<Long, Candidate>();
+            for (long id : ids) active.put(id, row(id, id == 2 ? 1L : null));
+            return active;
+        });
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
                 .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
         work = new AdmittedWorkService(
                 index,
                 new IntegrationManifestRegistry(List.of(manifest)),
-                mock(ItemOrigins.References.class),
+                words,
                 List.of(reader),
                 List.of(),
                 outcomes,
@@ -114,6 +123,10 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(next.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("87");
         assertThat(next.nextCursor()).isNull();
         assertThat(work.list(4, person, cursor, 1).content()).isEmpty();
+        when(index.current(4, person, List.of(90L, 87L))).thenReturn(Map.of(90L, row(90, null)));
+        var withdrawn = work.list(4, person, null, 1);
+        assertThat(withdrawn.content()).hasSize(1);
+        assertThat(withdrawn.nextCursor()).isNull();
     }
 
     @Test
@@ -191,5 +204,27 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var details = Objects.requireNonNull(result.messages().getLast().details());
         assertThat(details.reactions()).containsEntry("ok", 2);
         assertThat(details.files().getFirst().bytes()).isEqualTo(12);
+        when(index.current(4, person, List.of(7L))).thenReturn(Map.of());
+        assertThatThrownBy(() -> work.detail(4, person, "7")).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldWithholdASubmissionReplacedBetweenAdmissionAndTheResponse() {
+        var kind = ItemKind.CAPTURED_BOARD;
+        var original =
+                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Earlier");
+        var changed =
+                new Candidate(4, 101, kind, 45L, null, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Later");
+        when(words.submission(kind))
+                .thenReturn(Optional.of(new ItemOrigins.Submission(
+                        "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
+        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(List.of(original));
+        when(index.current(4, person, List.of(101L)))
+                .thenReturn(Map.of(101L, original))
+                .thenReturn(Map.of(101L, changed));
+        assertThat(work.list(4, person, null, 20).content())
+                .singleElement()
+                .satisfies(item -> assertThat(item.reference().title()).isEqualTo("Earlier"));
+        assertThat(work.list(4, person, null, 20).content()).isEmpty();
     }
 }

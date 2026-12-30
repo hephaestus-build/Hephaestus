@@ -53,6 +53,11 @@ class AdmittedWorkService {
         long accountId = act.requireSelf();
         long before = cursor == null ? Long.MAX_VALUE : position(workspaceId, accountId, cursor);
         var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
+        var current = index.current(
+                workspaceId,
+                act,
+                visible.stream().map(row -> row.ref().itemId()).toList());
+        visible.removeIf(row -> !row.stillVisible(current.get(row.ref().itemId())));
         var page = visible.stream().limit(size).map(Admitted::item).toList();
         return new CursorPageDTO<>(
                 page,
@@ -103,6 +108,13 @@ class AdmittedWorkService {
         var outcome =
                 outcomes.forReader(workspaceId, act.requireSelf(), List.of(id)).get(id);
         var discussion = discussion(root.ref(), act.requireSelf());
+        var ids = new ArrayList<Long>();
+        ids.add(id);
+        for (var relation : relations) ids.add(Long.valueOf(relation.item().id()));
+        var current = index.current(workspaceId, act, ids);
+        if (!root.stillVisible(current.get(id))) throw unavailable();
+        relations.removeIf(
+                relation -> !current.containsKey(Long.valueOf(relation.item().id())));
         return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome, discussion);
     }
 
@@ -151,7 +163,14 @@ class AdmittedWorkService {
     }
 
     private record Admitted(
-            ItemRef ref, AdmittedWorkItemDTO item, @Nullable String revision) {}
+            ItemRef ref, AdmittedWorkItemDTO item, @Nullable String revision) {
+        boolean stillVisible(@Nullable Candidate current) {
+            if (current == null || !current.ref().equals(ref)) return false;
+            var version = current.version();
+            return ref.connectionId() != null
+                    || (version != null && version.toString().equals(revision));
+        }
+    }
 
     private List<Admitted> admit(long workspaceId, long accountId, List<Candidate> rows) {
         var imports = new ArrayList<ItemRef>();
