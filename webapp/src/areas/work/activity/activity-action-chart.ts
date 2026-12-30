@@ -10,6 +10,9 @@ export type Interval = "DAY" | "WEEK";
 
 function dayStarts({ from, to }: DateSpan) {
 	const starts: Date[] = [];
+	if (from >= to) {
+		return starts;
+	}
 	for (
 		let start = new Date(from).setUTCHours(0, 0, 0, 0);
 		start < to.getTime();

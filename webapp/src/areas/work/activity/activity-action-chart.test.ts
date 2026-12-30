@@ -26,3 +26,9 @@ it("keeps issued reviews and lifecycle totals separate across a partial UTC week
 	expect(actionChart(series, "pull-requests", "DAY", span).total).toBe(2);
 	expect(actionChart(series, "issues", "WEEK", span).total).toBe(0);
 });
+
+it("creates no partial day for all time without history", () => {
+	const end = new Date("2026-03-10T12:00Z");
+	const chart = actionChart({ days: [], weeks: [] }, "reviews", "DAY", { from: end, to: end });
+	expect(chart.buckets).toStrictEqual([]);
+});
