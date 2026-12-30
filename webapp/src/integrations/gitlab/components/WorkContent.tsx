@@ -10,6 +10,7 @@ import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
+import { GitLabDiff } from "./Diff";
 import { GitLabIdentity } from "./Identity";
 import { Label as GitLabLabel } from "./Label";
 import { GitLabReference } from "./Reference";
@@ -50,6 +51,10 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			)}
 			renderBranch={(name) => (
 				<GitLabReference value={{ kind: "branch", name }} register="compact" />
+			)}
+			renderDiff={({ lines }) => <GitLabDiff diff={{ text: "", lines }} register="native" />}
+			renderDiffStat={({ additions, deletions }) => (
+				<GitLabDiffStat additions={additions} deletions={deletions} />
 			)}
 			renderLabel={(label) => <GitLabLabel label={label} register="compact" />}
 			checks={

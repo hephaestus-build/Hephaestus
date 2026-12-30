@@ -255,3 +255,47 @@ export const Removed = meta.story({
 		await expect(canvasElement.textContent).toBe("");
 	},
 });
+
+export const FilesChanged = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		detail: {
+			...detail,
+			changes: {
+				baseSha: "26f5611c31",
+				headSha: detail.headSha,
+				partial: true,
+				files: [
+					{
+						path: "src/route-editor/route.ts",
+						status: "modified",
+						additions: 1,
+						deletions: 0,
+						url: "https://git.example.org/atlas/web/pull/18/files#route",
+						partial: false,
+						lines: [
+							{ oldLine: 23, newLine: 23, text: "const stops = route.stops;" },
+							{
+								newLine: 24,
+								text: "save(stops);",
+								url: "https://git.example.org/atlas/web/pull/18/files#routeR24",
+							},
+						],
+					},
+					{ path: "assets/route.svg", status: "added", partial: true, lines: [] },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const section = canvas.getByRole("region", { name: "Files changed" });
+		await expect(section).toHaveTextContent("save(stops);");
+		await expect(
+			canvas.getByRole("link", { name: /src\/route-editor\/route.ts/u }),
+		).toHaveAttribute("href", "https://git.example.org/atlas/web/pull/18/files#route");
+		await expect(canvas.getByText("assets/route.svg").closest("a")).toBeNull();
+		await expect(canvas.getByText("Some lines are unavailable.")).toBeVisible();
+		await expect(canvas.getByText("Only some changes are available.")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});

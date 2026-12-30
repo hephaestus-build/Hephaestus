@@ -14,7 +14,7 @@ import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank } from "@/lib/text";
-import { GitHubDiffStat } from "./Diff";
+import { GitHubDiff, GitHubDiffStat } from "./Diff";
 import { GitHubIdentity } from "./Identity";
 import { GitHubBranch, GitHubReference } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
@@ -67,7 +67,11 @@ function CheckRuns({
 	);
 }
 
-function ChangedFiles({ changedFiles, additions, deletions }: GitHubDetail) {
+function ChangedFiles({
+	changedFiles,
+	additions,
+	deletions,
+}: Pick<GitHubDetail, "changedFiles" | "additions" | "deletions">) {
 	return (
 		<div className={cn(s.base, s.group)}>
 			{changedFiles != null && (
@@ -153,6 +157,10 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 				</ProviderLink>
 			)}
 			renderBranch={(name) => <GitHubBranch name={name} />}
+			renderDiff={({ lines }) => <GitHubDiff diff={{ text: "", lines }} register="native" />}
+			renderDiffStat={({ additions, deletions }) => (
+				<ChangedFiles additions={additions} deletions={deletions} />
+			)}
 			renderLabel={(label) => <RepositoryLabel label={label} />}
 			checks={rollup && <State state={rollup} />}
 			review={decision && <State state={decision} />}

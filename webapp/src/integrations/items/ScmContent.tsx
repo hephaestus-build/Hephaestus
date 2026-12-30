@@ -1,5 +1,12 @@
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import type { LabelInfo, UserInfo, VisibleReference, WorkItem } from "@/api/types.gen";
+import type {
+	LabelInfo,
+	UserInfo,
+	VisibleReference,
+	WorkChanges,
+	WorkFile,
+	WorkItem,
+} from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
@@ -8,7 +15,8 @@ import { Section } from "@/components/patterns/page/Section";
 import { useNow } from "@/hooks/use-now";
 import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { capitalise, firstNonBlank, hasText } from "@/lib/text";
+import { ProviderLink } from "./ProviderLink";
 
 export interface ScmDetail {
 	work: WorkItem;
@@ -16,6 +24,9 @@ export interface ScmDetail {
 	labels: LabelInfo[];
 	sourceBranch?: string;
 	targetBranch?: string;
+	changes?: WorkChanges;
+	headSha?: string;
+	commitUrl?: string;
 }
 
 interface ScmContentProps {
@@ -26,6 +37,8 @@ interface ScmContentProps {
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
+	renderDiff?: (file: WorkFile) => ReactNode;
+	renderDiffStat?: (file: WorkFile) => ReactNode;
 	checks?: ReactElement;
 	review?: ReactElement;
 	children?: ReactNode;
@@ -37,6 +50,8 @@ export function ScmContent({
 	renderAuthor,
 	renderBranch,
 	renderLabel,
+	renderDiff,
+	renderDiffStat,
 	checks,
 	review,
 	children,
@@ -69,6 +84,7 @@ export function ScmContent({
 		work.type === "PULL_REQUEST" && hasText(sourceBranch) ? renderBranch(sourceBranch) : undefined;
 	const target =
 		work.type === "PULL_REQUEST" && hasText(targetBranch) ? renderBranch(targetBranch) : undefined;
+	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
@@ -78,6 +94,7 @@ export function ScmContent({
 		!checks &&
 		!review &&
 		children == null &&
+		!changes &&
 		!hasBody
 	) {
 		return null;
@@ -144,6 +161,42 @@ export function ScmContent({
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>
 						<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{body}</UntrustedMarkdown>
 					</div>
+				</Section>
+			)}
+			{changes && (
+				<Section level={level} title="Files changed" className="min-w-0">
+					<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+						<code title={changes.baseSha}>{changes.baseSha.slice(0, 8)}</code> to
+						<ProviderLink href={changes.headSha === detail.headSha ? detail.commitUrl : undefined}>
+							<code title={changes.headSha}>{changes.headSha.slice(0, 8)}</code>
+						</ProviderLink>
+					</div>
+					{changes.partial && (
+						<p className="text-sm text-muted-foreground">Only some changes are available.</p>
+					)}
+					{changes.files.length > 0 && (
+						<ul className="grid min-w-0 gap-4">
+							{changes.files.map((file) => (
+								<li className="grid min-w-0 gap-1.5" key={file.path}>
+									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+										<ProviderLink href={file.url}>
+											<code dir="ltr" className="text-xs wrap-anywhere">
+												{file.path}
+											</code>
+										</ProviderLink>
+										<span className="text-xs text-muted-foreground">
+											{capitalise(file.status.toLowerCase())}
+										</span>
+										{renderDiffStat?.(file)}
+									</div>
+									{file.partial && (
+										<p className="text-xs text-muted-foreground">Some lines are unavailable.</p>
+									)}
+									{file.lines.length > 0 && renderDiff?.(file)}
+								</li>
+							))}
+						</ul>
+					)}
 				</Section>
 			)}
 		</div>

@@ -232,3 +232,46 @@ export const Unavailable = meta.story({
 		await expect(canvasElement.textContent).toBe("");
 	},
 });
+
+export const Changes = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		detail: {
+			...latest,
+			changes: {
+				baseSha: "5b91e28c83",
+				headSha: "2a00c3f98b",
+				partial: false,
+				files: [
+					{
+						path: "src/map/load-route.ts",
+						status: "modified",
+						additions: 1,
+						deletions: 1,
+						url: "https://code.example.org/atlas/web/-/merge_requests/18/diffs#map",
+						partial: false,
+						lines: [
+							{ oldLine: 17, text: "return route;" },
+							{
+								newLine: 17,
+								text: "return reload(route);",
+								url: "https://code.example.org/atlas/web/-/merge_requests/18/diffs#map_0_17",
+							},
+						],
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const section = canvas.getByRole("region", { name: "Files changed" });
+		await expect(section).toHaveTextContent("-return route;");
+		await expect(section).toHaveTextContent("+return reload(route);");
+		await expect(canvas.getByRole("link", { name: /src\/map\/load-route.ts/u })).toHaveAttribute(
+			"href",
+			"https://code.example.org/atlas/web/-/merge_requests/18/diffs#map",
+		);
+		await expect(canvas.getByText("2a00c3f9").closest("a")).toBeNull();
+		await expectNoPageOverflow();
+	},
+});
