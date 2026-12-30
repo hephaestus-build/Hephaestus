@@ -2055,14 +2055,17 @@ CREATE TRIGGER result_insert BEFORE INSERT ON public.result FOR EACH ROW EXECUTE
 
 -- A result is Not met exactly when it saw a problem, and a problem that it saw has a quote or shows what a search did not
 -- find. Checked at the commit, for each result that a new row or a lost row touches. The rows above came before this
--- trigger. The lock on the result makes two writers of one result wait for each other.
+-- trigger.
 CREATE FUNCTION public.check_result_whole() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE r public.result%ROWTYPE; touched uuid;
 BEGIN
  IF TG_TABLE_NAME='result' THEN touched := NEW.id;
  ELSIF TG_OP='DELETE' THEN touched := OLD.result_id;
  ELSE touched := NEW.result_id; END IF;
- SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE;
+ -- Two transactions that each delete one of the last two rows must not both commit. The second waits for this write and
+ -- then reads what the first left, or fails to serialize if it reads an older snapshot.
+ IF TG_OP='DELETE' THEN UPDATE public.result SET outcome=outcome WHERE id=touched RETURNING * INTO r;
+ ELSE SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE; END IF;
  IF NOT FOUND OR r.evidence_version=0 THEN RETURN NULL; END IF;
  IF (r.outcome='NOT_MET') <> EXISTS(SELECT 1 FROM public.sighting s WHERE s.result_id=r.id AND s.seen) THEN
   RAISE EXCEPTION 'result % has invalid problem count',r.id USING ERRCODE='23514'; END IF;
