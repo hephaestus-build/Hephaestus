@@ -42,6 +42,12 @@ env:
   HEPHAESTUS_RUNTIME_URL: http://127.0.0.1:8787
   # Not the default 8098: the promise tests have their mail server there.
   HEPHAESTUS_RUNTIME_PORT: "8097"
+  # The same script serves the evidence bucket. It checks no key.
+  HEPHAESTUS_EVIDENCE_ENDPOINT: http://127.0.0.1:8096
+  HEPHAESTUS_EVIDENCE_BUCKET: evidence
+  HEPHAESTUS_EVIDENCE_REGION: us-east-1
+  HEPHAESTUS_EVIDENCE_ACCESS_KEY: stand-in
+  HEPHAESTUS_EVIDENCE_SECRET_KEY: stand-in
 
 # Consumers must not recompile: API checks, browser tests and buildpacks share the package job's JAR.
 # docs/contributor/ci-cd.mdx § Build once owns the artifact contract.
