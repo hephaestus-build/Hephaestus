@@ -278,14 +278,17 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 workspace, () -> jdbc.update("""
                 WITH published AS (
                     INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
-                    VALUES (?, 'default', 1, ?, jsonb_build_object('workflow.ts', ?::text),
+                    SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
                         jsonb_build_object('source', ?::text, 'nodes', '["check","change"]'::jsonb,
-                            'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now())
+                            'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now()
+                    FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
                     RETURNING workspace_id, workflow_key, id
                 )
                 INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
                 SELECT workspace_id, workflow_key, id, 1 FROM published
-                """, workspace, CanonicalDigest.sha256Hex(WORKFLOW), WORKFLOW, WORKFLOW));
+                ON CONFLICT (workspace_id, workflow_key) DO UPDATE
+                SET active_version_id=EXCLUDED.active_version_id, setting_revision=workflow_head.setting_revision + 1
+                """, workspace, CanonicalDigest.sha256Hex(WORKFLOW), WORKFLOW, WORKFLOW, workspace));
     }
 
     private void supplyDiff(long workspace, long author, long item, UUID review, UUID run, Change change) {
