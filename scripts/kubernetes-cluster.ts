@@ -232,12 +232,15 @@ const secretValue = (bytes: number) => randomBytes(bytes).toString("hex");
 const stores = [
 	{
 		name: "runtime-state",
+		// An erased text must not stay as an old version.
+		versioning: "suspend",
 		component: "runtime",
 		access: "HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID",
 		password: "HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY",
 	},
 	{
 		name: "review-evidence",
+		versioning: "enable",
 		component: "server",
 		access: "HEPHAESTUS_EVIDENCE_ACCESS_KEY",
 		password: "HEPHAESTUS_EVIDENCE_SECRET_KEY",
@@ -248,7 +251,7 @@ export function testStorageSettings() {
 	return {
 		HEPHAESTUS_RUNTIME_MODEL_BINDINGS: "{}",
 		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "runtime-state",
-		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: "cluster",
+		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: secretValue(32),
 		HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "http://runtime-state:9000",
 		HEPHAESTUS_RUNTIME_AWS_REGION: "us-east-1",
 		HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID: secretValue(10),
@@ -262,7 +265,7 @@ export function testStorageSettings() {
 }
 
 async function prepareStorage(release: string, data: Record<string, string>) {
-	for (const { name, component, access: accessKey, password } of stores) {
+	for (const { name, versioning, component, access: accessKey, password } of stores) {
 		const metadata = { name, namespace: NAMESPACE };
 		const labels = { "hephaestus.build/test-storage": name };
 		const peer = {
@@ -358,7 +361,7 @@ async function prepareStorage(release: string, data: Record<string, string>) {
 export MC_CONFIG_DIR=/tmp/fixture-mc
 mc alias set fixture http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
 mc mb --ignore-existing fixture/${name}
-mc version enable fixture/${name}
+mc version ${versioning} fixture/${name}
 `,
 		]);
 	}

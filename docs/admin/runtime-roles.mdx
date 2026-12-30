@@ -11,7 +11,7 @@ The [configuration reference](./configuration-reference) lists every setting. Th
 ## Server role
 
 The server serves the API, receives provider webhooks, syncs provider work, and delivers feedback.
-With `sandbox.enabled`, it also runs practice reviews, conversation turns and product feedback drafts in sandboxes, their gateway, and the LLM proxy.
+With `sandbox.enabled`, it also runs practice reviews and conversation turns in sandboxes, their gateway, and the LLM proxy.
 
 | Port | Listener | Who reaches it |
 | --- | --- | --- |
@@ -55,13 +55,12 @@ Each server generates the key that signs its sandbox tokens at start. The key ne
 
 ## Report drafts
 
-With `sandbox.enabled`, a sandbox drafts a product feedback report using the instance model.
-The server dispatches draft sandboxes separately from review work, using the review sandbox template.
-Each draft has ten minutes from enqueue.
-If the deadline or a model timeout ends the run, the server routes the report without a draft.
-With the sandbox runtime off, the server routes new reports without a draft.
+The runtime drafts a product feedback report with one call to the instance model.
+Each draft has ten minutes from the moment the report starts to wait.
+If the deadline passes or the model fails, the server routes the report without a draft.
+Without the runtime, the server routes new reports without a draft.
 
-To investigate a draft, find `agent.run.ended` with `run.kind=DRAFT_REPORT` and follow its run ID.
+To investigate failed drafts, read `product_feedback_steps_total{step="draft"}` by `outcome`.
 The [product feedback console](./product-feedback#troubleshooting) lists the checks for repeated failures.
 
 ## Sandbox gateway
@@ -294,3 +293,11 @@ Every other shutdown phase has 20 seconds.
 
 If the drain time ends, the server logs `agent.review.drain.expired` with the count of runs that remain, and closes.
 Any server takes back those runs when their leases expire ([Review drain deadline](./log-records#review-drain-deadline)).
+
+The runtime Pod runs the reviews and conversations of the workflow runtime.
+On `SIGTERM`, its engine has 320 seconds to finish the requests in flight, and Kubernetes stops the Pod after 360 seconds.
+The engine cancels a model request after half of its stop time, so a request of up to 150 seconds can finish.
+Its state is in the state bucket. The next runtime Pod continues each review from the last finished step.
+
+If the Pod ends without a normal stop, the next Pod waits about 20 seconds for the lease of the old one.
+A model request that was in flight at that time can be charged. The review does not repeat it and records the check as not completed.

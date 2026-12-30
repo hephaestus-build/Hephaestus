@@ -126,6 +126,8 @@ Use the same review payload retention period as the previous server.
 The retention period starts when the job ended.
 The work files and the review details can expire at different times.
 
+The transfer keeps the review details for 30 days after the job ended at the latest, also if your retention period is longer.
+
 1. Stop all roles. Resolve open model calls, including calls without a workspace.
 2. Run the target server image in [migration mode](./runtime-roles#database-migrations).
    Give this process the evidence bucket, endpoint, region and credentials from the server's secret.

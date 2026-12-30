@@ -67,9 +67,16 @@ await test("the private runtime separates the executor, model bindings and evide
 	const image = prepared.images.runtime;
 	const resources = rendered(base);
 	const runtime = workload(resources, "runtime");
-	const [engine, executor] = containers(runtime);
+	const engine = container(runtime);
+	const [executor] = list(get(podSpec(runtime), "initContainers"));
 	assert.equal(get(engine, "image"), image);
 	assert.equal(get(executor, "name"), "executor");
+	// Kubernetes stops a sidecar after the engine, which needs it until its reviews end.
+	assert.equal(get(executor, "restartPolicy"), "Always");
+	const stop = Number(envValue(runtime, "WORKERD_CLUSTER_STOP_TIMEOUT_MS")) / 1000;
+	// The engine cancels provider requests after half of its stop time. One request takes up to 150 seconds.
+	assert.ok(stop / 2 > 150);
+	assert.ok(Number(get(podSpec(runtime), "terminationGracePeriodSeconds")) > stop);
 	assert.equal(get(podSpec(runtime), "automountServiceAccountToken"), false);
 	assert.deepEqual(secretKeysOf(executor), []);
 	assert.ok(secretKeysOf(engine).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
@@ -864,7 +871,7 @@ await test("values that the chart does not accept fail the render", () => {
 	}
 });
 
-await test("a private CA reaches the roles that call a Git provider, and is off by default", () => {
+await test("a private CA reaches the server and the engine, and is off by default", () => {
 	const caFile = "/etc/hephaestus/private-ca/ca.crt";
 	const resources = rendered([
 		...layersFor("small"),
@@ -878,10 +885,20 @@ await test("a private CA reaches the roles that call a Git provider, and is off 
 		assert.equal(get(volume, "secret", "secretName"), "corp-ca", component);
 		assert.equal(get(list(get(volume, "secret", "items"))[0], "key"), "bundle.pem");
 	}
+	// The engine reads one file of roots. An init container adds the CA to the public ones.
+	const roots = "/etc/ssl/certs/ca-certificates.crt";
+	const mounted = (engine: unknown) =>
+		list(get(engine, "volumeMounts")).find((mount) => get(mount, "mountPath") === roots);
+	const runtime = workload(resources, "runtime");
+	const [trust] = list(get(podSpec(runtime), "initContainers"));
+	assert.equal(get(trust, "name"), "trust");
+	assert.match(JSON.stringify(get(trust, "command")), /rootCertificates.*private-ca\/ca\.crt/u);
+	assert.equal(get(mounted(container(runtime)), "name"), "trust");
 	const defaults = rendered(layersFor("small"));
 	for (const component of ["server"]) {
 		assert.equal(envValue(workload(defaults, component), "SSL_CERT_FILE"), undefined, component);
 	}
+	assert.equal(mounted(container(workload(defaults, "runtime"))), undefined);
 });
 
 await test("the migration knows the configured GitLab, which a connection without a URL used", () => {
@@ -1032,7 +1049,7 @@ await test("only configured model networks reach the runtime, never the SCM or m
 		get(config, "data", "model-networks.capnp"),
 		'const allowed :List(Text) = ["public","10.20.0.0/16"];',
 	);
-	const [engine, executor] = containers(workload(resources, "runtime"));
+	const [executor, engine] = containers(workload(resources, "runtime"));
 	assert.match(JSON.stringify(engine), /model-networks\.capnp/u);
 	assert.doesNotMatch(JSON.stringify(executor), /model-networks\.capnp/u);
 	for (const refused of [

@@ -153,6 +153,24 @@ class ScmContextLoaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldSeparateRepositoriesWithoutListingChangesWhenOnlyFilesAreReadable() {
+        workspace(
+                IntegrationKind.GITLAB,
+                "https://code.example",
+                List.of(repository(1, "lab/api", "main"), repository(2, "lab/web", "main")));
+        var files = Set.of(RepositoryReadAccess.Feature.FILES);
+        when(access.features(WS, ACCOUNT))
+                .thenReturn(Map.of(
+                        new RepositoryReadAccess.Source(7L, 1L),
+                        files,
+                        new RepositoryReadAccess.Source(7L, 2L),
+                        files));
+        assertThat(loader.index(WS, ACCOUNT))
+                .contains("lab/api`, default branch `main`\n- `repos/code.example/lab/web");
+        verify(pullRequests, never()).findNumbersByRepositoryIdAndState(anyLong(), any(), any());
+    }
+
+    @Test
     void shouldRefuseAPathThatTwoAccountsImportEvenIfOnlyOneGrantsAccess() {
         workspace(List.of(repository(1, "group/api", "main")));
         when(preparer.permittedRepositories(WS))

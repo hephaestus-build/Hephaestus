@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.StoppedReviewHistory;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.StoppedEvidenceImport;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 @Tag("unit")
 class StoppedReviewTransferTest {
@@ -57,6 +59,14 @@ class StoppedReviewTransferTest {
         when(history.inspectOriginals(5)).thenReturn(report(3, "changed step status"));
         assertThat(StoppedReviewTransfer.inspect(List.of(5L), evidence, history).digest())
                 .isNotEqualTo(inventory.digest());
+    }
+
+    @Test
+    void shouldEndTheTransferredTextAfter30DaysAtMost() {
+        var environment = new MockEnvironment().withProperty("hephaestus.agent.payload-retention", "P60D");
+        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(30));
+        environment.setProperty("hephaestus.agent.payload-retention", "P3D");
+        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(3));
     }
 
     @Test

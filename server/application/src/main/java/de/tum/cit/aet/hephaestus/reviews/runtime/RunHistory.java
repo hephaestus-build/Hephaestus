@@ -282,6 +282,29 @@ public class RunHistory {
         return new RunDetailDTO(detail.state(), text, text != null && ref.failed() ? RunFailureDTO.from(text) : null);
     }
 
+    /** The kept text of a finished step, with the access of the run that wrote it. */
+    record KeptStep(UUID review, UUID run, PinnedSources.Access access, JsonNode pin, String digest) {}
+
+    /**
+     * A finished step of a run that another run continues. Empty when its copy of the work ended or when that run could
+     * not read it now. The caller holds the transaction of the workspace.
+     */
+    Optional<KeptStep> finishedStep(long workspace, UUID run, ReviewAudience audience, String id) {
+        var review = runs.review(workspace, run)
+                .flatMap(found -> reviews.findByIdAndWorkspaceId(found, workspace))
+                .orElse(null);
+        if (review == null || review.getAudience() != audience) return Optional.empty();
+        var pin = review.getRuntimePin();
+        if (pin == null) return Optional.empty();
+        var access = RuntimeBinding.of(review, run).access("run", run);
+        if (!evidence.permits(access, review.getId(), run, pin)) return Optional.empty();
+        return runs.step(workspace, run, id)
+                .map(event -> event.getEvent().path("progress"))
+                .filter(progress -> "finished".equals(progress.path("state").asString("")))
+                .map(progress -> new KeptStep(
+                        review.getId(), run, access, pin, RuntimeProtocol.text(progress.path("detail"), "digest")));
+    }
+
     private static RunDetailDTO unavailable() {
         return new RunDetailDTO("unavailable", null);
     }

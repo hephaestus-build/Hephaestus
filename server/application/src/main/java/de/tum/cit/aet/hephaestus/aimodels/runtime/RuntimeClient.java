@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.runtime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -19,6 +20,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 public class RuntimeClient {
+    /** The scope of a text run. It takes the place of the workspace id. */
+    public static final String INSTANCE = "instance";
+
     private final RestClient client;
 
     public RuntimeClient(
@@ -97,15 +101,46 @@ public class RuntimeClient {
             String audience,
             String key,
             JsonNode body) {
+        return send(op, Long.toString(workspace), owner, principal, generation, audience, key, body);
+    }
+
+    /** Starts one model call for the instance. Only this start and its erase use the scope of the instance. */
+    public JsonNode startText(String run, String system, String prompt, Instant deadline) {
+        var body = JsonNodeFactory.instance
+                .objectNode()
+                .put("mode", "text")
+                .put("run", run)
+                .put("system", system)
+                .put("prompt", prompt)
+                .put("deadline", deadline.toString());
+        return send("start", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run, body);
+    }
+
+    /** Ends the text run if it still runs, and removes its messages and its answer. */
+    public JsonNode eraseText(String run) {
+        var body = JsonNodeFactory.instance.objectNode().put("op", "erase").put("generation", 1);
+        body.putObject("owner").put("kind", "run").put("id", run);
+        return send("control", INSTANCE, "run:" + run, "system", 1, "OPERATIONAL", run + "/erase/1", body);
+    }
+
+    private JsonNode send(
+            String op,
+            String workspace,
+            String owner,
+            String principal,
+            long generation,
+            String audience,
+            String key,
+            JsonNode body) {
         return Objects.requireNonNull(client.post()
                 .uri("/internal/runtime/{op}", op)
                 .contentType(MediaType.APPLICATION_JSON)
-                .header("X-Runtime-Workspace", Long.toString(workspace))
+                .header("X-Runtime-Workspace", workspace)
                 .header("X-Runtime-Owner", owner)
                 .header("X-Runtime-Principal", principal)
                 .header("X-Runtime-Generation", Long.toString(generation))
                 .header("X-Runtime-Audience", audience)
-                .body(Map.of("op", op, "workspace", Long.toString(workspace), "key", key, "body", body))
+                .body(Map.of("op", op, "workspace", workspace, "key", key, "body", body))
                 .retrieve()
                 .body(JsonNode.class));
     }

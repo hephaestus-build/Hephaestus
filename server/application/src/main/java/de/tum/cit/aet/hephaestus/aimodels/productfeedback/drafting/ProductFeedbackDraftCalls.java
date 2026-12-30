@@ -1,16 +1,18 @@
-package de.tum.cit.aet.hephaestus.aimodels.proxy.drafting;
+package de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** The report facts and quota that the model proxy reads, and the usage it records. */
+/** The report facts and quota that the call of a draft needs, and the usage it records. */
 public interface ProductFeedbackDraftCalls {
     /**
      * The one call that drafts a generation: two messages to the instance model the operator chose.
      *
      * @param system the instructions; {@code user} carries the report as delimited data
+     * @param deadline when the report stops waiting for its draft
      */
-    record DraftCall(long llmModelId, String system, String user, int maxOutputTokens) {}
+    record DraftCall(long llmModelId, String system, String user, int maxOutputTokens, Instant deadline) {}
 
     /** The call of this generation while the report still waits for it, with the instance model chosen now. */
     Optional<DraftCall> waiting(UUID feedbackId, int generation);

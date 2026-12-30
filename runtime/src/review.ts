@@ -17,7 +17,7 @@ import {
 	version,
 	quote,
 	equal,
-	type Start,
+	type ReviewStart,
 } from "./schema.ts";
 import { wait, selector } from "./signals.ts";
 import { type Host, sha, policy } from "./transport.ts";
@@ -96,7 +96,7 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 function attemptsOf(op: string, calls: string[]) {
 	return op === "agent" ? { calls } : {};
 }
-export async function runReview(host: Host, a: Start) {
+export async function runReview(host: Host, a: ReviewStart) {
 	const { run, pin, review, targets } = a;
 	let replaying: Awaited<ReturnType<typeof replay>>;
 	const ids = targets.map((t) => t.id);
@@ -244,15 +244,29 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
+	// The steps of the earlier run that this run read.
+	const remembered = new Set<string>();
 	// Java keeps the text beside the pinned evidence, with the same readers, expiry and erasure.
 	async function keep(where: string[], text: string) {
 		const detail = { id: await sha(JSON.stringify(where)), digest: await sha(text) };
 		const parts = partsOf(text);
+		// Words of an earlier text can reach each later step, so Java keeps this text for the same people. The
+		// list is stored first: after a restart, parallel steps can read the earlier texts in another order.
+		const continued = targets.some((t) => t.earlier)
+			? await host.step.do(`continued-${detail.id}`, policy, async () => [...remembered].toSorted())
+			: [];
 		for (const [index, part] of parts.entries()) {
 			await host.java(
 				"detail",
 				`${detail.id}/${index + 1}`,
-				{ owner: host.owner, ...detail, part: index + 1, parts: parts.length, text: part },
+				{
+					owner: host.owner,
+					...detail,
+					part: index + 1,
+					parts: parts.length,
+					text: part,
+					...(continued.length > 0 ? { continued } : {}),
+				},
 				z.strictObject({ id: z.literal(detail.id), digest: z.literal(detail.digest) }),
 			);
 		}
@@ -282,7 +296,7 @@ export async function runReview(host: Host, a: Start) {
 	async function reuse(
 		c: Agent,
 		where: string[],
-		target: Start["targets"][number] | undefined,
+		target: ReviewStart["targets"][number] | undefined,
 		selected: Read[],
 	) {
 		const prior = replaying;
@@ -323,17 +337,20 @@ export async function runReview(host: Host, a: Start) {
 	// What the same step read and concluded in the earlier run is data for the model. The prompt
 	// of the workflow says what to do with it.
 	const memories = new Map<string, string | undefined>();
-	async function remember(key: string, where: string[], target?: Start["targets"][number]) {
+	async function remember(key: string, where: string[], target?: ReviewStart["targets"][number]) {
 		const earlier = target?.earlier;
 		if (!earlier || memories.has(key)) {
 			return memories.get(key);
 		}
-		const saved = await earlierStep(
+		const found = await earlierStep(
 			host,
 			where.map((part) => (part === target.id ? earlier.target : part)),
 		);
-		const memory = saved
-			? `# Your earlier look at revision ${earlier.revision} (data)\nReads then: ${JSON.stringify(saved.tools)}\nAnswer then: ${JSON.stringify(saved.output)}`
+		for (const step of found?.steps ?? []) {
+			remembered.add(step);
+		}
+		const memory = found
+			? `# Your earlier look at revision ${earlier.revision} (data)\nReads then: ${JSON.stringify(found.last.tools)}\nAnswer then: ${JSON.stringify(found.last.output)}`
 			: undefined;
 		memories.set(key, memory);
 		return memory;
@@ -468,7 +485,12 @@ export async function runReview(host: Host, a: Start) {
 		return node;
 	}
 	const packages = new Map<string, z.infer<typeof source>["value"]>();
-	async function invoke(v: Version, prefix: string[], input?: unknown): Promise<unknown> {
+	async function invoke(
+		v: Version,
+		prefix: string[],
+		level: number,
+		input?: unknown,
+	): Promise<unknown> {
 		const pkg = packages.get(v.id);
 		const child = prefix.length > 0 ? v.id : undefined;
 		if (!pkg || prefix.length > 48) {
@@ -476,6 +498,7 @@ export async function runReview(host: Host, a: Start) {
 		}
 		return execute(
 			host.env.EXECUTOR,
+			level,
 			pkg.source,
 			{ pin, targets, cause: a.cause, question: a.question, input, root: prefix.length === 0 },
 			async (raw) => {
@@ -578,7 +601,7 @@ export async function runReview(host: Host, a: Start) {
 						if (!a.dependencies.some((d) => equal(d, c.version))) {
 							throw new WorkflowError("UNAVAILABLE");
 						}
-						value = await invoke(c.version, where, c.input);
+						value = await invoke(c.version, where, level + 1, c.input);
 					}
 					await progress({
 						...base,
@@ -621,7 +644,7 @@ export async function runReview(host: Host, a: Start) {
 				roles,
 			});
 		}
-		results = await invoke(a.version, []);
+		results = await invoke(a.version, [], 0);
 		if (replaying && !replaying.used) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
