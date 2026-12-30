@@ -542,7 +542,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .orElseThrow();
             long providerId = Objects.requireNonNull(source.getId());
             var older = syncTargets
-                    .beginRepositoryReads(workspace.getId(), providerId)
+                    .beginRepositoryReads(
+                            workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .forRepository(monitor.getNativeId());
             var newer = syncTargets.beginReadersProof(
                     workspace.getId(), monitor.getId(), monitor.getNativeId(), providerId);
@@ -593,7 +594,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(page().people()).isEmpty();
 
             var delayed = syncTargets
-                    .beginRepositoryReads(workspace.getId(), providerId)
+                    .beginRepositoryReads(
+                            workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .forRepository(monitored.getNativeId());
             var newer = syncTargets.beginReadersProof(observer.getId(), monitorId, monitored.getNativeId(), providerId);
             assertThat(gitLabProjects.processGraphQlResponse(privateAnswer, null, providerId, newer))
@@ -631,7 +633,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             long providerId = Objects.requireNonNull(source.getId());
             long nativeId = monitored.getNativeId();
             var a = syncTargets
-                    .beginRepositoryReads(workspace.getId(), providerId)
+                    .beginRepositoryReads(
+                            workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
                     .forRepository(nativeId);
             gitLabProjects.processGraphQlResponse(gitLabProject("private"), null, providerId, a);
 

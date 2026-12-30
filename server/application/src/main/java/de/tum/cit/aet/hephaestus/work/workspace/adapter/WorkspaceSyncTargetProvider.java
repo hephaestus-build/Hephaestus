@@ -46,7 +46,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,87 +105,71 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.replacement = replacement;
     }
 
-    /** Whether the source connection lets the scope sync. {@code ConnectionProblemService} logs the change. */
-    private boolean syncable(SyncedWorkspace workspace, IntegrationKind kind) {
-        var pause = pauseReason(workspace.id());
+    @Override
+    public Optional<ActiveConnection> source(long workspaceId, IntegrationKind kind) {
+        var run = SyncRunFence.current();
+        if (run.isEmpty()) return sources.findActive(workspaceId, kind);
+        var held = run.orElseThrow();
+        if (held.workspaceId() != workspaceId || !held.kind().equals(kind)) return Optional.empty();
+        return exactSource(workspaceId, held.connectionId(), kind);
+    }
+
+    private Optional<ActiveConnection> exactSource(long workspaceId, long connectionId, IntegrationKind kind) {
+        SyncRunFence.requireTarget(workspaceId, connectionId);
+        var active = sources.findActive(workspaceId, connectionId)
+                .filter(source -> source.kind().equals(kind));
+        active.ifPresent(source -> SyncRunFence.requireSource(workspaceId, source.fencingToken()));
+        return active;
+    }
+
+    private static Optional<String> pauseReason(ActiveConnection source) {
+        if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) return Optional.of("provider_suspended");
+        return source.has(ConnectionProblemType.CREDENTIAL_REFUSED)
+                ? Optional.of("credential_revoked")
+                : Optional.empty();
+    }
+
+    private boolean syncable(ActiveConnection source) {
+        var pause = pauseReason(source);
         if (pause.isEmpty()) return true;
         meterRegistry
                 .counter(
                         MonitoredRepositoryMetrics.WORKSPACE_SYNC_PAUSED,
                         "kind",
-                        kind.name().toLowerCase(Locale.ROOT),
+                        source.kind().name().toLowerCase(Locale.ROOT),
                         "reason",
-                        pause.get())
+                        pause.orElseThrow())
                 .increment();
         return false;
     }
 
-    /** Why the source cannot sync now, because each call would only repeat the refusal. */
-    private Optional<String> pauseReason(long workspaceId) {
-        return sources.findActive(workspaceId).flatMap(source -> {
-            if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) return Optional.of("provider_suspended");
-            return source.has(ConnectionProblemType.CREDENTIAL_REFUSED)
-                    ? Optional.of("credential_revoked")
-                    : Optional.empty();
-        });
-    }
-
-    private boolean hasActiveProvider(SyncedWorkspace workspace, IntegrationKind kind) {
-        return source(workspace)
-                .map(ActiveConnection::kind)
-                .filter(kind::equals)
+    @Override
+    @Transactional(readOnly = true)
+    public boolean activeForSync(long workspaceId, IntegrationKind kind) {
+        return workspaces
+                .find(workspaceId)
+                .filter(SyncedWorkspace::active)
+                .flatMap(ws -> source(workspaceId, kind))
+                .filter(active -> pauseReason(active).isEmpty())
                 .isPresent();
     }
 
-    private Optional<ActiveConnection> source(SyncedWorkspace workspace) {
-        try {
-            var active = sources.findActive(workspace.id());
-            active.ifPresent(source -> SyncRunFence.requireSource(workspace.id(), source.fencingToken()));
-            return active;
-        } catch (IllegalStateException e) {
-            // Ambiguous provider configuration must exclude only its own tenant from fleet enumeration.
-            log.error(
-                    "Skipping workspace from sync enumeration: reason=dualActiveProvider,"
-                            + " workspaceId={}, errorType={}",
-                    workspace.id(),
-                    e.getClass().getName());
-            return Optional.empty();
-        }
-    }
-
     @Override
-    @Transactional(readOnly = true)
-    public List<RepositoryToMonitor> monitorsForSync(Long scopeId) {
-        return workspaces
-                .find(scopeId)
-                // Apply repository filter to respect monitoring
-                // configuration (e.g., dev environment limits)
-                .map(ws -> repositoryToMonitorRepository.findByWorkspaceId(scopeId).stream()
-                        .filter(allowedIn(ws))
-                        .toList())
-                .orElse(List.of());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean activeForSync(Long scopeId) {
-        return workspaces
-                .find(scopeId)
-                .map(ws -> ws.active() && pauseReason(ws.id()).isEmpty())
-                .orElse(false);
-    }
-
-    @Override
-    public Map<Long, List<Long>> getActiveScopesForRepositories(long providerId, Collection<Long> repositoryNativeIds) {
+    public Map<Long, List<Scope>> getActiveScopesForRepositories(
+            long providerId, Collection<Long> repositoryNativeIds) {
         Map<Long, Boolean> active = new HashMap<>();
-        Map<Long, List<Long>> scopes = new HashMap<>();
+        Map<Long, List<Scope>> scopes = new HashMap<>();
         if (repositoryNativeIds.isEmpty()) return scopes;
         for (var monitor :
                 repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(repositoryNativeIds, providerId)) {
-            Long workspaceId = monitor.getWorkspaceId();
-            if (!active.computeIfAbsent(workspaceId, this::activeForSync)) continue;
+            long workspaceId = monitor.getWorkspaceId();
+            if (!active.computeIfAbsent(
+                    monitor.getConnectionId(),
+                    id -> sources.findForRequests(workspaceId, id)
+                            .filter(source -> pauseReason(source).isEmpty())
+                            .isPresent())) continue;
             scopes.computeIfAbsent(monitor.getNativeId(), _ -> new ArrayList<>())
-                    .add(workspaceId);
+                    .add(new Scope(workspaceId, monitor.getConnectionId()));
         }
         return scopes;
     }
@@ -221,7 +204,14 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     @Override
     public ReadersRead beginReadersProof(Long scopeId, Long syncTargetId, long repositoryNativeId, long providerId) {
-        var batch = observations.capture(scopeId, providerId, syncTargetId);
+        var monitor = monitorForRun(syncTargetId)
+                .filter(row -> row.getWorkspaceId().equals(scopeId)
+                        && row.getProviderId() == providerId
+                        && row.getNativeId() == repositoryNativeId)
+                .orElse(null);
+        if (monitor == null)
+            return new ReadersRead(scopeId, syncTargetId, repositoryNativeId, providerId, -1, Instant.EPOCH);
+        var batch = observations.capture(scopeId, providerId, monitor.getConnectionId(), syncTargetId);
         var read = batch.forRepository(repositoryNativeId);
         return read.syncTargetId() != null
                 ? read
@@ -236,12 +226,15 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     @Override
-    public RepositoryReads beginRepositoryReads(Long scopeId, long providerId) {
-        return observations.capture(scopeId, providerId, null);
+    public RepositoryReads beginRepositoryReads(Long scopeId, long providerId, long connectionId) {
+        SyncRunFence.requireTarget(scopeId, connectionId);
+        return observations.capture(scopeId, providerId, connectionId, null);
     }
 
     @Override
     public void recordRepositoryLoss(ReadersRead read) {
+        var credential = read.credential();
+        if (credential != null) SyncRunFence.requireTarget(read.scopeId(), credential.connectionId());
         observations.recordLoss(read);
     }
 
@@ -270,6 +263,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         };
         var credential = read.credential();
         if (credential == null) return;
+        SyncRunFence.requireTarget(read.scopeId(), credential.connectionId());
         if (listing instanceof ReaderListing.Listed
                 && connectionLocks
                         .lockRepositoryAnswer(
@@ -353,10 +347,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     @Override
     public void recordSyncError(Long syncTargetId, ErrorPass pass, @Nullable String error) {
+        if (monitorForRun(syncTargetId).isEmpty()) return;
         switch (pass) {
-            case RECENT ->
-                monitorForRun(syncTargetId)
-                        .ifPresent(row -> repositoryToMonitorRepository.updateRecentSyncError(row.getId(), error));
+            case RECENT -> repositoryToMonitorRepository.updateRecentSyncError(syncTargetId, error);
             case HISTORICAL_BACKFILL ->
                 repositoryToMonitorRepository.updateHistoricalBackfillSyncError(syncTargetId, error);
         }
@@ -388,10 +381,12 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     @Override
     public void recheckUnavailableRepositories(Long scopeId) {
-        sources.findActive(scopeId).ifPresent(source -> {
+        var held = SyncRunFence.current();
+        for (var source : sources.activeSources(scopeId)) {
+            if (held.isPresent() && held.orElseThrow().connectionId() != source.connectionId()) continue;
             SyncRunFence.requireSource(scopeId, source.fencingToken());
             repositoryToMonitorRepository.recheckUnavailable(scopeId, source.connectionId());
-        });
+        }
     }
 
     @Override
@@ -437,6 +432,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             int providerCount,
             long storedCount,
             boolean repairIncompleteCoverage) {
+        if (monitorForRun(syncTargetId).isEmpty()) return false;
         return repositoryToMonitorRepository.restartCompletedBackfill(
                         workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage)
                 != 0;
@@ -461,8 +457,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
-        repositoryToMonitorRepository
-                .findById(syncTargetId)
+        monitorForRun(syncTargetId)
                 .ifPresentOrElse(
                         rtm -> {
                             if (highWaterMark != null) {
@@ -490,8 +485,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             @Nullable Integer highWaterMark,
             @Nullable Integer checkpoint,
             @Nullable Instant lastRunAt) {
-        repositoryToMonitorRepository
-                .findById(syncTargetId)
+        monitorForRun(syncTargetId)
                 .ifPresentOrElse(
                         rtm -> {
                             if (highWaterMark != null) {
@@ -521,7 +515,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private void removeMonitor(Long syncTargetId, boolean releasingScope) {
-        repositoryToMonitorRepository.findById(syncTargetId).ifPresent(monitor -> {
+        monitorForRun(syncTargetId).ifPresent(monitor -> {
             Long workspaceId = monitor.getWorkspaceId();
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
             repositoryToMonitorRepository.delete(monitor);
@@ -531,17 +525,16 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         Map.of("workspaceId", workspaceId, "monitorId", syncTargetId));
             }
-            eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
+            eventPublisher.publishEvent(
+                    new RepositoryMonitoringChangedEvent(workspaceId, monitor.getConnectionId(), repositoryIds));
         });
     }
 
     @Override
     @Transactional
     public boolean mergeMonitors(Long keptSyncTargetId, Long duplicateSyncTargetId) {
-        RepositoryToMonitor kept =
-                repositoryToMonitorRepository.findById(keptSyncTargetId).orElse(null);
-        RepositoryToMonitor duplicate =
-                repositoryToMonitorRepository.findById(duplicateSyncTargetId).orElse(null);
+        RepositoryToMonitor kept = monitorForRun(keptSyncTargetId).orElse(null);
+        RepositoryToMonitor duplicate = monitorForRun(duplicateSyncTargetId).orElse(null);
         if (kept == null || duplicate == null) {
             return false;
         }
@@ -577,6 +570,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             return;
         }
         locked(syncTargetId, null).ifPresent(rtm -> {
+            SyncRunFence.requireTarget(rtm.getWorkspaceId(), rtm.getConnectionId());
             Long workspaceId = rtm.getWorkspaceId();
             if (!rtm.getNativeId().equals(resolvedNativeId)) return;
             boolean nameChanged = false;
@@ -613,7 +607,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 repositoryToMonitorRepository.saveAndFlush(rtm);
             }
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
-            eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(workspaceId, repositoryIds));
+            eventPublisher.publishEvent(
+                    new MonitoredRepositoriesConfirmedEvent(workspaceId, rtm.getConnectionId(), repositoryIds));
         });
     }
 
@@ -629,6 +624,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         // re-key/consumer-refresh body so webhook healing and reconcile healing cannot diverge.
         for (RepositoryToMonitor rtm :
                 repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(nativeId), providerId)) {
+            var run = SyncRunFence.current();
+            if (run.isPresent() && run.orElseThrow().connectionId() != rtm.getConnectionId()) continue;
             reconcileSyncTargetInTransaction(rtm.getId(), nativeId, newNameWithOwner);
         }
     }
@@ -676,40 +673,48 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncedWorkspace> syncScopes(IntegrationKind kind) {
-        List<SyncedWorkspace> allWorkspaces = workspaces.teams();
-
-        return allWorkspaces.stream()
+    public List<SourceScope> syncScopes(IntegrationKind kind) {
+        var run = SyncRunFence.current();
+        if (run.isPresent()) {
+            var held = run.orElseThrow();
+            return syncScope(held.workspaceId(), kind, held.connectionId()).stream()
+                    .toList();
+        }
+        return workspaces.teams().stream()
                 .filter(SyncedWorkspace::active)
-                .filter(ws -> hasActiveProvider(ws, kind))
-                .filter(ws -> workspaceScopeFilter.isWorkspaceAllowed(ws.accountLogin()))
-                .filter(ws -> syncable(ws, kind))
+                .flatMap(ws -> sources.activeSources(ws.id()).stream()
+                        .filter(source -> source.kind().equals(kind))
+                        .filter(this::eligible)
+                        .map(source -> new SourceScope(ws, source)))
                 .toList();
+    }
+
+    private boolean eligible(ActiveConnection source) {
+        return workspaceScopeFilter.isWorkspaceAllowed(source.accountPath()) && syncable(source);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncedWorkspace> syncScope(Long scopeId, IntegrationKind kind) {
+    public Optional<SourceScope> syncScope(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
         return workspaces
-                .find(scopeId)
+                .find(workspaceId)
                 .filter(SyncedWorkspace::active)
-                .filter(ws -> hasActiveProvider(ws, kind))
-                .filter(ws -> workspaceScopeFilter.isWorkspaceAllowed(ws.accountLogin()))
-                .filter(ws -> syncable(ws, kind));
-    }
-
-    private Predicate<RepositoryToMonitor> allowedIn(SyncedWorkspace workspace) {
-        ActiveConnection source = source(workspace).orElse(null);
-        return monitor -> source != null
-                && monitor.getConnectionId() == source.connectionId()
-                && workspaceScopeFilter.mayMonitor(workspace.accountLogin(), source.kind(), monitor);
+                .flatMap(ws -> (connectionId == null
+                                ? source(workspaceId, kind)
+                                : exactSource(workspaceId, connectionId, kind))
+                        .filter(this::eligible)
+                        .map(source -> new SourceScope(ws, source)));
     }
 
     @Override
-    public List<RepositoryToMonitor> allowedMonitors(SyncedWorkspace workspace) {
-        // Filter repositories by workspace scope
-        return repositoryToMonitorRepository.findByWorkspaceId(workspace.id()).stream()
-                .filter(allowedIn(workspace))
+    public List<RepositoryToMonitor> allowedMonitors(SourceScope scope) {
+        var source = scope.source();
+        long workspaceId = scope.workspace().id();
+        SyncRunFence.requireSource(workspaceId, source.fencingToken());
+        return repositoryToMonitorRepository
+                .findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId())
+                .stream()
+                .filter(monitor -> workspaceScopeFilter.mayMonitor(source.accountPath(), source, monitor))
                 .toList();
     }
 }

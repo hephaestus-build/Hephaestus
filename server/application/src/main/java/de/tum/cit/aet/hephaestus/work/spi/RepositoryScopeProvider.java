@@ -6,9 +6,11 @@ import java.util.Map;
 
 /** Finds the scopes whose credential reads a repository on its own provider. */
 public interface RepositoryScopeProvider {
+    record Scope(long workspaceId, long connectionId) {}
+
     /**
      * The active scopes that monitor each of these repositories of one provider and hold a usable credential, by the native
      * id of the repository. A repository without such a scope is left out.
      */
-    Map<Long, List<Long>> getActiveScopesForRepositories(long providerId, Collection<Long> repositoryNativeIds);
+    Map<Long, List<Scope>> getActiveScopesForRepositories(long providerId, Collection<Long> repositoryNativeIds);
 }

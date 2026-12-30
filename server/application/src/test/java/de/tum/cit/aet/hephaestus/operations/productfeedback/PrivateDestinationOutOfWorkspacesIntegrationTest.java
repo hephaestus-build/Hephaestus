@@ -584,7 +584,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                         PRIVATE_ID,
                         PRIVATE))
                 .isOne();
-        var synced = syncTargets.getSyncTargetsForScope(workspace.getId()).stream()
+        var synced = syncTargets.getSyncTargetsForScope(workspace.getId(), IntegrationKind.GITHUB).stream()
                 .map(target -> target.nativeId())
                 .toList();
         assertThat(synced).contains(PUBLIC_ID).doesNotContain(PRIVATE_ID);
@@ -823,8 +823,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 .orElseThrow();
 
         long providerId = Objects.requireNonNull(provider.getId());
-        var read =
-                syncTargets.beginRepositoryReads(workspace.getId(), providerId).forRepository(PRIVATE_ID);
+        var read = syncTargets
+                .beginRepositoryReads(workspace.getId(), providerId, WorkspaceTestFixtures.sourceId(workspace.getId()))
+                .forRepository(PRIVATE_ID);
         assertThat(service.syncRepository(workspace.getId(), "acme/old-reports", providerId, PRIVATE_ID, read))
                 .isEmpty();
         assertThat(number(
@@ -1000,7 +1001,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
         save(PRIVATE);
 
-        assertThat(syncTargets.getSyncTargetsForScope(gitLab.getId())).isNotEmpty();
+        assertThat(syncTargets.getSyncTargetsForScope(gitLab.getId(), IntegrationKind.GITLAB))
+                .isNotEmpty();
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
                 .isEqualTo(1);
         assertThat(monitorsOf(PRIVATE)).isEqualTo(1);

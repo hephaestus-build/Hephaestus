@@ -967,7 +967,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         null,
                         URL,
                         List.of(target),
-                        new SyncContext(workspaceId, "group", "Group", null))));
+                        new SyncContext(workspaceId, "group", "Group", null),
+                        fixture.connectionId())));
         when(targets.restartCompletedBackfill(workspaceId, target.id(), total, total, true))
                 .thenReturn(Optional.of(target));
         repair.repairCompletedRepositories(workspaceId, handle);

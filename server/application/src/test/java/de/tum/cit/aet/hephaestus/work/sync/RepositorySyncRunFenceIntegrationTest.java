@@ -168,6 +168,50 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldKeepJobsOnTheirOwnServerWhenTheGroupProjectAndPathMatch() {
+        long id = createWorkspace("twin-sources", "Two servers", "sync-org", AccountType.ORG, persistUser("twin-owner"))
+                .getId();
+        var left = new Connection(id, IntegrationKind.GITLAB, new GitLabConfig("https://left.example.test", 81L, null));
+        var right =
+                new Connection(id, IntegrationKind.GITLAB, new GitLabConfig("https://right.example.test", 81L, null));
+        var root = new Connection.Root(81L, AccountType.ORG, "sync-org", null);
+        ConnectionFixtures.confirmRoot(left, root);
+        ConnectionFixtures.confirmRoot(right, root);
+        var first = start(left);
+        var second = start(right);
+        long firstMonitor = monitor(id, first.source());
+        long secondMonitor = monitor(id, second.source());
+        var at = Instant.parse("2026-10-22T08:00:00Z");
+        assertThat(targets.getSyncSession(id, IntegrationKind.GITLAB)).isEmpty();
+
+        first.run(() -> {
+            assertThat(targets.beginListing(id, IntegrationKind.GITLAB)).isEqualTo(first.source());
+            var session = targets.getSyncSession(id, IntegrationKind.GITLAB).orElseThrow();
+            assertThat(session.connectionId()).isEqualTo(left.getId());
+            assertThat(session.syncTargets())
+                    .extracting(SyncTargetProvider.SyncTarget::id)
+                    .containsExactly(firstMonitor);
+            targets.updateTeamsSyncTimestamp(id, first.source(), at);
+            targets.updateIssueBackfillState(firstMonitor, 45, 28, at);
+            ended(() -> targets.updateIssueBackfillState(secondMonitor, 100, 40, at));
+            ended(() -> targets.updateSyncError(secondMonitor, SyncPass.HISTORICAL_BACKFILL, "wrong"));
+            ended(() -> targets.removeSyncTarget(secondMonitor));
+        });
+        second.run(() -> {
+            assertThat(targets.getSyncTargetsForScope(id, IntegrationKind.GITLAB))
+                    .extracting(SyncTargetProvider.SyncTarget::id)
+                    .containsExactly(secondMonitor);
+            targets.updateScopeSyncTimestamp(id, second.source(), SyncType.ISSUE_TYPES, at);
+        });
+        assertThat(clock(id, first.source()).get("issue_types_synced_at")).isNull();
+        assertThat(clock(id, second.source()).get("teams_synced_at")).isNull();
+        assertThat(monitors.findById(firstMonitor).orElseThrow().getIssueBackfillCheckpoint())
+                .isEqualTo(28);
+        assertThat(monitors.findById(secondMonitor).orElseThrow().getIssueBackfillCheckpoint())
+                .isNull();
+    }
+
+    @Test
     void shouldKeepPeerClocksCursorsAndRetentionWhenAJobLosesItsSource() {
         var owner = persistUser("clock-owner");
         var workspace = createWorkspace("clock-origin", "Clock origin", "sync-org", AccountType.ORG, owner);
