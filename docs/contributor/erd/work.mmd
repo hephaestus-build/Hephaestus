@@ -379,6 +379,7 @@ erDiagram
         BIGINT reader_lifecycle
         BIGINT reader_credential
         VARCHAR(64) reader_subject
+        TIMESTAMPTZ archived_at
     }
 
     OutlineDocument {
@@ -545,6 +546,12 @@ erDiagram
         VARCHAR(32) permission "NOT NULL"
     }
 
+    RepositoryPath {
+        BIGINT repository_id PK,FK
+        VARCHAR(150) path PK
+        BOOLEAN ambiguous "NOT NULL"
+    }
+
     RepositoryToMonitor {
         BIGINT id PK,UK
         TIMESTAMPTZ labels_synced_at
@@ -665,7 +672,7 @@ erDiagram
     }
 
     TeamRepositoryPermission {
-        VARCHAR(32) permission "NOT NULL"
+        VARCHAR(32) permission
         BIGINT repository_id PK,FK
         BIGINT team_id PK,FK
     }
@@ -795,6 +802,7 @@ erDiagram
     IdentityProvider ||--o{ PullRequestReviewThread : reviewed
     Organization ||--o{ Repository : has
     IdentityProvider ||--o{ Repository : references
+    Repository ||--o{ RepositoryPath : has
     Connection ||--o{ RepositoryToMonitor : monitors
     IdentityProvider ||--o{ RepositoryToMonitor : monitors
     Workspace ||--o{ RepositoryToMonitor : monitors

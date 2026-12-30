@@ -298,7 +298,7 @@ class RepositoryObservationStoreDatabaseTest {
                 """, Long.class, nativeId, day, path, ownedByPerson));
     }
 
-    private static List<String> paths(long nativeId) {
+    private static List<@Nullable String> paths(long nativeId) {
         return jdbc.queryForList("""
                 SELECT p.path || ' ' || p.ambiguous FROM repository_path p JOIN repository r ON r.id = p.repository_id
                 WHERE r.native_id = ? ORDER BY p.path COLLATE "C"
