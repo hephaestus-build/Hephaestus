@@ -200,6 +200,14 @@ export const SeveralVersions = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const buttons = canvas.getAllByRole("button", { name: "Copy passage from fares.ts" });
 		await expect(buttons).toHaveLength(2);
+		const commits = canvas.getAllByRole("button", { name: "Copy cited commit hash" });
+		await expect(commits).toHaveLength(2);
+		for (const [index, commit] of commits.entries()) {
+			const hash = index === 0 ? "a".repeat(40) : citation.commit;
+			await expect(canvas.getByText(hash.slice(0, 7))).toBeVisible();
+			await userEvent.click(commit);
+			await expect(writeText).toHaveBeenLastCalledWith(hash);
+		}
 		for (const [index, button] of buttons.entries()) {
 			await expect(canvas.getByText(index === 0 ? "Before" : "After")).toBeVisible();
 			await userEvent.click(button);

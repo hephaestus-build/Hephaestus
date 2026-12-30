@@ -42,7 +42,7 @@ export function CopyWorkAction({
 	state,
 	onCopy,
 }: CopyWorkActionProps) {
-	const title = "Copy as text";
+	const title = codeOnly ? "Copy code activity" : "Copy as text";
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogTrigger render={<Button variant="outline" size="sm" />}>
