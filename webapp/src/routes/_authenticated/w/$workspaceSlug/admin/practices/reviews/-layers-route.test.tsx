@@ -618,9 +618,7 @@ describe("the reviews of a piece of work", () => {
 		);
 		const [link] = within(list).getAllByRole("link");
 		assert(link);
-		expect(
-			linkedLevels(new URL(String(link.getAttribute("href")), "https://hephaestus.invalid")),
-		).toStrictEqual([`review:${itemReview.id}`]);
+		expect(link.getAttribute("href")).toBe(`/w/acme/reviews/${itemReview.id}?view=workspace`);
 		const asked = requestsTo("/practices/reviews").at(-1)?.searchParams;
 		expect([asked?.get("itemId"), asked?.get("size")]).toStrictEqual([reviewItem.id, "20"]);
 		expect(screen.queryByText(/^A review of other work/u)).toBeNull();

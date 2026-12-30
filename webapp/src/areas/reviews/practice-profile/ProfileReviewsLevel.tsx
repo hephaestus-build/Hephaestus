@@ -97,7 +97,7 @@ export interface ProfileReviewsLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	feed: ProfileReviewListState;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	/** The review whose level is open over this one. */
 	openReviewId?: string;
 	/** The kinds of work the list is narrowed to, or `undefined` for every kind. */
@@ -135,7 +135,7 @@ export function ProfileReviewsLevel({
 	nested,
 	path,
 	feed,
-	onOpenReview,
+	workspaceSlug,
 	openReviewId,
 	kind,
 	onKindChange,
@@ -199,7 +199,7 @@ export function ProfileReviewsLevel({
 						reviews={feed.reviews}
 						// Oldest first, the top row is not the latest review either.
 						filtered={filtered || order !== undefined}
-						onOpenReview={onOpenReview}
+						workspaceSlug={workspaceSlug}
 						openReviewId={openReviewId}
 						onReviewNow={onReviewNow}
 						requesting={requesting}

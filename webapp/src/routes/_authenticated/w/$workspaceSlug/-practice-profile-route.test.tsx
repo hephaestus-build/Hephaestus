@@ -277,7 +277,7 @@ const profilePeers = profileReviews.map(({ review }) => review.item.reference);
 const profileWorkName = (item: ReviewRef["item"]) =>
 	refText(item.reference, "short", undefined, profilePeers);
 
-/** The words of the button that opens this review from the list. */
+/** The words of the link that opens this review from the list. */
 const openReviewName = ({ item, completedAt, createdAt }: ReviewRef) =>
 	`See the reviewed practices for ${profileWorkName(item)}, ${formatDayTime(completedAt ?? createdAt, new Date(STORY_NOW))}`;
 
@@ -365,16 +365,16 @@ describe("practice profile route", () => {
 		);
 		const { router } = await renderProfile(pageWith(["reviews:all"]));
 		const open = await screen.findByRole(
-			"button",
+			"link",
 			{
 				name: /^See the reviewed practices for .*seminar\.example\.org/u,
 			},
 			ROUTE_RENDER_WAIT,
 		);
-		screen.getByRole("button", { name: /^See the reviewed practices for .*other\.example\.org/u });
+		screen.getByRole("link", { name: /^See the reviewed practices for .*other\.example\.org/u });
 		fireEvent.click(open);
 		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${review.id}`]),
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${review.id}`),
 		);
 		const title = await screen.findByRole(
 			"heading",
@@ -638,7 +638,7 @@ describe("practice profile route", () => {
 		expect(stack(router)).toStrictEqual(["reviews:all"]);
 		fireEvent.click(within(note).getByRole("link", { name: "View requested review" }));
 		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${requestedId}`]),
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${requestedId}`),
 		);
 		await screen.findByText(
 			"Observations appear here as the review reaches each practice.",
@@ -647,18 +647,18 @@ describe("practice profile route", () => {
 		);
 		await waitFor(() => expect(screen.queryByRole("note")).toBeNull());
 
-		// One step over the list: Back closes it onto the list and its note.
+		// Back returns to the list with its filters.
 		router.history.back();
 		await waitFor(() => expect(stack(router)).toStrictEqual(["reviews:all"]));
-		await screen.findByRole("note", undefined, SETTLE_WAIT);
+		expect(router.state.location.search.reviewSince).toBe("30d");
 
 		// A review of other work is not where this ask was made.
 		const opened = openProfileReview.review;
 		fireEvent.click(
-			await screen.findByRole("button", { name: openReviewName(opened) }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", { name: openReviewName(opened) }, ROUTE_RENDER_WAIT),
 		);
 		await waitFor(() =>
-			expect(stack(router)).toStrictEqual(["reviews:all", `review:${opened.id}`]),
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${opened.id}`),
 		);
 		await reviewTable();
 		await waitFor(() => expect(screen.queryByRole("note")).toBeNull());

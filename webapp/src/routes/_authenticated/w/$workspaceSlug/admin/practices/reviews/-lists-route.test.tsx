@@ -18,7 +18,6 @@ import { developerLabel } from "@/areas/reviews/admin/practice-reviews/review-fo
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
-import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -771,10 +770,8 @@ describe("practice review list routes", () => {
 		);
 
 		await waitFor(() => {
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				`review:${requestedReview.id}`,
-			]);
+			expect(router.history.location.pathname).toBe(`/w/acme/reviews/${requestedReview.id}`);
+			expect(new URLSearchParams(router.history.location.search).get("view")).toBe("workspace");
 		});
-		expect(router.state.location.pathname).toBe("/w/acme/admin/practices/reviews");
 	});
 });

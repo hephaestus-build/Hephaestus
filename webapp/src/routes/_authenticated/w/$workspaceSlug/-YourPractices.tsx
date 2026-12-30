@@ -1,6 +1,7 @@
 import { hashKey, skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { use } from "react";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -90,7 +91,6 @@ import {
 	openLevelId,
 	practiceGroupLevel,
 	practiceLevel,
-	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
 import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -224,12 +224,7 @@ export function YourPractices() {
 	// The new review opens over the list, without the tab and filters chosen on a review.
 	const requestedReview = accepted && (
 		<ReviewRequestedNotice
-			review={
-				<DetailStackLink
-					entry={reviewLevel(accepted.reviewId)}
-					levelSearch={REVIEW_SELECTION_CLEARED}
-				/>
-			}
+			review={<ReviewLink workspaceSlug={workspaceSlug} reviewId={accepted.reviewId} />}
 		/>
 	);
 	const openGroup = (group: GroupRef) => stackControls.open(practiceGroupLevel(group.slug));
@@ -401,7 +396,7 @@ export function YourPractices() {
 					<ProfileReviewsLevel
 						{...level}
 						feed={reviews.list}
-						onOpenReview={(reviewId) => stackControls.open(reviewLevel(reviewId))}
+						workspaceSlug={workspaceSlug}
 						kind={search.reviewKind}
 						onKindChange={(reviewKind) => setView({ reviewKind })}
 						since={search.reviewSince}

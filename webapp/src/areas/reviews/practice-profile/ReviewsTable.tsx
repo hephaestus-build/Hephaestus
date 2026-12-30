@@ -1,6 +1,7 @@
 import { ActivityIcon, CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import type { RecordTableColumn } from "@/areas/reviews/practice-trace/RecordTable";
+import { ReviewLink } from "@/areas/reviews/ReviewLink";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
@@ -39,7 +40,7 @@ export interface ReviewsTableProps {
 	 * list says nothing about whether any review exists.
 	 */
 	filtered: boolean;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	openReviewId?: string;
 	onReviewNow?: (itemId: string) => void;
 	requesting?: string;
@@ -74,7 +75,7 @@ function sawOf({ review, results }: ProfileReview): ReviewSaw {
 export function ReviewsTable({
 	reviews,
 	filtered,
-	onOpenReview,
+	workspaceSlug,
 	openReviewId,
 	onReviewNow,
 	requesting,
@@ -111,7 +112,7 @@ export function ReviewsTable({
 						entry={entry}
 						isLatest={entry.review.id === latestId}
 						open={entry.review.id === openReviewId}
-						onOpenReview={onOpenReview}
+						workspaceSlug={workspaceSlug}
 						request={
 							onReviewNow && canRequestAgain(entry)
 								? {
@@ -195,7 +196,7 @@ interface ReviewRowProps {
 	entry: ProfileReview;
 	isLatest: boolean;
 	open: boolean;
-	onOpenReview: (reviewId: string) => void;
+	workspaceSlug: string;
 	request?: { pending: boolean; onRequest: () => void };
 	/** The work as the row's buttons name it, unique among the works on the page. */
 	workName: string;
@@ -207,7 +208,7 @@ function ReviewRow({
 	entry,
 	isLatest,
 	open,
-	onOpenReview,
+	workspaceSlug,
 	request,
 	workName,
 	track,
@@ -233,7 +234,7 @@ function ReviewRow({
 				// The review level is the list of every practice the review reached, so the link says so.
 				text: OPEN_REVIEW_TEXT,
 				name: `for ${workName}, ${formatDayTime(at, today)}`,
-				onOpen: () => onOpenReview(review.id),
+				render: <ReviewLink workspaceSlug={workspaceSlug} reviewId={review.id} />,
 			}}
 		>
 			{/* The status over the time it was reached at, as the workspace admin's list labels it, with
