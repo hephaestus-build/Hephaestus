@@ -1090,6 +1090,13 @@ export const AdminWorkspaceViewSchema = {
 export const AdmittedWorkDetailSchema = {
 	type: "object",
 	properties: {
+		actions: {
+			type: "array",
+			description: "What the reader can ask Hephaestus to do with this work; absent if not known",
+			items: {
+				$ref: "#/components/schemas/WorkAction",
+			},
+		},
 		asOf: {
 			type: "string",
 			format: "date-time",
@@ -26227,6 +26234,25 @@ export const WorkAcrossWorkspacesSchema = {
 		},
 	},
 	required: ["unavailable", "workspaces"],
+} as const;
+
+export const WorkActionSchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "boolean",
+			description: "Whether the reader can take the action now. The action itself checks again",
+		},
+		kind: {
+			type: "string",
+			description: "The name of the action, such as `REQUEST_REVIEW`",
+		},
+		reason: {
+			type: "string",
+			description: "Why not, as one sentence for the reader; absent when the action is allowed",
+		},
+	},
+	required: ["allowed", "kind"],
 } as const;
 
 export const WorkAnchorSchema = {

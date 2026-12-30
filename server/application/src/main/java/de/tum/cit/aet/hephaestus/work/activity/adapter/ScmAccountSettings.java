@@ -30,10 +30,10 @@ class ScmAccountSettings implements AccountSettings {
     @Override
     @Transactional(readOnly = true)
     public Set<String> automatedAccounts(long workspaceId) {
-        var sources = references.page(workspaceId).sources();
+        var kinds = references.page(workspaceId).kinds();
         return scm.users(personSettings.automated(workspaceId)).stream()
-                .flatMap(user -> Stream.ofNullable(sources.get(user.getProviderId()))
-                        .map(source -> PlaceReader.key(source.kind(), ScmPlaces.ACCOUNT, user.getId())))
+                .flatMap(user -> Stream.ofNullable(kinds.get(user.getProviderId()))
+                        .map(kind -> PlaceReader.key(kind, ScmPlaces.ACCOUNT, user.getId())))
                 .collect(Collectors.toSet());
     }
 

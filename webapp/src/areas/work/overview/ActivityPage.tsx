@@ -206,7 +206,7 @@ export function ActivityPage({
 					{table && table.status !== "ready" && <WorkList state={table} />}
 					{attention && (
 						<Section size="lg" title={attention.name}>
-							<WorkList state={attention.rows} itemLink={rowItemLink} />
+							<WorkList state={attention.rows} itemLink={rowItemLink} hideTime />
 						</Section>
 					)}
 					{nothingWaits && (

@@ -160,7 +160,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
         var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
         var item = imported(workspace, work);
-        jdbc.update("UPDATE item SET removed_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), item.itemId());
+        jdbc.queryForList("SELECT item_end(?,?,now())", workspace.getId(), item.itemId());
         assertThat(origins.origin(workspace.getId(), item.itemId()))
                 .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
         assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();

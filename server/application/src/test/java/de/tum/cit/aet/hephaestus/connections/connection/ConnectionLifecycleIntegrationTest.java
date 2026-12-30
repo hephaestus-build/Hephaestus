@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
@@ -28,6 +31,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
@@ -47,12 +52,22 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private static final String TEAM = "lifecycle-team";
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private ConnectionAdminService admin;
 
     @Autowired
     private ConnectionRepository connections;
@@ -357,6 +372,46 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
         assertThat(connectionStatus.activeSourcePaths()).containsEntry(id, "course/group");
         assertThat(activeConnections.findActive(workspaceId)).isEmpty();
+    }
+
+    /** Two servers count their groups alone, so only the server and the ID together name a group. */
+    @Test
+    void shouldConnectAGroupOnceOnEachServerAlsoForTwoTokensAtOnce() throws Exception {
+        long workspaceId = connection().getWorkspaceId();
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("GitLab admin")).getId());
+        memberships.createMembership(
+                workspaces.findById(workspaceId).orElseThrow(), account, Membership.WorkspaceRole.ADMIN);
+        var first = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> addGroup(workspaceId, "https://gitlab.example.test", "first", account));
+
+        var second = CompletableFuture.runAsync(
+                () -> addGroup(workspaceId, "https://gitlab.example.test", "second", account));
+        first.commitAfter(second, () -> assertThat(second).isNotDone());
+
+        assertThatThrownBy(() -> second.get(20, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("This workspace already has a connection to this GitLab account.");
+        addGroup(workspaceId, "https://gitlab.other.test", "third", account);
+
+        assertThat(connections.findByWorkspaceId(workspaceId))
+                .filteredOn(connection -> connection.getKind().equals(IntegrationKind.GITLAB))
+                .extracting(Connection::getOrigin)
+                .containsExactlyInAnyOrder("https://gitlab.example.test", "https://gitlab.other.test");
+    }
+
+    private void addGroup(long workspaceId, String server, String token, long account) {
+        var group = new GitLabConfig(server, 81L, null);
+        var confirmed = new WorkspaceTokens.Confirmed(
+                server,
+                "course/group",
+                AccountType.ORG,
+                new WorkspaceTokens.Choice(RepositorySelection.ALL, List.of()),
+                workspace -> connect.addSource(workspace, group, "course/group", token, "add-" + token));
+        admin.addSource(workspaceId, IntegrationKind.GITLAB, confirmed, account);
     }
 
     @Test

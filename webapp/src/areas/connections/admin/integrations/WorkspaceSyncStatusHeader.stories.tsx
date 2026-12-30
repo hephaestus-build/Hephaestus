@@ -256,7 +256,7 @@ export const WebhookNotRegistered = meta.story({
 export const NoWebhookEventsYet = meta.story({
 	args: { status: { ...baseStatus, lastEventProcessedAt: undefined } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/no events yet/iu);
+		canvas.getByText(/no webhook events processed yet/iu);
 	},
 });
 
@@ -288,8 +288,8 @@ export const WebhookNotTracked = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/^webhook$/iu)).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/no events yet/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/webhook/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/no webhook events processed yet/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/not registered/iu)).not.toBeInTheDocument();
 		canvas.getByText(/rate limit/iu);
 	},
@@ -396,7 +396,7 @@ export const RateLimitCeilingOnly = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/limit 5,000/iu);
+		canvas.getByText("Rate limit 5,000");
 		await expect(canvas.queryByText(/^\/\s*[\d,]+$/u)).not.toBeInTheDocument();
 	},
 });
@@ -417,7 +417,7 @@ export const RateLimitNotReported = meta.story({
 export const ScheduledBackfill = meta.story({
 	args: { status: { ...baseStatus, backfill: { state: "IN_PROGRESS", percent: 40 } } },
 	play: async ({ canvas }) => {
-		canvas.getByText("In progress");
+		canvas.getByText("Scheduled backfill: In progress");
 		await expect(canvas.queryByText(/IN_PROGRESS/u)).not.toBeInTheDocument();
 	},
 });
@@ -528,7 +528,7 @@ export const Slack = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/rate limit/iu)).not.toBeInTheDocument();
-		canvas.getByText(/^webhook$/iu);
+		canvas.getByText(/last webhook event processed/iu);
 		await expect(canvas.queryByText(/not registered/iu)).not.toBeInTheDocument();
 	},
 });

@@ -2,7 +2,6 @@ import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
 import { activitySources } from "@/areas/work/activity/activity-source";
 import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { adapters, byProvider, workType } from "@/integrations/registry";
-import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { spanOf } from "./activity-story-data";
 import { daysBefore } from "./story-clock";
@@ -121,7 +120,7 @@ export function overviewOf(reads: {
 		period: OVERVIEW_PERIOD,
 		...reads,
 		activityLabel: (provider, kind) => COUNT_WORDS[provider]?.[kind],
-		requestLabel: (provider) => workType(provider, ITEM_KIND.pullRequest)?.label,
+		workType,
 	});
 }
 

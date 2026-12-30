@@ -38,8 +38,8 @@ import org.junit.jupiter.api.Test;
  * trigger does. {@code dead-stores.txt} lists the mapped entities for which the rule finds no writer.
  */
 class DeadStoreArchTest extends HephaestusArchitectureTest {
-    private static final Pattern INSERT =
-            Pattern.compile("(?i)\\binsert\\s+into\\s+(?:public\\.)?\"?(?<table>[a-z_][a-z0-9_]*)");
+    private static final Pattern INSERT = Pattern.compile(
+            "(?i)\\binsert\\s+into\\s+(?:public\\.)?(?<table>\"?[a-z_][a-z0-9_]*\"?(?:\\.\"?[a-z_][a-z0-9_]*)?)");
 
     private static final Path CHANGELOGS = Path.of("src/main/resources/db");
 
@@ -83,6 +83,9 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
                 .containsExactly(Dead.class.getName());
         assertThat(insertedTables("INSERT INTO public.\"mentor_event\" (id) VALUES (1)"))
                 .containsExactly("mentor_event");
+        assertThat(insertedTables("INSERT INTO gitlab.issue (id) VALUES (1)"))
+                .as("a tool's table is not the table of the same name in another schema")
+                .containsExactly("gitlab.issue");
     }
 
     static List<String> deadStores(
@@ -146,7 +149,7 @@ class DeadStoreArchTest extends HephaestusArchitectureTest {
     static Set<String> insertedTables(String text) {
         var tables = new TreeSet<String>();
         Matcher insert = INSERT.matcher(text);
-        while (insert.find()) tables.add(insert.group("table").toLowerCase(Locale.ROOT));
+        while (insert.find()) tables.add(insert.group("table").replace("\"", "").toLowerCase(Locale.ROOT));
         return tables;
     }
 

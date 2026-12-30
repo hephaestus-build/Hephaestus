@@ -100,7 +100,6 @@ export interface Tool {
 export interface LibraryAdapter extends Tool {
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
-	reviewSections?: { requests: string; changes: string; failed: string };
 	people?: PeopleAdapter;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
@@ -111,7 +110,6 @@ export interface LibraryAdapter extends Tool {
 	openIn?: (kind: string) => string | undefined;
 	/** Internal storage states need not be states in the tool. */
 	hideState?: (kind: string, code: string) => boolean;
-	artwork?: () => Promise<Artwork>;
 }
 
 export interface NativeActivity {
@@ -143,6 +141,9 @@ export interface ItemParts extends ItemLinks {
 	open?: ReactElement;
 }
 
+/** Why work waits for its reader: a review is asked of them, or their own work came back. */
+export type WorkReason = "requests" | "changes" | "failed";
+
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem | WorkListItem;
 	reference: VisibleReference;
@@ -151,6 +152,8 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 	hidePlace?: boolean;
 	/** The list has a separate time column. */
 	hideTime?: boolean;
+	/** The tool draws it as its own state, beside the number. */
+	reason?: WorkReason;
 	aside?: ReactNode;
 }
 

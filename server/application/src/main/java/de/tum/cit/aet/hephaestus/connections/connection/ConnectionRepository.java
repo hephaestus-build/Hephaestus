@@ -536,6 +536,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     Optional<Connection> findByIdAndWorkspaceId(Long id, long workspaceId);
 
+    /** Whether another active connection of the workspace has the same account on the same server. */
+    @Query("""
+            SELECT count(other) > 0 FROM Connection c
+            JOIN Connection other ON other.workspaceId = c.workspaceId AND other.kind = c.kind
+                AND other.origin = c.origin AND other.providerAccountId = c.providerAccountId
+            WHERE c.id = :id AND c.workspaceId = :workspaceId AND other.id <> c.id
+              AND other.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+            """)
+    boolean hasActiveTwin(long workspaceId, long id);
+
     /** A connection with its stored settings. They stay inside Connections. */
     record SettingsRow(
             long id,

@@ -521,6 +521,10 @@ export type AdminWorkspaceView = {
 };
 
 export type AdmittedWorkDetail = {
+	/**
+	 * What the reader can ask Hephaestus to do with this work; absent if not known
+	 */
+	actions?: Array<WorkAction>;
 	asOf: string;
 	discussion?: WorkDiscussion;
 	figma?: FigJamDetail;
@@ -12013,6 +12017,21 @@ export type WorkAcrossWorkspaces = {
 	workspaces: Array<WorkInWorkspace>;
 };
 
+export type WorkAction = {
+	/**
+	 * Whether the reader can take the action now. The action itself checks again
+	 */
+	allowed: boolean;
+	/**
+	 * The name of the action, such as `REQUEST_REVIEW`
+	 */
+	kind: string;
+	/**
+	 * Why not, as one sentence for the reader; absent when the action is allowed
+	 */
+	reason?: string;
+};
+
 export type WorkAnchor = {
 	line: number;
 	original: boolean;
@@ -22556,6 +22575,10 @@ export type ListStartedSetupsErrors = {
 	 * The account is not an admin of this workspace
 	 */
 	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

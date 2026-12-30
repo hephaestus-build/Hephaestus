@@ -664,6 +664,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
         jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author);
         assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
+        assertThat(actions.forReader(workspace, author, prepared.item().itemId()))
+                .containsExactly(new ItemActions.ItemAction(
+                        "REQUEST_REVIEW",
+                        false,
+                        ReviewRefusal.OWN_AI_CHOICE.label().text()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -2624,8 +2629,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // Withdrawal removes the pull request itself from the workspace index; it can still exist at the provider.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 prepared.item().itemId(),
                 prepared.item().workspaceId());
 
@@ -2830,8 +2835,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // The workspace stopped monitoring the repository; the pull request is still indexed and still exists.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 Objects.requireNonNull(prepared.item().parentId()),
                 prepared.item().workspaceId());
 
@@ -2995,19 +3000,31 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return new Fetch(TransactionSynchronizationManager.isActualTransactionActive(), locked);
     }
 
-    /** The author of the prepared pull request, whose practice the fixture reviews. */
+    /** What an admin who did not write the work can do with it. */
     private List<ItemActions.ItemAction> actionsForAnAdmin(Prepared prepared) {
         long workspace = prepared.item().workspaceId();
+        var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                .orElseThrow();
+        var admin = users.saveAndFlush(TestUserFactory.createUser(
+                nativeId(),
+                "admin-" + UUID.randomUUID(),
+                providers.findById(pull.getProviderId()).orElseThrow()));
+        TestUserFactory.ensureAccountForUser(accounts, identities, admin);
+        long account = account(admin);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role,role_source,joined_at) VALUES (?,?,'ADMIN','PERSON',now())",
+                workspace,
+                account);
         WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(
                 workspaces.findById(workspace).orElseThrow(), Set.of(Membership.WorkspaceRole.ADMIN), null));
         try {
-            return actions.forReader(
-                    workspace, memberAccount(workspace), prepared.item().itemId());
+            return actions.forReader(workspace, account, prepared.item().itemId());
         } finally {
             WorkspaceContextHolder.clearContext();
         }
     }
 
+    /** The author of the prepared pull request, whose practice the fixture reviews. */
     private ReviewIntegrationData.Scenario authorScenario(Prepared prepared) {
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -5242,8 +5259,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(incompletePublications(pending)).isEmpty();
 
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ? AND id = ?",
                 prepared.item().workspaceId(),
                 prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
@@ -7239,8 +7256,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 var offered = executor.submit(() -> offerAgain(prepared, older));
                 awaitLatch(read.reading());
                 // The window and first admission read the visible item. The second admission must read it again.
-                jdbc.update(
-                        "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                jdbc.queryForList(
+                        "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                         item.itemId(),
                         item.workspaceId());
                 read.release().countDown();

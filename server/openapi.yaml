@@ -10572,6 +10572,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -25496,6 +25502,12 @@ components:
     AdmittedWorkDetail:
       type: object
       properties:
+        actions:
+          type: array
+          description: What the reader can ask Hephaestus to do with this work; absent
+            if not known
+          items:
+            $ref: "#/components/schemas/WorkAction"
         asOf:
           type: string
           format: date-time
@@ -46299,6 +46311,23 @@ components:
       required:
       - unavailable
       - workspaces
+    WorkAction:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+          description: Whether the reader can take the action now. The action itself
+            checks again
+        kind:
+          type: string
+          description: "The name of the action, such as `REQUEST_REVIEW`"
+        reason:
+          type: string
+          description: "Why not, as one sentence for the reader; absent when the action\
+            \ is allowed"
+      required:
+      - allowed
+      - kind
     WorkAnchor:
       type: object
       properties:

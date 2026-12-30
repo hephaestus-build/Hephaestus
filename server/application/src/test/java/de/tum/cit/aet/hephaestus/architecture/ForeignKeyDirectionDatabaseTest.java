@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.io.IOException;
@@ -24,15 +25,20 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("database")
 class ForeignKeyDirectionDatabaseTest {
-    private static final String FOREIGN_KEYS = """
-            SELECT c.conname, src.relname, dst.relname FROM pg_constraint c
+    private static final String FOREIGN_KEYS =
+            """
+            SELECT c.conname,""" + OwnSchemas.name("src") + """
+            ,""" + OwnSchemas.name("dst") + """
+            FROM pg_constraint c
             JOIN pg_class src ON src.oid = c.conrelid JOIN pg_class dst ON dst.oid = c.confrelid
-            WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace AND NOT src.relispartition
+            WHERE c.contype = 'f' AND c.connamespace IN""" + OwnSchemas.OIDS + """
+            AND NOT src.relispartition
             ORDER BY c.conname
             """;
 
     private static final String TABLES = """
-            SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+            SELECT""" + OwnSchemas.name("c") + """
+            FROM pg_class c WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
               AND c.relkind IN ('r', 'p') AND NOT c.relispartition
               AND c.relname NOT IN ('databasechangelog', 'databasechangeloglock')
             ORDER BY 1
@@ -40,16 +46,19 @@ class ForeignKeyDirectionDatabaseTest {
 
     private static final String FUNCTIONS = """
             SELECT p.proname, coalesce(p.prosrc, '') || ' ' || coalesce(pg_get_function_sqlbody(p.oid), '')
-            FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p')
+            FROM pg_proc p WHERE p.pronamespace IN""" + OwnSchemas.OIDS + """
+            AND p.prokind IN ('f', 'p')
               AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
                 AND d.deptype = 'e')
             ORDER BY 1
             """;
 
     private static final String TRIGGERS = """
-            SELECT c.relname, p.proname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+            SELECT""" + OwnSchemas.name("c") + """
+            , p.proname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
             JOIN pg_proc p ON p.oid = t.tgfoid
-            WHERE NOT t.tgisinternal AND c.relnamespace = 'public'::regnamespace AND NOT c.relispartition
+            WHERE NOT t.tgisinternal AND c.relnamespace IN""" + OwnSchemas.OIDS + """
+            AND NOT c.relispartition
             ORDER BY 1, 2
             """;
 
@@ -99,6 +108,9 @@ class ForeignKeyDirectionDatabaseTest {
                 triggers, bodies, TableUses.statements(production), TableUses.CONTRACTS, modules, schema));
         uses.put(TableUses.KEY, keys);
         assertThat(uses.values()).as("The schema has functions and keys").noneMatch(Set::isEmpty);
+        assertThat(TableUses.outsideItsTool(keys))
+                .as("A key to a table of a tool starts in the schema of the tool. A tool's own key can name public")
+                .isEmpty();
         assertThat(TableUses.acrossPlatform(uses, modules, schema))
                 .as("The platform uses no table of a module, and only the platform writes its own")
                 .isEmpty();

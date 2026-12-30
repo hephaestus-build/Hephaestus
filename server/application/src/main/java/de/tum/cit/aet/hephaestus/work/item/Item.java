@@ -80,4 +80,45 @@ public class Item {
     @Nullable
     @Column(name = "removed_at")
     private Instant removedAt;
+
+    /*
+     * What a list shows and asks of an item, in the words of its tool. The tool's own tables hold the originals. Only
+     * the database functions item_refresh, item_end and item_restore write these columns, so a saved entity never puts
+     * back an older copy.
+     */
+
+    /**
+     * Lists show the item. An item that is not listed has no words, no state, no dates and no people: its import ended,
+     * or the source is deleted, confidential or erased, or the repository above it is not listed.
+     */
+    @Column(name = "listed", nullable = false, insertable = false, updatable = false)
+    private boolean listed;
+
+    @Column(name = "title", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private @Nullable String title;
+
+    @Column(name = "reference", insertable = false, updatable = false)
+    private @Nullable String reference;
+
+    @Column(name = "url", columnDefinition = "TEXT", insertable = false, updatable = false)
+    private @Nullable String url;
+
+    @Column(name = "status", length = 48, insertable = false, updatable = false)
+    private @Nullable String status;
+
+    @Column(name = "checks", length = 16, insertable = false, updatable = false)
+    private @Nullable String checks;
+
+    @Column(name = "opened_at", insertable = false, updatable = false)
+    private @Nullable Instant openedAt;
+
+    @Column(name = "ended_at", insertable = false, updatable = false)
+    private @Nullable Instant endedAt;
+
+    @Column(name = "last_event_at", insertable = false, updatable = false)
+    private @Nullable Instant lastEventAt;
+
+    /** The parent of a listed item. A foreign key asks that this parent is listed too. */
+    @Column(name = "listed_parent_id", insertable = false, updatable = false)
+    private @Nullable Long listedParentId;
 }

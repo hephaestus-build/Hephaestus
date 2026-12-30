@@ -73,7 +73,6 @@ import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pendi
 import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { useArtworks, workType } from "@/integrations/registry";
-import { ITEM_KIND } from "@/lib/item-kinds";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { capitalise } from "@/lib/text";
@@ -175,7 +174,7 @@ export function WorkspaceActivity() {
 			return noun === undefined ? undefined : capitalise(noun);
 		},
 		sources: cardSources(groups, ready, provider),
-		requestLabel: (tool) => workType(tool, ITEM_KIND.pullRequest)?.label,
+		workType,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];

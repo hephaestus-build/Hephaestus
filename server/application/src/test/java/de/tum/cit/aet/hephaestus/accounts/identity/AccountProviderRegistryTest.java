@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.IdentityK
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,9 +74,11 @@ class AccountProviderRegistryTest {
         assertThat(resolver.visibleOrigins(8L, List.of(key))).isEmpty();
         when(connections.activeSources(7L))
                 .thenReturn(List.of(
-                        source,
-                        new IdentityProviderLookup.WorkspaceSources.Source(4L, source.type(), source.origin(), "")));
-        assertThat(resolver.visibleOrigins(7L, List.of(key))).isEmpty();
+                        new IdentityProviderLookup.WorkspaceSources.Source(4L, source.type(), source.origin(), ""),
+                        source));
+        assertThat(resolver.visibleOrigins(7L, List.of(key)).values())
+                .extracting(ProviderReference.Origin::sourceKey)
+                .containsExactly("3");
     }
 
     private void stubRegistration(IdentityProviderType type, String origin, long id) {

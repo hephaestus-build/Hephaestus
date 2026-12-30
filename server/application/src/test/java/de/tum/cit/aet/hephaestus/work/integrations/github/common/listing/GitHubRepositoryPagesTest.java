@@ -148,6 +148,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         "noOwner,NOT_VISIBLE",
         "refusedOwner,NOT_VISIBLE",
         "refusedList,FAILED",
+        "errorOnList,UNREADABLE",
+        "errorOnOwner,UNREADABLE",
         "limit,RATE_LIMITED",
         "unavailable,FAILED"
     })
@@ -167,6 +169,9 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
                         new Data(
                                 "{\"repository\":{\"databaseId\":1234,\"labels\":null}}",
                                 List.of(new Gap("repository.labels", Failure.FORBIDDEN)));
+                    case "errorOnList" ->
+                        new Data(last().text(), List.of(new Gap("repository.labels", Failure.FORBIDDEN)));
+                    case "errorOnOwner" -> new Data(last().text(), List.of(new Gap("repository", Failure.INVALID)));
                     case "limit" -> new Failed(new Wait(Instant.now().plusSeconds(301)));
                     default -> new Failed(Failure.UNAVAILABLE);
                 });
@@ -217,6 +222,19 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
 
         assertThat(read).isInstanceOf(Whole.class);
         assertThat(asked).containsExactly("first", "next", "next");
+    }
+
+    /** The client has already waited and asked again, so another request would only cost the limit. */
+    @Test
+    void shouldAskOnceForAListOfARepositoryWhenGitHubLimitsIt() {
+        var requests = new AtomicInteger();
+        var reads = patient((source, document, arguments, waiter) -> {
+            requests.incrementAndGet();
+            return new Failed(new Wait(Instant.now().plusSeconds(1)));
+        });
+
+        assertIncomplete(read(reads), Stop.RATE_LIMITED);
+        assertThat(requests.get()).isOne();
     }
 
     /** The delivery comes back later, and a wait here would hold the inbox. */

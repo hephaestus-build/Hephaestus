@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { ActivityWork } from "@/api/types.gen";
+import { loadArtwork } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
 import { ada, reviewRequest } from "@/stories/activity-story-data";
 import { activityEvent, timelineRow } from "./timeline-events";
@@ -15,7 +16,7 @@ describe("activityEvent", () => {
 	);
 	it("uses the provider's approval glyph and state color for the reviewer", async () => {
 		const adapter = byProvider.get("GITLAB");
-		const artwork = await adapter?.artwork?.();
+		const artwork = await loadArtwork("GITLAB");
 		const approved = artwork?.state?.("scm.pull_request_review", "APPROVED");
 		const event = activityEvent("REVIEW_APPROVED", at, ada, { adapter, artwork });
 		expect(approved).toBeDefined();

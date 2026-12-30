@@ -9060,6 +9060,12 @@ export const zPlaceKind = z.object({
 	within: z.array(z.string()),
 });
 
+export const zWorkAction = z.object({
+	allowed: z.boolean(),
+	kind: z.string(),
+	reason: z.string().optional(),
+});
+
 export const zWorkAnchorSide = z.enum(["LEFT", "RIGHT"]);
 
 export const zWorkAnchor = z.object({
@@ -9739,6 +9745,7 @@ export const zGitLabDetail = z.object({
 });
 
 export const zAdmittedWorkDetail = z.object({
+	actions: z.array(zWorkAction).optional(),
 	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	discussion: zWorkDiscussion.optional(),
 	figma: zFigJamDetail.optional(),

@@ -120,6 +120,7 @@ public class ConnectionAdminService {
             InlineConnection connected = connectInline(workspaceId, kind, inline, actorAccountId);
             // A reconnected row changes only at a flush, and the index has to answer inside this method.
             connectionRepository.flush();
+            refuseTwin(workspaceId, kind, connected.connection());
             return connected;
         } catch (DataIntegrityViolationException violation) {
             // The disconnected row got its token first, so its activation meets a token that another one took
@@ -146,7 +147,9 @@ public class ConnectionAdminService {
             long id = confirmed.attach(workspaceId);
             repositories.followFirst(workspaceId, id, choice.mode(), choice.repositories());
             connectionRepository.flush();
-            return new InlineConnection(requireConnection(workspaceId, id), true);
+            Connection connected = requireConnection(workspaceId, id);
+            refuseTwin(workspaceId, kind, connected);
+            return new InlineConnection(connected, true);
         } catch (DataIntegrityViolationException violation) {
             if (TokenInUseException.caused(violation)) throw new TokenInUseException(violation);
             if (!DataIntegrityViolationConstraints.isDuplicateIn(violation, "connection")) throw violation;
@@ -161,6 +164,12 @@ public class ConnectionAdminService {
                         .anyMatch(other -> other.active()
                                 && other.kind().equals(kind)
                                 && !Objects.equals(other.providerAccountId(), config.providerAccountId())))
+            throw alreadyConnected(kind, null);
+    }
+
+    /** An index refuses the same token twice, but not a second token of the same group. The caller holds the workspace. */
+    private void refuseTwin(long workspaceId, IntegrationKind kind, Connection connected) {
+        if (connectionRepository.hasActiveTwin(workspaceId, Objects.requireNonNull(connected.getId())))
             throw alreadyConnected(kind, null);
     }
 

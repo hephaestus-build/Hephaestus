@@ -31,7 +31,15 @@ export function SlackConnection({
 	// A failed refresh that kept the connection leaves its management, and the drafts and pending
 	// requests open in it, mounted beside the failure.
 	const manageable = ready || slack.connectionRetained;
-	const notEnabled = slack.connectionSettingsProps.state === "not-enabled";
+	const app = slack.connectionSettingsProps;
+	const notEnabled = app.state === "not-enabled";
+	// An installed app that works is managed last. Anything else is the next step, so it stands first.
+	const appWorks =
+		app.state === "connected" &&
+		app.problem === undefined &&
+		(app.scopeCheck.status !== "ready" || app.scopeCheck.missingScopes.length === 0) &&
+		app.scopeCheck.status !== "error";
+	const appCard = manageable && <WorkspaceSlackConnectionSettings {...app} />;
 
 	if (slack.selectionMissing) {
 		return <MissingConnection workspaceSlug={slug} connectionId={connectionId} header={header} />;
@@ -74,6 +82,8 @@ export function SlackConnection({
 					/>
 				)}
 
+				{!appWorks && appCard}
+
 				{hasConnection && (
 					<Card>
 						<CardHeader>
@@ -85,16 +95,15 @@ export function SlackConnection({
 					</Card>
 				)}
 
-				{manageable && <WorkspaceSlackConnectionSettings {...slack.connectionSettingsProps} />}
-
 				{/* Without Slack on this instance nobody can connect it or manage its channels. */}
-				{manageable && slack.connectionSettingsProps.state !== "not-enabled" && (
+				{manageable && !notEnabled && (
 					<WorkspaceSlackChannelsSettings {...slack.channelsSettingsProps} />
 				)}
 
 				{manageable && slack.optOutsProps && <SlackOptOutsCard {...slack.optOutsProps} />}
 
 				{hasConnection && <WorkspaceJobHistoryCard {...slack.jobHistoryProps} />}
+				{appWorks && appCard}
 				{typeof cleanupId === "number" && (
 					<WorkspaceProviderResourceCleanups
 						key={`${slug}/${cleanupId}`}

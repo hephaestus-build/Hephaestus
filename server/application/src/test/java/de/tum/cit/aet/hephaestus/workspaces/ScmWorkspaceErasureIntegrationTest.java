@@ -225,7 +225,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(retention.removeUnretainedMirrors()).isZero();
         assertThat(mirror).isDirectory();
 
-        jdbcTemplate.update("UPDATE item SET removed_at=now() WHERE id=?", item);
+        jdbcTemplate.queryForList("SELECT item_end(?,?,now())", workspaceId, item);
         assertThat(retention.removeUnretainedMirrors()).isEqualTo(1);
         assertThat(mirror).doesNotExist();
     }
