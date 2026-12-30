@@ -1,5 +1,6 @@
 import { FileDiffIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { GitHubDetail } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
 import { adapter } from "@/integrations/github/artwork";
@@ -105,9 +106,10 @@ function ChangedFiles({
 export interface WorkContentProps {
 	detail: GitHubDetail;
 	level: 2 | 3;
+	afterSummary?: ReactNode;
 }
 
-export function WorkContent({ detail, level }: WorkContentProps) {
+export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 	const { checks, reviewDecision, reviewers, requestedTeams, type } = detail.work;
 	const { headSha, commitUrl } = detail;
 	const people: GitHubReviewer[] = [];
@@ -159,6 +161,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 		<ScmContent
 			detail={detail}
 			level={level}
+			afterSummary={afterSummary}
 			renderAuthor={({ login, title, avatarUrl, url }) => (
 				<ProviderLink href={url}>
 					<GitHubIdentity

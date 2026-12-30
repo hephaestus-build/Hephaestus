@@ -116,7 +116,11 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 });
 export const PullRequest = meta.story({
+	args: { afterSummary: <h2>Practice feedback</h2> },
 	play: async ({ canvas }) => {
+		const feedback = canvas.getByRole("heading", { name: "Practice feedback" });
+		await expect(canvas.getByText("Route tests")).toAppearBefore(feedback);
+		await expect(feedback).toAppearBefore(canvas.getByRole("heading", { name: "Description" }));
 		await expect(canvas.getByText("All checks have passed")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy checked commit hash" })).toBeVisible();
 		await expect(canvas.getByText("Changes approved")).toBeVisible();
@@ -247,6 +251,7 @@ export const SourceOnly = meta.story({
 });
 export const Removed = meta.story({
 	args: {
+		afterSummary: <h2>Practice feedback</h2>,
 		detail: {
 			...detail,
 			work: { ...detail.work, reference: { ...openPull, availability: "REMOVED" } },

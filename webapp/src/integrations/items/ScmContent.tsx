@@ -46,6 +46,7 @@ interface ScmContentProps {
 	checks?: ReactElement;
 	review?: ReactElement;
 	children?: ReactNode;
+	afterSummary?: ReactNode;
 }
 
 export function ScmContent({
@@ -59,6 +60,7 @@ export function ScmContent({
 	checks,
 	review,
 	children,
+	afterSummary,
 }: ScmContentProps) {
 	const today = new Date(useNow());
 	const { work, body, sourceBranch, targetBranch } = detail;
@@ -82,6 +84,7 @@ export function ScmContent({
 		!checks &&
 		!review &&
 		children == null &&
+		afterSummary == null &&
 		!changes &&
 		!hasBody
 	) {
@@ -144,6 +147,7 @@ export function ScmContent({
 				</div>
 			)}
 			{children}
+			{afterSummary}
 			{hasBody && (
 				<Section title="Description" level={level} className="max-w-3xl">
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>
