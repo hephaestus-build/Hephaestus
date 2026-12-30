@@ -161,7 +161,11 @@ function workScript(view: View): Call {
 	const open = plan().find(([key, one]) => key === "p5|7|work" && one.state === "planned");
 	if (open) {
 		return results.at(-1)?.startsWith("Your turn ended") === true
-			? call("leave", { entry: open[0], reason: "It is repaired in the next commit" })
+			? call("leave", {
+					entry: open[0],
+					reason: "It is repaired in the next commit",
+					because: "fixed",
+				})
 			: call("end", { reason: "I wait" });
 	}
 	const request = /- (?<id>message-\d+) from mentor:17\/7[^\n]*Asks you to take this over/u.exec(

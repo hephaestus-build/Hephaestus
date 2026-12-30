@@ -114,8 +114,13 @@ export function tools(desk: Desk) {
 		}),
 		defineTool({
 			name: "leave",
-			description: "Decide that a plan entry is not said on the item, with the reason.",
-			parameters: obj({ entry: str(), reason: str() }),
+			description:
+				'Decide that a plan entry is not said on the item, with the reason. A serious finding also needs "because": it is fixed, it is said there already, or it is wrong after a look at the code.',
+			parameters: obj({
+				entry: str(),
+				reason: str(),
+				because: opt(oneOf(["fixed", "saidThere", "wrong"])),
+			}),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
@@ -128,6 +133,7 @@ export function tools(desk: Desk) {
 						by: java.address,
 						entry: a.entry,
 						reason: a.reason,
+						because: a.because,
 					}),
 				);
 				answered(desk, turn, key, left);
