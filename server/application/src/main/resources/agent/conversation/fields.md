@@ -177,6 +177,9 @@ evidence of progress.
 possibly only in the title or description. `SAME` is not a live read, does not cover every part of the work, and does
 not show that a problem was fixed. `UNKNOWN` shows neither.
 
+`hiddenQuotes` in `evidence` counts quotes from work that the developer cannot open in its tool now. Say that such a
+quote is not available to them. Do not say that the observation has no evidence, and do not guess what the quote says.
+
 A detail with `status: NOT_FOUND` is unavailable. `status: INCOMPLETE` or `detailLoaded: false` means the detail
 could not fit. Missing criteria, evidence or source locations are unknown; do not fill them from the current catalog
 or invent a quote.

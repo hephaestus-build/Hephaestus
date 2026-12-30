@@ -66,6 +66,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
     private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
+    private final WorkAdmission admission;
     private final AdmittedWorkService work;
 
     private final SystemSecrets secrets =
@@ -82,11 +83,12 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
                 .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
+        var manifests = new IntegrationManifestRegistry(List.of(manifest));
+        admission = new WorkAdmission(manifests, words, List.of(reader));
         work = new AdmittedWorkService(
                 index,
-                new IntegrationManifestRegistry(List.of(manifest)),
-                words,
-                List.of(reader),
+                admission,
+                manifests,
                 List.of(links),
                 outcomes,
                 List.of(),
@@ -178,7 +180,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(reader.preview(4, 9, selected.values().stream().map(Candidate::ref).toList()))
                 .thenReturn(checked);
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
-                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
+                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), List.of(), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
         var opened = work.detail(4, person, "2");
         assertThat(opened.outcome()).isEqualTo(mine);
@@ -329,7 +331,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(reader.preview(eq(4L), eq(9L), anyList()))
                 .thenReturn(Map.of(11L, preview(8), 10L, preview(7), 7L, preview(7)));
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
-                UUID.randomUUID(), at, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
+                UUID.randomUUID(), at, List.of(UUID.randomUUID()), List.of(), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(10L, 7L))).thenReturn(Map.of(10L, mine));
         var service = new SourceActivityService(
                 mock(ActivityTeamAccess.class),
@@ -340,6 +342,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 List.of(),
                 index,
                 work,
+                admission,
                 outcomes,
                 secrets,
                 clock);
@@ -422,6 +425,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 List.of(),
                 index,
                 work,
+                admission,
                 outcomes,
                 secrets,
                 Clock.systemUTC());
@@ -475,6 +479,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 List.of(relations),
                 index,
                 work,
+                admission,
                 outcomes,
                 secrets,
                 Clock.systemUTC());

@@ -45,7 +45,7 @@ public class OpenEvidence {
 
     private final CurrentDeveloperLookup developer;
     private final StandingWorkspaceAccess access;
-    private final ResultRepository results;
+    private final ResultReaderRepository results;
     private final ResultProofMapper proofs;
     private final EvidenceAuthorization authorization;
     private final ProductItemQuery items;
@@ -117,10 +117,12 @@ public class OpenEvidence {
         var problemId = position.problemId();
         var discussion = position.discussion();
         long reader = developer.currentDeveloperIdElseThrow();
-        var result = results.findShown(id, workspaceId).orElse(null);
+        // The rule for a result about the work needs access to its item. The evidence reader proves it for this item
+        // before it answers anything.
+        var result = results.find(workspaceId, id, reader).orElse(null);
         if (result == null
                 || result.getWorkspaceId() != workspaceId
-                || !Objects.equals(result.getAboutAccountId(), reader)
+                || (result.getAboutAccountId() != null && !ResultRule.isAbout(result, reader))
                 || result.isMigratedHistory()
                 || index < 0
                 || (piece == Piece.PROBLEM) != (problemId != null)

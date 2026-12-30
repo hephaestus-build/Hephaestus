@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.OpenQuestionDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultDetailDTO;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
@@ -103,18 +104,21 @@ public class ResultPresentation {
         return Objects.requireNonNullElse(seen.getStatement(), EvidenceVersion.CLEARED_SUMMARY);
     }
 
-    /** One problem as a result saw it. {@link #problems(long, Collection, Set)} reads many at once. */
-    public ProblemDTO problem(Sighting seen, boolean permitted) {
-        var shown = problems(seen.getWorkspaceId(), List.of(seen), permitted ? Set.of(seen.getResultId()) : Set.of());
+    /** One problem as a result saw it. {@link #problems(long, Collection, Set, QuoteAccess)} reads many at once. */
+    public ProblemDTO problem(Sighting seen, boolean permitted, QuoteAccess access) {
+        var shown = problems(
+                seen.getWorkspaceId(), List.of(seen), permitted ? Set.of(seen.getResultId()) : Set.of(), access);
         return Objects.requireNonNull(shown.get(new Sighting.Key(seen.getResultId(), seen.getProblemId())));
     }
 
     /**
      * Each problem as its result saw it, by result and problem. The id is that of the problem, which is the same in each
      * result that saw it. A problem shows its words, its key and its quotes only when its result is in
-     * {@code permitted}. A quote whose text ended is left out.
+     * {@code permitted}. A quote whose text ended is left out. A quote of work that the reader cannot open keeps its
+     * place without its words.
      */
-    public Map<Sighting.Key, ProblemDTO> problems(long workspaceId, Collection<Sighting> seen, Set<UUID> permitted) {
+    public Map<Sighting.Key, ProblemDTO> problems(
+            long workspaceId, Collection<Sighting> seen, Set<UUID> permitted, QuoteAccess access) {
         var readable = seen.stream()
                 .filter(sighting -> permitted.contains(sighting.getResultId()))
                 .toList();
@@ -131,7 +135,7 @@ public class ResultPresentation {
                 var problemId = row.getProblemId();
                 if (problemId != null && row.getQuote() != null)
                     quotes.computeIfAbsent(new Sighting.Key(row.getResultId(), problemId), ignored -> new ArrayList<>())
-                            .add(citation(row));
+                            .add(citation(ResultProofMapper.citation(row), access));
             }
         }
         Map<Sighting.Key, ProblemDTO> shown = new HashMap<>();
@@ -164,8 +168,9 @@ public class ResultPresentation {
                 : null;
     }
 
-    private EvidenceCitationDTO citation(Evidence row) {
-        return json.convertValue(ResultProofMapper.citation(row), EvidenceCitationDTO.class);
+    private EvidenceCitationDTO citation(EvidenceCitation quote, QuoteAccess access) {
+        var shown = json.convertValue(quote, EvidenceCitationDTO.class);
+        return access.mayOpen(quote.itemId()) ? shown : shown.withoutQuote(access.link(quote.itemId()));
     }
 
     public List<ResultListDTO> lists(long workspaceId, Collection<ResultView> views, Set<UUID> permitted) {
@@ -227,7 +232,7 @@ public class ResultPresentation {
     }
 
     /** The detail of {@code r}, which {@code v} views: the detail shows the full record that a view does not carry. */
-    ResultDetailDTO detail(Result r, ResultView v, boolean permitted, ResultFollowUps.Read read) {
+    ResultDetailDTO detail(Result r, ResultView v, boolean permitted, ResultFollowUps.Read read, QuoteAccess access) {
         if (!r.getId().equals(v.result().id())) throw new IllegalArgumentException("The view shows another result");
         var freshness = freshness(v);
         var activeMarks =
@@ -235,7 +240,7 @@ public class ResultPresentation {
         var incorrectMark = markOfKind(activeMarks, ResultMarkKind.INCORRECT).orElse(null);
         var quotes = quotes(r, permitted);
         var seen = problems(r);
-        var children = problems(r.getWorkspaceId(), seen, permitted ? Set.of(r.getId()) : Set.of());
+        var children = problems(r.getWorkspaceId(), seen, permitted ? Set.of(r.getId()) : Set.of(), access);
         return new ResultDetailDTO(
                 r.getId(),
                 r.getReviewId(),
@@ -261,13 +266,13 @@ public class ResultPresentation {
                 read.reviewedHead(),
                 incorrectMark == null ? read.followUps() : List.of(),
                 permitted ? r.getExplanation() : null,
-                evidence(quotes),
+                evidence(quotes, access),
                 permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,
                 seen.stream()
                         .map(p -> Objects.requireNonNull(
                                 children.get(new Sighting.Key(p.getResultId(), p.getProblemId()))))
                         .toList(),
-                example(quotes),
+                example(quotes, access),
                 facts(r, permitted),
                 ownFeedback(r.getWorkspaceId(), List.of(r.facts())).getOrDefault(r.getId(), List.of()));
     }
@@ -277,12 +282,12 @@ public class ResultPresentation {
      * not name each source that it rests on, as a result of an earlier release can. A history read serves such a
      * result's words, and its evidence stays withheld.
      */
-    public @Nullable ResultEvidenceDTO evidence(Result r, boolean permitted) {
-        return evidence(quotes(r, permitted));
+    public @Nullable ResultEvidenceDTO evidence(Result r, boolean permitted, QuoteAccess access) {
+        return evidence(quotes(r, permitted), access);
     }
 
-    public @Nullable ResultExampleDTO example(Result r, boolean permitted) {
-        return example(quotes(r, permitted));
+    public @Nullable ResultExampleDTO example(Result r, boolean permitted, QuoteAccess access) {
+        return example(quotes(r, permitted), access);
     }
 
     /** What {@code r} rests on, when its evidence and its example are served. */
@@ -292,14 +297,31 @@ public class ResultPresentation {
                 : null;
     }
 
-    private @Nullable ResultEvidenceDTO evidence(ResultProofMapper.@Nullable Quotes quotes) {
-        return quotes == null ? null : json.convertValue(quotes.evidence(), ResultEvidenceDTO.class);
+    private @Nullable ResultEvidenceDTO evidence(ResultProofMapper.@Nullable Quotes quotes, QuoteAccess access) {
+        if (quotes == null) return null;
+        var evidence = quotes.evidence();
+        return new ResultEvidenceDTO(
+                evidence.citations().stream()
+                        .map(quote -> citation(quote, access))
+                        .toList(),
+                evidence.search(),
+                evidence.inapplicability(),
+                evidence.openQuestions().stream()
+                        .map(question -> {
+                            var shown = json.convertValue(question, OpenQuestionDTO.class);
+                            return question.citation() == null
+                                    ? shown
+                                    : new OpenQuestionDTO(
+                                            shown.openQuestion(),
+                                            shown.wouldSettleIt(),
+                                            citation(question.citation(), access));
+                        })
+                        .toList());
     }
 
-    private @Nullable ResultExampleDTO example(ResultProofMapper.@Nullable Quotes quotes) {
-        return quotes == null || quotes.example() == null
-                ? null
-                : json.convertValue(quotes.example(), ResultExampleDTO.class);
+    private @Nullable ResultExampleDTO example(ResultProofMapper.@Nullable Quotes quotes, QuoteAccess access) {
+        var example = quotes == null ? null : quotes.example();
+        return example == null ? null : new ResultExampleDTO(citation(example.citation(), access), example.note());
     }
 
     public @Nullable WorkflowFacts facts(Result r, boolean permitted) {

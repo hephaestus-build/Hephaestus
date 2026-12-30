@@ -13,8 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
-import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
+import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessmentsFixture;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
@@ -156,7 +155,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
             """.replace("@", key)));
         when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(stored));
 
-        var detail = source(results, mock(RegisteredItemLabels.class))
+        var detail = source(results, mock(RegisteredItemLabels.class), stored)
                 .inspect(1, 2, id)
                 .path("result");
 
@@ -349,18 +348,14 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         }
     }
 
-    private ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
+    private ResultHistoryContentSource source(
+            ResultHistoryQuery results, RegisteredItemLabels labels, ResultHistoryEntry... quoted) {
         return new ResultHistoryContentSource(
-                assessments(results, labels),
+                PracticeAssessmentsFixture.assessments(results, mock(ReviewAssignmentQuery.class), labels, quoted),
                 answers,
                 new JsonMapper(),
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
                 mock(ConversationConsentGate.class));
-    }
-
-    private static PracticeAssessments assessments(ResultHistoryQuery results, RegisteredItemLabels labels) {
-        return new PracticeAssessments(
-                results, mock(ReviewAssignmentQuery.class), labels, mock(DeveloperPracticeStandings.class));
     }
 
     private static ResultHistoryEntry notMet(UUID id, ItemRef item, Instant recordedAt, String itemVersion) {

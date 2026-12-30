@@ -63,15 +63,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
 
-    /** All of the reader's results of the latest completed item review per item, in one batch. */
-    @Query(value = """
-        SELECT ranked.id FROM (
-          SELECT r.id, dense_rank() OVER (PARTITION BY r.item_id ORDER BY v.ordered_at DESC, v.id DESC) AS position
-          FROM result r JOIN review v ON (v.workspace_id,v.id,v.item_id)=(r.workspace_id,r.review_id,r.item_id)
-          WHERE r.workspace_id=:workspaceId AND r.item_id IN (:items) AND r.about_account_id=:reader
-            AND v.kind='ITEM' AND v.status='COMPLETE' AND\s""" + BoardAudience.RESULT + ") ranked WHERE ranked.position=1", nativeQuery = true)
-    List<UUID> latestOwnActivityResults(long workspaceId, long reader, Collection<Long> items);
-
     /** Select a whole operational review, including any result whose subject is absent or different. */
     @Query(value = """
         WITH latest AS (
