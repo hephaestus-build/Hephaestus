@@ -35,6 +35,7 @@ import {
 	TableBody,
 	TableCell,
 } from "@/components/ui/table";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useNow } from "@/hooks/use-now";
@@ -51,7 +52,9 @@ import { formatNumber } from "@/lib/numbers";
 import { useActivityGrammar } from "./activity-grammar";
 import { ACTIVITY_KINDS } from "./activity-kind-defs";
 import { ambiguousKeys } from "./activity-options";
+import type { WorkspaceActivityView } from "./activity-search";
 import { weekStarts } from "./activity-tally";
+import { ActivityTabs } from "./ActivityViews";
 
 import { activityEvent } from "./timeline-events";
 
@@ -82,6 +85,8 @@ export interface WorkspacePeople {
 	connected: { items: VisibleReference[]; participants: string[] }[];
 	people: Person[];
 	automation: Person[];
+	items: WorkEntry[];
+	weeks: { start: Date; provider: string; kind: string; items: VisibleReference[] }[];
 }
 
 const Tools = createContext<readonly LibraryAdapter[]>([]);
@@ -531,17 +536,140 @@ function PeopleGrid({
 	);
 }
 
+interface WorkEntry {
+	latest: WorkEvent & { name: string };
+	participants: string[];
+	waitingSince?: Date;
+	related: { label: string; reference: VisibleReference; participants: string[] }[];
+}
+
+function ItemRows({ items }: { items: WorkEntry[] }) {
+	const tools = use(Tools);
+	return (
+		<ol className="divide-y border-y" aria-label="Work items">
+			{items.map(({ latest, participants, related, waitingSince }) => {
+				const tool = tools.find((candidate) => candidate.provider === latest.provider);
+				return (
+					<li key={refKey(latest.reference)} className="space-y-2 py-3 text-sm">
+						<div className="flex flex-wrap items-start gap-x-4 gap-y-1">
+							<div className="min-w-0 flex-1 basis-64">
+								<CurrentItem item={{ reference: latest.reference, waitingSince }} />
+							</div>
+							<div className="flex flex-wrap items-center gap-2 text-xs">
+								{tool && <tool.mark size={14} aria-label={tool.name} />}
+								{latest.name}
+								<EventMark event={latest} showLabel />
+								<span className="text-muted-foreground">
+									<RelativeTime value={latest.occurredAt} />
+								</span>
+							</div>
+						</div>
+						{participants.length > 1 && (
+							<div className="text-xs text-muted-foreground">
+								With {participants.filter((name) => name !== latest.name).join(", ")}
+							</div>
+						)}
+						{related.length > 0 && (
+							<ul className="ms-2 space-y-2 border-s ps-3">
+								{related.map(({ reference, label, participants: names }) => (
+									<li
+										key={refKey(reference)}
+										className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+									>
+										<span className="text-xs text-muted-foreground">{label}</span>
+										<WorkTitle item={reference} />
+										<span className="text-xs text-muted-foreground">{names.join(", ")}</span>
+									</li>
+								))}
+							</ul>
+						)}
+					</li>
+				);
+			})}
+		</ol>
+	);
+}
+
+function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] }) {
+	return (
+		<Table bordered aria-label="Weekly activity">
+			<TableHeader>
+				<TableRow variant="static">
+					<TableHead pinned className="w-40">
+						Week of
+					</TableHead>
+					{starts.map((start) => (
+						<TableHead className="text-center" key={start.getTime()}>
+							{formatUtcShortDay(start)}
+						</TableHead>
+					))}
+				</TableRow>
+			</TableHeader>
+			{data.tools.map((tool) => {
+				const measures = tool.activityMeasures ?? [];
+				const name = tool.openIn?.(measures[0]?.kind ?? "") ?? tool.name;
+				return (
+					<TableBody key={tool.provider} aria-label={name}>
+						<TableRow variant="static">
+							<TableHead pinned>
+								<span className="inline-flex items-center gap-2">
+									<tool.mark aria-hidden size={16} />
+									{name}
+								</span>
+							</TableHead>
+							<TableCell colSpan={starts.length} />
+						</TableRow>
+						{measures.map((measure) => (
+							<TableRow key={measure.kind}>
+								<TableCell pinned>{measure.label}</TableCell>
+								{starts.map((start) => {
+									const items =
+										data.weeks.find(
+											(week) =>
+												week.start.getTime() === start.getTime() &&
+												week.kind === measure.kind &&
+												week.provider === tool.provider,
+										)?.items ?? [];
+									return (
+										<TableCell key={start.getTime()} className="text-center tabular-nums">
+											{items.length > 0 ? (
+												<WorkCount
+													measure={measure}
+													tool={tool}
+													items={items}
+													title={`${name} · ${measure.label} · Week of ${formatUtcShortDay(start)}`}
+												/>
+											) : (
+												<span className="text-muted-foreground">0</span>
+											)}
+										</TableCell>
+									);
+								})}
+							</TableRow>
+						))}
+					</TableBody>
+				);
+			})}
+		</Table>
+	);
+}
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
 export function WorkspacePeopleTable({
 	data,
 	compact = false,
+	view = "people",
+	onViewChange,
 }: {
 	data: WorkspacePeople;
 	compact?: boolean;
+	view?: WorkspaceActivityView;
+	onViewChange?: (view: WorkspaceActivityView) => void;
 }) {
 	const [search, setSearch] = useState("");
 	const [waiting, setWaiting] = useState(false);
-	const query = search.trim().toLowerCase();
+	const [itemSearch, setItemSearch] = useState("");
+	const itemsView = view === "timeline";
+	const query = (itemsView ? itemSearch : search).trim().toLowerCase();
 	const rows = data.people.filter(
 		(row) =>
 			(!waiting || row.current.some((item) => item.waitingSince)) &&
@@ -549,6 +677,18 @@ export function WorkspacePeopleTable({
 				(name) => name?.toLowerCase().includes(query) === true,
 			),
 	);
+	const items = data.items.filter(
+		(entry) =>
+			(!waiting || entry.waitingSince !== undefined) &&
+			[entry.latest.reference, ...entry.related.map((link) => link.reference)].some((reference) =>
+				[refText(reference, "named"), placeName(reference)].some(
+					(word) => word?.toLowerCase().includes(query) === true,
+				),
+			),
+	);
+	const total = itemsView ? data.items.length : data.people.length;
+	const shown = itemsView ? items.length : rows.length;
+	const noun = itemsView ? ["item", "items"] : ["person", "people"];
 	const starts = weekStarts(data.from, data.to);
 	const all = [...data.people, ...data.automation];
 	const columns = workColumns(data.tools);
@@ -569,62 +709,99 @@ export function WorkspacePeopleTable({
 		<Tools value={data.tools}>
 			<ShowPlaces value={data.showPlaces}>
 				<OpenItem value={setItem}>
-					<div className="space-y-4">
-						{data.latest.length > 0 && (
-							<section className="space-y-2">
-								<h2 className="font-medium">{data.since ? "Since you last looked" : "Latest"}</h2>
-								<ul className="divide-y border-y">
-									{data.latest.slice(0, 3).map((item) => (
-										<li
-											className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
-											key={refKey(item.reference)}
-										>
-											<span className="font-medium">{item.name}</span>
-											<span className="inline-flex text-xs text-muted-foreground">
-												<EventMark event={item} showLabel />
-											</span>
-											<WorkTitle item={item.reference} />
-											<span className="ms-auto text-xs text-muted-foreground">
-												<RelativeTime value={item.occurredAt} />
-											</span>
-										</li>
-									))}
-								</ul>
-							</section>
+					<Tabs<WorkspaceActivityView>
+						value={view}
+						onValueChange={(next) => {
+							if (next !== null) {
+								onViewChange?.(next);
+							}
+						}}
+					>
+						<ActivityTabs />
+						<TabsContent value="trends">
+							<ToolTrends data={data} starts={starts} />
+						</TabsContent>
+						{view !== "trends" && (
+							<TabsContent value={view}>
+								<div className="space-y-4">
+									{data.latest.length > 0 && (
+										<section className="space-y-2">
+											<h2 className="font-medium">
+												{data.since ? "Since you last looked" : "Latest"}
+											</h2>
+											<ul className="divide-y border-y">
+												{data.latest.slice(0, 3).map((item) => (
+													<li
+														className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
+														key={refKey(item.reference)}
+													>
+														<span className="font-medium">{item.name}</span>
+														<span className="inline-flex text-xs text-muted-foreground">
+															<EventMark event={item} showLabel />
+														</span>
+														<WorkTitle item={item.reference} />
+														<span className="ms-auto text-xs text-muted-foreground">
+															<RelativeTime value={item.occurredAt} />
+														</span>
+													</li>
+												))}
+											</ul>
+										</section>
+									)}
+									<div className="flex flex-wrap items-center gap-2">
+										<span className="me-auto text-sm font-medium" role="status">
+											{(query !== "" || waiting) && `${formatNumber(shown)} of `}
+											{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
+										</span>
+										<span className="text-xs text-muted-foreground">Latest activity first</span>
+										{data.people.some((row) => row.current.some((item) => item.waitingSince)) && (
+											<Toggle
+												variant="outline"
+												size="sm"
+												pressed={waiting}
+												onPressedChange={setWaiting}
+											>
+												Waiting for a review
+											</Toggle>
+										)}
+										<SearchInput
+											className="w-full sm:w-64"
+											placeholder={itemsView ? "Search items" : "Search people"}
+											aria-label={itemsView ? "Search items" : "Search people"}
+											value={itemsView ? itemSearch : search}
+											onChange={(event) =>
+												(itemsView ? setItemSearch : setSearch)(event.target.value)
+											}
+										/>
+									</div>
+									{itemsView &&
+										(items.length > 0 ? (
+											<ItemRows items={items} />
+										) : (
+											<p className="text-sm text-muted-foreground">
+												{query ? "No items match your search." : "No items in this range."}
+											</p>
+										))}
+									{!itemsView &&
+										(rows.length > 0 ? (
+											<PeopleGrid {...grid} rows={rows} label="People" />
+										) : (
+											<p className="text-sm text-muted-foreground">
+												{query
+													? "No people match your search."
+													: "No activity from people in this range."}
+											</p>
+										))}
+									{!itemsView && !waiting && data.automation.length > 0 && (
+										<section className="space-y-3 pt-4">
+											<h2 className="font-medium">Automation</h2>
+											<PeopleGrid {...grid} rows={data.automation} label="Automation" />
+										</section>
+									)}
+								</div>
+							</TabsContent>
 						)}
-						<div className="flex flex-wrap items-center gap-2">
-							<span className="me-auto text-sm font-medium" role="status">
-								{(query !== "" || waiting) && `${formatNumber(rows.length)} of `}
-								{formatNumber(data.people.length)} {data.people.length === 1 ? "person" : "people"}
-							</span>
-							<span className="text-xs text-muted-foreground">Latest activity first</span>
-							{data.people.some((row) => row.current.some((item) => item.waitingSince)) && (
-								<Toggle variant="outline" size="sm" pressed={waiting} onPressedChange={setWaiting}>
-									Waiting for a review
-								</Toggle>
-							)}
-							<SearchInput
-								className="w-full sm:w-64"
-								placeholder="Search people"
-								aria-label="Search people"
-								value={search}
-								onChange={(event) => setSearch(event.target.value)}
-							/>
-						</div>
-						{rows.length > 0 ? (
-							<PeopleGrid {...grid} rows={rows} label="People" />
-						) : (
-							<p className="text-sm text-muted-foreground">
-								{query ? "No people match your search." : "No activity from people in this range."}
-							</p>
-						)}
-						{!waiting && data.automation.length > 0 && (
-							<section className="space-y-3 pt-4">
-								<h2 className="font-medium">Automation</h2>
-								<PeopleGrid {...grid} rows={data.automation} label="Automation" />
-							</section>
-						)}
-					</div>
+					</Tabs>
 					<Drawer
 						swipeDirection="right"
 						open={person !== undefined || selected !== undefined}

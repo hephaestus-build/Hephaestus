@@ -182,8 +182,8 @@ export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
 /** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
-	// Both views open by item. The workspace also lists people and Yours lists open work.
-	list: z.enum(["timeline", "trends", "people", "open"]).default("timeline").catch("timeline"),
+	// Workspace opens on People. Yours maps People to its item list.
+	list: z.enum(["timeline", "trends", "people", "open"]).default("people").catch("people"),
 	// Members have the weeks in a person's level, not as a column.
 	sort: z
 		.enum(PEOPLE_SORTS)
@@ -194,7 +194,7 @@ const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	team: z.coerce.string().min(1).optional().catch(undefined),
 });
 
-export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
+export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.omit({ list: true }).parse({});
 
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({

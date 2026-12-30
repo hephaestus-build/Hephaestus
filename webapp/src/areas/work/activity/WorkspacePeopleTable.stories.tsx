@@ -2,6 +2,7 @@ import { expect, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
+import { refKey } from "@/integrations/items/ladder";
 import { adapters } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import {
@@ -17,7 +18,9 @@ import { exampleReference } from "@/stories/integrations/test-data";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { weekStarts } from "./activity-tally";
 import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
 
 const names = [
@@ -164,9 +167,9 @@ function nativeItem(base: VisibleReference, index: number): VisibleReference {
 		]).get(base) ?? documents;
 	return {
 		...base,
-		id: String(index),
+		id: String(index % titles.length),
 		title: titles[index % titles.length],
-		url: `${base.url ?? "https://work.example.org"}/${index}`,
+		url: `${base.url ?? "https://work.example.org"}/${index % titles.length}`,
 	};
 }
 function sample(sources: VisibleReference[], size = names.length): WorkspacePeople {
@@ -260,27 +263,23 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 					cell.provider === merge.origin.provider ? "REVIEW_APPROVED" : "REVIEW_COMMENTED";
 				return {
 					provider: cell.provider,
-					kind: cell.kind === ITEM_KIND.pullRequestReview ? review : action,
+					kind:
+						native.get(
+							sources.find((source) => source.origin.provider === cell.provider) ?? base,
+						) ?? (cell.kind === ITEM_KIND.pullRequestReview ? review : action),
 					occurredAt: daysBefore(days),
 					reference: item,
 				};
 			}),
 		);
-		const previous = code
-			? history
-			: [
-					{
-						...lastWork,
-						kind: base === thread ? "CREATED" : lastWork.kind,
-						occurredAt: daysBefore(4 + (index % 36)),
-					},
-				];
+
 		const events = [
 			lastWork,
-			...previous
+			...history
 				.filter(
 					(event) =>
-						(event.reference !== lastWork.reference || !code || lastKind === "CODE_COMMENTED") &&
+						(refKey(event.reference) !== refKey(lastWork.reference) ||
+							lastKind === "CODE_COMMENTED") &&
 						event.occurredAt < occurredAt,
 				)
 				.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
@@ -308,24 +307,94 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		),
 	);
 	const linked = people.slice(0, 4);
+	const references = [
+		...linked.flatMap((row) => (row.lastWork ? [row.lastWork.reference] : [])),
+		codeItem(sources[0] ?? pull, 0, true),
+	];
+	const events = people
+		.flatMap((row) => row.events.map((event) => ({ ...event, name: row.name, personKey: row.key })))
+		.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+	const byItem = new Map<string, typeof events>();
+	for (const event of events) {
+		const key = refKey(event.reference);
+		byItem.set(key, [...(byItem.get(key) ?? []), event]);
+	}
+	const participants = (item: VisibleReference) => [
+		...new Map(byItem.get(refKey(item))?.map((event) => [event.personKey, event.name])).values(),
+	];
+	const connected =
+		linked.length > 0
+			? [
+					{
+						items: references,
+						participants: [
+							...new Map(
+								references
+									.flatMap((item) => byItem.get(refKey(item)) ?? [])
+									.map((event) => [event.personKey, event.name]),
+							).values(),
+						],
+					},
+				]
+			: [];
+	const linkedKeys = new Set(references.slice(1).map((reference) => refKey(reference)));
+	const current = people.flatMap((row) => row.current);
+	const items = [...byItem.values()].flatMap(([latest]) => {
+		if (!latest || linkedKeys.has(refKey(latest.reference))) {
+			return [];
+		}
+		const related =
+			latest.reference === references[0]
+				? references.slice(1).map((reference) => ({
+						reference,
+						label: reference.kind === ITEM_KIND.issue ? "Closes" : "Linked from",
+						participants: participants(reference),
+					}))
+				: [];
+		return [
+			{
+				latest,
+				participants: participants(latest.reference),
+				related,
+				waitingSince: current.find((item) => refKey(item.reference) === refKey(latest.reference))
+					?.waitingSince,
+			},
+		];
+	});
+	const starts = weekStarts(from, to);
+	const weeks = starts.flatMap((start, i) =>
+		connectedTools.flatMap((tool) =>
+			(tool.activityMeasures ?? []).map(({ kind }) => {
+				const next = starts[i + 1];
+				const work = events.filter(
+					(event) =>
+						event.provider === tool.provider &&
+						event.occurredAt >= start &&
+						(!next || event.occurredAt < next) &&
+						(event.kind.startsWith("REVIEW_")
+							? ITEM_KIND.pullRequestReview
+							: event.reference.kind) === kind,
+				);
+				return {
+					start,
+					provider: tool.provider,
+					kind,
+					items: [
+						...new Map(work.map((event) => [refKey(event.reference), event.reference])).values(),
+					],
+				};
+			}),
+		),
+	);
 	return {
 		from,
 		to,
 		tools: connectedTools,
 		showPlaces: true,
 		people,
-		connected:
-			linked.length > 0
-				? [
-						{
-							items: [
-								...linked.flatMap((row) => (row.lastWork ? [row.lastWork.reference] : [])),
-								codeItem(sources[0] ?? pull, 0, true),
-							],
-							participants: linked.map((row) => row.name),
-						},
-					]
-				: [],
+		connected,
+		items,
+		weeks,
 		automation: size > 0 ? [person(25, "Atlas CI")] : [],
 		latest: people
 			.slice(0, 3)
@@ -334,7 +403,15 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 }
 const data = { ...sample(tools), since: minutesBefore(60) };
 const github = sample([pull]);
-const meta = preview.meta({ component: WorkspacePeopleTable, args: { data } });
+const meta = preview.meta({
+	component: WorkspacePeopleTable,
+	args: { data },
+	render: (args) => (
+		<Stateful initial={args.view ?? "people"}>
+			{(view, setView) => <WorkspacePeopleTable {...args} view={view} onViewChange={setView} />}
+		</Stateful>
+	),
+});
 export const AllFiveTools = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
@@ -385,7 +462,7 @@ export const ConnectedWork = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: /Save offline routes/u }));
 		await expect(await panel.findByText("People involved")).toBeVisible();
-		await expect(panel.getByText("Maya Chen, Jo Kim, Ari Patel, Sam Reed")).toBeVisible();
+		await expect(panel.getByText(/Maya Chen, Jo Kim, .*Ari Patel, .*Sam Reed/u)).toBeVisible();
 		await userEvent.click(panel.getByText("Offline maps guide"));
 		await expect(await panel.findByRole("heading", { name: /Offline maps guide/u })).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Back to Maya Chen" }));
@@ -433,5 +510,30 @@ export const ReviewsOpen = meta.story({
 		const popup = await screen.findByRole("dialog");
 		await expect(within(popup).getByRole("button", { name: "Copy items" })).toBeVisible();
 		await expect(within(popup).getAllByRole("listitem")).toHaveLength(3);
+	},
+});
+
+export const Items = meta.story({
+	args: { view: "timeline" },
+	play: async ({ canvas, userEvent }) => {
+		const list = within(canvas.getByRole("list", { name: "Work items" }));
+		await expect(list.getByText("Closes")).toBeVisible();
+		await expect(list.getByText("Offline maps guide")).toBeVisible();
+		const waiting = canvas.getByRole("button", { name: "Waiting for a review" });
+		await userEvent.click(waiting);
+		await expect(canvas.getByRole("status")).toHaveTextContent("4 of");
+		await userEvent.click(waiting);
+	},
+});
+export const Trends = meta.story({
+	args: { view: "trends" },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("rowgroup", { name: "GitHub" })).toHaveTextContent(
+			"Pull requests",
+		);
+		await expect(canvas.getByRole("rowgroup", { name: "GitLab" })).toHaveTextContent("Approvals");
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 	},
 });

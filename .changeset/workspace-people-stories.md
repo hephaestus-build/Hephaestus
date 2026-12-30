@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-The workspace people table is available in Storybook. The Work page does not use it yet.
+Work opens the workspace on People when the people list is available. Select Items or Trends to change the view. The address keeps your selection.

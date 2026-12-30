@@ -113,9 +113,10 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	args: { view: "timeline" },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("tab", { name: "People", selected: true })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
@@ -469,13 +470,13 @@ export const SwitchViews = meta.story({
 		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
-		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "Items" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
