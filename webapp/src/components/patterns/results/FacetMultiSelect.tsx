@@ -33,6 +33,8 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	/** `details` is UI SDK's: its `reason` and `source` say how the change came, and `cancel()` refuses it. */
 	onChange: (values: TValue[], details: ChangeDetails) => void;
 	variant?: "toolbar" | "field";
+	/** The height of the trigger. Use `sm` in a bar whose other controls are small. */
+	size?: "sm" | "default";
 	id?: string;
 	disabled?: boolean;
 	className?: string;
@@ -59,6 +61,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 	selected,
 	onChange,
 	variant = "toolbar",
+	size,
 	id,
 	disabled = false,
 	className,
@@ -84,6 +87,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 				<SelectTrigger
 					aria-label={title}
 					icon={variant === "toolbar" ? null : undefined}
+					size={size}
 					className={cn(
 						variant === "toolbar" ? "data-placeholder:border-dashed" : "flex-1",
 						className,

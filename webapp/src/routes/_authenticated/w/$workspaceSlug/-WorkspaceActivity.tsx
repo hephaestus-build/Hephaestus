@@ -57,7 +57,11 @@ import {
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
-import { countsOfSources, overviewFromReads } from "@/areas/work/overview/overview-reads";
+import {
+	countsOfSources,
+	overviewFromReads,
+	sourcesOf,
+} from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
 import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -67,7 +71,8 @@ import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { useArtworks } from "@/integrations/registry";
+import { useArtworks, workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { capitalise } from "@/lib/text";
@@ -168,6 +173,8 @@ export function WorkspaceActivity() {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);
 		},
+		sources: cardSources(groups, ready, provider),
+		requestLabel: (tool) => workType(tool, ITEM_KIND.pullRequest)?.label,
 	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
@@ -437,6 +444,23 @@ function requestedPerson(matches: readonly ActivityPerson[]) {
 	return matches.length === 1 && isVisibleReference(matches[0]?.person.reference)
 		? matches[0]
 		: undefined;
+}
+
+type WorkspaceReads = ReturnType<typeof useWorkspaceActivityReads>;
+
+/**
+ * The people of each code tool, for its card. The read by connection exists only for all tools
+ * together. One chosen tool has the people of the page.
+ */
+function cardSources(
+	groups: WorkspaceReads["groups"],
+	ready: WorkspaceReads["ready"],
+	provider: string | undefined,
+) {
+	if (groups?.status === "ready") {
+		return sourcesOf(groups.groups);
+	}
+	return provider !== undefined && ready !== undefined ? [{ provider, people: ready }] : undefined;
 }
 
 function useWorkspaceActivityReads(
