@@ -1,7 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { WorkOption } from "@/api/types.gen";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { type WorkOption, WorkOptionsContext } from "@/lib/work-options";
 
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -264,6 +263,8 @@ export const EditAndResume = meta.story({
 });
 
 const project = {
+	key: "gitlab.project",
+	statuses: [],
 	provider: "GITLAB",
 	kind: "scm.repository",
 	group: "Codebases",
@@ -273,7 +274,6 @@ const project = {
 	events: [],
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 export const RepositoryReviews = meta.story({

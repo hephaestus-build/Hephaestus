@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkFile } from "@/api/types.gen";
 import {
 	zAdmittedWorkDetail,
+	zOutlineDocumentPage,
 	zPerson,
 	zTool,
 	zWorkPlace,
@@ -21,6 +22,7 @@ import {
 	selectPerson,
 	selectPlace,
 	selectWorkspace,
+	documentPage,
 	workDetail,
 	workItem,
 } from "./world-api";
@@ -154,11 +156,14 @@ const repeats = (texts: string[]) => new Set(texts).size < texts.length;
 const repeatingThreads = (world: World) =>
 	world.items
 		.filter((item) => item.readable)
-		.map((item) => workDetail(world, item))
+		.map((item) => ({
+			...workDetail(world, item),
+			document: item.kind === "docs.document" ? documentPage(world, item).document : undefined,
+		}))
 		.filter(
 			(detail) =>
 				repeats(detail.discussion?.messages.map((message) => message.text) ?? []) ||
-				repeats(detail.outline?.comments.map((comment) => comment.body) ?? []) ||
+				repeats(detail.document?.comments.map((comment) => comment.body) ?? []) ||
 				(detail.github ?? detail.gitlab)?.discussions.threads.some((thread) =>
 					repeats(thread.comments.map((comment) => comment.body)),
 				) === true,
@@ -387,6 +392,11 @@ describe("the story world", () => {
 		expect(zTeamInfo.array().safeParse(toWire(selectWorkspace(world).teams)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
 		expect(zSourceActivity.array().safeParse(activity).error).toBeUndefined();
+		const documents = pickedItems(world)
+			.filter((item) => item.kind === "docs.document")
+			.filter((item) => item.readable)
+			.map((item) => toWire(documentPage(world, item)));
+		expect(zOutlineDocumentPage.array().safeParse(documents).error).toBeUndefined();
 		expect(zAdmittedWorkDetail.array().safeParse(details).error).toBeUndefined();
 		expect(details.length).toBeGreaterThan(5);
 	});

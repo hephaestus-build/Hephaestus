@@ -58,7 +58,7 @@ beforeEach(() => {
 					name: "GitHub",
 					connected: true,
 					activities: [],
-					workKinds: [],
+					types: [],
 					placeKinds: [
 						{
 							code: place.kind,

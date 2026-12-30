@@ -281,7 +281,15 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
-            Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
+            Map.entry(W + "/work/outline/collections", "Names of Outline collections that the member may read."),
+            Map.entry(W + "/work/outline/insights", "Counts of Outline documents."),
+            Map.entry(
+                    W + "/work/outline/documents/{itemId}",
+                    "Refuses the items of every other tool; the shared item route is probed."),
+            Map.entry(
+                    W + "/work/outline/documents/{itemId}/comparison",
+                    "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -331,7 +339,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
-            Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
             Map.entry(
                     W + "/conversation",
                     "ConversationDTO: ids, sequence numbers and thread summaries, never entry text; the entries are"
@@ -821,6 +828,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             var param = parameter.getParameterAnnotation(RequestParam.class);
             if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
                 continue;
+            // A map takes every parameter of the request and names none.
+            if (Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
             if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
             names.add(name);

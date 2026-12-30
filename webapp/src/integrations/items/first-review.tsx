@@ -2,7 +2,7 @@ import { ArrowRightIcon, CircleSlashIcon, MessageSquareTextIcon, SparklesIcon } 
 import type { ReactElement, ReactNode } from "react";
 import { ItemReference } from "@/integrations/items/ItemReference";
 
-import type { MemberReviewReadiness, ProfileReviewRef, WorkOption } from "@/api/types.gen";
+import type { MemberReviewReadiness, ProfileReviewRef } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ALL_PRACTICE_GROUPS_LEVEL } from "@/components/practice-vocabulary/practice-profile-address";
 import { reviewEventPhrases } from "@/components/practice-vocabulary/review-event-defs";
@@ -12,6 +12,7 @@ import {
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { InlineLink } from "@/components/ui/inline-link";
+import type { WorkOption } from "@/lib/work-options";
 
 type Blocker = NonNullable<MemberReviewReadiness["blocker"]>;
 

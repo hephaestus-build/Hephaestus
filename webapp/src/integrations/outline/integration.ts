@@ -1,7 +1,8 @@
+import { getOutlineDocumentQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOutlineDocument } from "@/api/sdk.gen";
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
-import { contents } from "./components/passages";
 import { people } from "./people";
 
 export const activityNouns = {
@@ -11,11 +12,15 @@ export const activityNouns = {
 
 export const adapter = {
 	people,
-	partLabel(anchor, { outline }) {
-		return (
-			contents(outline?.text ?? "").find(({ words }) => anchor === `passage:${words}`)?.words ??
-			null
-		);
+	item: {
+		queryKey: (path) => getOutlineDocumentQueryKey({ path }),
+		async read(path, signal) {
+			const [{ data }, { ownDocument }] = await Promise.all([
+				getOutlineDocument({ path, signal, throwOnError: true }),
+				import("./items/document/own-document"),
+			]);
+			return ownDocument(data);
+		},
 	},
 	activityMeasures: [
 		{

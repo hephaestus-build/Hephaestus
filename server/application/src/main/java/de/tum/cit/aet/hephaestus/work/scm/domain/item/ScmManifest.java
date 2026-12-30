@@ -35,7 +35,7 @@ public interface ScmManifest extends IntegrationManifest {
         return new Words("team", "teams");
     }
 
-    /** The codes mean the same in both tools. Only the words for checks and for finished work are the tool's own. */
+    /** The codes mean the same in both tools. Only the word for failed checks is the tool's own. */
     static List<Status> changeStatuses(String failed) {
         return List.of(
                 Status.open("draft", "Draft", null),

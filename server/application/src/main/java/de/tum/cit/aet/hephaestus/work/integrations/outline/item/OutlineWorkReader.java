@@ -14,25 +14,29 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollect
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Comment;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Listed;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.OpenComment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Window;
-import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO.DocumentCommentDTO;
-import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO.DocumentRevisionDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentDTO.OutlineCommentDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineDocumentDTO.OutlineRevisionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -47,7 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources, PlaceReader {
+class OutlineWorkReader implements SourceActivityReader, WorkSources, PlaceReader {
     private final Outline sources;
     private final OutlineReaders viewers;
     private final OutlineWorkRepository documents;
@@ -151,29 +155,49 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                 .toList();
     }
 
+    /**
+     * @param updatedAt when everything in it was last read; null if that did not happen yet
+     * @param complete whether everything in it was read once
+     */
+    record Collected(
+            Visible reference, boolean archived, @Nullable Instant updatedAt, boolean complete) {}
+
+    // A document can be withheld for its writers. A collection with no other document is then not named either.
+    private List<Collected> collections(Access access, List<Listed> shown) {
+        var server = access.server();
+        var readable = shown.stream().map(Listed::registration).collect(Collectors.toSet());
+        return collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
+                .filter(collection -> readable.contains(collection.getId()))
+                .map(collection -> new Collected(
+                        access.origin().collection(Long.toString(collection.getId()), collection.getName(), false),
+                        collection.getArchivedAt() != null,
+                        collection.getDocumentsSyncedAt(),
+                        collection.getSyncStatus() == OutlineCollection.SyncStatus.COMPLETE))
+                .sorted(Comparator.comparing((Collected collection) -> Objects.requireNonNullElse(
+                                collection.reference().title(), ""))
+                        .thenComparing(collection -> collection.reference().id()))
+                .toList();
+    }
+
     private List<Place> places(Access access) {
         var server = access.server();
         var origin = access.origin();
-        var readable = documents.registrations(server.workspaceId(), server, access.reader(), 0);
-        var shown = collections.findByWorkspaceIdAndConnectionId(server.workspaceId(), server.connectionId()).stream()
-                .filter(collection -> readable.contains(collection.getId()))
-                .toList();
+        var shown = collections(access, listed(access, occurrences(access)));
         if (shown.isEmpty()) return List.of();
         var top = PlaceReader.key(IntegrationKind.OUTLINE, "workspace", server.connectionId());
         var result = new ArrayList<Place>();
         var read = new ArrayList<Coverage>();
         for (var collection : shown) {
-            var coverage = new Coverage(
-                    null,
-                    collection.getDocumentsSyncedAt(),
-                    collection.getSyncStatus() == OutlineCollection.SyncStatus.COMPLETE,
-                    null);
+            var coverage = new Coverage(null, collection.updatedAt(), collection.complete(), null);
             read.add(coverage);
             result.add(new Place(
-                    PlaceReader.key(IntegrationKind.OUTLINE, "collection", collection.getId()),
+                    PlaceReader.key(
+                            IntegrationKind.OUTLINE,
+                            "collection",
+                            collection.reference().id()),
                     top,
                     "COLLECTION",
-                    origin.collection(Long.toString(collection.getId()), collection.getName(), false),
+                    collection.reference(),
                     List.of(origin),
                     coverage,
                     false));
@@ -235,8 +259,89 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                 .toList();
     }
 
-    @Override
-    public Optional<Detail> detail(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
+    /**
+     * One document that the reader may list.
+     *
+     * @param updated the last edit, also one whose author is not named; it decides alone whether a document is quiet
+     * @param rows newest first; the first publication is always among them
+     */
+    record Shelved(
+            ItemRef item,
+            String collection,
+            @Nullable String parent,
+            @Nullable String title,
+            Instant updated,
+            List<Occurrence> rows,
+            List<OpenComment> open) {}
+
+    /** @param collections by id, in the order of their names */
+    record Shelf(Origin origin, Map<String, Collected> collections, List<Shelved> documents) {}
+
+    /**
+     * Every document that the reader may list, from one admission. Empty if they may read no collection.
+     * Lists and numbers are taken from this alone.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Shelf> shelf(long workspaceId, long accountId) {
+        return access(workspaceId, accountId, null)
+                .map(this::shelf)
+                .filter(shelf -> !shelf.collections().isEmpty());
+    }
+
+    private Map<Long, List<Occurrence>> occurrences(Access access) {
+        return rows(access, 0, EVERYTHING).stream()
+                .collect(Collectors.groupingBy(Occurrence::itemId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    private List<Listed> listed(Access access, Map<Long, List<Occurrence>> occurrences) {
+        var server = access.server();
+        return documents.listed(server.workspaceId(), server, access.reader(), 0).stream()
+                .filter(row -> occurrences.containsKey(row.itemId()))
+                .toList();
+    }
+
+    private Shelf shelf(Access access) {
+        var server = access.server();
+        var reader = access.reader();
+        var occurrences = occurrences(access);
+        var listed = listed(access, occurrences);
+        var ids = listed.stream().collect(Collectors.toMap(Listed::nativeId, Listed::itemId));
+        var comments = documents.openComments(server.workspaceId(), server, reader, 0);
+        var permitted = viewers.permittedSubjects(
+                server, comments.stream().map(OpenComment::author).distinct().toList());
+        var open = comments.stream()
+                .filter(comment -> permitted.contains(comment.author()))
+                .collect(Collectors.groupingBy(OpenComment::itemId));
+        var collections = collections(access, listed).stream()
+                .collect(Collectors.toMap(
+                        collection -> collection.reference().id(),
+                        Function.identity(),
+                        (first, second) -> first,
+                        LinkedHashMap::new));
+        return new Shelf(
+                access.origin(),
+                collections,
+                listed.stream()
+                        .map(row -> {
+                            var rows = Objects.requireNonNull(occurrences.get(row.itemId()));
+                            var newest = rows.getFirst().occurred();
+                            var edited = row.updated();
+                            var parent = row.parent() == null ? null : ids.get(row.parent());
+                            return new Shelved(
+                                    access.item(rows.getFirst()),
+                                    Long.toString(row.registration()),
+                                    parent == null ? null : Long.toString(parent),
+                                    row.title(),
+                                    edited == null || edited.isBefore(newest) ? newest : edited,
+                                    rows,
+                                    open.getOrDefault(row.itemId(), List.of()));
+                        })
+                        .toList());
+    }
+
+    /** Rechecks this exact document, collection and revision, and shows only parts whose authors permit it. */
+    public Optional<OutlineDocumentDTO> document(
+            ItemRef item, long accountId, Visible reference, @Nullable String revision) {
         if (!IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                 || !DocumentEvents.DOCUMENT.equals(item.kind())
                 || item.parentId() != null
@@ -260,24 +365,18 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                 || !place.id().equals(Long.toString(first.registration()))) return Optional.empty();
         return documents
                 .content(item.workspaceId(), access.server(), access.reader(), item.itemId(), first)
-                .map(content -> new Detail(
-                        access.history(rows),
-                        0,
-                        null,
-                        null,
-                        new DocumentDetailDTO(
-                                content.body(),
-                                access.author(first),
-                                first.published(),
-                                revision,
-                                content.icon(),
-                                content.color(),
-                                comments(access, first),
-                                revisions(access, rows)),
-                        null));
+                .map(content -> new OutlineDocumentDTO(
+                        content.body(),
+                        access.author(first),
+                        first.published(),
+                        content.icon(),
+                        content.color(),
+                        comments(access, first),
+                        revisions(access, rows),
+                        access.history(rows)));
     }
 
-    private List<DocumentCommentDTO> comments(Access access, Occurrence first) {
+    private List<OutlineCommentDTO> comments(Access access, Occurrence first) {
         var server = access.server();
         var rows = documents.comments(server.workspaceId(), server, access.reader(), first.itemId(), first);
         if (rows.isEmpty()) return List.of();
@@ -298,7 +397,7 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
         var origin = access.origin();
         return visible.stream()
                 .filter(c -> c.parent() == null || roots.contains(c.parent()))
-                .map(c -> new DocumentCommentDTO(
+                .map(c -> new OutlineCommentDTO(
                         c.id(),
                         c.parent(),
                         origin.person(c.author(), null, null, null),
@@ -311,10 +410,10 @@ class OutlineWorkReader implements SourceActivityReader, WorkDetailReader, WorkS
                 .toList();
     }
 
-    private static List<DocumentRevisionDTO> revisions(Access access, List<Occurrence> rows) {
+    private static List<OutlineRevisionDTO> revisions(Access access, List<Occurrence> rows) {
         return rows.stream()
                 .filter(row -> "REVISED".equals(row.kind()) && !row.eventId().isBlank())
-                .map(row -> new DocumentRevisionDTO(
+                .map(row -> new OutlineRevisionDTO(
                         row.eventId(),
                         access.origin().person(Objects.requireNonNull(row.actor()), null, row.actorName(), null),
                         row.occurred()))

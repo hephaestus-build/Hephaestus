@@ -6,14 +6,14 @@ import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { EvidenceReaderContext, OwnEvidenceReader } from "@/hooks/use-evidence";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { hasText } from "@/lib/text";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { workOptions, WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
 import {
-	getWorkOptionsOptions,
+	listToolsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -145,8 +145,8 @@ function WorkspaceLayout() {
 	const { role, error } = useWorkspaceAccess();
 	const member =
 		workspace !== undefined && reader !== undefined && role !== undefined && error === undefined;
-	const options = useQuery({
-		...getWorkOptionsOptions({ path: { workspaceSlug } }),
+	const tools = useQuery({
+		...listToolsOptions({ path: { workspaceSlug } }),
 		queryKeyHashFn: (key) => hashKey([key, reader, role]),
 		enabled: member,
 		gcTime: 0,
@@ -159,7 +159,7 @@ function WorkspaceLayout() {
 	return (
 		// Model-written links on every page of the workspace may point only to its own hosts.
 		<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
-			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
+			<WorkOptionsContext value={member && tools.isSuccess ? workOptions(tools.data) : []}>
 				<EvidenceReaderContext
 					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
 				>

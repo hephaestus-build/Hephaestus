@@ -1,8 +1,11 @@
+import type { QueryKey } from "@tanstack/react-query";
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type {
 	GetWorkItemResponse,
 	SourceActivity,
+	SourceOccurrence,
 	WorkItem,
+	WorkItemPage,
 	WorkNoun,
 	VisibleReference,
 	WorkDiscussions,
@@ -83,7 +86,37 @@ export interface ActivityMeasure {
 	columns?: readonly WorkColumn[];
 }
 
+/** How a tool draws the content of one item, and what that content says about it. */
+export interface NativeDetail {
+	renderItem?: (parts: ItemParts) => ReactElement;
+	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
+	historyDetails?: ReactElement;
+	discussions?: WorkDiscussions;
+	shownCommit?: string;
+	work?: WorkItem;
+}
+
+/** An item as its tool's own read answers it: the part that all tools share, and the tool's content. */
+export interface OwnItem extends WorkItemPage {
+	history: SourceOccurrence[];
+	omitted?: number;
+	detail: (level: 2 | 3) => NativeDetail;
+	partLabel?: (anchor: string) => string | null;
+}
+
+/** A tool's own read of an item, at the tool's address. The answer holds everything the page shows. */
+export interface OwnItemRead {
+	queryKey: (path: ItemPath) => QueryKey;
+	read: (path: ItemPath, signal: AbortSignal) => Promise<OwnItem>;
+}
+
+interface ItemPath {
+	workspaceSlug: string;
+	itemId: string;
+}
+
 export interface LibraryAdapter {
+	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	reviewSections?: { requests: string; changes: string; failed: string };
@@ -158,19 +191,7 @@ export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
 export interface Artwork {
 	sourceSummary?: ComponentType<NativeSourceProps>;
 	workSummary?: ComponentType<NativeWorkProps>;
-	workDetail?: (
-		response: GetWorkItemResponse,
-		level: 2 | 3,
-	) =>
-		| {
-				renderItem?: (parts: ItemParts) => ReactElement;
-				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
-				historyDetails?: ReactElement;
-				discussions?: WorkDiscussions;
-				shownCommit?: string;
-				work?: WorkItem;
-		  }
-		| undefined;
+	workDetail?: (response: GetWorkItemResponse, level: 2 | 3) => NativeDetail | undefined;
 	discussion?: ComponentType<{
 		discussion: NonNullable<GetWorkItemResponse["discussion"]>;
 		actors?: readonly VisibleReference[];

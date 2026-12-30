@@ -572,6 +572,12 @@ import type {
 	GetOutlineComparisonData,
 	GetOutlineComparisonErrors,
 	GetOutlineComparisonResponses,
+	GetOutlineDocumentData,
+	GetOutlineDocumentErrors,
+	GetOutlineDocumentResponses,
+	GetOutlineInsightsData,
+	GetOutlineInsightsErrors,
+	GetOutlineInsightsResponses,
 	GetOwnActivityBySourceData,
 	GetOwnActivityBySourceErrors,
 	GetOwnActivityBySourceResponses,
@@ -776,9 +782,6 @@ import type {
 	GetWorkItemData,
 	GetWorkItemErrors,
 	GetWorkItemResponses,
-	GetWorkOptionsData,
-	GetWorkOptionsErrors,
-	GetWorkOptionsResponses,
 	GetWorkSourcesData,
 	GetWorkSourcesErrors,
 	GetWorkSourcesResponses,
@@ -907,6 +910,12 @@ import type {
 	ListOutlineCollectionsData,
 	ListOutlineCollectionsErrors,
 	ListOutlineCollectionsResponses,
+	ListOutlineDocumentsData,
+	ListOutlineDocumentsErrors,
+	ListOutlineDocumentsResponses,
+	ListOutlineReadableCollectionsData,
+	ListOutlineReadableCollectionsErrors,
+	ListOutlineReadableCollectionsResponses,
 	ListOwnGroupReviewsData,
 	ListOwnGroupReviewsErrors,
 	ListOwnGroupReviewsResponses,
@@ -12624,24 +12633,6 @@ export const getUsersWithTeams = <ThrowOnError extends boolean = false>(
 	);
 
 /**
- * List work kinds, their terms and the events and copies each source supports
- */
-export const getWorkOptions = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkOptionsData, ThrowOnError>,
-): RequestResult<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkOptionsResponses, GetWorkOptionsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work-options",
-		...options,
-	});
-
-/**
  * List work by its latest activity in the selected range
  */
 export const getSourceActivity = <ThrowOnError extends boolean = false>(
@@ -12758,6 +12749,76 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the Outline collections with a document that you may open, by name
+ */
+export const listOutlineReadableCollections = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineReadableCollectionsData, ThrowOnError>,
+): RequestResult<
+	ListOutlineReadableCollectionsResponses,
+	ListOutlineReadableCollectionsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListOutlineReadableCollectionsResponses,
+		ListOutlineReadableCollectionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/collections",
+		...options,
+	});
+
+/**
+ * List the Outline documents that you may open, last edited first
+ */
+export const listOutlineDocuments = <ThrowOnError extends boolean = false>(
+	options: Options<ListOutlineDocumentsData, ThrowOnError>,
+): RequestResult<ListOutlineDocumentsResponses, ListOutlineDocumentsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListOutlineDocumentsResponses,
+		ListOutlineDocumentsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/documents",
+		...options,
+	});
+
+/**
+ * Read one Outline document with its comments, revisions and related work
+ */
+export const getOutlineDocument = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineDocumentData, ThrowOnError>,
+): RequestResult<GetOutlineDocumentResponses, GetOutlineDocumentErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineDocumentResponses,
+		GetOutlineDocumentErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}",
+		...options,
+	});
+
+/**
  * Compare two readable revisions of the same Outline document
  */
 export const getOutlineComparison = <ThrowOnError extends boolean = false>(
@@ -12775,7 +12836,29 @@ export const getOutlineComparison = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison",
+		...options,
+	});
+
+/**
+ * Count the Outline documents that you may open by collection and day, with the same filter as the list
+ */
+export const getOutlineInsights = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineInsightsData, ThrowOnError>,
+): RequestResult<GetOutlineInsightsResponses, GetOutlineInsightsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineInsightsResponses,
+		GetOutlineInsightsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/insights",
 		...options,
 	});
 

@@ -5,10 +5,10 @@ import type {
 	PracticeItemTypeOption,
 	ReadSourceOption,
 	ScanDefinition,
-	WorkOption,
 } from "@/api/types.gen";
 import { definitionOf } from "@/mocks/fixtures/practice";
 
+import type { WorkOption } from "@/lib/work-options";
 import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
 
 function readSource(
@@ -105,6 +105,8 @@ export const mockPullRequestReviewItemType = {
 } satisfies PracticeItemTypeOption;
 
 export const mergeRequestOption = {
+	key: "gitlab.merge_request",
+	statuses: [],
 	provider: "GITLAB",
 	kind: mockPullRequestItemType.kind,
 	group: "Code",
@@ -118,7 +120,6 @@ export const mergeRequestOption = {
 	})),
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 export const mockIssueItemType = {

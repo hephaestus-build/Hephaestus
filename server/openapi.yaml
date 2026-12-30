@@ -129,8 +129,6 @@ tags:
   name: Teams
 - description: Page load and interaction timings from the browser
   name: Web vitals
-- description: Kinds of work available to this member
-  name: Work Options
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
@@ -172,7 +170,7 @@ tags:
      on both success and failure; only <code>Accept: application/json</code> requests get
      4xx JSON.
   name: o-auth-callback
-- name: outline-comparison
+- name: outline-document
 - name: practice-catalog
 - description: "Draft practices and versions to try: workspace admins only (ADR 0118\
     \ decisions 7 and 10)."
@@ -23281,42 +23279,6 @@ paths:
       summary: List workspace users and the teams they belong to
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/work-options:
-    get:
-      operationId: getWorkOptions
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkOptions"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List work kinds, their terms and the events and copies each source\
-        \ supports"
-      tags:
-      - Work Options
   /workspaces/{workspaceSlug}/work/activity:
     get:
       operationId: getSourceActivity
@@ -24043,7 +24005,186 @@ paths:
       summary: Read one item and its related work
       tags:
       - admitted-work
-  /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison:
+  /workspaces/{workspaceSlug}/work/outline/collections:
+    get:
+      operationId: listOutlineReadableCollections
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutlineCollectionRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Outline collections with a document that you may open, by\
+        \ name"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents:
+    get:
+      operationId: listOutlineDocuments
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of collections
+        in: query
+        name: collection
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who published it or saved a revision in the range: keys of people,\
+          \ or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day with a publication or a saved revision that
+          the reader may see
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: documents without an edit since the start of this UTC day
+        in: query
+        name: quietSince
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether it has an unresolved comment
+        in: query
+        name: unresolved
+        required: false
+        schema:
+          type: boolean
+      - description: words in the title
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOOutlineDocumentRow"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the Outline documents that you may open, last edited first"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents/{itemId}:
+    get:
+      operationId: getOutlineDocument
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineDocumentPage"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one Outline document with its comments, revisions and related\
+        \ work"
+      tags:
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison:
     get:
       operationId: getOutlineComparison
       parameters:
@@ -24096,7 +24237,94 @@ paths:
           description: A problem. Its type names the kind.
       summary: Compare two readable revisions of the same Outline document
       tags:
-      - outline-comparison
+      - outline-document
+  /workspaces/{workspaceSlug}/work/outline/insights:
+    get:
+      operationId: getOutlineInsights
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: ids of collections
+        in: query
+        name: collection
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: "who published it or saved a revision in the range: keys of people,\
+          \ or <code>me</code>"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - description: the first UTC day with a publication or a saved revision that
+          the reader may see
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: the UTC day after the last one
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: documents without an edit since the start of this UTC day
+        in: query
+        name: quietSince
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: whether it has an unresolved comment
+        in: query
+        name: unresolved
+        required: false
+        schema:
+          type: boolean
+      - description: words in the title
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineInsights"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Count the Outline documents that you may open by collection and day,\
+        \ with the same filter as the list"
+      tags:
+      - outline-document
   /workspaces/{workspaceSlug}/work/sources:
     get:
       operationId: getWorkSources
@@ -25019,8 +25247,6 @@ components:
           format: int32
         outcome:
           $ref: "#/components/schemas/ActivityOutcome"
-        outline:
-          $ref: "#/components/schemas/OutlineDetail"
         relations:
           type: array
           items:
@@ -28214,6 +28440,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MyReview"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOOutlineDocumentRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineDocumentRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -34021,6 +34260,56 @@ components:
       - ENABLED
       - PAUSED
       - DELETED
+    OutlineCollectionRow:
+      type: object
+      properties:
+        complete:
+          type: boolean
+          description: Whether all documents in it were read at least once
+        id:
+          type: string
+        name:
+          type: string
+          description: Absent if Outline gave no name
+        state:
+          $ref: "#/components/schemas/OutlineCollectionState"
+        updatedAt:
+          type: string
+          format: date-time
+          description: When all documents in it were last read; absent if that did
+            not happen yet
+      required:
+      - complete
+      - id
+      - state
+    OutlineCollectionState:
+      type: string
+      enum:
+      - ACTIVE
+      - ARCHIVED
+    OutlineCollectionSummary:
+      type: object
+      properties:
+        collectionId:
+          type: string
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+        lastEditedAt:
+          type: string
+          format: date-time
+        quiet:
+          $ref: "#/components/schemas/WorkCount"
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        unresolved:
+          $ref: "#/components/schemas/WorkCount"
+          description: Absent as in the total
+      required:
+      - collectionId
+      - documents
+      - lastEditedAt
+      - quiet
+      - reference
     OutlineCollectionSyncStatus:
       type: string
       enum:
@@ -34066,7 +34355,19 @@ components:
       required:
       - after
       - before
-    OutlineDetail:
+    OutlineDay:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents with a publication or a saved revision on this day
+      required:
+      - day
+      - documents
+    OutlineDocument:
       type: object
       properties:
         author:
@@ -34079,11 +34380,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OutlineComment"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
         publishedAt:
           type: string
           format: date-time
-        revision:
-          type: string
         revisions:
           type: array
           items:
@@ -34092,7 +34395,101 @@ components:
           type: string
       required:
       - comments
+      - history
       - revisions
+    OutlineDocumentPage:
+      type: object
+      properties:
+        document:
+          $ref: "#/components/schemas/OutlineDocument"
+        work:
+          $ref: "#/components/schemas/WorkItemPage"
+      required:
+      - document
+      - work
+    OutlineDocumentRow:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        collectionId:
+          type: string
+        id:
+          type: string
+        lastEditedAt:
+          type: string
+          format: date-time
+          description: "The last edit, also if its author is not shown"
+        lastEditedBy:
+          $ref: "#/components/schemas/VisibleReference"
+          description: Absent if the last edit has no author that you may see
+        parentDocumentId:
+          type: string
+          description: "The document that contains it; absent at the top, and if you\
+            \ may not open that one"
+        publishedAt:
+          type: string
+          format: date-time
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        revisions:
+          type: integer
+          format: int32
+          description: Revisions that match the filter and whose author you may see
+        unresolvedComments:
+          type: integer
+          format: int32
+        unresolvedSince:
+          type: string
+          format: date-time
+          description: When the oldest unresolved comment was written
+      required:
+      - collectionId
+      - id
+      - lastEditedAt
+      - publishedAt
+      - reference
+      - revisions
+      - unresolvedComments
+    OutlineInsights:
+      type: object
+      description: What happened to the documents that you may open and that match
+        the filter. Each number has the query that lists exactly its documents
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        collections:
+          type: array
+          description: "The collections with a matching document, by name"
+          items:
+            $ref: "#/components/schemas/OutlineCollectionSummary"
+        days:
+          type: array
+          description: "Days in UTC with a publication or a saved revision that you\
+            \ may see, oldest first. An edit without a saved revision shows only in\
+            \ lastEditedAt"
+          items:
+            $ref: "#/components/schemas/OutlineDay"
+        documents:
+          $ref: "#/components/schemas/WorkCount"
+        quiet:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents whose last edit was before quietSince
+        quietSince:
+          type: string
+          format: date
+        unresolved:
+          $ref: "#/components/schemas/WorkCount"
+          description: Documents with an unresolved comment; absent if the filter
+            asks for documents without one
+      required:
+      - asOf
+      - collections
+      - days
+      - documents
+      - quiet
+      - quietSince
     OutlineRevision:
       type: object
       properties:
@@ -44093,7 +44490,8 @@ components:
             $ref: "#/components/schemas/ActivityWord"
         connected:
           type: boolean
-          description: Whether you can see a place of this tool in the workspace
+          description: Whether you can read work through a connection of this tool
+            or see a place of it. False if the tool only takes work that members submit
         key:
           $ref: "#/components/schemas/IntegrationKind"
         name:
@@ -44102,18 +44500,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PlaceKind"
-        workKinds:
+        types:
           type: array
-          description: The kinds of work that you can see of this tool
           items:
-            $ref: "#/components/schemas/WorkOption"
+            $ref: "#/components/schemas/WorkType"
       required:
       - activities
       - connected
       - key
       - name
       - placeKinds
-      - workKinds
+      - types
     ToolCall:
       type: object
       properties:
@@ -45661,8 +46058,9 @@ components:
           format: int32
         query:
           type: string
-          description: "Pass unchanged to the list of work items. Its keys are sorted,\
-            \ so one question has one text"
+          description: "Pass unchanged to the list that belongs to these numbers:\
+            \ the list of work items, or the tool's own list for the numbers of one\
+            \ tool. Its keys are sorted, so one question has one text"
       required:
       - count
       - query
@@ -45978,6 +46376,32 @@ components:
       required:
       - content
       - hasMore
+    WorkItemPage:
+      type: object
+      description: "What every tool's item has in common, for one reader"
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        item:
+          $ref: "#/components/schemas/AdmittedWorkItem"
+        outcome:
+          $ref: "#/components/schemas/ActivityOutcome"
+        relations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkRelation"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkResult"
+        revision:
+          type: string
+          description: The revision that the content of the same answer shows
+      required:
+      - asOf
+      - item
+      - relations
     WorkItemRow:
       type: object
       description: One item of work with the facts its tool shows in a list
@@ -46143,59 +46567,6 @@ components:
       required:
       - many
       - one
-    WorkOption:
-      type: object
-      properties:
-        events:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkEvent"
-        group:
-          type: string
-        kind:
-          type: string
-        name:
-          $ref: "#/components/schemas/WorkNoun"
-        onWork:
-          type: array
-          items:
-            $ref: "#/components/schemas/CopyCapability"
-        part:
-          $ref: "#/components/schemas/WorkNoun"
-        peopleRoles:
-          type: array
-          items:
-            type: string
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-        roles:
-          type: array
-          items:
-            $ref: "#/components/schemas/AboutRole"
-        sources:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProviderReference"
-      required:
-      - events
-      - group
-      - kind
-      - name
-      - onWork
-      - part
-      - peopleRoles
-      - provider
-      - roles
-      - sources
-    WorkOptions:
-      type: object
-      properties:
-        kinds:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkOption"
-      required:
-      - kinds
     WorkPerson:
       type: object
       properties:
@@ -46351,6 +46722,24 @@ components:
       - reference
       - selected
       - usable
+    WorkStatus:
+      type: object
+      properties:
+        code:
+          type: string
+        label:
+          type: string
+        open:
+          type: boolean
+          description: Whether such work is not finished
+        waitsFor:
+          $ref: "#/components/schemas/WorkTypeWaitsFor"
+          description: Which people of the item have the next step; absent if it waits
+            for nobody
+      required:
+      - code
+      - label
+      - open
     WorkTestReport:
       type: object
       properties:
@@ -46413,6 +46802,62 @@ components:
       - passed
       - skipped
       - total
+    WorkType:
+      type: object
+      description: One type of work as its tool has it
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkEvent"
+        group:
+          type: string
+        key:
+          type: string
+          description: "The type in addresses and filters, with its tool in front"
+          example: gitlab.merge_request
+        kind:
+          type: string
+          description: "The stored kind of the item, which tools can share"
+        name:
+          $ref: "#/components/schemas/WorkNoun"
+        onWork:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyCapability"
+        part:
+          $ref: "#/components/schemas/WorkNoun"
+        peopleRoles:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutRole"
+        statuses:
+          type: array
+          description: In the tool's order. An item is in at most one; empty if the
+            type has only activity
+          items:
+            $ref: "#/components/schemas/WorkStatus"
+      required:
+      - events
+      - group
+      - key
+      - kind
+      - name
+      - onWork
+      - part
+      - peopleRoles
+      - roles
+      - statuses
+    WorkTypeWaitsFor:
+      type: string
+      enum:
+      - AUTHOR
+      - REVIEWER
+      - ASSIGNEE
     Workflow:
       type: object
       properties:

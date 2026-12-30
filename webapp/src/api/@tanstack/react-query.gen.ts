@@ -510,6 +510,14 @@ export {
 	getOutlineComparisonOptions,
 	getOutlineComparisonQueryKey,
 } from "./react-query/getOutlineComparison.gen.js";
+export {
+	getOutlineDocumentOptions,
+	getOutlineDocumentQueryKey,
+} from "./react-query/getOutlineDocument.gen.js";
+export {
+	getOutlineInsightsOptions,
+	getOutlineInsightsQueryKey,
+} from "./react-query/getOutlineInsights.gen.js";
 export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
 export {
 	getOwnActivityBySourceOptions,
@@ -729,7 +737,6 @@ export {
 	getWorkDurationsQueryKey,
 } from "./react-query/getWorkDurations.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
-export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
@@ -888,6 +895,16 @@ export {
 	listOutlineCollectionsOptions,
 	listOutlineCollectionsQueryKey,
 } from "./react-query/listOutlineCollections.gen.js";
+export {
+	listOutlineDocumentsInfiniteOptions,
+	listOutlineDocumentsInfiniteQueryKey,
+	listOutlineDocumentsOptions,
+	listOutlineDocumentsQueryKey,
+} from "./react-query/listOutlineDocuments.gen.js";
+export {
+	listOutlineReadableCollectionsOptions,
+	listOutlineReadableCollectionsQueryKey,
+} from "./react-query/listOutlineReadableCollections.gen.js";
 export {
 	listOwnGroupReviewsInfiniteOptions,
 	listOwnGroupReviewsInfiniteQueryKey,
