@@ -58,6 +58,16 @@ const TONE_BEFORE = {
 	destructive: "before:bg-destructive",
 } as const;
 
+/** What a screen reader hears for a bar. A span without a time, or without an end, claims none. */
+function barLabel(item: WaterfallSpan, { start, duration }: { start: string; duration: string }) {
+	if (item.pending === true) {
+		return "Not started";
+	}
+	return item.open === true
+		? `Started at ${start}, still running after ${duration}`
+		: `Starts at ${start}, lasts ${duration}`;
+}
+
 function extent(items: WaterfallData): [number, number] {
 	let start = Infinity;
 	let end = -Infinity;
@@ -106,6 +116,7 @@ function Waterfall({
 	const duration = (value: number) => formatter.format(value);
 	return (
 		<Root
+			getBarLabel={barLabel}
 			{...props}
 			range={range}
 			locale={locale}
