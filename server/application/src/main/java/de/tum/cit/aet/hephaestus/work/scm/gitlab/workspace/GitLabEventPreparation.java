@@ -159,7 +159,7 @@ public class GitLabEventPreparation {
         if (connectionId == null
                 || !(event.connection() instanceof VerifiedJson proof)
                 || !proof.content().equals(event.content())) return new Answer.Skipped();
-        return ScmReadTarget.duringDelivery(
+        return ScmReadTarget.withConnection(
                 workspaceId, connectionId, () -> prepare(workspaceId, connectionId, proof, attempt, handling));
     }
 

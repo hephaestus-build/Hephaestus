@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -42,6 +43,11 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
 
     @Override
     public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
+        return ScmReadTarget.withConnection(
+                workspaceId, connectionId, () -> readDiscussion(workspaceId, connectionId, target));
+    }
+
+    private ScmDiscussionRead readDiscussion(long workspaceId, long connectionId, Target target) {
         // The merge request sync needs the repository and its provider after the query closes.
         Issue work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
         if (work == null || !target.equals(Target.of(work))) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);

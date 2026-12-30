@@ -24,17 +24,17 @@ class ScmReadTargetTest extends BaseUnitTest {
         var github = mock(GitHubCalls.class);
         when(sources.providerIds(1L)).thenReturn(Map.of(2L, 10L, 3L, 11L));
 
-        ScmReadTarget.duringDelivery(1L, 3L, () -> {
+        ScmReadTarget.withConnection(1L, 3L, () -> {
             assertThat(ScmReadTarget.providerId(sources, 1L, IntegrationKind.GITLAB))
                     .contains(11L);
             ScmReadTarget.access(gitlab, 1L);
             ScmReadTarget.limit(gitlab, 1L);
             assertThatThrownBy(() -> ScmReadTarget.access(gitlab, 4L)).isInstanceOf(ConnectionEndedException.class);
-            assertThatThrownBy(() -> ScmReadTarget.duringDelivery(1L, 2L, () -> true))
+            assertThatThrownBy(() -> ScmReadTarget.withConnection(1L, 2L, () -> true))
                     .isInstanceOf(ConnectionEndedException.class);
             return true;
         });
-        ScmReadTarget.duringDelivery(1L, 2L, () -> {
+        ScmReadTarget.withConnection(1L, 2L, () -> {
             ScmReadTarget.access(github, 1L);
             return ScmReadTarget.limit(github, 1L);
         });

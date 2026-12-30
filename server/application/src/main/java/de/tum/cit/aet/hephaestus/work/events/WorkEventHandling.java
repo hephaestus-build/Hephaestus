@@ -44,7 +44,7 @@ public abstract class WorkEventHandling<T> implements EventHandler {
         }
         if (payload == null) return new Answer.Unreadable("");
         if (event.workspaceId() != null && event.connectionId() != null) {
-            return ScmReadTarget.duringDelivery(event.workspaceId(), event.connectionId(), () -> {
+            return ScmReadTarget.withConnection(event.workspaceId(), event.connectionId(), () -> {
                 handlePayload(event, payload, steps);
                 return new Answer.Done();
             });

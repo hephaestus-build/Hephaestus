@@ -13,25 +13,24 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
-/** Nested reads stay on the connection that received the delivery or owns the job. */
+/** Nested reads stay on the connection of the capture, delivery or job. */
 public final class ScmReadTarget {
-    private record Delivery(long workspaceId, long connectionId) {}
+    private record Target(long workspaceId, long connectionId) {}
 
-    private static final ScopedValue<Delivery> DELIVERY = ScopedValue.newInstance();
+    private static final ScopedValue<Target> BOUND = ScopedValue.newInstance();
 
     private ScmReadTarget() {}
 
-    public static <T> T duringDelivery(long workspaceId, long connectionId, Supplier<T> body) {
+    public static <T> T withConnection(long workspaceId, long connectionId, Supplier<T> body) {
         requireTarget(workspaceId, connectionId);
-        return ScopedValue.where(DELIVERY, new Delivery(workspaceId, connectionId))
-                .call(body::get);
+        return ScopedValue.where(BOUND, new Target(workspaceId, connectionId)).call(body::get);
     }
 
     public static @Nullable Long connectionId(long workspaceId) {
-        if (DELIVERY.isBound()) {
-            var delivery = DELIVERY.get();
-            if (delivery.workspaceId() != workspaceId) throw new ConnectionEndedException(workspaceId);
-            return delivery.connectionId();
+        if (BOUND.isBound()) {
+            var target = BOUND.get();
+            if (target.workspaceId() != workspaceId) throw new ConnectionEndedException(workspaceId);
+            return target.connectionId();
         }
         var run = SyncRunFence.current().orElse(null);
         if (run == null) return null;

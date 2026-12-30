@@ -135,9 +135,16 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Test
     void shouldLetOnlyTheGroupsOwnerRewriteAProjectBothMonitor() {
         when(organizationRepository.findById(5L)).thenReturn(Optional.of(group));
-        when(monitors.monitorsOfRepository(OWNER, 701L)).thenReturn(List.of(monitor(700L)));
+        var other = monitor(700L);
+        other.setConnectionId(8L);
+        when(monitors.monitorsOfRepository(OWNER, 701L))
+                .thenReturn(List.of(other))
+                .thenReturn(List.of(monitor(700L)));
         when(monitors.monitorsOfRepository(SECOND, 701L)).thenReturn(List.of(monitor(700L)));
 
+        assertThat(service.mayWriteRepository(OWNER, project))
+                .as("a monitor of another connection does not authorize the write")
+                .isFalse();
         assertThat(service.mayWriteRepository(OWNER, project)).isTrue();
         assertThat(service.mayWriteRepository(SECOND, project))
                 .as("a second workspace on the same group reads it with its own, possibly" + " narrower, credentials")
@@ -221,6 +228,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     private static RepositoryToMonitor monitor(long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
+        monitor.setConnectionId(7L);
         monitor.setNameWithOwner(PROJECT);
         monitor.setNativeId(nativeId);
         return monitor;

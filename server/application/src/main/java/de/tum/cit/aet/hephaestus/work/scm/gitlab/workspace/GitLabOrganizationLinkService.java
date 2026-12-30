@@ -123,10 +123,12 @@ public class GitLabOrganizationLinkService {
     public boolean mayWriteRepository(long scopeId, Repository repository) {
         String path = repository.getNameWithOwner();
         Long providerId = repository.getProviderId();
-        if (path == null || providerId == null || !monitors(scopeId, repository)) {
+        if (path == null || providerId == null || repository.getId() == null) {
             return false;
         }
         return connectedGroup(scopeId)
+                .filter(source -> monitors.monitorsOfRepository(scopeId, repository.getId()).stream()
+                        .anyMatch(monitor -> monitor.getConnectionId() == source.connectionId()))
                 .map(source -> {
                     Organization linked = providerAccounts
                             .organizationId(scopeId, source.connectionId())
@@ -140,12 +142,6 @@ public class GitLabOrganizationLinkService {
                 .flatMap(groupPath -> writeProviderId(scopeId, groupPath))
                 .filter(providerId::equals)
                 .isPresent();
-    }
-
-    /** A monitor identifies the project by its provider ID. */
-    private boolean monitors(long scopeId, Repository repository) {
-        return repository.getId() != null
-                && !monitors.monitorsOfRepository(scopeId, repository.getId()).isEmpty();
     }
 
     /**

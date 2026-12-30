@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
@@ -56,6 +57,11 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
 
     @Override
     public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
+        return ScmReadTarget.withConnection(
+                workspaceId, connectionId, () -> readDiscussion(workspaceId, connectionId, target));
+    }
+
+    private ScmDiscussionRead readDiscussion(long workspaceId, long connectionId, Target target) {
         if (clients.isRateLimitCritical(workspaceId)) return ScmDiscussionRead.of(Outcome.RATE_LIMITED);
         String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
