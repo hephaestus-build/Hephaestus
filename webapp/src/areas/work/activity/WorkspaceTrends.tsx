@@ -1,13 +1,12 @@
 import { millisecondsInDay } from "date-fns/constants";
 import { useState } from "react";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { deltaPhrase, type DateSpan } from "@/components/patterns/metrics/time-buckets";
+import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { count } from "@/integrations/items/phrasing";
 import { capitalise } from "@/lib/text";
 import {
 	actionChart,
@@ -50,11 +49,21 @@ export function WorkspaceTrends({
 		);
 	}
 	return (
-		<ActionTrends
-			key={periodLabel(period)}
-			span={people.people}
-			series={people.people.actionSeries}
-		/>
+		<div className="space-y-4">
+			{people.refreshFailure !== undefined && (
+				<QueryErrorAlert
+					title="We could not refresh trends"
+					error={people.refreshFailure.error}
+					pending={people.refreshFailure.pending}
+					onRetry={people.refreshFailure.onRetry}
+				/>
+			)}
+			<ActionTrends
+				key={periodLabel(period)}
+				span={people.people}
+				series={people.people.actionSeries}
+			/>
+		</div>
 	);
 }
 
@@ -74,19 +83,20 @@ export function ActionTrends({
 	const [category, setCategory] = useState<ActivityCategory>("pull-requests");
 	const chart = actionChart(series, category, interval, span);
 	const def = activityCategory(category, grammar);
-	const reviews = category === "reviews";
+
 	const { previous } = personal ?? {};
-	const distinct = reviews && personal ? def.headline.count(personal.tally) : undefined;
-	const definition = reviews
-		? {
-				...def,
-				headline: {
-					...def.headline,
-					noun: { one: "review issued", many: "reviews issued" },
-					column: "Reviews issued",
-				},
-			}
-		: def;
+
+	const definition =
+		category === "reviews"
+			? {
+					...def,
+					headline: {
+						...def.headline,
+						noun: { one: "review issued", many: "reviews issued" },
+						column: "Reviews issued",
+					},
+				}
+			: def;
 	return (
 		<Tabs<ActivityCategory>
 			value={category}
@@ -121,16 +131,6 @@ export function ActionTrends({
 				<TabsContent key={key} value={key}>
 					{key === category && (
 						<div className="space-y-3 pt-3">
-							{distinct !== undefined && (
-								<p className="text-sm">
-									{count(distinct, def.headline.noun)}
-									{previous && (
-										<span className="ml-2 text-muted-foreground">
-											{deltaPhrase(distinct, def.headline.count(previous.tally), previous.name)}
-										</span>
-									)}
-								</p>
-							)}
 							<TrendPlot
 								chart={chart}
 								def={definition}

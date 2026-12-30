@@ -91,3 +91,22 @@ export const Failed = meta.story({
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
 });
+
+const retryRefresh = fn();
+export const RefreshFailed = meta.story({
+	args: {
+		people: {
+			status: "ready",
+			people: activity,
+			stale: false,
+			refreshFailure: { error: new Error("Network down"), pending: false, onRetry: retryRefresh },
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("We could not refresh trends")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
+		await expect(canvas.getByRole("figure")).toHaveAccessibleName("3 reviews issued");
+		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
+		await expect(retryRefresh).toHaveBeenCalledOnce();
+	},
+});

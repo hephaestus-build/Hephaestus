@@ -37,16 +37,6 @@ export interface ActivityTilesProps {
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
 export function ActivityTiles({ state }: ActivityTilesProps) {
-	if (state.status === "ready" && !state.stale && state.overview.actionSeries) {
-		return (
-			<ActionTrends
-				key={state.span.from.getTime()}
-				series={state.overview.actionSeries}
-				span={state.span}
-				personal={{ tally: state.overview.tally, previous: state.previous }}
-			/>
-		);
-	}
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -58,7 +48,7 @@ export function ActivityTiles({ state }: ActivityTilesProps) {
 		);
 	}
 	return (
-		<div className="@container">
+		<div className="@container space-y-6">
 			<ul
 				aria-busy={isBusy(state) || undefined}
 				className={STAT_TILE_GRID}
@@ -80,6 +70,17 @@ export function ActivityTiles({ state }: ActivityTilesProps) {
 				))}
 			</ul>
 			{isBusy(state) && <span className="sr-only">Loading the summary…</span>}
+			{state.status === "ready" &&
+				!state.stale &&
+				state.overview.actionSeries !== undefined &&
+				state.overview.actionSeries.weeks.length > 0 && (
+					<ActionTrends
+						key={state.span.from.getTime()}
+						series={state.overview.actionSeries}
+						span={state.span}
+						personal={{ tally: state.overview.tally, previous: state.previous }}
+					/>
+				)}
 		</div>
 	);
 }
