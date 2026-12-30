@@ -116,7 +116,7 @@ export const SeveralConnections = meta.story({
 	play: async ({ canvas }) => {
 		const github = within(canvas.getByRole("region", { name: "GitHub" }));
 		await expect(github.getAllByRole("listitem")).toHaveLength(2);
-		await expect(github.getByRole("link", { name: /^acme-labs/u })).toHaveAttribute(
+		await expect(github.getByRole("link", { name: /acme-labs/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("connection%3A2"),
 		);
@@ -164,9 +164,9 @@ export const WithAProblem = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		const failing = canvas.getByRole("link", { name: /^acme\/platform/u });
+		const failing = canvas.getByRole("link", { name: /acme\/platform/u });
 		await expect(failing).toHaveTextContent("Replace token");
-		await expect(canvas.getByRole("link", { name: /^acme\/research/u })).toHaveTextContent(
+		await expect(canvas.getByRole("link", { name: /acme\/research/u })).toHaveTextContent(
 			"Last synced",
 		);
 	},
@@ -198,7 +198,7 @@ export const StillImporting = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^acme-labs/u })).toHaveTextContent("40%");
+		await expect(canvas.getByRole("link", { name: /acme-labs/u })).toHaveTextContent("40%");
 	},
 });
 
@@ -219,7 +219,7 @@ export const OneOfTwoDisconnected = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		const ended = canvas.getByRole("link", { name: /^acme-labs/u });
+		const ended = canvas.getByRole("link", { name: /acme-labs/u });
 		await expect(ended).toHaveTextContent("Disconnected · data erased");
 		await expect(ended).toHaveTextContent("Reconnect");
 		await expect(canvas.getByRole("link", { name: /^acme /u })).toHaveTextContent("Last synced");
@@ -276,7 +276,7 @@ export const SyncStateFailed = meta.story({
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t load the sync state")).toBeVisible();
+		await expect(canvas.getByText("We could not load the sync state")).toBeVisible();
 	},
 });
 

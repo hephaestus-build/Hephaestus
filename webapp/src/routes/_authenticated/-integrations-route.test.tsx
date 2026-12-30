@@ -199,7 +199,7 @@ describe("integration connection outcome", () => {
 		screen.getByText("We could not connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations");
-		expect(router.state.location.search.detail).toStrictEqual(["add:SLACK"]);
+		expect(router.state.location.search.detail).toBe("add:SLACK");
 	});
 
 	it("says that the admin cancelled, and the integrations show the tool as not connected", async () => {
@@ -215,7 +215,7 @@ describe("integration connection outcome", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search.detail).toStrictEqual(["add:SLACK"]);
+		expect(router.state.location.search.detail).toBe("add:SLACK");
 		screen.getByRole("link", { name: "Connect to Slack", hidden: true });
 	});
 

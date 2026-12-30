@@ -47,8 +47,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{
 		url: "/w/acme/admin/integrations/scm",
 		heading: "Integrations",
-		search: {},
-		destination: { href: "/w/acme/admin/integrations" },
+		search: { detail: "connection:1" },
+		destination: { href: "/w/acme/admin/integrations?detail=connection:1" },
 	},
 	{
 		url: "/w/acme/admin/integrations?detail=connection%3A1",
@@ -58,8 +58,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{
 		url: "/w/acme/admin/integrations/slack",
 		heading: "Integrations",
-		search: {},
-		destination: { href: "/w/acme/admin/integrations" },
+		search: { detail: "connection:2" },
+		destination: { href: "/w/acme/admin/integrations?detail=connection:2" },
 	},
 	{
 		url: "/w/acme/admin/integrations?detail=connection%3A2",
@@ -69,8 +69,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{
 		url: "/w/acme/admin/integrations/outline",
 		heading: "Integrations",
-		search: {},
-		destination: { href: "/w/acme/admin/integrations" },
+		search: { detail: "connection:3" },
+		destination: { href: "/w/acme/admin/integrations?detail=connection:3" },
 	},
 	{
 		url: "/w/acme/admin/integrations?detail=connection%3A3",

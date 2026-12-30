@@ -283,6 +283,10 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 				etag: '"1"',
 			} satisfies Wire<ConnectionDetail>),
 		),
+		// The list of connections reads the sync state of each one.
+		http.get("*/workspaces/acme/connections/:connectionId/sync", ({ params }) =>
+			params.connectionId === "7" ? undefined : HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
 		http.get("*/workspaces/acme/connections/7/sync", () =>
 			HttpResponse.json({
 				kind,
@@ -389,11 +393,11 @@ describe("repositories by name", () => {
 		await user.click(within(group).getByRole("option", { name: "acme/api" }));
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
-				connectionId: 7,
+				detail: "connection:7",
 				repository: "acme/api",
 			}),
 		);
-		await screen.findByRole("heading", { name: "GitLab", level: 1 }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 	});
 
 	it.each([
@@ -419,11 +423,11 @@ describe("repositories by name", () => {
 				await waitFor(() =>
 					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations"),
 				);
-				expect(router.state.location.search.detail).toStrictEqual(["connection:7"]);
+				expect(router.state.location.search.detail).toBe("connection:7");
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
 				);
-				await screen.findByRole("heading", { name: label, level: 1 }, ROUTE_RENDER_WAIT);
+				await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 				const search = await screen.findByRole(
 					"searchbox",
 					{ name: searchLabel },
@@ -442,7 +446,7 @@ describe("repositories by name", () => {
 			await waitFor(() =>
 				expect(router.state.location.search).toMatchObject({
 					repository: "acme/api",
-					connectionId: 7,
+					detail: "connection:7",
 				}),
 			);
 			const search = screen.getByRole("searchbox", {
@@ -453,7 +457,9 @@ describe("repositories by name", () => {
 			expect(screen.queryByRole("cell", { name: /acme\/web/u })).toBeNull();
 
 			await user.clear(search);
-			await waitFor(() => expect(router.state.location.searchStr).toBe("?connectionId=7"));
+			await waitFor(() =>
+				expect(router.state.location.search).toStrictEqual({ detail: "connection:7" }),
+			);
 			expect(search).toHaveProperty("value", "");
 			expect(screen.getByRole("cell", { name: /acme\/api/u })).not.toBeNull();
 			expect(screen.getByRole("cell", { name: /acme\/web/u })).not.toBeNull();

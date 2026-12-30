@@ -44,12 +44,21 @@ const page = (content: Wire<ProviderResourceCleanup>[]) => ({
 	totalPages: content.length === 0 ? 0 : 1,
 });
 
+function confirmation() {
+	const dialog = screen.getByRole("checkbox").closest<HTMLElement>('[role="dialog"]');
+	if (!dialog) {
+		throw new Error("The confirmation is not open");
+	}
+	return dialog;
+}
+
 async function confirm() {
 	const user = userEvent.setup();
 	await user.click(
 		await screen.findByRole("button", { name: "Confirm removal" }, ROUTE_RENDER_WAIT),
 	);
-	const dialog = screen.getByRole("dialog");
+	// The removal can be listed in the level of a connection, which is a dialog itself.
+	const dialog = confirmation();
 	expect(
 		within(dialog).getByRole<HTMLButtonElement>("button", { name: "Release block" }).disabled,
 	).toBe(true);
@@ -343,7 +352,7 @@ describe("provider resource cleanup routes", () => {
 				ROUTE_RENDER_WAIT,
 			),
 		);
-		await screen.findByRole("heading", { name: "Resource cleanup" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Connection unavailable", undefined, ROUTE_RENDER_WAIT);
 		await confirm();
 		await screen.findByText("Nothing waits for cleanup.");
 		expect(releasedConnection).toBe("7");

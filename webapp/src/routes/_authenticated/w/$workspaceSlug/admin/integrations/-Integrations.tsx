@@ -192,7 +192,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 		<>
 			{/* An open level shows the failure itself, so the reader has one Retry. */}
 			{failure && stack.length === 0 && (
-				<QueryErrorAlert title="Couldn’t load integrations" {...failure} retryRef={retryRef} />
+				<QueryErrorAlert title="We could not load integrations" {...failure} retryRef={retryRef} />
 			)}
 			{state.status === "loading" && (
 				<div className="flex flex-col gap-6">
@@ -220,7 +220,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 								<LevelHeader {...header} current={current} loading={state.status === "loading"} />
 								<DrawerBody>
 									{state.status === "error" ? (
-										<QueryErrorAlert title="Couldn’t load integrations" {...state} />
+										<QueryErrorAlert title="We could not load integrations" {...state} />
 									) : (
 										<LevelLoading label={`Loading ${current}…`} />
 									)}
