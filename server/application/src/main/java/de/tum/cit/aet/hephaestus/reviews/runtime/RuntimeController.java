@@ -63,12 +63,20 @@ class RuntimeController {
             require(text(envelope, "workspace").equals(workspace), "denied");
             String owner = header(request, "Owner");
             require(owner.startsWith("run:"), "denied");
+            String generation = header(request, "Generation");
             var binding = new RuntimeBinding(
                     Long.parseLong(workspace),
                     UUID.fromString(owner.substring(4)),
                     header(request, "Principal"),
-                    Long.parseLong(header(request, "Generation")),
+                    Long.parseLong(generation),
                     header(request, "Audience"));
+            require(
+                    binding.workspace() > 0
+                            && binding.generation() > 0
+                            && workspace.equals(Long.toString(binding.workspace()))
+                            && generation.equals(Long.toString(binding.generation()))
+                            && owner.equals(binding.owner()),
+                    "denied");
             var body = envelope.path("body");
             if (op.equals("close") || op.equals("record")) {
                 require(binding.run().toString().equals(text(body, "run")), "denied");

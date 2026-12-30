@@ -114,6 +114,7 @@ class RunOutcomes {
         }
         var returned = (ObjectNode) body.deepCopy();
         var result = target.getResultId();
+        require(result != null || !"result".equals(text(body, "kind")), "gone");
         if (result != null) returned.put("id", result.toString());
         return object().put("kind", "official").set("closure", returned);
     }

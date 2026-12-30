@@ -273,4 +273,15 @@ class RunOutcomesTest {
         verify(controls).stop(review, run);
         verifyNoInteractions(events, claims);
     }
+
+    @Test
+    void shouldRefuseToReplayAnOfficialClosureAfterItsResultWasErased() {
+        var body = answer();
+        target.close(RuntimeProtocol.digest(body), body, null, null, Instant.EPOCH);
+        var locked = selected();
+        assertThatThrownBy(() -> outcomes.close(locked, body, evidence))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("gone");
+        verifyNoInteractions(events, claims);
+    }
 }
