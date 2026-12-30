@@ -57,18 +57,19 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
 
     @Override
     protected void handlePayload(Event delivery, GitHubInstallationTargetEventDTO event, EventSteps attempt) {
-        writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
+        var action = delivery.connection() instanceof GitHubInstallationAction.Delivery verified
+                ? verified.action()
+                : GitHubInstallationAction.InstallationTarget.fromString(event.action());
+        if (action == GitHubInstallationAction.InstallationTarget.RENAMED)
+            writeOnce(attempt, () -> handleEvent(event, delivery.receivedAt()));
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
-        var action = GitHubInstallationAction.InstallationTarget.fromString(event.action());
-        if (action != GitHubInstallationAction.InstallationTarget.RENAMED) return;
-
         var installation = event.installation();
         var account = event.account();
 
         if (installation == null || account == null) {
-            log.warn("Received installation_target event with missing data: action={}", action);
+            log.warn("Received installation_target rename with missing data");
             return;
         }
 

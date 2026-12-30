@@ -1,9 +1,15 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github;
 
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
 import java.util.Locale;
 
 /** The actions of the GitHub events that change an App installation. An unknown action becomes {@code UNKNOWN}. */
 public sealed interface GitHubInstallationAction {
+    /** The action admitted for the stored installation subject, alongside its parsed content. */
+    interface Delivery extends VerifiedJson {
+        GitHubInstallationAction action();
+    }
+
     /** The action as the payload names it. */
     String value();
 
