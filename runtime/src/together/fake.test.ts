@@ -11,7 +11,10 @@ const facts = (): Facts => ({
 	workspace: "team",
 	members: ["maya", "jonas", "lea", "ada", "tom"],
 	admins: ["ada"],
-	places: { repo: { readers: ["maya", "jonas", "lea", "ada"] } },
+	places: {
+		repo: { readers: ["maya", "jonas", "lea", "ada"] },
+		notes: { readers: ["jonas", "tom"] },
+	},
 	items: {
 		"pr-7": {
 			place: "repo",
@@ -25,6 +28,8 @@ const facts = (): Facts => ({
 			people: ["lea"],
 			revision: "A",
 		},
+		// A document that Tom reads. Tom cannot open the repository.
+		"doc-3": { place: "notes", readers: ["jonas", "tom"], people: ["jonas"], revision: "A" },
 	},
 	history: {
 		maya: [
@@ -87,16 +92,17 @@ const noLeak = (db: Database) => {
 			}
 		}
 	}
-	for (const briefing of db.briefings.values()) {
-		for (const receiver of typeof briefing.to === "string"
-			? [briefing.to]
-			: db.resolve(briefing.to)) {
-			for (const point of briefing.points) {
-				assert.notEqual(
-					db.reach(receiver, point.sources),
-					undefined,
-					`${receiver} may not get ${point.id}`,
-				);
+	// A point is handed to a session only while each of its readers may open what it rests on.
+	for (const item of Object.keys(db.facts.items)) {
+		const handed = [
+			...db.points(`work:${item}`),
+			...db.call("inbox", { session: `work:${item}` }).briefings.flatMap((one) => one.points),
+		];
+		for (const point of handed) {
+			for (const person of db.people({ item })) {
+				for (const source of point.sources) {
+					assert.equal(db.opens(person, source), true, `${person} on ${item} gets ${point.id}`);
+				}
 			}
 		}
 	}
@@ -136,7 +142,7 @@ await test("words from a private conversation reach the work only with the perso
 		db.call("person", { session: work7, item: "pr-7", person: "maya" }).points.length,
 		0,
 	);
-	if (asked.ok) {
+	if (asked.ok || asked.reason !== "notReleased") {
 		assert.fail("written without the person's release");
 	}
 	assert.equal(asked.proposal.person, "maya");
@@ -358,11 +364,12 @@ await test("an open question is in the picture until it ends, and a second send 
 		mayas,
 		onWork,
 		draft([work7], "The limit is in the caller.", {
-			answers: { message: first.id, question: question.text },
+			answers: first.id,
 			madeOn: [{ item: "pr-7", n: 0, revision: "A" }],
 		}),
 	);
 	assert.equal(db.call("look", { session: work7, matter: pr7 }).open.length, 0);
+	assert.equal(db.call("inbox", { session: work7 }).messages[0]?.answers?.question, question.text);
 	const ends = db.call("inbox", { session: work7 }).ends.map((one) => `${one.to} ${one.state}`);
 	assert.deepEqual(ends.toSorted(), [`${jonas} declined`, `${mayas} answered`].toSorted());
 
@@ -628,4 +635,84 @@ await test("a person leaves: their briefings end and nothing waits for their Men
 	assert.equal(entry?.state, "closed");
 	const late = sent(db, work7, onWork, draft([mayas], "Still there?", { expects: "answer" }));
 	assert.equal(late.deliveries[0]?.state, "impossible");
+});
+
+await test("a point about a person goes with them, but not to readers who may not open what it rests on", () => {
+	const db = new Database(facts());
+	review(db);
+	const everywhere = { role: "work" as const, of: { kind: "workspace", id: "team" } };
+	const points = [
+		{ about: { person: "jonas" }, when: "", text: "Prefers short comments.", sources: [] },
+		{
+			about: { person: "jonas" },
+			when: "",
+			text: "Was asked on pull request 7 to give reasons.",
+			sources: [pr7],
+		},
+	];
+	const answer = db.call("brief", {
+		from: jonas,
+		to: everywhere,
+		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
+		points,
+	});
+	if (!answer.ok) {
+		assert.fail(answer.reason);
+	}
+	assert.deepEqual(
+		answer.withheld.map((one) => one.from),
+		["work:doc-3"],
+	);
+	const texts = (item: string) =>
+		db
+			.call("person", { session: `work:${item}`, item, person: "jonas" })
+			.points.map((point) => point.text);
+	assert.deepEqual(
+		texts("pr-7"),
+		points.map((point) => point.text),
+	);
+	assert.deepEqual(texts("doc-3"), ["Prefers short comments."]);
+	assert.equal(db.call("inbox", { session: "work:doc-3" }).briefings[0]?.points.length, 1);
+	noLeak(db);
+
+	// What Jonas should improve in his own reviews rests on a result for him only: never a point.
+	const own = db.call("brief", {
+		from: jonas,
+		to: everywhere,
+		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
+		points: [
+			{
+				about: { person: "jonas" },
+				when: "",
+				text: "Remind him to give reasons.",
+				sources: [{ kind: "problem", id: "P2" }],
+			},
+		],
+	});
+	assert.deepEqual(own, { ok: false, reason: "personal" });
+	assert.deepEqual(
+		texts("pr-7"),
+		points.map((point) => point.text),
+	);
+});
+
+await test("a question that was read and not answered stays owed", () => {
+	const db = new Database(facts());
+	const question = sent(
+		db,
+		work7,
+		onWork,
+		draft([mayas], "Does Maya know the rule?", { expects: "answer" }),
+	);
+	sent(db, work7, onWork, draft([mayas], "Review is running."));
+	const first = db.call("inbox", { session: mayas });
+	db.call("read", { session: mayas, messages: first.messages.map((one) => one.id), items: [] });
+	const later = db.call("inbox", { session: mayas });
+	assert.deepEqual(later.messages, []);
+	assert.deepEqual(
+		later.owed.map((one) => one.id),
+		[question.id],
+	);
+	db.call("end", { session: mayas, message: question.id, end: "declined", reason: "Not known." });
+	assert.deepEqual(db.call("inbox", { session: mayas }).owed, []);
 });

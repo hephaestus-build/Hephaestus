@@ -388,12 +388,20 @@ export class Database {
 					`${session}|${one.id}|${String(one.version)}|${String(one.ended?.why)}`,
 				),
 		);
+		const owed = this.deliveries
+			.filter((one) => one.to === session && one.state === "read")
+			.flatMap((one) => this.messages.get(one.message) ?? [])
+			.filter((message) => message.expects !== "nothing");
 		return {
 			messages: waiting.flatMap((one) => this.messages.get(one.message) ?? []),
+			owed,
 			ends: ends.map(({ circle: _circle, ...delivery }) => delivery),
 			tasks,
 			news,
-			briefings,
+			briefings: briefings.map((one) => ({
+				...one,
+				points: one.points.filter((point) => this.reach(session, point.sources) !== undefined),
+			})),
 		};
 	}
 	private read({ session, messages, items }: Request<"read">) {
@@ -437,7 +445,13 @@ export class Database {
 	private send({ from, conversation, message }: Request<"send">): Response<"send"> {
 		const joint =
 			message.conversation === undefined ? undefined : this.conversations.get(message.conversation);
-		const to = this.receiversOf(from, message, joint);
+		const answered = message.answers === undefined ? undefined : this.messages.get(message.answers);
+		if (message.answers !== undefined && answered?.to.includes(from) !== true) {
+			return { ok: false, reason: "invalid", detail: "no such message for this session" };
+		}
+		// An answer with no receiver goes to the asker.
+		const named = this.receiversOf(from, message, joint);
+		const to = named.length === 0 && answered !== undefined ? [answered.from] : named;
 		if (to.length === 0) {
 			return { ok: false, reason: "invalid", detail: "nobody to send to" };
 		}
@@ -451,34 +465,21 @@ export class Database {
 		}
 		this.tick += 1;
 		const id = `message-${String(this.tick)}`;
-		const stored: Message = { ...message, id, from, to, sources, at: String(this.tick) };
+		const { answers: _answers, ...rest } = message;
+		const stored: Message = { ...rest, id, from, to, sources, at: String(this.tick) };
+		if (answered !== undefined) {
+			stored.answers = { message: answered.id, question: answered.text };
+		}
 		const role = message.to.find((one) => typeof one !== "string");
 		if (role !== undefined) {
 			stored.role = role;
 		}
 		this.messages.set(id, stored);
 		this.supersede(stored);
-		const answered =
-			message.answers === undefined ? undefined : this.messages.get(message.answers.message);
 		for (const receiver of to) {
 			const circle =
 				joint === undefined ? this.reach(receiver, sources) : this.jointReaders(joint, sources);
-			const delivery: Delivery & { circle?: Readers } = {
-				message: id,
-				to: receiver,
-				state: "waiting",
-			};
-			if (this.gone.has(receiver)) {
-				delivery.state = "impossible";
-				delivery.reason = "the receiver has ended";
-			} else if (circle === undefined) {
-				delivery.state = "impossible";
-				delivery.reason = "a reader of the receiver may not open a source of this text";
-			} else {
-				delivery.circle = circle;
-				this.wake(receiver, message.urgency, id);
-			}
-			this.deliveries.push(delivery);
+			this.deliver(id, receiver, circle, message.urgency);
 		}
 		if (answered !== undefined) {
 			for (const delivery of this.deliveries) {
@@ -495,6 +496,20 @@ export class Database {
 				.map(({ circle: _circle, ...one }) => one),
 			pictures: message.matters.map((matter) => this.look(from, matter)),
 		};
+	}
+	private deliver(message: Id, to: Address, circle: Readers | undefined, urgency: Urgency) {
+		const delivery: Delivery & { circle?: Readers } = { message, to, state: "waiting" };
+		if (this.gone.has(to)) {
+			delivery.state = "impossible";
+			delivery.reason = "the receiver has ended";
+		} else if (circle === undefined) {
+			delivery.state = "impossible";
+			delivery.reason = "a reader of the receiver may not open a source of this text";
+		} else {
+			delivery.circle = circle;
+			this.wake(to, urgency, message);
+		}
+		this.deliveries.push(delivery);
 	}
 	private receiversOf(from: Address, message: Draft, joint: JointConversation | undefined) {
 		const named =
@@ -595,15 +610,19 @@ export class Database {
 		return typeof to === "string" ? [to] : this.resolve(to);
 	}
 	private brief({ from, to, conversation, points }: Request<"brief">): Response<"brief"> {
+		const forOne = (source: Source) =>
+			source.kind === "problem" && this.evidence.get(source.id)?.personal !== undefined;
+		if (points.some((point) => point.sources.some(forOne))) {
+			return { ok: false, reason: "personal" };
+		}
 		const key = `${from}|${JSON.stringify(to)}`;
 		const id = this.briefings.get(key)?.id ?? `briefing-${String(this.briefings.size + 1)}`;
-		const opensAll = (first: Source) =>
-			this.receivers(to).every((receiver) =>
-				points.every((point) => this.reach(receiver, sourcesOfPoint(point, first)) !== undefined),
-			);
+		const receivers = this.receivers(to);
 		let first = conversation;
 		let allowance: Allowance | undefined;
-		if (!opensAll(conversation)) {
+		// Only the person of a private conversation can let its words out. What else a point
+		// rests on is checked for each receiver when the point is handed over.
+		if (!receivers.every((receiver) => this.reach(receiver, [conversation]) !== undefined)) {
 			const person = "readers" in conversation ? this.people(conversation.readers) : [];
 			const owner = person.length === 1 ? person[0] : undefined;
 			allowance = this.allowances.find(
@@ -650,7 +669,12 @@ export class Database {
 		const before = this.briefings.get(key);
 		this.briefings.set(key, briefing);
 		this.briefingNews(briefing, before);
-		return { ok: true, briefing };
+		const withheld = receivers.flatMap((receiver) =>
+			briefing.points
+				.filter((point) => this.reach(receiver, point.sources) === undefined)
+				.map((point) => ({ point: point.id, from: receiver })),
+		);
+		return { ok: true, briefing, withheld };
 	}
 	/** A changed briefing about a person is news on each item it reaches: it stops a send to that person. */
 	private briefingNews(briefing: Briefing, before?: Briefing) {
@@ -719,6 +743,7 @@ export class Database {
 		return [...this.briefings.values()]
 			.filter((one) => one.ended === undefined && this.receivers(one.to).includes(session))
 			.flatMap((one) => one.points)
+			.filter((point) => this.reach(session, point.sources) !== undefined)
 			.filter(
 				(point) =>
 					person === undefined || ("person" in point.about && point.about.person === person),
