@@ -41,9 +41,9 @@ export const Default = meta.story({
 	render: (args) => <Suspense>{adapter.workDetail(threadWork)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
-		await expect(title).toHaveTextContent(
-			"Should the route keep a stop that closed for the winter?",
-		);
+		// A thread has no title of its own. Its first message is not a heading.
+		await expect(title).toHaveTextContent(/^Thread·.*route-planning/u);
+		await expect(canvas.queryByText(/As of/u)).toBeNull();
 		await expect(canvas.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 		await expect(canvas.getByRole("link", { name: /route-planning/u })).toHaveAttribute(
 			"href",
@@ -68,9 +68,7 @@ export const Drawer = meta.story({
 	args: { level: 3, density: "level" },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { level: 2, name: /Should the route keep/u }),
-		).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: /^Thread/u })).toBeVisible();
 		await expect(canvas.queryByRole("heading", { level: 1 })).toBeNull();
 		await expectNoPageOverflow();
 	},

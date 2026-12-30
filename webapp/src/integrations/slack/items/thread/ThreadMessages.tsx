@@ -3,7 +3,6 @@ import { Fragment } from "react";
 import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
-import { Timestamp } from "@/integrations/slack/components/Timestamp";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
 import { replyCount, SlackMessage, SlackReactions } from "./Message";
@@ -84,9 +83,6 @@ export function ThreadMessages({
 											}}
 										/>
 									))}
-									<span className="text-xs text-muted-foreground">
-										As of <Timestamp time={details.observedAt} now={now} />
-									</span>
 								</div>
 							)}
 						</SlackMessage>
