@@ -511,8 +511,10 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
-	// The read cannot combine connections under a team: `answered` in use-work-list.ts.
-	const listRefused = selection.all && selection.readCode && search.team !== undefined;
+	// The read of code work cannot combine connections under a team: `answered` in use-work-list.ts.
+	// With another tool in the selection, the list comes from the read of all tools, which can.
+	const listRefused =
+		selection.all && selection.readCode && !selection.readOther && search.team !== undefined;
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
