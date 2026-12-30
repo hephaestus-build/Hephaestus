@@ -241,9 +241,7 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest i
     }
 
     /**
-     * The turns ended while the erasure was stopped: the resumed step redacts what they stored. A turn that is still
-     * running when the step commits cannot end after it, because the step revokes its sandbox
-     * ({@code TurnSandboxRunKindIntegrationTest}).
+     * The turns ended while the erasure was stopped: the resumed step redacts what they stored.
      */
     @Test
     void shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed() {

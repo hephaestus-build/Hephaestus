@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -33,7 +32,7 @@ public record ConversationLlmConfig(
         // ceiling.
         timeoutSeconds = Math.clamp(
                 timeoutSeconds,
-                PiRuntimeFactory.TIMEOUT_BUFFER_SECONDS + 1,
+                ModelAssignmentLimits.MIN_RUN_SECONDS,
                 ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS);
     }
 

@@ -39,8 +39,6 @@ work.scm.domain.capture.ReviewThreadContentSource#capture -> PullRequestReposito
 work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findAllByIdWithResolvedBy | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.ReviewThreadContentSource#collect -> PullRequestReviewThreadRepository#findRecentIdsByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.ScmContextLoader#index -> PullRequestRepository#findNumbersByRepositoryIdAndState | HELD the repository is one that the audience of the workspace may read
-work.scm.domain.capture.ScmRepositoryCheckouts#reviewHead -> PullRequestRepository#findByRepositoryIdAndNumber | HELD the checkout's repository is one that the audience of the workspace may read
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named

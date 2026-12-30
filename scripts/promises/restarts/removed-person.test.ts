@@ -189,7 +189,6 @@ void test("who is removed is gone, also after a stop and after a restore", async
 		await start({
 			SPRING_PROFILES_ACTIVE: `${process.env.SPRING_PROFILES_ACTIVE ?? ""},erasure-recovery`,
 			HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST: manifest,
-			AGENT_ENABLED: "false",
 		});
 		await stop();
 		// The recovery itself removes the person. A normal server would end a removal that is only recorded.

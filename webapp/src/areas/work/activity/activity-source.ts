@@ -64,7 +64,10 @@ export function activitySelection(
 	const fallback = all ? undefined : choices[0];
 	const selected =
 		requested === undefined ? fallback : choices.find((source) => source.sourceKey === requested);
-	const readOther = others.some((source) => all || source.sourceKey === selected?.sourceKey);
+	const otherSources = others
+		.filter((source) => all || source.sourceKey === selected?.sourceKey)
+		.map((source) => source.sourceKey);
+	const readOther = otherSources.length > 0;
 	const readCode = !readOther || (all && code.length > 0);
 	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
@@ -111,6 +114,8 @@ export function activitySelection(
 		hasOwnCode,
 		hasCode: readCode || code.length > 0,
 		readOther,
+		/** The sources outside code that the selection reads now, by key. */
+		otherSources,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.
 		timelineRepo: all && readCode ? ["source:*"] : repo,

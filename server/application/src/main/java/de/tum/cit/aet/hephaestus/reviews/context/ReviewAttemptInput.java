@@ -15,9 +15,7 @@ import org.hibernate.annotations.ColumnDefault;
 
 /**
  * One file of a job's copy of the work, except the checkouts: those a server builds again from the recorded commit and
- * tree. The copy is named by its receipt ({@link PersonEvidenceCopy}), and a job has at most one current copy. Any server
- * builds the folder of the job's attempt from these rows ({@link JobEvidenceFiles#ensureAttemptFolder}), and a later
- * attempt goes on with the same copy ({@link JobEvidenceFiles#reuse}).
+ * tree. The copy is named by its receipt ({@link PersonEvidenceCopy}), and a job has at most one current copy.
  *
  * <p>The rows live no longer than their copy is of use: the seal of a review deletes them, the reconcile deletes those
  * of an ended job and of an expired copy, and erasure deletes those of an erased copy. They are scoped to the job's

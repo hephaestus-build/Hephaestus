@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSourceKind;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -19,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -29,11 +30,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    /** Signs in as the user with login {@code conversation}. */
-    private static final String MEMBER = "mock-jwt-token-for-mentor-user";
+    @Autowired
+    private ConversationTimeline timeline;
 
     @Autowired
-    private WebTestClient client;
+    private OwnerScope owners;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -89,26 +90,20 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 goal);
         answered("What should I work on?", List.of(ConversationBasis.Source.goal(goal)));
 
-        refs().jsonPath("$.content[-1:].used.refs[*].kind")
-                .isEqualTo(List.of("GOAL"))
-                .jsonPath("$.content[-1:].used.refs[*].available")
-                .isEqualTo(List.of(true));
+        assertThat(refs()).containsExactly(goal(true));
 
         owner.update(
                 "UPDATE personal_goal SET words = 'Write smaller tests', revision = 2 WHERE account_id = ?", account);
-        refs().jsonPath("$.content[-1:].used.refs[0].available").isEqualTo(List.of(true));
+        assertThat(refs()).containsExactly(goal(true));
 
         owner.update("UPDATE personal_goal SET words = NULL, revision = 3 WHERE account_id = ?", account);
-        refs().jsonPath("$.content[-1:].used.refs[0].available").isEqualTo(List.of(false));
+        assertThat(refs()).containsExactly(goal(false));
 
         owner.update(
                 "UPDATE personal_goal SET goal_id = ?, words = 'Review faster', revision = 4 WHERE account_id = ?",
                 UUID.randomUUID(),
                 account);
-        refs().jsonPath("$.content[-1:].used.refs[0].kind")
-                .isEqualTo(List.of("GOAL"))
-                .jsonPath("$.content[-1:].used.refs[0].available")
-                .isEqualTo(List.of(false));
+        assertThat(refs()).containsExactly(goal(false));
     }
 
     /** A question in the app records the goal that its situation gave. After a Forget, the answer names no kept goal. */
@@ -124,19 +119,16 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId());
         answered("What should I work on?", List.of(ConversationBasis.Source.goal(goal)));
 
-        refs().jsonPath("$.content[-1:].used.refs[*].kind")
-                .isEqualTo(List.of("GOAL"))
-                .jsonPath("$.content[-1:].used.refs[*].available")
-                .isEqualTo(List.of(true));
+        assertThat(refs()).containsExactly(goal(true));
 
         owner.update("UPDATE personal_goal SET words = NULL, workspace_id = NULL WHERE account_id = ?", account);
-        refs().jsonPath("$.content[-1:].used.refs[*].available").isEqualTo(List.of(false));
+        assertThat(refs()).containsExactly(goal(false));
     }
 
     @Test
     void shouldListNoSourceWhenNoAttemptOfThePersonRecordedTheAnswersBasis() {
         answered("What did you read?", List.of());
-        refs().jsonPath("$.content[-1:].used.refs").isEqualTo(List.of(List.of()));
+        assertThat(refs()).isEmpty();
     }
 
     /** Asks and answers a question with the given conversation sources. */
@@ -174,13 +166,20 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 .getBasisId());
     }
 
-    private WebTestClient.BodyContentSpec refs() {
-        return client.get()
-                .uri("/workspaces/refs-api/conversation/entries")
-                .headers(headers -> headers.setBearerAuth(MEMBER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody();
+    private static ConversationAnswerRefDTO goal(boolean available) {
+        return new ConversationAnswerRefDTO(AnswerSourceKind.GOAL, available);
+    }
+
+    /** The sources of the newest answer, as its owner reads them. */
+    private List<ConversationAnswerRefDTO> refs() {
+        long account = accountId(developer);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            var used = timeline.entries(workspace.getId(), account, null, ConversationTimeline.DEFAULT_PAGE)
+                    .content()
+                    .getLast()
+                    .used();
+            return Objects.requireNonNull(used).refs();
+        }));
     }
 }

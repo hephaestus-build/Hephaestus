@@ -70,7 +70,8 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
             Map.entry(
                     "ReviewPracticeFilterRepository.java",
                     "resolves filters for recorded assignments, including trials whose requester Reviews checks"),
-            Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"));
+            Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"),
+            Map.entry("WorkflowDrafts.java", "the editor of a workflow also compares the draft practices that use it"));
 
     @Test
     void shouldNameThePracticeStateInEveryNativeReadOfPractices() throws IOException {

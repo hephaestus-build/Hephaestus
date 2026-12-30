@@ -95,8 +95,7 @@ export const formatGlobs = {
 	webapp: ["webapp/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
 	extension: ["extension/**/*.{js,jsx,ts,tsx,json,jsonc,css}"],
 	agents: [
-		"server/application/src/{main,test}/resources/agent/**/*.ts",
-		"docker/agents/{practice-scripts,pi}/**/*.ts",
+		"docker/agents/practice-scripts/**/*.ts",
 		"scripts/**/*.ts",
 		"runtime/**/*.{ts,json}",
 		"figma-plugin/**/*.{ts,json}",

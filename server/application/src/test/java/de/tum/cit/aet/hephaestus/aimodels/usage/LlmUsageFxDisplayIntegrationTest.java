@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
@@ -55,9 +54,6 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private AuditLog configAudit;
 
     @Autowired
-    private AgentRuns runs;
-
-    @Autowired
     private Clock clock;
 
     @Autowired
@@ -82,9 +78,8 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 budgets,
                 budgetService,
                 configAudit,
-                runs,
                 rates);
-        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, runs, rates);
+        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, rates);
     }
 
     @Test

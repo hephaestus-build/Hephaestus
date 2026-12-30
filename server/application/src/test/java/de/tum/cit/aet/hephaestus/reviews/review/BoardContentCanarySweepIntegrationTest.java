@@ -188,13 +188,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/connections/{connectionId}/sync/resources", "An integration connection; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
-                    W + "/conversation/entries/{entryId}/thread",
-                    "The seed has no entry id to fill. A thread holds only the asker's own conversation (owner"
-                            + " policy, TwoPeopleOneWorkspaceRouteTest), and /conversation/entries proves that here."),
-            Map.entry(
-                    W + "/conversation/events",
-                    "A stream of the asker's own conversation events, which never ends a response."),
-            Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
             Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
             Map.entry(
@@ -340,10 +333,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
             Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
-            Map.entry(
-                    W + "/conversation",
-                    "ConversationDTO: ids, sequence numbers and thread summaries, never entry text; the entries are"
-                            + " probed on /conversation/entries."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),

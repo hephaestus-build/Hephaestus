@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import java.time.Instant;
 import java.util.Collection;
@@ -118,52 +117,6 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
         boolean getRefusesAi();
 
         boolean getDeliveryEnabled();
-    }
-
-    /**
-     * The problems whose feedback has a Disagree or Not applicable answer as of the cutoff, each with the newest such
-     * answer. Feedback about each result that saw the problem counts. With a review, its own feedback does not count.
-     *
-     * <p>For a review, a Disagree that the developer took back still counts when it removed the comment, because the
-     * review would post that comment again.
-     */
-    @Query(
-            value = """
-        SELECT DISTINCT ON (fresh.id) fresh.id AS problemId,
-          CASE WHEN answer.resolution IN ('DISAGREE','NOT_APPLICABLE') THEN answer.resolution ELSE 'DISAGREE' END AS resolution
-         FROM problem fresh
-         JOIN sighting old ON old.problem_id=fresh.id AND old.workspace_id=fresh.workspace_id AND old.seen
-         JOIN text_source b ON b.result_id=old.result_id AND b.workspace_id=old.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.problem_id)
-         JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=fresh.about_account_id AND f.delivered_at IS NOT NULL
-           AND (CAST(:reviewId AS uuid) IS NULL OR f.review_id<>CAST(:reviewId AS uuid))
-         JOIN LATERAL (SELECT r.resolution, r.created_at FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
-           AND r.created_at<:asOf
-           ORDER BY r.created_at DESC,r.id::text DESC LIMIT 1) answer ON true
-        WHERE fresh.workspace_id=:workspaceId AND fresh.id IN (:problemIds)
-          AND fresh.about_account_id=:developerId
-          AND (answer.resolution IN ('DISAGREE','NOT_APPLICABLE') OR (CAST(:reviewId AS uuid) IS NOT NULL
-            AND EXISTS (SELECT 1 FROM feedback_response earlier WHERE earlier.workspace_id=f.workspace_id
-              AND earlier.feedback_id=f.id AND earlier.resolution='DISAGREE' AND earlier.created_at<:asOf)
-            AND EXISTS (SELECT 1 FROM text_source rests JOIN feedback_copy c ON c.feedback_id=rests.feedback_id
-                AND c.workspace_id=rests.workspace_id
-              WHERE rests.workspace_id=old.workspace_id AND rests.result_id=old.result_id AND c.removal_asked_at<:asOf
-                AND EXISTS (SELECT 1 FROM\s""" + FeedbackCopyRepository.SUPPORT_OF_COPY + """
-                 support WHERE support.result_id=old.result_id AND (support.problem_id IS NULL OR support.problem_id=old.problem_id)))))
-          AND\s""" + FeedbackDisplayEvidence.COMMUNICATED + """
-        ORDER BY fresh.id, answer.created_at DESC, answer.resolution
-        """,
-            nativeQuery = true)
-    List<AnsweredProblem> findAnsweredProblems(
-            @Param("workspaceId") long workspaceId,
-            @Param("developerId") long developerId,
-            @Param("problemIds") Collection<UUID> problemIds,
-            @Param("asOf") Instant asOf,
-            @Param("reviewId") @Nullable UUID reviewId);
-
-    interface AnsweredProblem {
-        UUID getProblemId();
-
-        FeedbackResolution getResolution();
     }
 
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")

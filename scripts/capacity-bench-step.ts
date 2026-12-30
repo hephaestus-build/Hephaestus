@@ -1,4 +1,4 @@
-/** TEST ONLY. Record one isolated-release admission step. Never changes the shared installation. */
+/** TEST ONLY. Record one isolated-release conversation step. Never changes the shared installation. */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
@@ -14,20 +14,14 @@ const { values } = parseArgs({
 	options: {
 		label: { type: "string" },
 		users: { type: "string" },
-		admission: { type: "string" },
 		"operator-state": { type: "string" },
 	},
 });
 const label = asString(values.label, "--label");
 const users = Number(values.users);
-const admission = Number(values.admission);
 const operatorStatePath = asString(values["operator-state"], "--operator-state");
-if (
-	!/^[a-z0-9-]+$/u.test(label) ||
-	![40, 80, 120].includes(users) ||
-	![8, 16, 32, 48].includes(admission)
-) {
-	throw new Error("Supply --label, --users 40|80|120, --admission 8|16|32|48 and --operator-state");
+if (!/^[a-z0-9-]+$/u.test(label) || ![40, 80, 120].includes(users)) {
+	throw new Error("Supply --label, --users 40|80|120 and --operator-state");
 }
 async function operatorCheck() {
 	const state = asRecord(parseJson(await readFile(operatorStatePath, "utf8")), "operator state");
@@ -118,7 +112,6 @@ async function queueCheck() {
 		toolMode: "none",
 		driver: "typed-typescript-sse",
 		users,
-		admission,
 	};
 }
 const before = await queueCheck();
@@ -143,9 +136,7 @@ if (
 			sample.status !== 200,
 	)
 ) {
-	throw new Error(
-		"Admission sweep requires the 3 s / 500 token / 50 token-per-second / zero-429 replay",
-	);
+	throw new Error("The step requires the 3 s / 500 token / 50 token-per-second / zero-429 replay");
 }
 await writeFile(`${directory}/provider-replay.json`, JSON.stringify(providerReplay, null, 2));
 const fake = asRecord(
@@ -161,26 +152,7 @@ const fakeCommand = asArray(
 );
 const toolFlag = fakeCommand.indexOf("--tool-mode");
 if (toolFlag === -1 || fakeCommand[toolFlag + 1] !== "none") {
-	throw new Error("Admission sweep requires --tool-mode none on the fake");
-}
-const server = asRecord(
-	parseJson(
-		await remote("sudo -n kubectl get deploy bench-server -n capacity-bench-20261030 -o json"),
-	),
-	"server",
-);
-const serverContainers = asArray(
-	asRecord(asRecord(asRecord(server.spec, "spec").template, "template").spec, "pod").containers,
-	"containers",
-);
-const serverEnv = asArray(asRecord(serverContainers[0], "server container").env, "server env").map(
-	(row) => asRecord(row, "variable"),
-);
-if (
-	serverEnv.find((row) => row.name === "HEPHAESTUS_CONVERSATION_TURN_CAPACITY")?.value !==
-	String(admission)
-) {
-	throw new Error("Server admission does not match requested measurement");
+	throw new Error("The step requires --tool-mode none on the fake");
 }
 await writeFile(`${directory}/queue-before.json`, JSON.stringify(before, null, 2));
 const preflight = await collect(
@@ -344,10 +316,10 @@ try {
 	if (state.stopRequested || state.headroomStop || state.samplerFailed) {
 		throw new Error("Guard stopped the run before load");
 	}
-	process.stdout.write(`${label}: starting ${users} users × 3 turns, admission ${admission}\n`);
+	process.stdout.write(`${label}: starting ${users} users × 3 turns\n`);
 	const started = new Date().toISOString();
 	const result = await remote(
-		`${driver} env CAPACITY_STOP_AT=${quote(String(before.operatorState.stopAt))} COURSE_SSE=1 COURSE_USERS=${users} COURSE_TURNS=3 CAPACITY_TURN_ADMISSION=${admission} CAPACITY_TOOL_MODE=none CAPACITY_PROVIDER_PROVENANCE=${providerReplay.provenance} node /bench/scripts/capacity-bench-run.ts --label ${label} --mode recorded --quiet-window /bench/quiet-${label}.json`,
+		`${driver} env CAPACITY_STOP_AT=${quote(String(before.operatorState.stopAt))} COURSE_SSE=1 COURSE_USERS=${users} COURSE_TURNS=3 CAPACITY_TOOL_MODE=none CAPACITY_PROVIDER_PROVENANCE=${providerReplay.provenance} node /bench/scripts/capacity-bench-run.ts --label ${label} --mode recorded --quiet-window /bench/quiet-${label}.json`,
 	).catch((error: unknown) => {
 		if (error instanceof Error) {
 			return error.message.split("\n")[0] ?? "load failed";

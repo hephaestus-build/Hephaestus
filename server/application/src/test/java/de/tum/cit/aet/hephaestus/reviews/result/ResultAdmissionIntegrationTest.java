@@ -61,8 +61,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
@@ -217,9 +215,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     PracticeRepository practices;
-
-    @Autowired
-    AdmittedResultQuery proof;
 
     @Autowired
     ReviewRepository reviews;
@@ -534,25 +529,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var receipt = admit(pending, ResultOutcome.NOT_MET);
         assertThat(receipt.resultIds()).hasSize(1);
-        var snapshots = proof.forAttempt(
-                pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1);
-        assertThat(snapshots).hasSize(1);
-        assertThat(snapshots.getFirst().id()).isEqualTo(receipt.resultIds().getFirst());
-        assertThat(snapshots.getFirst().problems()).hasSize(1);
-        assertThat(snapshots.getFirst().problems().getFirst().id()).isNotNull();
-        assertThat(proof.forAttempt(
-                        pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 2))
-                .as("a later attempt goes on with what an earlier one saved")
-                .isEqualTo(snapshots);
-        assertThat(proof.forAttempt(
-                        pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 0))
-                .isEmpty();
-        assertThat(proof.forAttempt(
-                        pending.review().getWorkspaceId(), pending.review().getId(), UUID.randomUUID(), 1))
-                .isEmpty();
-        assertThat(proof.forAttempt(
-                        pending.review().getWorkspaceId() + 1, pending.review().getId(), pending.jobId(), 1))
-                .isEmpty();
     }
 
     @Test
@@ -572,10 +548,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var current =
                 store.admit(ws, review, pending.jobId(), 2, List.of(admissions.candidate(pending, ResultOutcome.MET)));
         assertThat(current.resultIds()).hasSize(1);
-        assertThat(proof.forAttempt(ws, review, pending.jobId(), 1)).isEmpty();
-        assertThat(proof.forAttempt(ws, review, pending.jobId(), 2))
-                .extracting(row -> row.id())
-                .containsExactlyElementsOf(current.resultIds());
     }
 
     @Test
@@ -1843,10 +1815,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 pending.jobId(),
                 0,
                 List.of(admissions.candidate(pending, ResultOutcome.MET)));
-        assertThat(proof.forAttempt(
-                        scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 0))
-                .extracting(AdmittedResultSnapshot::id)
-                .containsExactlyElementsOf(receipt.resultIds());
+        assertThat(results.findAllById(receipt.resultIds())).hasSize(1);
     }
 
     @Test

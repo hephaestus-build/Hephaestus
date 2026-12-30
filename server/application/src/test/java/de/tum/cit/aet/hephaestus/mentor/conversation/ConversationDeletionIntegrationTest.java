@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,9 +79,6 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConversationTurnRepository turnRepository;
 
     @Autowired
-    private ConversationContextPathBuilder paths;
-
-    @Autowired
     private RestoredConversationDeletions restored;
 
     @Autowired
@@ -116,8 +112,8 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         List<ConversationEntry> all = new ArrayList<>();
         ConversationTurnService.Submission asked = ask(in, conversation, "Rebase secret");
         ConversationTurn answering = claim(asked);
-        // The host reads the turn's context, which binds the question to the attempt's basis.
-        paths.forTurn(in.getId(), answering.getId(), ZoneOffset.UTC);
+        // The host reads the turn's messages, which binds the question to the attempt's basis.
+        claims.read(answering);
         ConversationEntry answer = ended(
                 in,
                 answering,

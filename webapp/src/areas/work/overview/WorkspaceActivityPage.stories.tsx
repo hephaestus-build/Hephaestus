@@ -169,12 +169,40 @@ const meta = preview.meta({
 });
 
 /**
+ * The filters of the bar have one height, and the first section starts under the fade of the
+ * bar: nothing of the bar lies on its title. The period has its own control, which is a select
+ * of the default height on a narrow page.
+ */
+async function expectOneBarAboveTheSections(canvasElement: HTMLElement) {
+	const bar = canvasElement.querySelector<HTMLElement>("[data-slot=sticky-bar]");
+	if (!bar) {
+		throw new Error("The page has no bar");
+	}
+	const filters = bar.querySelector<HTMLElement>("[data-slot=work-filters]");
+	if (!filters) {
+		throw new Error("The bar has no filters");
+	}
+	const heights = within(filters)
+		.getAllByRole("combobox")
+		.map((control) => control.getBoundingClientRect().height);
+	await expect(heights.length).toBeGreaterThan(1);
+	await expect(new Set(heights).size).toBe(1);
+	const fade = Number.parseFloat(getComputedStyle(bar, "::after").height);
+	await expect(fade).toBeGreaterThan(0);
+	const title = canvasElement.querySelector("h2");
+	await expect(title?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+		bar.getBoundingClientRect().bottom + fade,
+	);
+}
+
+/**
  * The page from top to bottom: the filters and the period, the charts of the overview, then one
  * table of the people with their latest work. Automation is a count under the table.
  */
 export const Default = meta.story({
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+		await expectOneBarAboveTheSections(canvasElement);
 		const people = canvas.getByRole("table", { name: "Work" });
 		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
 		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
@@ -374,8 +402,9 @@ export const WithoutCode = meta.story({
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390", isRotated: false } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
+		await expectOneBarAboveTheSections(canvasElement);
 		await expectNoPageOverflow();
 	},
 });

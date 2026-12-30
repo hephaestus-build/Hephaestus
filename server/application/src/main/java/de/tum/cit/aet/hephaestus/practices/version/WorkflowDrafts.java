@@ -117,6 +117,10 @@ public class WorkflowDrafts {
 
     @Transactional
     public State read(long ws, long account, String key, @Nullable String version, boolean lock) {
+        return load(ws, account, key, version, lock);
+    }
+
+    private State load(long ws, long account, String key, @Nullable String version, boolean lock) {
         if (!WorkflowFiles.isKey(key)) throw new InvalidInputException("Choose a workflow key.");
         authorize(ws, account, lock);
         if (lock) jdbc.update("""
@@ -177,7 +181,7 @@ public class WorkflowDrafts {
             Map<String, String> bases,
             Map<String, String> files,
             JsonNode compiled) {
-        var state = read(ws, account, key, null, true);
+        var state = load(ws, account, key, null, true);
         if (!Objects.equals(expected, state.draft())
                 || revision != state.draftRevision()
                 || !state.practices().equals(bases)) return false;
@@ -208,7 +212,7 @@ public class WorkflowDrafts {
             @Nullable String version,
             @Nullable JsonNode adoption,
             boolean automatic) {
-        var current = read(ws, account, key, null, true);
+        var current = load(ws, account, key, null, true);
         if (current.revision() != expected.revision()
                 || current.draftRevision() != expected.draftRevision()
                 || !Objects.equals(current.active(), expected.active())

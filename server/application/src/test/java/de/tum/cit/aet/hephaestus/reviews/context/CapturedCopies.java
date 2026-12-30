@@ -1,50 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import java.nio.file.Path;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 
-/** Captured copies of a job's work for tests that need no reviewed work. */
+/** The rows of a copy that an earlier release stored for a job. */
 public final class CapturedCopies {
     private CapturedCopies() {}
-
-    /** A copy of a capture that recorded no file. */
-    public static Function<UUID, CopyContents> noFiles() {
-        return copy -> contents(AttemptInputs.digest(List.of()), Instant.now().plus(Duration.ofHours(1)));
-    }
-
-    /** Publishes {@code files} as the current copy of the job, as its running attempt does. */
-    public static UUID publish(EvidenceCaptures captures, AttemptInputs inputs, ReviewJob job, Map<String, Path> files)
-            throws Exception {
-        return publish(captures, inputs, job, files, null, Instant.now().plus(Duration.ofHours(1)));
-    }
-
-    public static UUID publish(
-            EvidenceCaptures captures,
-            AttemptInputs inputs,
-            ReviewJob job,
-            Map<String, Path> files,
-            @Nullable CapturedInputs captured,
-            Instant expiresAt)
-            throws Exception {
-        UUID copy = captures.beginCapture(job);
-        captures.finishCapture(
-                        job,
-                        id -> contents(
-                                inputs.record(job.getWorkspaceId(), job.getId(), id, files, captured), expiresAt))
-                .close();
-        return copy;
-    }
 
     /** Stores the rows of a copy with one file, for a job that never captured. */
     public static UUID store(JdbcTemplate jdbc, long workspaceId, UUID jobId) {
@@ -76,9 +40,5 @@ public final class CapturedCopies {
                 "SELECT DISTINCT copy_id FROM review_attempt_input WHERE job_id=ANY(?)",
                 UUID.class,
                 new SqlArrayValue("uuid", (Object[]) jobIds));
-    }
-
-    private static CopyContents contents(String digest, Instant expiresAt) {
-        return new CopyContents(digest, Set.of(), expiresAt, List.of(), Map.of(), Map.of());
     }
 }

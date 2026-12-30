@@ -83,7 +83,7 @@ public class PracticeDefinitionOptionsService {
                                 .map(source -> new ReadSourceOptionDTO(
                                         collection.id(), collection.label(), source.needs(), source.citation())))
                         .toList(),
-                // The rule of PublicReviewEligibility: a summary or line note, about the author of the
+                // Feedback on the work is a summary or a line note, about the author of the
                 // work.
                 item.roles().contains(AboutRole.AUTHOR)
                         && (item.copyCapabilities().contains(CopyCapability.SUMMARY)

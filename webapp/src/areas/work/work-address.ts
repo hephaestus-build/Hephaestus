@@ -11,7 +11,7 @@ import { hasText } from "@/lib/text";
  * The two lists below are the filters, in the order that the text of a query names them. A
  * filter of the first list takes several choices, and its key repeats: `type=a&type=b`.
  */
-const MANY = ["connection", "type", "status", "place", "person", "team"] as const;
+const MANY = ["tool", "type", "status", "place", "person", "team"] as const;
 const ONE = ["role", "from", "to", "q"] as const;
 
 export type WorkQuery = Partial<Record<(typeof MANY)[number], string[]>> &
@@ -40,7 +40,7 @@ export const choices = z
 const text = z.string().min(1).max(CHOICE_LENGTH).optional().catch(undefined);
 
 const schema = z.object({
-	connection: choices,
+	tool: choices,
 	type: choices,
 	status: choices,
 	place: choices,
@@ -123,4 +123,9 @@ export function filtersOf(queryText: string): WorkQuery {
  */
 export function narrow(query: WorkQuery, patch: WorkQuery): WorkQuery {
 	return parseWorkQuery({ ...query, ...patch });
+}
+
+/** The key of a tool in a query: the name in front of its types, `github` of `github.issue`. */
+export function toolKey(provider: string): string {
+	return provider.toLowerCase();
 }

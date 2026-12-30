@@ -8,33 +8,23 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-// The sandbox is the runner stub.
-@Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
+@Import(AgentRuntimeTestSupport.class)
 abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
 
-    private static final int GATEWAY_PORT = FixedGatewayPort.pick();
     protected static final String OUTLINE = "https://wiki.example.com";
 
     @DynamicPropertySource
-    static void agentJobs(DynamicPropertyRegistry registry) {
-        registry.add("hephaestus.agent.enabled", () -> "true");
-        registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
-        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "practice-trial");
+    static void outline(DynamicPropertyRegistry registry) {
         registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
         registry.add("hephaestus.integration.outline.enabled", () -> "true");
         registry.add("hephaestus.integration.outline.allowed-origins", () -> OUTLINE);
     }
-
-    @Autowired
-    protected ReviewSandboxStub sandbox;
 
     @Autowired
     protected JdbcTemplate jdbc;
@@ -44,11 +34,6 @@ abstract class PracticeTrialFixtures extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
-
-    @BeforeEach
-    void resetSandbox() {
-        sandbox.reset();
-    }
 
     @AfterEach
     void clearContext() {

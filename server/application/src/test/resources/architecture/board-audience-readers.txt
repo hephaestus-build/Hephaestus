@@ -35,7 +35,6 @@ EvidenceRepository#findByWorkspaceIdAndProblemIdInOrderByResultIdAscOrdinalAsc A
 EvidenceRepository#findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc CHECKED_IN_JAVA quotes of results that the caller already admitted or writes: presentation, proofs, the result route, the lines of what a capture left out. A run learns the quotes of the earlier problems of its own item, and a board has its own item
 EvidenceRepository#findProblemQuotes ALL_ROWS NEVER_SERVED source authorization and erasure read the source and the path of the quotes of results they hold; no quote text, never shown
 ExternalFeedbackPersonDataStore#unresolved ALL_ROWS NEVER_SERVED erasure names the review of a feedback copy whose provider write is unresolved, in its refusal; ids only
-FeedbackBasisRepository#findAnsweredProblems CHECKED_IN_JAVA callers pass problems they already hold: composition those of the review it writes and of the authorized history, a conversation those of rows it read under BoardFeedbackAudience.feedbackShown or the assessment port; ids and the developer's own answer only
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc ALL_ROWS NEVER_SERVED the feedback gate and practice-page preparation read the basis of pieces they evaluate; they serve no row
 FeedbackBasisRepository#findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc ALL_ROWS NEVER_SERVED the gate, preparation and supersession read the basis of the piece they write
 FeedbackBasisRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED the mark listener finds the pieces that rest on a result that was just marked, to act on them
@@ -143,7 +142,6 @@ ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies BoardAudienc
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads
 ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies BoardAudience.RESULT
-ResultRepository#earlierProblemPaths ALL_ROWS NEVER_SERVED admission selects the captured texts at the paths of earlier problems before it saves a result; it serves no row
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; a board review has no feedback row
 ResultRepository#findBoardReviewSeal ONE_REVIEW when the sealed board review that the caller names recorded its first result; an instant only

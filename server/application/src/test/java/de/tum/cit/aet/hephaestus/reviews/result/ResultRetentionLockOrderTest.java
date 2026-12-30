@@ -58,7 +58,7 @@ class ResultRetentionLockOrderTest extends BaseUnitTest {
                 mock(FeedbackErasure.class),
                 privateCalls,
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
-                new PracticeTrialProperties(Duration.ofDays(30), 1),
+                new PracticeTrialProperties(Duration.ofDays(30)),
                 mock(PlatformTransactionManager.class),
                 Clock.systemUTC());
 

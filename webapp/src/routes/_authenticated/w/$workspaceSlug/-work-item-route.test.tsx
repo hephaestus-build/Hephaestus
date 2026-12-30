@@ -265,7 +265,9 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	const list = "list:type=github.pull_request";
 	const { router } = renderRouteAtWithRouter(`${timeline}&detail=${list}`);
 	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
-	await level.findByRole("heading", { level: 2, name: "Pull requests" }, ROUTE_RENDER_WAIT);
+	// The header is there with the level. Its body says that it loads, and then shows the rows.
+	await level.findByText("Loading work…", undefined, ROUTE_RENDER_WAIT);
+	level.getByRole("heading", { level: 2, name: "Pull requests" });
 	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
 
 	const user = userEvent.setup();
@@ -301,7 +303,9 @@ it("opens the detail of a chart in the list level and keeps its period in the le
 		expect(router.state.location.search.detail).toBe("list:chart=measures&period=week"),
 	);
 	expect(router.history.location.state.__TSR_index).toBe(entry);
-	expect(router.state.location.search.range).toBe("90d");
+	// The page keeps its own period: the address names none, which is the default.
+	expect(router.state.location.search.range).toBeUndefined();
+	expect(router.state.location.search.from).toBeUndefined();
 	const changed = await screen.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(changed.getAttribute("aria-checked")).toBe("true"));
 });

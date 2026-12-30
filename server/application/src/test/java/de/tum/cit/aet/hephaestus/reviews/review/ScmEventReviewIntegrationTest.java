@@ -28,9 +28,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
@@ -85,7 +82,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
@@ -6726,9 +6722,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         ReviewFreshness freshness;
 
         @Autowired
-        ReviewJobService reviewJobs;
-
-        @Autowired
         LlmConnectionRepository llmConnections;
 
         @Autowired
@@ -6882,12 +6875,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var listed = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, requested);
             assertThat(listed).extracting(ReviewItem::getState).containsExactly(ReviewItemState.LISTED);
             var practice = listed.getFirst();
-            // The agent is off in tests, so no ReviewJobEventListener queues the request's job before it commits.
-            var jobId = Objects.requireNonNull(transactions.execute(status -> reviewJobs.enqueue(
-                    service.find(workspace, requested).orElseThrow(),
-                    item.itemId(),
-                    assignmentQuery.executable(workspace, requested, item.itemId()))));
-            var run = reviewJobs.getJob(workspace, jobId).run();
 
             if (laterPush) {
                 advance(Duration.ofMinutes(5));
@@ -6922,29 +6909,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     .singleElement()
                     .satisfies(member -> {
                         assertThat(member.getPracticeId()).isEqualTo(practice.getPracticeId());
-                        assertThat(member.getJobId()).isEqualTo(jobId);
                         assertThat(member.getState()).isEqualTo(ReviewItemState.LISTED);
                         assertThat(member.getReason()).isNull();
                     });
-            var queuedJob = reviewJobs.getJob(workspace, jobId);
-            assertThat(jobs(prepared)).isEqualTo(1);
-            assertThat(queuedJob.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(queuedJob.getCancellationReason()).isNull();
-            assertThat(queuedJob.run()).isEqualTo(run);
-            var queuedRun = runs.find(run).orElseThrow();
-            assertThat(queuedRun.getBand()).isEqualTo(AgentRunBand.INTERACTIVE);
-            assertThat(queuedRun.getState()).isEqualTo(AgentRunState.QUEUED);
-            assertThat(queuedRun.getLeaseEpoch()).isZero();
-            assertThat(jdbc.queryForList(
-                            "SELECT id FROM agent_run WHERE workspace_id=? AND concurrency_key=? AND state <> 'ENDED'",
-                            UUID.class,
-                            workspace,
-                            queuedRun.getConcurrencyKey()))
-                    .containsExactly(run.id());
-            assertThat(runs.dueOf(
-                            Set.of(AgentRunKind.REVIEW), List.of(workspace), List.of(queuedRun.getConcurrencyKey())))
-                    .extracting(AgentRuns.DueRun::run)
-                    .containsExactly(run);
             assertThat(applicationEvents.of(
                             ReviewCancellationRequested.class, ReviewCancellationRequested::reviewId, requested))
                     .isEmpty();

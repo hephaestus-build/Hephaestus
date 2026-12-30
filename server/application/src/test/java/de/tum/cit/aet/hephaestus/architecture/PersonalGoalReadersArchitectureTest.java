@@ -120,8 +120,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .haveNameNotMatching(Pattern.quote(MEMORY) + "(?:GoalForAnswer|PersonalGoals)")
                 .and()
-                .haveNameNotMatching(
-                        Pattern.quote(HOST) + "(?:TurnGoal|TurnSituation|ConversationTurnContexts(?:\\$Prepared)?)")
+                .haveNameNotMatching(Pattern.quote(HOST) + "TurnGoal")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(MEMORY + "GoalForAnswer")
@@ -130,22 +129,12 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
         // A caller of TurnGoal that only passes the result on depends on no GoalForAnswer.
         noClasses()
                 .that()
-                .doNotHaveFullyQualifiedName(HOST + "TurnSituation")
-                .and()
                 .doNotHaveFullyQualifiedName(TURN_GOAL)
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(TURN_GOAL)
                 .because("Only the app context of a private turn can read the goal")
                 .check(classes);
-        assertThat(classes.stream()
-                        .flatMap(type -> type.getAccessesFromSelf().stream())
-                        .filter(access -> access.getTargetOwner().getName().equals(HOST + "TurnSituation")
-                                && access.getName().equals("goal"))
-                        .map(access -> access.getOriginOwner().getName())
-                        .filter(origin -> !origin.equals(HOST + "TurnSituation"))
-                        .distinct())
-                .containsExactly(HOST + "ConversationTurnContexts");
     }
 
     /** Spring calls the route for the signed-in owner. A bean that called {@code read()} would skip that binding. */

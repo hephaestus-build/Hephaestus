@@ -12,9 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -58,23 +56,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ProviderEventState.class, Set.of(ProviderEventState.QUEUED, ProviderEventState.DONE), Set.of()),
                 new Contract<>(ConnectionState.class, Set.of(ConnectionState.ACTIVE), Set.of()),
                 new Contract<>(
-                        MentorAttempt.State.class,
-                        Set.of(MentorAttempt.State.QUEUED),
-                        Set.of(MentorAttempt.State.ENDED)),
-                new Contract<>(
                         MentorCheckIn.State.class,
                         EnumSet.allOf(MentorCheckIn.State.class),
                         EnumSet.allOf(MentorCheckIn.State.class)),
-                new Contract<>(
-                        MentorRequest.State.class,
-                        Set.of(MentorRequest.State.OPEN),
-                        Set.of(
-                                MentorRequest.State.ANSWERED,
-                                MentorRequest.State.CONTINUED,
-                                MentorRequest.State.FAILED,
-                                MentorRequest.State.STOPPED,
-                                MentorRequest.State.SUPERSEDED,
-                                MentorRequest.State.EXPIRED)),
                 new Contract<>(
                         ReviewItemState.class,
                         Set.of(ReviewItemState.LISTED, ReviewItemState.WITHHELD),

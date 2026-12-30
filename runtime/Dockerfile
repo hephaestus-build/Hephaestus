@@ -7,7 +7,6 @@ WORKDIR /app
 RUN pnpm runtime set node ${NODE_VERSION} -g
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches patches
-COPY docker/agents/pi/patches docker/agents/pi/patches
 COPY runtime/package.json runtime/package.json
 RUN pnpm --filter @hephaestus/workflow install --ignore-scripts --frozen-lockfile
 COPY runtime/src runtime/src

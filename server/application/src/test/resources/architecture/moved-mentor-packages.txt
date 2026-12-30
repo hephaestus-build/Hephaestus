@@ -8,10 +8,6 @@ mentor.adapter.FeedbackExportAdapter
 mentor.adapter.FeedbackThreadStateListener
 mentor.adapter.FeedbackThreadStateRepository
 mentor.adapter.MemberAiReadinessAdapter
-mentor.adapter.MentorAttemptCalls
-mentor.adapter.MentorReviewCalls
-mentor.adapter.MentorReviewRoutes
-mentor.context.WorkspaceContextBuilder
 mentor.context.providers
 mentor.conversation
 mentor.feedback
