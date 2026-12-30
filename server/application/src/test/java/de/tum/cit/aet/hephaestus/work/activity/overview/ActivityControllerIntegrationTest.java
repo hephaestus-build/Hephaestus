@@ -760,6 +760,38 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldPublishOnlyEventsOfTheImportWithCurrentPublicProof() {
+            long published = WorkspaceTestFixtures.sourceId(workspace.getId());
+            var connection =
+                    new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(9399L, null));
+            ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+            long unconfirmed = connections.saveAndFlush(connection).getId();
+            repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, unconfirmed, monitored.getNameWithOwner(), monitored.getNativeId()));
+            var visible = pullRequest(ada, monitored, work -> work);
+            openedOn(published, monitored, visible, ada, DAY);
+            openedOn(unconfirmed, monitored, pullRequest(ada, monitored, work -> work), ada, DAY.minusSeconds(1));
+            openedOn(unconfirmed, monitored, pullRequest(zoe, monitored, work -> work), zoe, DAY.plusSeconds(1));
+
+            var result = page(uri -> uri.queryParam("repo", "source:public:GITHUB:github.com"));
+            assertThat(result.coverage().totalRepositories()).isOne();
+            assertThat(result.people()).singleElement().satisfies(person -> {
+                assertThat(person.login()).isEqualTo(ada.getLogin());
+                assertThat(person.counts().contributions()).isOne();
+                assertThat(person.firstContributionAt()).isEqualTo(DAY);
+                assertThat(person.reference())
+                        .isInstanceOfSatisfying(
+                                ProviderReference.Visible.class,
+                                reference -> assertThat(reference.origin().sourceKey())
+                                        .isEqualTo("public:GITHUB:github.com"));
+            });
+            assertThat(personWork(ada, uri -> uri).content())
+                    .extracting(PublicActivityWorkDTO::id)
+                    .containsExactly("work:" + visible.getId());
+            personRead(zoe, "", uri -> uri).isNotFound().expectBody(Void.class);
+        }
+
+        @Test
         void shouldNarrowThePublicPageToTheNamedRepositoriesAndRefuseAnUnknownOne() {
             var other = repository("activity-org/gadgets", true);
             other.setVisibility(Repository.Visibility.PUBLIC);
@@ -2703,6 +2735,170 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldKeepActivityOnItsExactImportWhenTwoGroupsMonitorTheSameProject() {
+            var provider = ensureGitLabProvider();
+            var reader = on(provider, caller);
+            var other = on(provider, ada);
+            long first = addGitLabSource(provider);
+            var group = new Connection(
+                    workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 73L, null));
+            ConnectionFixtures.reachState(group, ConnectionState.ACTIVE);
+            long second = connections.saveAndFlush(group).getId();
+            var project = repository("group/subgroup/project", false, provider);
+            var sibling = repository("group/sibling", false, provider);
+            for (var connection : List.of(first, second)) {
+                repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        workspace, connection, project.getNameWithOwner(), project.getNativeId()));
+            }
+            repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, second, sibling.getNameWithOwner(), sibling.getNativeId()));
+            restricted.add(project.getId());
+            listed(project, REPORTER, List.of(reader));
+
+            var shared = pullRequest(reader, project, work -> {
+                work.setHtmlUrl(project.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
+                return work;
+            });
+            var imported = new HashMap<Long, String>();
+            for (var connection : List.of(first, second)) {
+                var root = items.importRoot(
+                        new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        connection);
+                var item = items.upsert(new ItemRegistration(
+                        workspace.getId(), ScmItemEvents.PULL_REQUEST, shared.getId(), root.itemId(), null));
+                imported.put(connection, Long.toString(item.itemId()));
+            }
+            var hidden = pullRequest(other, project, work -> work);
+            var visible = pullRequest(reader, sibling, work -> work);
+            jdbc.update(COMPLETE_HISTORY + " AND connection_id=?", workspace.getId(), first);
+            openedOn(first, project, shared, reader, DAY);
+            openedOn(second, project, shared, reader, DAY);
+            openedOn(second, project, hidden, other, DAY.minusSeconds(1));
+            openedOn(second, sibling, visible, reader, DAY.plusSeconds(1));
+
+            var path = project.getNameWithOwner();
+            var firstKey = "source:" + first;
+            var secondKey = "source:" + second;
+            Function<UriBuilder, UriBuilder> all = uri -> uri.queryParam("repo", "source:*");
+            Function<UriBuilder, UriBuilder> selected = uri -> uri.queryParam("repo", secondKey, path);
+            assertThat(repositoryKeys()).filteredOn(path::equals).hasSize(2);
+            get("/people", uri -> uri.queryParam("repo", path)).isNotFound().expectBody(Void.class);
+            get("/people", uri -> uri.queryParam("repo", firstKey, sibling.getNameWithOwner()))
+                    .isNotFound()
+                    .expectBody(Void.class);
+            var detail = Objects.requireNonNull(get("/me", selected)
+                    .isOk()
+                    .expectBody(ActivityPersonDetailDTO.class)
+                    .returnResult()
+                    .getResponseBody());
+            assertThat(detail.counts().contributions()).isEqualTo(1);
+            assertSource(detail.person().reference(), second);
+            assertSource(detail.repositories().getFirst().repository().reference(), second);
+            assertThat(workList("/me/work/list", selected).content())
+                    .extracting(ActivityWorkDTO::itemId)
+                    .containsExactly(imported.get(second));
+            assertThat(members(selected))
+                    .extracting(row -> row.person().id())
+                    .containsExactlyInAnyOrder(reader.getId(), other.getId());
+            assertThat(work(all).content())
+                    .extracting(ActivityWorkDTO::id)
+                    .containsExactly("work:" + visible.getId(), "work:" + shared.getId(), "work:" + hidden.getId());
+            var both = workList("/me/work/list", all);
+            assertThat(both.content())
+                    .flatExtracting(ActivityWorkDTO::occurrences)
+                    .hasSize(2);
+            assertThat(both.coverage()).isEqualTo(new ActivityCoverageDTO(null, 0, 2));
+
+            // The second connection can still read its sibling project. The first still reads the shared one.
+            WorkspaceTestFixtures.inWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    bound -> assertThat(bound.update(
+                                    """
+                                    DELETE FROM resource_reader WHERE workspace_id=? AND reader_native_id=?
+                                      AND repository_to_monitor_id IN (SELECT id FROM repository_to_monitor
+                                          WHERE workspace_id=? AND connection_id=? AND native_id=?)
+                                    """,
+                                    workspace.getId(),
+                                    reader.getNativeId(),
+                                    workspace.getId(),
+                                    second,
+                                    project.getNativeId()))
+                            .isOne());
+            assertThat(repositoryKeys()).filteredOn(path::equals).hasSize(1);
+            get("/people", uri -> uri.queryParam("repo", path)).isNotFound().expectBody(Void.class);
+            for (var endpoint : List.of("/me", "/people", "/work", "/me/work/list")) {
+                get(endpoint, selected).isNotFound().expectBody(Void.class);
+            }
+            for (var suffix : List.of("", "/work", "/work/list")) {
+                get("/people/" + other.getId() + suffix, uri -> uri.queryParam("repo", secondKey))
+                        .isNotFound()
+                        .expectBody(Void.class);
+            }
+            for (var key : List.of(firstKey, secondKey)) {
+                long expected = key.equals(firstKey) ? first : second;
+                var item = key.equals(firstKey) ? shared : visible;
+                Function<UriBuilder, UriBuilder> only = uri -> uri.queryParam("repo", key);
+                var people = Objects.requireNonNull(get("/people", only)
+                        .isOk()
+                        .expectBody(ActivityPeopleDTO.class)
+                        .returnResult()
+                        .getResponseBody());
+                assertThat(people.coverage().totalRepositories()).isOne();
+                assertThat(people.people()).singleElement().satisfies(person -> {
+                    assertSource(person.person().reference(), expected);
+                    assertThat(person.counts().contributions()).isOne();
+                    assertSource(
+                            Objects.requireNonNull(Objects.requireNonNull(person.lastWork())
+                                            .work())
+                                    .reference(),
+                            expected);
+                });
+                assertThat(people.actionSeries().days())
+                        .flatExtracting(ActivityActionBucketDTO::actions)
+                        .containsExactly(new ActivityActionDTO(ActivityKind.PULL_REQUEST_OPENED, 1));
+                var byLogin = work(uri -> only.apply(uri).queryParam("login", reader.getLogin()));
+                assertThat(byLogin.content()).singleElement().satisfies(row -> {
+                    assertThat(row.id()).isEqualTo("work:" + item.getId());
+                    assertSource(Objects.requireNonNull(row.work()).reference(), expected);
+                    assertSource(row.people().getFirst().reference(), expected);
+                    assertThat(row.occurrences()).hasSize(1);
+                });
+                var open = recent("/me/open-work", uri -> uri.queryParam("source", expected), OpenWorkDTO.class);
+                assertThat(open.pullRequests().content()).singleElement().satisfies(row -> {
+                    assertThat(row.id()).isEqualTo(item.getId());
+                    assertSource(row.reference(), expected);
+                });
+            }
+            var page = work(uri -> all.apply(uri).queryParam("size", 1));
+            assertSource(
+                    Objects.requireNonNull(page.content().getFirst().work()).reference(), second);
+            var last = work(uri -> all.apply(uri).queryParam("cursor", Objects.requireNonNull(page.nextCursor())));
+            assertThat(last.content()).singleElement().satisfies(row -> {
+                assertThat(row.id()).isEqualTo("work:" + shared.getId());
+                assertThat(row.itemId()).isEqualTo(imported.get(first));
+                assertSource(Objects.requireNonNull(row.work()).reference(), first);
+                assertThat(row.occurrences()).hasSize(1);
+            });
+            var remaining = workList("/work/list", all);
+            assertThat(remaining.content())
+                    .flatExtracting(ActivityWorkDTO::occurrences)
+                    .hasSize(2);
+            assertThat(remaining.coverage()).isEqualTo(new ActivityCoverageDTO(DAY, 1, 2));
+            listed(project, REPORTER, List.of(reader));
+            assertThat(members(selected))
+                    .extracting(row -> row.person().id())
+                    .containsExactlyInAnyOrder(reader.getId(), other.getId());
+        }
+
+        private static void assertSource(ProviderReference reference, long connection) {
+            assertThat(reference)
+                    .isInstanceOfSatisfying(
+                            ProviderReference.Visible.class,
+                            visible -> assertThat(visible.origin().sourceKey()).isEqualTo(Long.toString(connection)));
+        }
+
+        @Test
         void shouldKeepActionsAndPeopleOnTheSelectedReadableSource() {
             var github = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
             var provider = ensureGitLabProvider();
@@ -3482,6 +3678,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldKeepASourceOnEachMemberReadAndRejectAnotherConnection() {
+        record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
         var source = WorkspaceTestFixtures.sourceId(workspace.getId());
         var selector = "source:" + source;
         get("/me/open-work", uri -> uri.queryParam("source", source))
@@ -3867,7 +4064,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             recordEachKindNotShown(zoe, DAY, monitored);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -186L, DAY);
 
-            var scope = new ActivityScope(workspace.getId(), Set.of(), Set.of(), Set.of(monitored.getId()));
+            var scope = monitoredScope();
             var day = new TimeRange(DAY.minus(Duration.ofDays(1)), DAY.plus(Duration.ofDays(1)));
 
             assertThat(peopleQueries.findActorIds(scope, day)).containsExactly(ada.getId());
@@ -3880,6 +4077,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .returnResult()
                     .getResponseBody());
         }
+    }
+
+    private ActivityScope monitoredScope() {
+        var imports = new HashSet<ActivityScope.Import>();
+        for (var row : repositoryRepository.findMonitoredRepositories(workspace.getId())) {
+            imports.add(new ActivityScope.Import(
+                    row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId()));
+        }
+        return new ActivityScope(workspace.getId(), Set.of(), Set.of(), imports);
     }
 
     /** The start of all time, and the date since which the complete repositories are covered. */
@@ -3979,10 +4185,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         private ActivityScope scope(boolean publicOnly) {
-            var repositories = Set.of(monitored.getId(), other.getId());
-            return publicOnly
-                    ? ActivityScope.published(workspace.getId(), repositories, ActivityScope.WithoutAccount.SHOWN)
-                    : new ActivityScope(workspace.getId(), Set.of(), Set.of(), repositories);
+            var scope = monitoredScope();
+            return publicOnly ? scope.published(ActivityScope.WithoutAccount.SHOWN) : scope;
         }
 
         private void incomplete(Repository repository) {
@@ -6092,6 +6296,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         for (var type : kindsNotShown()) {
             record(actor, type, ActivityTargetType.PULL_REQUEST, -180L, at, repository);
         }
+    }
+
+    private void openedOn(long connection, Repository project, PullRequest work, User actor, Instant at) {
+        jdbc.update(
+                """
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id,ingested_at)
+                VALUES (gen_random_uuid(),?,?,?,'PULL_REQUEST_OPENED',CAST(? AS timestamptz),?,?,'pull_request',?,now())
+                """,
+                workspace.getId(),
+                connection,
+                "opened-" + work.getId(),
+                at.toString(),
+                actor.getId(),
+                project.getId(),
+                work.getId());
     }
 
     private UUID record(User actor, ActivityEventType type, ActivityTargetType target, long targetId, Instant at) {

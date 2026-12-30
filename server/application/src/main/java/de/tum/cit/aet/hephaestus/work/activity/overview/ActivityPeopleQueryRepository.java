@@ -84,12 +84,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R + ")";
-    String REPOSITORY_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm"
-            + " WHERE rtm.workspace_id = :#{#scope.workspaceId()} AND rtm.name_with_owner = r.name_with_owner AND "
-            + MonitoredRepositoryScope.NATIVE_RTM_R + ")";
     String PUBLIC_REPOSITORY_FILTER =
             " AND (:#{#scope.publicOnly()} = false OR (" + PUBLIC_REPOSITORY_CONDITION + ")) ";
-    String PUBLIC_REPOSITORY = " AND " + REPOSITORY_AUTHORITY + PUBLIC_REPOSITORY_FILTER;
     // Inline eligibility so each use can join by identity instead of scanning the whole public cohort.
     String PUBLIC_PEOPLE = "WITH " + HIDDEN_ACTORS + """
         , public_people AS NOT MATERIALIZED (SELECT u.id FROM "user" u WHERE true
@@ -109,10 +105,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String INTERNAL_HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
     String NORMALIZED_HELPED = " THEN pr.author_id END AS helped_id ";
     // A replacement connection can monitor the same repository without owning its previous events.
-    String OWNED_EVENT = " EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor rtm"
+    String EVENT_MONITOR = " EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor rtm"
             + " ON rtm.workspace_id = e.workspace_id AND rtm.connection_id = e.connection_id"
             + " AND rtm.name_with_owner = r.name_with_owner WHERE r.id = e.repository_id AND "
-            + MonitoredRepositoryScope.NATIVE_RTM_R + ") ";
+            + MonitoredRepositoryScope.NATIVE_RTM_R;
+    String OWNED_EVENT = EVENT_MONITOR + ") ";
+    String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR
+            + " AND rtm.id IN (:#{#scope.monitorIds()})) ";
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
@@ -129,8 +128,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND u.id IN (SELECT id FROM public_people)
               AND""" + PUBLISHED;
     String COUNTED_EVENTS = """
-              AND e.repository_id IN (:#{#scope.repositoryIds()})
-              AND""" + OWNED_EVENT + """
+              AND""" + READABLE_EVENT + """
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
                   AND EXISTS (SELECT 1 FROM team_repository_permission p
@@ -390,34 +388,23 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url,
             u.type = 'BOT' AS bot, a.user_id IS NOT NULL AS classified
         FROM "user" u
-        LEFT JOIN member_view wm ON wm.workspace_id = :workspace AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
-        LEFT JOIN activity_automation a ON a.workspace_id = :workspace AND a.user_id = u.id
+        LEFT JOIN member_view wm ON wm.workspace_id = :#{#scope.workspaceId()} AND wm.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
+        LEFT JOIN activity_automation a ON a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = u.id
         WHERE u.id = :person AND u.type IN ('USER', 'BOT') AND (:own = true OR (NOT coalesce(wm.hidden, false)
           AND NOT EXISTS (SELECT 1 FROM member_view h
-              WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
+              WHERE h.workspace_id = :#{#scope.workspaceId()} AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.is_current) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-              WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
+              WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND r.provider_id = u.provider_id
                   AND""" + SHOWN + """
-                  AND e.repository_id IN (:repositoryIds) AND EXISTS (
-                  SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspace
-                      AND m.connection_id = e.connection_id AND m.name_with_owner = r.name_with_owner AND
-        """ + MONITOR_AUTHORITY + ")))", nativeQuery = true)
+                  AND""" + READABLE_EVENT + "))", nativeQuery = true)
     Optional<ContributorRow> findContributor(
-            @Param("workspace") long workspace,
-            @Param("person") long userId,
-            @Param("own") boolean own,
-            @Param("repositoryIds") Collection<Long> repositoryIds);
+            @Param("scope") ActivityScope scope, @Param("person") long userId, @Param("own") boolean own);
 
-    /**
-     * The person, if they are the reader or they acted in one of {@code repositoryIds}, the repositories the reader may
-     * see. Activity in any other repository, or of a kind that Activity does not show, does not reveal that the person
-     * exists.
-     */
-    default Contributor contributor(
-            ScmReferences.Page page, long workspace, long userId, boolean own, Collection<Long> repositoryIds) {
-        // PostgreSQL rejects an empty IN list. No repository has id -1.
-        var ids = repositoryIds.isEmpty() ? List.of(-1L) : repositoryIds;
-        var row = findContributor(workspace, userId, own, ids)
+    /** Membership admits the reader's own empty page. Other people need a shown act on a selected import. */
+    default Contributor contributor(ScmReferences.Page page, ActivityScope scope, long userId, boolean own) {
+        var row = findContributor(scope, userId, own)
+                .filter(person -> scope.imports().isEmpty()
+                        || person.getProviderId() == scope.source().providerId())
                 .orElseThrow(() -> new EntityNotFoundException("Contributor", userId));
         return new Contributor(row.person(page), row.kind());
     }
@@ -428,8 +415,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         FROM "user" u WHERE u.id IN (SELECT id FROM public_people) AND lower(u.login) = lower(:login)
           AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
             WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
-              AND r.provider_id = u.provider_id AND e.repository_id IN (:#{#scope.repositoryIds()})
-              AND""" + PUBLISHED + " AND " + OWNED_EVENT + PUBLIC_REPOSITORY_FILTER + """
+              AND r.provider_id = u.provider_id
+              AND""" + PUBLISHED + " AND " + READABLE_EVENT + PUBLIC_REPOSITORY_FILTER + """
           ) ORDER BY u.id LIMIT 2
         """,
             nativeQuery = true)
@@ -445,41 +432,29 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     @Query(
             value = """
-                    SELECT DISTINCT r.id, r.provider_id, r.name_with_owner AS key, r.name FROM repository_to_monitor m
-                    JOIN repository r ON r.name_with_owner = m.name_with_owner
-                    WHERE m.workspace_id = :workspace AND
+                    WITH imports AS (
+                        SELECT m.id AS monitor_id, m.connection_id, r.id, r.provider_id, r.name_with_owner AS key,
+                            o.id AS organization_id, count(*) OVER (PARTITION BY r.name_with_owner) AS path_count
+                        FROM repository_to_monitor m
+                        JOIN repository r ON r.name_with_owner = m.name_with_owner
+                        LEFT JOIN workspace_organization link ON link.workspace_id = m.workspace_id AND link.connection_id = m.connection_id
+                        LEFT JOIN organization o ON o.id = link.organization_id AND o.provider_id = r.provider_id
+                        WHERE m.workspace_id = :workspace AND
                     """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
                     + PUBLIC_REPOSITORY_CONDITION + " AND " + PUBLIC_MONITOR + """
-                    )) AND (EXISTS (
-                        SELECT 1 FROM organization o WHERE o.id = :organizationId AND o.provider_id = r.provider_id) OR EXISTS (
-                        SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id
-                            AND e.connection_id = m.connection_id AND""" + SHOWN + """
-                    ))
-                    ORDER BY r.name_with_owner
+                        ))
+                    )
+                    SELECT i.* FROM imports i WHERE i.organization_id IS NOT NULL OR EXISTS (
+                        SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = i.id
+                            AND e.connection_id = i.connection_id AND""" + SHOWN + """
+                    )
+                    ORDER BY i.key, i.connection_id
                     """,
             nativeQuery = true)
     List<RepositoryRow> findRepositories(
             @Param("workspace") long workspace,
-            @Param("organizationId") @Nullable Long organizationId,
             @Param("publicOnly") boolean publicOnly,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
-
-    default List<ActivityRepositoryDTO> repositories(
-            ScmReferences.Page page, long workspace, @Nullable Long organizationId) {
-        return dtos(page, findRepositories(workspace, organizationId, false, 0));
-    }
-
-    default List<ActivityRepositoryDTO> publicRepositories(
-            ScmReferences.Page page, long workspace, @Nullable Long organizationId, double visibilityMaxAgeSeconds) {
-        return dtos(page, findRepositories(workspace, organizationId, true, visibilityMaxAgeSeconds));
-    }
-
-    private static List<ActivityRepositoryDTO> dtos(ScmReferences.Page page, List<RepositoryRow> rows) {
-        return rows.stream()
-                .map(row -> new ActivityRepositoryDTO(
-                        row.getId(), row.getKey(), page.repository(row.getProviderId(), row.getId(), row.getKey())))
-                .toList();
-    }
 
     @Query(value = """
         WITH RECURSIVE hidden AS (
@@ -487,7 +462,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             UNION
             SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
         )
-        SELECT t.id, t.provider_id, t.slug AS key, t.name, t.parent_id FROM team t
+        SELECT t.id, t.provider_id, t.slug AS key, t.name, t.parent_id, link.connection_id FROM team t
+        JOIN workspace_organization link ON link.workspace_id = :workspace AND link.organization_id = t.organization_id
+            AND link.connection_id IS NOT NULL
         WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name, t.slug
         """, nativeQuery = true)
@@ -500,58 +477,52 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 .map(row -> new ActivityTeamDTO(
                         row.getId(),
                         row.getKey(),
-                        page.team(row.getProviderId(), row.getId(), row.getName(), row.getKey()),
+                        page.onConnection(row.getConnectionId())
+                                .team(row.getProviderId(), row.getId(), row.getName(), row.getKey()),
                         row.getParentId()))
                 .toList();
     }
 
+    String MONITORS = """
+        WITH monitors AS (
+            SELECT r.id AS repository_id, rtm.connection_id,
+                (rtm.issue_backfill_high_water_mark IS NOT NULL
+                AND rtm.pull_request_backfill_high_water_mark IS NOT NULL
+                AND (rtm.issue_backfill_high_water_mark = 0 OR rtm.issue_backfill_checkpoint <= 0)
+                AND (rtm.pull_request_backfill_high_water_mark = 0 OR rtm.pull_request_backfill_checkpoint <= 0)) AS complete
+            FROM repository_to_monitor rtm JOIN repository r ON r.name_with_owner = rtm.name_with_owner
+            WHERE rtm.workspace_id = :#{#scope.workspaceId()} AND rtm.id IN (:#{#scope.monitorIds()})
+                AND r.id IN (:#{#scope.repositoryIds()}) AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + PUBLIC_REPOSITORY_FILTER + ") ";
+
     /**
-     * The first event of a kind that the scope shows, in the repositories {@code r} that the end of the query selects.
-     * One search of {@code idx_activity_event_repository_first} for each repository and kind: one ordered read over all
-     * of them walks the events of the workspace until one matches, or sorts all events of the repositories.
-     *
-     * <p>A public scope reads every public event, whoever is shown, so a person's choice to hide does not move the date.
+     * One search of {@code idx_activity_event_repository_first} for each import and kind. A public scope
+     * reads every public event, whoever is shown, so a person's choice to hide does not move the date.
      */
     String FIRST_EVENT = """
-            SELECT min(first.occurred_at) FROM repository r
+            SELECT min(first.occurred_at) FROM monitors m
             CROSS JOIN unnest(CAST(:#{#scope.storedEventTypes()} AS text[])) AS kind(event_type)
             CROSS JOIN LATERAL (
                 SELECT e.occurred_at FROM activity_event e
-                WHERE e.repository_id = r.id AND e.workspace_id = :#{#scope.workspaceId()}
-                    AND e.event_type = kind.event_type AND e.actor_id IS NOT NULL
-                    AND""" + OWNED_EVENT + """
+                WHERE e.repository_id = m.repository_id AND e.workspace_id = :#{#scope.workspaceId()}
+                    AND e.connection_id = m.connection_id AND e.event_type = kind.event_type AND e.actor_id IS NOT NULL
                 ORDER BY e.occurred_at LIMIT 1
             ) first
-            WHERE r.id IN (:#{#scope.repositoryIds()})
         """;
 
-    @Query(value = FIRST_EVENT + PUBLIC_REPOSITORY, nativeQuery = true)
+    @Query(value = MONITORS + FIRST_EVENT, nativeQuery = true)
     @Nullable
     Instant findEarliest(@Param("scope") ActivityScope scope);
 
-    @Query(
-            value = """
-            WITH monitors AS (
-                SELECT m.*, (issue_backfill_high_water_mark IS NOT NULL
-                    AND pull_request_backfill_high_water_mark IS NOT NULL
-                    AND (issue_backfill_high_water_mark = 0 OR issue_backfill_checkpoint <= 0)
-                    AND (pull_request_backfill_high_water_mark = 0 OR pull_request_backfill_checkpoint <= 0)) AS complete
-                FROM repository_to_monitor m WHERE workspace_id = :#{#scope.workspaceId()}
-                    AND EXISTS (SELECT 1 FROM repository r WHERE r.name_with_owner = m.name_with_owner
-                        AND r.id IN (:#{#scope.repositoryIds()})
-        """ + " AND " + MONITOR_AUTHORITY + PUBLIC_REPOSITORY_FILTER + """
-                    )
-            )
-            SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete, (
+    @Query(value = MONITORS + """
+        , repositories AS (
+            SELECT repository_id, bool_and(complete IS TRUE) AS complete FROM monitors GROUP BY repository_id
+        )
+        SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete, (
         """ + FIRST_EVENT + """
-                AND EXISTS (SELECT 1 FROM monitors m WHERE m.complete AND m.name_with_owner = r.name_with_owner
-                AND
-        """
-                    + MONITOR_AUTHORITY + """
-                )
-            ) AS since FROM monitors
-        """,
-            nativeQuery = true)
+            WHERE m.repository_id IN (SELECT repository_id FROM repositories WHERE complete)
+        ) AS since FROM repositories
+        """, nativeQuery = true)
     CoverageRow findCoverage(@Param("scope") ActivityScope scope);
 
     default ActivityCoverageDTO coverage(ActivityScope scope) {
@@ -569,8 +540,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             AND (:#{#scope.teamIds().isEmpty()} = true OR EXISTS (SELECT 1 FROM team_membership tm
                 WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()})))
             AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + " AND " + OWNED_EVENT + """
-                    AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
+                WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + " AND " + READABLE_EVENT + """
+                    AND r.provider_id = u.provider_id
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
         """,
             nativeQuery = true)
@@ -617,6 +588,25 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     boolean canClassify(@Param("workspace") long workspace, @Param("person") long userId);
 
     interface RepositoryRow {
+        long getMonitorId();
+
+        long getConnectionId();
+
+        long getProviderId();
+
+        long getId();
+
+        String getKey();
+
+        @Nullable
+        Long getOrganizationId();
+
+        long getPathCount();
+    }
+
+    interface TeamRow {
+        long getConnectionId();
+
         long getProviderId();
 
         long getId();
@@ -624,9 +614,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         String getKey();
 
         String getName();
-    }
 
-    interface TeamRow extends RepositoryRow {
         @Nullable
         Long getParentId();
     }

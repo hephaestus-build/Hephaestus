@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
@@ -36,19 +35,14 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettin
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -61,11 +55,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
+    private final ActivityScopeResolver scopes;
     private final ScmReferences references;
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
     private final PublicActivityWorkQueryRepository publicWork;
-    private final WorkspaceQueries workspaces;
     private final RepositoryReadAccess access;
     private final WorkspaceTeamSettingsService teamSettings;
     private final WorkspaceAccessService workspaceAccess;
@@ -74,60 +68,67 @@ public class ActivityPeopleService {
     public ActivityPeopleDTO people(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
         var source = references.page(workspace);
-        var facets = memberFacets(workspace, source);
-        var scope = select(workspace, team, repositoryKeys, facets.teams(), facets.repositories());
-        return aggregate(source, scope, params, facets.teams(), facets.repositories());
+        var filters = memberFilters(workspace, source);
+        var scope = filters.select(team, repositoryKeys);
+        var facets = filters.facets();
+        return aggregate(scope.page(source), scope, params, facets.teams(), facets.repositories());
     }
 
-    private ActivityFacetsDTO memberFacets(long workspace, ScmReferences.Page source) {
-        var organizationId = workspaces.organizationId(workspace);
-        var teams = organizationId
-                .map(id -> queries.teams(
-                        source,
-                        workspace,
-                        id,
-                        teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin())))
-                .orElseGet(List::of);
-        return new ActivityFacetsDTO(repositories(workspace, organizationId.orElse(null), source), teams);
-    }
-
-    private List<ActivityRepositoryDTO> publicRepositories(long workspace, ScmReferences.Page source) {
-        // The public selector must match the published reference, never an internal connection ID.
-        return queries
-                .publicRepositories(
-                        source,
-                        workspace,
-                        workspaces.organizationId(workspace).orElse(null),
-                        visibility.maxAgeSeconds())
-                .stream()
-                .map(repo -> new ActivityRepositoryDTO(
-                        repo.id(),
-                        repo.key(),
-                        new PublicActivityRepositoryDTO(repo.key(), repo.reference()).reference()))
+    private ActivityFilters memberFilters(long workspace, ScmReferences.Page source) {
+        var grants = SecurityUtils.getCurrentAccountId()
+                .map(account -> access.confirmedByConnection(workspace, account))
+                .orElseGet(Map::of);
+        var rows = queries.findRepositories(workspace, false, 0).stream()
+                .filter(row ->
+                        grants.getOrDefault(row.getConnectionId(), Set.of()).contains(row.getId()))
                 .toList();
-    }
-
-    /** The monitored repositories that member Activity reads: those that the reader may read on the provider. */
-    private List<ActivityRepositoryDTO> repositories(
-            long workspace, @Nullable Long organizationId, ScmReferences.Page source) {
-        var monitored = queries.repositories(source, workspace, organizationId);
-        var reader = SecurityUtils.getCurrentAccountId().map(List::of).orElseGet(List::of);
-        var readable = access.confirmedForAll(
-                workspace, monitored.stream().map(ActivityRepositoryDTO::id).toList(), () -> reader);
-        return monitored.stream()
-                .filter(repository -> readable.contains(repository.id()))
+        var teams = rows.stream()
+                .map(ActivityPeopleQueryRepository.RepositoryRow::getOrganizationId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .flatMap(id -> queries
+                        .teams(
+                                source,
+                                workspace,
+                                id,
+                                teamSettings.getExcludedTeamIds(workspace, id, !workspaceAccess.isAdmin()))
+                        .stream())
                 .toList();
+        return new ActivityFilters(workspace, repositories(source, rows, false), teams);
     }
 
-    /** The repositories among {@code repositoryIds} that one account may read on the provider. */
-    Set<Long> readableBy(long workspace, Collection<Long> repositoryIds, long accountId) {
-        return access.confirmedForAll(workspace, repositoryIds, () -> List.of(accountId));
+    private ActivityFilters publicFilters(long workspace, ScmReferences.Page source) {
+        var rows = queries.findRepositories(workspace, true, visibility.maxAgeSeconds());
+        return new ActivityFilters(workspace, repositories(source, rows, true), List.of());
+    }
+
+    private static List<ActivityFilters.Repository> repositories(
+            ScmReferences.Page page, List<ActivityPeopleQueryRepository.RepositoryRow> rows, boolean published) {
+        var result = new ArrayList<ActivityFilters.Repository>();
+        for (var row : rows) {
+            var reference =
+                    page.onConnection(row.getConnectionId()).repository(row.getProviderId(), row.getId(), row.getKey());
+            // Only the published key may select a public source.
+            if (published) reference = new PublicActivityRepositoryDTO(row.getKey(), reference).reference();
+            if (!(reference instanceof ProviderReference.Visible visible)) continue;
+            result.add(new ActivityFilters.Repository(
+                    new ActivityScope.Import(
+                            row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId()),
+                    "source:" + visible.origin().sourceKey(),
+                    row.getPathCount() > 1,
+                    new ActivityRepositoryDTO(row.getId(), row.getKey(), visible)));
+        }
+        return List.copyOf(result);
+    }
+
+    ActivityFilters filters(long workspace) {
+        return memberFilters(workspace, references.page(workspace));
     }
 
     /** What {@link #people} lists to narrow by, without counting anyone. No period or scope changes it. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityFacetsDTO facets(long workspace) {
-        return memberFacets(workspace, references.page(workspace));
+        return filters(workspace).facets();
     }
 
     /**
@@ -140,12 +141,11 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var source = references.page(workspace);
-        var repositories = publicRepositories(workspace, source);
-        var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
-        var scope = ActivityScope.published(
-                workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
-        return aggregate(source, scope, params, List.of(), repositories);
+        var pageSources = references.page(workspace);
+        var filters = publicFilters(workspace, pageSources);
+        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
+        var source = scope.page(pageSources);
+        return aggregate(source, scope, params, List.of(), filters.facets().repositories());
     }
 
     private static ActivityScope.WithoutAccount withoutAccount(boolean shown) {
@@ -229,14 +229,32 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             @Nullable String team,
             Set<String> repositoryKeys) {
+        var page = references.page(workspace);
+        var filters = memberFilters(workspace, page);
+        var scope = filters.select(team, repositoryKeys);
+        return person(page, filters, scope, params, userId);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ActivityPersonDetailDTO ownActivity(
+            long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
+        var page = references.page(workspace);
+        var filters = memberFilters(workspace, page);
+        var scope = filters.select(team, repositoryKeys);
+        return person(page, filters, scope, params, scopes.ownActor(scope));
+    }
+
+    private ActivityPersonDetailDTO person(
+            ScmReferences.Page page,
+            ActivityFilters filters,
+            ActivityScope scope,
+            ActivityPeopleRangeParams params,
+            long userId) {
         boolean own = CurrentScmIdentityHolder.getAccountActorIds().contains(userId);
-        var source = references.page(workspace);
-        var facets = memberFacets(workspace, source);
-        var repositories = facets.repositories();
-        var scope = select(workspace, team, repositoryKeys, facets.teams(), repositories);
-        var contributor = queries.contributor(source, workspace, userId, own, List.copyOf(scope.repositoryIds()));
+        var source = scope.page(page);
+        var contributor = queries.contributor(source, scope, userId, own);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
-        return detail(source, scope, range, userId, own, contributor, repositories);
+        return detail(source, scope, range, userId, own, contributor, filters);
     }
 
     private ActivityActionSeriesDTO actionSeries(ActivityScope scope, TimeRange range, long person, boolean own) {
@@ -267,7 +285,7 @@ public class ActivityPeopleService {
             long userId,
             boolean own,
             ActivityPeopleQueryRepository.Contributor contributor,
-            List<ActivityRepositoryDTO> repositories) {
+            ActivityFilters filters) {
         var rows = queries.people(source, scope, range, userId, own);
         var total = rows.stream()
                 .filter(ActivityPeopleQueryRepository.PersonCount::total)
@@ -288,7 +306,9 @@ public class ActivityPeopleService {
         var byRepository = rows.stream()
                 .filter(row -> row.repository() != null)
                 .map(row -> new ActivityRepositoryCountsDTO(
-                        repositories.stream()
+                        filters.repositories().stream()
+                                .filter(repo -> scope.imports().contains(repo.grant()))
+                                .map(ActivityFilters.Repository::facet)
                                 .filter(repo -> repo.id() == Objects.requireNonNull(row.repository()))
                                 .findFirst()
                                 .orElseThrow(),
@@ -315,15 +335,14 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var source = references.page(workspace);
-        var repositories = publicRepositories(workspace, source);
-        var selected = select(workspace, null, repositoryKeys, List.of(), repositories);
-        var scope = ActivityScope.published(
-                workspace, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
+        var pageSources = references.page(workspace);
+        var filters = publicFilters(workspace, pageSources);
+        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
+        var source = scope.page(pageSources);
         var contributor = publicContributor(source, scope, login);
         var range = params.resolve(clock, () -> queries.findEarliest(scope));
         return PublicActivityPersonDetailDTO.from(
-                detail(source, scope, range, contributor.person().id(), false, contributor, repositories));
+                detail(source, scope, range, contributor.person().id(), false, contributor, filters));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 10)
@@ -334,11 +353,10 @@ public class ActivityPeopleService {
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page,
             boolean contributorsWithoutAccount) {
-        var source = references.page(workspaceId);
-        var repositories = publicRepositories(workspaceId, source);
-        var selected = select(workspaceId, null, repositoryKeys, List.of(), repositories);
-        var scope = ActivityScope.published(
-                workspaceId, selected.repositoryIds(), withoutAccount(contributorsWithoutAccount));
+        var pageSources = references.page(workspaceId);
+        var filters = publicFilters(workspaceId, pageSources);
+        var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
+        var source = scope.page(pageSources);
         var contributor = publicContributor(source, scope, login);
         var kinds = page.kinds() == null || page.kinds().isEmpty()
                 ? PublicActivityPersonDetailDTO.SUPPORTED_KINDS
@@ -409,106 +427,5 @@ public class ActivityPeopleService {
         }
         var person = matches.getFirst();
         return new ActivityPeopleQueryRepository.Contributor(person.person(source), person.kind());
-    }
-
-    /** A source selector chooses among the caller's verified actors, never an id from the address. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public long ownActor(long workspace, Set<String> repositoryKeys) {
-        var selectors =
-                repositoryKeys.stream().filter(key -> key.startsWith("source:")).toList();
-        if (selectors.isEmpty()) {
-            return CurrentScmIdentityHolder.getUserId()
-                    .orElseThrow(() -> new EntityNotFoundException("SCM identity", "current account"));
-        }
-        if (selectors.size() != 1) throw new EntityNotFoundException("SCM identity", "current account");
-        var page = references.page(workspace);
-        var matches = CurrentScmIdentityHolder.getAccountActorIds().stream()
-                .flatMap(actor -> queries.findContributor(workspace, actor, true, List.of(-1L)).stream())
-                .filter(row -> matchesSource(row.person(page).reference(), selectors.getFirst()))
-                .toList();
-        if (matches.size() != 1) throw new EntityNotFoundException("SCM identity", "current account");
-        return matches.getFirst().getId();
-    }
-
-    private static boolean matchesSource(ProviderReference reference, String selector) {
-        return reference instanceof ProviderReference.Visible visible
-                && selector.equals("source:" + visible.origin().sourceKey());
-    }
-
-    ActivityScope select(
-            long workspace,
-            @Nullable String team,
-            Set<String> repositoryKeys,
-            List<ActivityTeamDTO> teams,
-            List<ActivityRepositoryDTO> repositories) {
-        // A provider path cannot contain a colon. Resolve a source selector only against this
-        // reader's facets, before matching paths that can be identical on different servers.
-        var paths = new HashSet<>(repositoryKeys);
-        var sources = paths.stream().filter(key -> key.startsWith("source:")).toList();
-        if (sources.size() > 1) throw new EntityNotFoundException("Repository", String.join(",", sources));
-        if (sources.isEmpty()) {
-            var origins = repositories.stream()
-                    .filter(repo -> paths.isEmpty() || paths.contains(repo.key()))
-                    .map(ActivityRepositoryDTO::reference)
-                    .filter(ProviderReference.Visible.class::isInstance)
-                    .map(ProviderReference.Visible.class::cast)
-                    .map(repo -> "source:" + repo.origin().sourceKey())
-                    .distinct()
-                    .sorted()
-                    .toList();
-            if (origins.size() > 1) {
-                if (!paths.isEmpty() || team != null) {
-                    throw new EntityNotFoundException("Repository", String.join(",", paths));
-                }
-                sources = List.of(origins.getFirst());
-            }
-        }
-        if (!sources.isEmpty()) {
-            String selector = sources.getFirst();
-            paths.remove(selector);
-            repositories = repositories.stream()
-                    .filter(repo -> matchesSource(repo.reference(), selector))
-                    .toList();
-            if (repositories.isEmpty()) throw new EntityNotFoundException("Repository", selector);
-            teams = teams.stream()
-                    .filter(candidate -> matchesSource(candidate.reference(), selector))
-                    .toList();
-        }
-        Long teamId = null;
-        if (team != null) {
-            var matches = teams.stream()
-                    .filter(candidate -> candidate.key().equals(team))
-                    .toList();
-            if (matches.size() != 1) throw new EntityNotFoundException("Team", team);
-            teamId = matches.getFirst().id();
-        }
-        var matches = repositories.stream()
-                .filter(repo -> paths.isEmpty() || paths.contains(repo.key()))
-                .toList();
-        if (!paths.isEmpty()
-                && (matches.size() != paths.size()
-                        || matches.stream()
-                                        .map(ActivityRepositoryDTO::key)
-                                        .distinct()
-                                        .count()
-                                != paths.size())) {
-            throw new EntityNotFoundException("Repository", String.join(",", paths));
-        }
-        var selected = matches.stream().map(ActivityRepositoryDTO::id).collect(Collectors.toSet());
-
-        Set<Long> teamIds = new HashSet<>();
-        if (teamId != null) {
-            var pending = new ArrayDeque<Long>(List.of(teamId));
-            while (!pending.isEmpty()) {
-                Long next = pending.pop();
-                if (teamIds.add(next)) {
-                    teams.stream()
-                            .filter(candidate -> next.equals(candidate.parentId()))
-                            .map(ActivityTeamDTO::id)
-                            .forEach(pending::add);
-                }
-            }
-        }
-        return new ActivityScope(workspace, Set.of(), Set.copyOf(teamIds), selected);
     }
 }

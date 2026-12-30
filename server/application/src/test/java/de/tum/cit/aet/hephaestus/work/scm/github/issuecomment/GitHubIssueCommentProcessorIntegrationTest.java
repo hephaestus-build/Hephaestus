@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -135,6 +137,12 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActivityQueryRepository activityQueries;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
 
     private Repository testRepository;
     private Workspace testWorkspace;
@@ -380,15 +388,32 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     77,
                     githubProvider.getId(),
                     "commenter"));
+            WorkspaceTestFixtures.connectGitHubApp(connections, testWorkspace, 9402L);
+            var monitor = monitors.saveAndFlush(
+                    WorkspaceTestFixtures.repositoryMonitor(testWorkspace, TEST_REPO_FULL_NAME, TEST_REPO_ID));
             UUID eventId = UUID.randomUUID();
-            jdbc.update("""
-                INSERT INTO activity_event(id,workspace_id,event_key,event_type,occurred_at,actor_id,
-                    repository_id,target_type,target_id,ingested_at)
-                VALUES (?,?,'stored-comment','COMMENT_CREATED','2025-01-01 10:00:00Z',?,?,'issue_comment',?,now())
-                """, eventId, testWorkspace.getId(), actorId, testRepository.getId(), comment.getId());
+            jdbc.update(
+                    """
+                    INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,actor_id,
+                        repository_id,target_type,target_id,ingested_at)
+                    VALUES (?,?,?,'stored-comment','COMMENT_CREATED','2025-01-01 10:00:00Z',?,?,'issue_comment',?,now())
+                    """,
+                    eventId,
+                    testWorkspace.getId(),
+                    monitor.getConnectionId(),
+                    actorId,
+                    testRepository.getId(),
+                    comment.getId());
             var before = jdbc.queryForMap("SELECT * FROM activity_event WHERE id=?", eventId);
-            var scope =
-                    new ActivityScope(testWorkspace.getId(), Set.of(actorId), Set.of(), Set.of(testRepository.getId()));
+            var scope = new ActivityScope(
+                    testWorkspace.getId(),
+                    Set.of(actorId),
+                    Set.of(),
+                    Set.of(new ActivityScope.Import(
+                            monitor.getId(),
+                            monitor.getConnectionId(),
+                            monitor.getProviderId(),
+                            testRepository.getId())));
             var range = new TimeRange(Instant.parse("2024-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z"));
             var cursor = new ActivityWorkCursor(range.to(), range.to(), "");
             assertThat(activityQueries.findWork(

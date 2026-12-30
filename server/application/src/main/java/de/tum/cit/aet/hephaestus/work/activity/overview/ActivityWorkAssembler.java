@@ -70,13 +70,15 @@ class ActivityWorkAssembler {
 
         var items = new HashMap<String, WorkItemDTO>();
         var origins = new HashMap<Long, ProviderReference>();
-        workById.forEach((id, work) -> {
-            var item = available(scope, page, work);
+        for (var group : groups) {
+            if (!group.getId().startsWith(WORK)) continue;
+            var id = workId(group.getId());
+            var item = available(group, page.onConnection(group.getConnectionId()), workById.get(id));
             if (item != null) {
-                items.put(WORK + id, item);
+                items.put(group.getId(), item);
                 origins.put(id, item.reference());
             }
-        });
+        }
         var reader = SecurityUtils.getCurrentAccountId();
         var resolved = reader.filter(ignored -> !origins.isEmpty())
                 .map(id -> linkedWork.resolve(scope.workspaceId(), id, origins))
@@ -91,6 +93,7 @@ class ActivityWorkAssembler {
                 .orElseGet(Map::of);
         return groups.stream()
                 .map(group -> {
+                    var source = page.onConnection(group.getConnectionId());
                     var item = items.get(group.getId());
                     var link = item == null ? null : resolved.get(item.id());
                     return new ActivityWorkDTO(
@@ -105,7 +108,7 @@ class ActivityWorkAssembler {
                                     .map(userById::get)
                                     .filter(Objects::nonNull)
                                     .sorted(ActivityScopeResolver.BY_NAME)
-                                    .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, page)))
+                                    .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, source)))
                                     .toList(),
                             recent.getOrDefault(group.getId(), List.of()).stream()
                                     .filter(event -> userById.containsKey(event.getActorId()))
@@ -122,11 +125,11 @@ class ActivityWorkAssembler {
                 .toList();
     }
 
-    private static @Nullable WorkItemDTO available(ActivityScope scope, ScmReferences.Page page, @Nullable Issue work) {
+    private static @Nullable WorkItemDTO available(WorkGroup group, ScmReferences.Page page, @Nullable Issue work) {
         if (work == null
                 || work.getDeletedAt() != null
                 || work.getRepository() == null
-                || !scope.repositoryIds().contains(work.getRepository().getId())) return null;
+                || work.getRepository().getId() != group.getRepositoryId()) return null;
         return WorkItemDTO.from(work, page, null, null);
     }
 

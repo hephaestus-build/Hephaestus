@@ -28,6 +28,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 SELECT 1 FROM RepositoryToMonitor m, Repository r
                 WHERE r.id = e.repositoryId AND EXISTS (SELECT 1 FROM User u WHERE u.id = e.actorId AND u.providerId = r.providerId)
                   AND m.workspaceId = e.workspaceId AND m.connectionId = e.connectionId
+                  AND m.id IN :#{#scope.monitorIds()}
                   AND m.nameWithOwner = r.nameWithOwner
                   AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
             )
@@ -95,7 +96,8 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String GROUPED = "SELECT CASE WHEN (" + WORK_ID + ") IS NULL THEN concat('event:', cast(e.id AS String))"
             + " ELSE concat('work:', cast((" + WORK_ID + ") AS String)) END AS id,"
             + """
-                e.id AS eventId, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId
+                e.id AS eventId, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId,
+                e.connectionId AS connectionId, e.repositoryId AS repositoryId, e.eventKey AS eventKey
             FROM ActivityEvent e
             LEFT JOIN PullRequestReview review ON e.targetType = 'review' AND review.id = e.targetId
             LEFT JOIN Issue reviewedWork ON reviewedWork.id = review.pullRequest.id
@@ -113,6 +115,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
      * type in {@link ActivityKind}.
      */
     String WORK_PAGE = "SELECT grouped.id AS id, MAX(grouped.occurredAt) AS lastOccurredAt,"
+            + " grouped.connectionId AS connectionId, grouped.repositoryId AS repositoryId,"
             + " COUNT(*) FILTER (WHERE grouped.eventType = " + EVENT + "PULL_REQUEST_OPENED) AS pullRequestsOpened,"
             + " COUNT(*) FILTER (WHERE grouped.eventType = " + EVENT + "PULL_REQUEST_MERGED) AS pullRequestsMerged,"
             + " COUNT(*) FILTER (WHERE grouped.eventType = " + EVENT + "PULL_REQUEST_CLOSED) AS pullRequestsClosed,"
@@ -127,11 +130,27 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             + " FROM grouped grouped JOIN page page ON page.id = grouped.id ";
 
     String PAGE_END = """
-            GROUP BY grouped.id
+            GROUP BY grouped.id, grouped.connectionId, grouped.repositoryId
             ORDER BY MAX(grouped.occurredAt) DESC, grouped.id DESC
             """;
 
-    String CANDIDATES = "WITH grouped AS MATERIALIZED (" + GROUPED;
+    // A mirror can belong to two readable imports. Use the import with the latest matching event
+    // for the whole item, including its cursor, people, counts and recent occurrences.
+    String CANDIDATES = "WITH candidates AS (" + GROUPED;
+    String SELECT_IMPORT = """
+            ), preferred AS (
+                SELECT c.id AS id, c.eventId AS eventId, c.occurredAt AS occurredAt, c.eventType AS eventType,
+                    c.actorId AS actorId, c.connectionId AS connectionId, c.repositoryId AS repositoryId,
+                    first_value(c.connectionId) over (
+                        partition by case when c.id like 'event:%' then concat('event:', cast(c.repositoryId as String), ':', c.eventKey)
+                            else c.id end
+                        order by c.occurredAt desc, c.connectionId) AS chosen
+                FROM candidates c
+            ), grouped AS MATERIALIZED (
+                SELECT p.id AS id, p.eventId AS eventId, p.occurredAt AS occurredAt, p.eventType AS eventType,
+                    p.actorId AS actorId, p.connectionId AS connectionId, p.repositoryId AS repositoryId
+                FROM preferred p WHERE p.connectionId = p.chosen
+            """;
     String SELECT_PAGE = """
             ), page AS (
                 SELECT grouped.id AS id, MAX(grouped.occurredAt) AS lastOccurredAt FROM grouped grouped
@@ -143,7 +162,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             )
             """;
 
-    @Query(CANDIDATES + COUNTED + SELECT_PAGE + WORK_PAGE + PAGE_END)
+    @Query(CANDIDATES + COUNTED + SELECT_IMPORT + SELECT_PAGE + WORK_PAGE + PAGE_END)
     List<WorkGroup> findWork(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
@@ -151,7 +170,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             @Param("after") ActivityWorkCursor after,
             @Param("limit") Limit limit);
 
-    @Query(CANDIDATES + COUNTED + IN_TEAMS + SELECT_PAGE + WORK_PAGE + PAGE_END)
+    @Query(CANDIDATES + COUNTED + IN_TEAMS + SELECT_IMPORT + SELECT_PAGE + WORK_PAGE + PAGE_END)
     List<WorkGroup> findWorkInTeams(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
@@ -171,14 +190,14 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             ORDER BY r.groupKey, r.positionInGroup
             """;
 
-    @Query(CANDIDATES + COUNTED + RECENT)
+    @Query(CANDIDATES + COUNTED + SELECT_IMPORT + RECENT)
     List<Occurrence> recent(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("groupKeys") Collection<String> groupKeys);
 
-    @Query(CANDIDATES + COUNTED + IN_TEAMS + RECENT)
+    @Query(CANDIDATES + COUNTED + IN_TEAMS + SELECT_IMPORT + RECENT)
     List<Occurrence> recentInTeams(
             @Param("scope") ActivityScope scope,
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
@@ -197,6 +216,10 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
 
     interface WorkGroup {
         String getId();
+
+        long getConnectionId();
+
+        long getRepositoryId();
 
         Instant getLastOccurredAt();
 

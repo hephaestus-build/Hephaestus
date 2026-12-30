@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -60,8 +59,8 @@ public class ActivityService {
         if (allSources(team, repositoryKeys)) {
             return allReadable(workspaceId).of(CurrentScmIdentityHolder.getAccountActorIds());
         }
-        return personScope(
-                workspaceScope(workspaceId, team, repositoryKeys), people.ownActor(workspaceId, repositoryKeys));
+        var selected = workspaceScope(workspaceId, team, repositoryKeys);
+        return personScope(selected, scopes.ownActor(selected));
     }
 
     // Only the item lists can span sources. A login, team or project path is local to one source.
@@ -70,10 +69,7 @@ public class ActivityService {
     }
 
     private ActivityScope allReadable(long workspaceId) {
-        var ids = people.facets(workspaceId).repositories().stream()
-                .map(ActivityRepositoryDTO::id)
-                .collect(Collectors.toUnmodifiableSet());
-        return new ActivityScope(workspaceId, Set.of(), Set.of(), ids);
+        return people.filters(workspaceId).all();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -112,11 +108,10 @@ public class ActivityService {
     private ActivityScope personScope(ActivityScope selected, long userId) {
         long workspaceId = selected.workspaceId();
         peopleQueries.contributor(
-                references.page(workspaceId),
-                workspaceId,
+                selected.page(references.page(workspaceId)),
+                selected,
                 userId,
-                CurrentScmIdentityHolder.getAccountActorIds().contains(userId),
-                List.copyOf(selected.repositoryIds()));
+                CurrentScmIdentityHolder.getAccountActorIds().contains(userId));
         return selected.of(Set.of(userId));
     }
 
@@ -164,8 +159,7 @@ public class ActivityService {
     }
 
     private ActivityScope workspaceScope(long workspaceId, @Nullable String team, Set<String> repositoryKeys) {
-        var facets = people.facets(workspaceId);
-        return people.select(workspaceId, team, repositoryKeys, facets.teams(), facets.repositories());
+        return people.filters(workspaceId).select(team, repositoryKeys);
     }
 
     private Set<Long> actors(ActivityScope scope, TimeRange range) {
@@ -184,7 +178,7 @@ public class ActivityService {
     private CursorPageDTO<ActivityWorkDTO> work(
             ActivityScope scope, TimeRange range, ActivityWorkFilterParams page, boolean includeOwnOutcomes) {
         ActivityWorkCursor after = page.position(range);
-        if (scope.actorIds().isEmpty() || scope.repositoryIds().isEmpty()) {
+        if (scope.actorIds().isEmpty() || scope.imports().isEmpty()) {
             return CursorPageDTO.empty();
         }
         Set<ActivityEventType> eventTypes = page.eventTypes();

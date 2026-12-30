@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,9 +10,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -35,6 +38,23 @@ class ActivityServiceTest extends BaseUnitTest {
     void clearReader() {
         CurrentScmIdentityHolder.clear();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldRequireOneVerifiedActorOnTheSelectedProvider() {
+        var registry = mock(GitProviderRegistry.class);
+        var scopes = new ActivityScopeResolver(
+                registry, mock(WorkspaceProviderAccounts.class), mock(ActivityScmFacts.class));
+        var verified = Set.of(10L, 11L);
+        CurrentScmIdentityHolder.set(10L, verified);
+        var first =
+                new GitProviderRegistry.ActorProfile(10L, 1L, "GITHUB", "https://github.com", "7", "pat", "Pat", true);
+        var second =
+                new GitProviderRegistry.ActorProfile(11L, 2L, "GITLAB", "https://gitlab.com", "7", "pat", "Pat", true);
+        when(registry.actors(verified)).thenReturn(Map.of(10L, first, 11L, second));
+
+        assertThat(scopes.ownActor(2L)).isEqualTo(11L);
+        assertThatThrownBy(() -> scopes.ownActor(3L)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
@@ -58,15 +78,16 @@ class ActivityServiceTest extends BaseUnitTest {
                 mock(ActivityPeopleQueryRepository.class),
                 Clock.systemUTC());
 
-        var selected = new ActivityScope(1L, Set.of(), Set.of(), Set.of(2L));
-        var facets = new ActivityFacetsDTO(List.of(), List.of());
-        when(people.facets(1L)).thenReturn(facets);
-        when(people.select(1L, null, Set.of(), facets.teams(), facets.repositories()))
-                .thenReturn(selected);
+        var selected = new ActivityScope(1L, Set.of(), Set.of(), Set.of(new ActivityScope.Import(7, 8, 3, 2)));
+        var filters = mock(ActivityFilters.class);
+        when(people.filters(1L)).thenReturn(filters);
+        when(filters.select(null, Set.of())).thenReturn(selected);
         var other = new User();
         other.setId(12L);
         when(scopes.member(selected, "pat")).thenReturn(other);
-        when(references.page(1L)).thenReturn(mock(ScmReferences.Page.class));
+        var sources = mock(ScmReferences.Page.class);
+        when(references.page(1L)).thenReturn(sources);
+        when(sources.onConnection(8L)).thenReturn(mock(ScmReferences.Page.class));
         var repository = new Repository();
         repository.setId(2L);
         repository.setProviderId(3L);
@@ -78,6 +99,8 @@ class ActivityServiceTest extends BaseUnitTest {
         when(items.findAllByIdIn(Set.of(4L))).thenReturn(List.of(issue));
         var group = mock(ActivityQueryRepository.WorkGroup.class);
         when(group.getId()).thenReturn("work:4");
+        when(group.getRepositoryId()).thenReturn(2L);
+        when(group.getConnectionId()).thenReturn(8L);
         when(group.getActorIds()).thenReturn("11,12");
         when(queries.findWork(any(), any(), any(), any(), any())).thenReturn(List.of(group));
         when(links.resolve(eq(1L), eq(5L), anyMap())).thenReturn(Map.of(4L, new ScmLinkedWork.Resolved(6L, false)));

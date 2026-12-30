@@ -232,12 +232,8 @@ public class ActivityController {
             @ParameterObject ActivityPeopleRangeParams range,
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo) {
-        return ResponseEntity.ok(peopleService.person(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo));
+        return ResponseEntity.ok(
+                peopleService.ownActivity(workspaceContext.id(), range, team, repo == null ? Set.of() : repo));
     }
 
     @GetMapping("/me/work")
@@ -292,7 +288,7 @@ public class ActivityController {
                     @RequestParam(required = false)
                     @Nullable
                     String source) {
-        return ResponseEntity.ok(
-                openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount(), source));
+        return ResponseEntity.ok(openWorkService.openWork(
+                workspaceContext.id(), source == null ? currentActor() : null, currentAccount(), source));
     }
 }
