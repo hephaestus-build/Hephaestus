@@ -162,7 +162,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        any(),
                         anyBoolean(),
                         any()))
                 .thenReturn(1);
@@ -199,7 +198,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             anyLong(),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -325,7 +323,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -362,7 +359,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -405,7 +401,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -438,7 +433,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -587,7 +581,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -779,8 +772,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
             verify(issueRepository, times(2))
                     .upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
-                            any());
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any());
         }
 
         @Test
@@ -800,8 +792,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
         private void whenTheGuardedWriteIsRefused() {
             when(issueRepository.upsertCore(
                             anyLong(), anyLong(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(),
-                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), any(), eq(true),
-                            any()))
+                            any(), any(), any(), any(), anyLong(), any(), any(), any(), any(), any(), eq(true), any()))
                     .thenReturn(0);
         }
 
@@ -824,7 +815,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             anyLong(),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -923,7 +913,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1062,7 +1051,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1128,7 +1116,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
             verify(milestoneRepository)
@@ -1141,8 +1128,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq("OPEN"),
                             any(),
                             any(),
-                            anyInt(),
-                            anyInt(),
                             eq(REPO_ID),
                             any(),
                             any(),
@@ -1322,7 +1307,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1373,7 +1357,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(REPO_ID),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1445,7 +1428,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1488,7 +1470,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq(REPO_ID),
                             any(),
                             eq(7L),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1539,7 +1520,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any(),
                             anyBoolean(),
                             any());
         }
@@ -1571,7 +1551,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                             eq(REPO_ID),
                             any(),
                             eq((Long) null),
-                            any(),
                             any(),
                             any(),
                             any(),
@@ -1611,8 +1590,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
     }
 
     private static GitLabMilestoneDTO milestoneOfItem(int iid) {
-        return new GitLabMilestoneDTO(
-                7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null, null, null);
+        return new GitLabMilestoneDTO(7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null);
     }
 
     private Issue createIssueEntity() {

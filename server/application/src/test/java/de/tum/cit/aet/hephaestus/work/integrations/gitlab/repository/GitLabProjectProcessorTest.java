@@ -54,7 +54,7 @@ class GitLabProjectProcessorTest {
                 .containsEntry("description", "summary")
                 .containsEntry("default_branch", "develop")
                 .containsEntry("created_at", "2024-01-15T10:30:00Z")
-                .containsEntry("pushed_at", "2024-06-20T14:00:00Z")
+                .containsEntry("updated_at", "2024-06-20T14:00:00Z")
                 .containsEntry("is_archived", true);
     }
 

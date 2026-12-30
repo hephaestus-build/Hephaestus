@@ -2834,7 +2834,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
                 .orElseThrow()
@@ -2933,7 +2932,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             repository.setDefaultBranch("main");
             repository.setCreatedAt(Instant.now());
             repository.setUpdatedAt(Instant.now());
-            repository.setPushedAt(Instant.now());
             repository.setOrganization(organization);
             repository.setProviderId(Objects.requireNonNull(provider.getId()));
             return repositoryRepository.save(repository);

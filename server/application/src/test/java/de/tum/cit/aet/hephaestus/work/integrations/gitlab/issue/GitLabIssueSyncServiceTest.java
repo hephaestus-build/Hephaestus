@@ -490,8 +490,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                         null,
                         true,
                         null,
-                        null,
-                        null,
                         null));
     }
 

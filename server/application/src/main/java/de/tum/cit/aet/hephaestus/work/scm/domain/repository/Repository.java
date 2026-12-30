@@ -91,9 +91,6 @@ public class Repository extends BaseGitServiceEntity {
     @Column(columnDefinition = "TEXT")
     private @Nullable String description;
 
-    @NonNull
-    private Instant pushedAt;
-
     private boolean isArchived;
 
     // Returns whether or not this repository disabled.
@@ -212,7 +209,7 @@ public class Repository extends BaseGitServiceEntity {
      *
      * Supported fields synced from GitHub GraphQL API:
      * - id/databaseId, name, nameWithOwner, url, description
-     * - pushedAt, defaultBranchRef, visibility, isArchived, isDisabled, isPrivate
+     * - defaultBranchRef, visibility, isArchived, isDisabled, isPrivate
      * - owner (Organization or User) → linked via organization relation
      *
      * Fields available in GraphQL but intentionally NOT synced:

@@ -75,8 +75,8 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         item = items.require(ws, Objects.requireNonNull(scenario.item().getId()));
         jdbc.update("""
-            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-            SELECT native_id,provider_id,id,'A private comment',html_url||'#377','MEMBER',now(),author_id FROM issue WHERE id=?
+            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+            SELECT native_id,provider_id,id,'A private comment',html_url||'#377',now(),author_id FROM issue WHERE id=?
             """, item.sourceId());
         var pinned = items.pin(item, null);
         jdbc.update(
@@ -173,8 +173,8 @@ class CaseAccessIntegrationTest extends BaseIntegrationTest {
     void shouldKeepACaseThroughACommentEditAndANewComment() {
         jdbc.update("UPDATE issue_comment SET body='Edited words' WHERE issue_id=?", item.sourceId());
         jdbc.update("""
-            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378','MEMBER',now(),author_id FROM issue WHERE id=?
+            INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+            SELECT native_id+1,provider_id,id,'New comment',html_url||'#378',now(),author_id FROM issue WHERE id=?
             """, item.sourceId());
         assertThat(decision()).isEqualTo(Access.AVAILABLE);
     }

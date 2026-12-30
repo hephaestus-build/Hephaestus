@@ -162,7 +162,6 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://github.com/" + nameWithOwner);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setDefaultBranch("main");
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));

@@ -122,7 +122,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         GHSubIssuesSummary summary = new GHSubIssuesSummary();
         summary.setTotal(1);
         summary.setCompleted(0);
-        summary.setPercentCompleted(0);
         parentNode.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(childNode, parentNode);
 
@@ -140,13 +139,11 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
     void shouldReplaceAnOutdatedPositiveRollupWhenGitHubReportsNoChildren() {
         parent.setSubIssuesTotal(4);
         parent.setSubIssuesCompleted(3);
-        parent.setSubIssuesPercentCompleted(75);
         when(issueRepository.findByRepositoryIdAndNumber(REPO_ID, 19)).thenReturn(Optional.of(parent));
         GHIssue node = issueNode(PARENT_GITHUB_ID, 19);
         GHSubIssuesSummary summary = new GHSubIssuesSummary();
         summary.setTotal(0);
         summary.setCompleted(0);
-        summary.setPercentCompleted(0);
         node.setSubIssuesSummary(summary);
         List<GHIssue> page = List.of(node);
 
@@ -154,7 +151,6 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(parent.getSubIssuesTotal()).isZero();
         assertThat(parent.getSubIssuesCompleted()).isZero();
-        assertThat(parent.getSubIssuesPercentCompleted()).isZero();
         verify(issueRepository).save(parent);
     }
 

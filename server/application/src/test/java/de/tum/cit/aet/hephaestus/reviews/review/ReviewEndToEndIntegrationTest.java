@@ -3318,8 +3318,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
         jdbc.update(
                 """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,?,?,'MEMBER',?,?)
+                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at,author_id)
+                VALUES (?,?,?,?,?,?,?)
                 """,
                 nativeId,
                 pull.getProviderId(),

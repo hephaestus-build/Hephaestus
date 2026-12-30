@@ -210,8 +210,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         repositoryNativeId = nativeId;
         repositoryId =
                 Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, nativeId, providerId, "outside/" + unique));
 
         JsonMapper mapper = GitHubGraphQlConfig.gitHubGraphQlObjectMapper(context.getBean(JsonMapper.class));
@@ -2055,8 +2055,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private long secondRepository(long nativeId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-                SELECT ?,provider_id,'repo2',name_with_owner || '-2',false,false,false,'https://example.com/repo2',now(),'PUBLIC'
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                SELECT ?,provider_id,'repo2',name_with_owner || '-2',false,false,false,'https://example.com/repo2','PUBLIC'
                 FROM repository WHERE id = ? RETURNING id
                 """, Long.class, nativeId, repositoryId));
     }

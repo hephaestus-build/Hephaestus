@@ -548,7 +548,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setNameWithOwner(nameWithOwner);
         created.setHtmlUrl("https://github.com/" + nameWithOwner);
         created.setDescription("Repository " + nameWithOwner);
-        created.setPushedAt(Instant.now());
         created.setCreatedAt(Instant.now());
         created.setUpdatedAt(Instant.now());
         created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));

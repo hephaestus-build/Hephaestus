@@ -252,8 +252,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         String name = "partial/" + unique;
         repositoryName = name;
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, base, providerId, name));
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, name, base);
         monitorId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
@@ -735,7 +735,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         review.remove("authorAssociation");
         review.put("state", "APPROVED");
         review.put("submittedAt", AT.toString());
-        review.put("authorCanPushToRepository", true);
         review.put("commit", Map.of("oid", "a".repeat(40)));
         return review;
     }
@@ -773,7 +772,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         thread.put("startDiffSide", null);
         thread.put("isResolved", false);
         thread.put("isOutdated", false);
-        thread.put("isCollapsed", false);
         thread.put("resolvedBy", null);
         thread.put("comments", comments);
         return thread;
@@ -991,7 +989,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "https://example.com/repo/discussion/" + (base + 1),
                 "Run both examples",
                 null,
-                "CONTRIBUTOR",
                 AT.toInstant(),
                 AT.toInstant());
 
@@ -1788,7 +1785,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         thread.setLine(1);
         thread.setIsResolved(resolved);
         thread.setIsOutdated(false);
-        thread.setIsCollapsed(false);
         var comments = new GHPullRequestReviewCommentConnection();
         comments.setNodes(List.of(comment("C_" + index, base + index, "src/file" + index + ".ts")));
         comments.setTotalCount(1);

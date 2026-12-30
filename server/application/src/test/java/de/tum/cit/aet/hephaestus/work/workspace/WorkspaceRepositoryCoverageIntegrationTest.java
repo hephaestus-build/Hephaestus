@@ -1299,7 +1299,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repositoryRepository.save(repository);
     }
@@ -1349,7 +1348,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("develop");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositoryRepository.saveAndFlush(repository);
     }

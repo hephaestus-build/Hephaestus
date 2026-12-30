@@ -306,8 +306,6 @@ public class GitHubRepositorySyncService {
             patch.put("created_at", repoData.getCreatedAt().toInstant().toString());
         if (repoData.getUpdatedAt() != null)
             patch.put("updated_at", repoData.getUpdatedAt().toInstant().toString());
-        if (repoData.getPushedAt() != null)
-            patch.put("pushed_at", repoData.getPushedAt().toInstant().toString());
         var branch = repoData.getDefaultBranchRef();
         patch.put("default_branch", branch == null ? "main" : branch.getName());
         patch.put("last_sync_at", read.requestedAt().toString());

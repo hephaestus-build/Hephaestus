@@ -331,9 +331,6 @@ public class GitLabPullRequestReviewCommentProcessor {
         String originalSha = data.baseSha() != null ? data.baseSha() : data.startSha();
         comment.setOriginalCommitId(originalSha != null ? originalSha : "");
 
-        // GitLab doesn't expose an author association.
-        comment.setAuthorAssociation(null);
-
         // Reconstruct a minimal unified-diff header stub from position data so downstream
         // consumers that expect a diff_hunk have a parseable `@@ -a,b +c,d @@` anchor.
         // GitLab's GraphQL DiffPosition does NOT expose line_range, so we can only emit a

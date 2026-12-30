@@ -124,8 +124,8 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
         // A late webhook would restore an older title, state or due date (sync-lifecycle.mdx).
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(dto.updatedAt()));
-        // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused write still records the real id above.
+        // A sync read that began after the last write may settle an equal version. Identity is not versioned:
+        // a refused write still records the real id above.
         if (!fresh
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -179,12 +179,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             milestone.setDueOn(null);
         }
 
-        // Issue counts (only from GraphQL, not webhooks)
-        if (dto.totalIssuesCount() != null && dto.closedIssuesCount() != null) {
-            milestone.setOpenIssuesCount(dto.totalIssuesCount() - dto.closedIssuesCount());
-            milestone.setClosedIssuesCount(dto.closedIssuesCount());
-        }
-
         // Timestamps
         if (dto.createdAt() != null) {
             milestone.setCreatedAt(parseGitLabTimestamp(dto.createdAt()));
@@ -233,8 +227,6 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
                 parseState(Objects.requireNonNullElse(dto.state(), "active")).name(),
                 Objects.requireNonNullElse(buildHtmlUrl(dto, repository), ""),
                 null,
-                0,
-                0,
                 repository.getId(),
                 null,
                 null,

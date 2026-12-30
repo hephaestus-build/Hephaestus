@@ -54,7 +54,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
@@ -165,7 +164,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             project.setName("sample");
             project.setNameWithOwner(PROJECT);
             project.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
-            project.setPushedAt(Instant.parse("2026-01-01T00:00:00Z"));
             project.setVisibility(Repository.Visibility.PRIVATE);
             repository = repositories.saveAndFlush(project);
             context.getBean(RepositoryToMonitorRepository.class)

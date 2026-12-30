@@ -2163,7 +2163,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);

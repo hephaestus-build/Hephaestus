@@ -272,7 +272,6 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(provider.getId()));
         savedRepo = repositoryRepository.save(repo);

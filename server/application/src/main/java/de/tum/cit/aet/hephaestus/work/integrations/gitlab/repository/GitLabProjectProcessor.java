@@ -93,10 +93,7 @@ public class GitLabProjectProcessor {
         var created = parseTimestamp(project.createdAt());
         if (created != null) patch.put("created_at", created.toString());
         var latest = parseTimestamp(project.lastActivityAt());
-        if (latest != null) {
-            patch.put("pushed_at", latest.toString());
-            patch.put("updated_at", latest.toString());
-        }
+        if (latest != null) patch.put("updated_at", latest.toString());
         return store.observe(read, Observation.read(read, visibility, patch));
     }
 

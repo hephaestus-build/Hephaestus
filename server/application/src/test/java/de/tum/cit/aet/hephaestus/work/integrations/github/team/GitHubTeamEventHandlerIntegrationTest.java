@@ -169,7 +169,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(testOrganization);
         repositoryRepository.save(repo);
 

@@ -384,7 +384,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "stateReason":null,"url":"https://github.com/%s/issues/7","locked":false,
                 "createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z",
                 "closedAt":null,"parent":null,
-                "subIssuesSummary":{"total":%d,"completed":0,"percentCompleted":0}}]}}}}
+                "subIssuesSummary":{"total":%d,"completed":0}}]}}}}
                 """.formatted(repositoryId, nativeId, nativeId, path, total);
     }
 }

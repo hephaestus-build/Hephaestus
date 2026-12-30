@@ -542,7 +542,6 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
 
         var issue = new Issue();

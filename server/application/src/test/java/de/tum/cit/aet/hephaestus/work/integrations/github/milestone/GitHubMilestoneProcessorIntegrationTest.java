@@ -100,7 +100,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -147,8 +146,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     Instant.parse("2025-11-30T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -192,8 +189,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "closed",
                     Instant.parse("2026-01-14T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -225,8 +220,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -263,8 +256,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -290,8 +281,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/5",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -319,8 +308,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null, // null dueOn
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/6",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -349,8 +336,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/7",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -373,8 +358,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/8",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -400,8 +383,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -438,8 +419,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/10",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -462,8 +441,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "closed",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/11",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -486,8 +463,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     null, // null state
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/12",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -507,17 +482,15 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         private static final Instant EARLIER = Instant.parse("2026-02-01T10:00:00Z");
         private static final Instant LATER = Instant.parse("2026-02-02T10:00:00Z");
 
-        private GitHubMilestoneDTO snapshot(String title, String state, int closedIssues, Instant updatedAt) {
+        private GitHubMilestoneDTO snapshot(String title, String state, String description, Instant updatedAt) {
             return new GitHubMilestoneDTO(
                     MILESTONE_ID,
                     9,
                     title,
-                    null,
+                    description,
                     state,
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    closedIssues,
                     EARLIER,
                     updatedAt,
                     null);
@@ -536,9 +509,9 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheNewerMilestoneWhenAnOlderWebhookArrivesLate() {
-            processor.process(snapshot("Release", "closed", 4, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Draft", "open", 1, EARLIER), testRepository, null, webhook());
+            processor.process(snapshot("Draft", "open", "text 1", EARLIER), testRepository, null, webhook());
 
             assertThat(stored().getTitle()).isEqualTo("Release");
             assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
@@ -547,36 +520,36 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheStoredMilestoneWhenAWebhookCarriesTheSameVersion() {
-            processor.process(snapshot("Release", "closed", 4, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Draft", "open", 1, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Draft", "open", "text 1", LATER), testRepository, null, webhook());
 
             assertThat(stored().getTitle()).isEqualTo("Release");
             assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
         }
 
         @Test
-        void shouldRefreshTheCountsWhenASyncReadBegunAfterTheLastWriteCarriesTheSameVersion() {
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
+        void shouldRefreshTheDescriptionWhenASyncReadBegunAfterTheLastWriteCarriesTheSameVersion() {
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
         void shouldSettleAnIdenticalSnapshotWhoseTimeIsFinerThanTheDatabaseKeeps() {
             // PostgreSQL keeps microseconds and rounds this time up; the identical snapshot must still compare equal.
             Instant finer = Instant.parse("2026-02-02T10:00:00.000000600Z");
-            processor.process(snapshot("Release", "open", 1, finer), testRepository, null, webhook());
+            processor.process(snapshot("Release", "open", "text 1", finer), testRepository, null, webhook());
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, finer), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", finer), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
@@ -589,15 +562,13 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
-                    0,
-                    1,
                     EARLIER,
                     LATER,
                     null);
             processor.process(synced, testRepository, null, createContext());
             assertThat(stored().getNativeId()).isNegative();
 
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
             processor.delete(MILESTONE_ID, webhook());
 
             assertThat(milestoneRepository.findByNumberAndRepositoryId(9, testRepository.getId()))
@@ -605,7 +576,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldRefreshTheCountsOfAMilestoneThatAnIssueWebhookInsertedWhenASyncReadsTheSameVersion() {
+        void shouldRefreshTheDescriptionOfAMilestoneThatAnIssueWebhookInsertedWhenASyncReadsTheSameVersion() {
             milestoneRepository.insertIfAbsent(
                     MILESTONE_ID,
                     providerId(),
@@ -615,8 +586,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "OPEN",
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
                     null,
-                    0,
-                    1,
                     testRepository.getId(),
                     EARLIER,
                     LATER,
@@ -624,20 +593,20 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
-        void shouldKeepTheStoredCountsWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
+        void shouldKeepTheStoredDescriptionWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
             ProcessingContext readBeforeTheWrite =
                     createContext().withObservedAt(Instant.now().minusSeconds(60));
-            processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
+            processor.process(snapshot("Release", "open", "text 1", LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readBeforeTheWrite);
+            processor.process(snapshot("Release", "open", "text 3", LATER), testRepository, null, readBeforeTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(1);
+            assertThat(stored().getDescription()).isEqualTo("text 1");
         }
     }
 

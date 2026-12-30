@@ -1507,7 +1507,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl(URL + "/" + slug + "/source");
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(Instant.now());
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);

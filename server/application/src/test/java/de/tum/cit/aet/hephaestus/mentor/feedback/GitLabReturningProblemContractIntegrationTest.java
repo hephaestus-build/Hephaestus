@@ -430,7 +430,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         repository.setHtmlUrl(ScriptedGitLabNotes.SERVER + "/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(now);
         repository.setCreatedAt(now);
         repository.setUpdatedAt(now);
         repository = repositories.saveAndFlush(repository);

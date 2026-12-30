@@ -209,7 +209,6 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         return repository;
     }
 

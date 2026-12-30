@@ -80,7 +80,6 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
         repository.setNameWithOwner("hephaestustest/demo-repository");
         repository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
         repository.setVisibility(Repository.Visibility.PUBLIC);
-        repository.setPushedAt(REPLAY_VERSION);
         repository.setCreatedAt(REPLAY_VERSION);
         repository.setUpdatedAt(REPLAY_VERSION);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

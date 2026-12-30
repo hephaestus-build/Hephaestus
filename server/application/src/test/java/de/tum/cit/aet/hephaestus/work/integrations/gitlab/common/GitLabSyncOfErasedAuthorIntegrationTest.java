@@ -84,7 +84,6 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
         repository.setNameWithOwner("acme/widgets");
         repository.setHtmlUrl("https://gitlab.example.com/acme/widgets");
         repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setPushedAt(Instant.parse(CREATED));
         repository.setCreatedAt(Instant.parse(CREATED));
         repository.setUpdatedAt(Instant.parse(CREATED));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

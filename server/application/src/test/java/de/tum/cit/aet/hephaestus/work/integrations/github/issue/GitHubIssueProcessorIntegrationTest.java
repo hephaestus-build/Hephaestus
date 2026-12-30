@@ -152,7 +152,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(testOrganization);
         testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -408,8 +407,8 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var item = items.upsert(new ItemRegistration(
                     testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId(), null));
             jdbc.update("""
-                    INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at)
-                    VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104','MEMBER',now())
+                    INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at)
+                    VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
             var version = Objects.requireNonNull(
                     transactions.execute(ignored -> issueVersions.of(ScmEventPayload.IssueData.from(issueRepository
@@ -791,8 +790,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     Instant.parse("2025-12-31T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/2",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -1077,8 +1074,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com/milestone/2",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt

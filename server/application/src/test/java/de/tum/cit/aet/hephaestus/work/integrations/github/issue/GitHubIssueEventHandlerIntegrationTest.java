@@ -385,7 +385,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             parent.setProviderId(child.getProviderId());
             parent.setSubIssuesTotal(3);
             parent.setSubIssuesCompleted(2);
-            parent.setSubIssuesPercentCompleted(66);
             parent = issueRepository.save(parent);
             child.setParentIssue(parent);
             issueRepository.save(child);
@@ -394,7 +393,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue afterClose = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterClose.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterClose.getSubIssuesCompleted()).isNull();
-            assertThat(afterClose.getSubIssuesPercentCompleted()).isNull();
             var closedChildren = issueRepository.countChildrenByParentIssueId(parent.getId(), Issue.State.CLOSED);
             assertThat(closedChildren.getTotal()).isEqualTo(1);
             assertThat(closedChildren.getCompleted()).isEqualTo(1);
@@ -851,7 +849,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(repo);

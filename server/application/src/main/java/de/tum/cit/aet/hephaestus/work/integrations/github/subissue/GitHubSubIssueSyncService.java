@@ -166,7 +166,6 @@ public class GitHubSubIssueSyncService {
         if (parent == null) return;
         if (isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) return;
         parent.setSubIssuesCompleted(null);
-        parent.setSubIssuesPercentCompleted(null);
         issueRepository.save(parent);
     }
 
@@ -187,7 +186,6 @@ public class GitHubSubIssueSyncService {
                 || !Objects.equals(parent.getSubIssuesCompleted(), completed);
         parent.setSubIssuesTotal(total);
         parent.setSubIssuesCompleted(completed);
-        parent.setSubIssuesPercentCompleted(summary == null ? null : summary.percentCompleted());
         issueRepository.save(parent);
         return changed;
     }
@@ -554,9 +552,7 @@ public class GitHubSubIssueSyncService {
             return;
         }
 
-        if (updateParentSummary(
-                issue,
-                new SubIssuesSummaryDTO(summary.getTotal(), summary.getCompleted(), summary.getPercentCompleted()))) {
+        if (updateParentSummary(issue, new SubIssuesSummaryDTO(summary.getTotal(), summary.getCompleted()))) {
             publishProgress(issue, syncContext(issue, scopeId));
         }
 

@@ -129,8 +129,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         repositoryId = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                    html_url,pushed_at,visibility)
-                VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo',now(),'PRIVATE') RETURNING id
+                    html_url,visibility)
+                VALUES (?,?,'repo',?,true,false,false,'https://example.com/repo','PRIVATE') RETURNING id
                 """, Long.class, repositoryNativeId, gitHub, "course/" + repositoryNativeId));
     }
 
@@ -679,8 +679,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long project = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
-                    html_url,pushed_at,visibility)
-                VALUES (?,?,'project',?,true,false,false,'https://example.com/project',now(),'PRIVATE') RETURNING id
+                    html_url,visibility)
+                VALUES (?,?,'project',?,true,false,false,'https://example.com/project','PRIVATE') RETURNING id
                 """, Long.class, repositoryNativeId, gitLab, "lab/" + repositoryNativeId));
         long namesake = Objects.requireNonNull(
                 jdbc.queryForObject("""

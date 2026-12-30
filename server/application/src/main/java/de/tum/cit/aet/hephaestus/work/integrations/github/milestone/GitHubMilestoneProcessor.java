@@ -110,9 +110,8 @@ public class GitHubMilestoneProcessor {
 
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(dto.updatedAt());
         // A late delivery would restore an older title, state or due date (sync-lifecycle.mdx).
-        // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused webhook still records the real id above,
-        // which a later delete looks up.
+        // A sync read that began after the last write may settle an equal version. Identity is not versioned:
+        // a refused webhook still records the real id above, which a later delete looks up.
         if (!isNew
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -152,13 +151,6 @@ public class GitHubMilestoneProcessor {
         } else if (isNew) {
             // Default to OPEN for new milestones without state
             milestone.setState(Milestone.State.OPEN);
-        }
-        // Set issue counts if provided
-        if (dto.openIssuesCount() != null) {
-            milestone.setOpenIssuesCount(dto.openIssuesCount());
-        }
-        if (dto.closedIssuesCount() != null) {
-            milestone.setClosedIssuesCount(dto.closedIssuesCount());
         }
         // Set timestamps if provided
         if (dto.createdAt() != null) {

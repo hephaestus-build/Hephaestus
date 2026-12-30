@@ -298,7 +298,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(VERSION);
         repository.setUpdatedAt(VERSION);
-        repository.setPushedAt(VERSION);
         return repository;
     }
 

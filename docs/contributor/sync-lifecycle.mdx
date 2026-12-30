@@ -645,7 +645,6 @@ For these, the compare and the write are one step, also when a sync writes the s
 - An undated snapshot cannot replace a dated row.
 - Equal webhook versions keep the stored core fields, labels and assignees.
   An authoritative issue, milestone, pull request or merge request sync can refresh an equal version.
-  A milestone sync needs this, because issue counts change without a new `updated_at`.
   Its request-start time must be later than `lastSyncAt`.
   A GitLab merge request read must also start after its stored readiness read.
   The SQL upsert rejects strictly older versions when two inserts race before either row exists.

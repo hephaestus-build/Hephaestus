@@ -1682,8 +1682,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             eq("OPEN"),
                             any(),
                             any(),
-                            anyInt(),
-                            anyInt(),
                             eq(REPO_ID),
                             any(),
                             any(),
@@ -2531,8 +2529,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     }
 
     private static GitLabMilestoneDTO milestoneOfItem(int iid) {
-        return new GitLabMilestoneDTO(
-                7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null, null, null);
+        return new GitLabMilestoneDTO(7000L + iid, iid, "Sprint", null, "active", null, null, null, false, null, null);
     }
 
     private PullRequest createPullRequestEntity() {
