@@ -38,9 +38,13 @@ export function WorkFrame({
 			<PageHeader title={title} headingId={headingId} />
 			<div className="flex min-w-0 flex-col gap-3">
 				{[filters, period].some(rendersContent) && (
-					<StickyBar className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+					// The ground of the bar fades out over 28 px below it. The margin and the gap put
+					// the first section under that, so the fade never lies on its title.
+					<StickyBar className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
 						{rendersContent(filters) && (
-							<div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>
+							<div data-slot="work-filters" className="flex min-w-0 flex-wrap items-center gap-2">
+								{filters}
+							</div>
 						)}
 						{rendersContent(period) && (
 							<div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{period}</div>

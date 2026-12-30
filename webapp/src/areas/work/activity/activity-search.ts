@@ -144,7 +144,7 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	by: z.enum(WORK_GROUPS).optional().catch(undefined),
 	// The filters of the table: `WorkQuery` in `work-address.ts` has their names. A type has its
 	// tool in front, `gitlab.merge_request`. A status is a code of its tool.
-	connection: choices,
+	tool: choices,
 	type: choices,
 	status: choices,
 	place: choices,

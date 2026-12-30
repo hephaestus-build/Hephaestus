@@ -177,6 +177,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final int CHAT_OUTPUT_LIMIT = 4096;
 
     @Autowired
+    private LlmUsageRepricingSweeper repricing;
+
+    @Autowired
+    private InstanceLlmSettingsRepository egressSettings;
+
+    @Autowired
     private SqlStatementCounter statements;
 
     @Autowired

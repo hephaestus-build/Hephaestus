@@ -4,7 +4,7 @@ import { fromDayParam } from "@/lib/date-range-search";
 import { hasText } from "@/lib/text";
 
 import type { ActivityPeriod } from "./activity/activity-period";
-import { CHART_PERIODS, type ChartPeriod } from "./overview/chart-detail";
+import type { ChartPeriod } from "./overview/chart-detail";
 import { OVERVIEW_ORDER, type OverviewBlock } from "./overview/overview-order";
 import { filtersOf, filterText, type WorkQuery } from "./work-address";
 
@@ -25,6 +25,9 @@ export interface ChartLevel {
 
 const PARTS = new Set(["chart", "provider", "period"]);
 
+// The names of the switch, here so that a link to a level does not load the detail of a chart.
+const PERIODS = ["week", "month", "quarter", "year"] as const satisfies readonly ChartPeriod[];
+
 /** The level that an id names. A chart that the overview does not have leaves a list of work. */
 export function chartLevelOf(id: string): ChartLevel {
 	const pairs = [...new URLSearchParams(id)];
@@ -40,7 +43,7 @@ export function chartLevelOf(id: string): ChartLevel {
 	return {
 		chart,
 		provider: hasText(provider) ? provider : undefined,
-		period: CHART_PERIODS.find(({ value }) => value === part("period"))?.value,
+		period: PERIODS.find((period) => period === part("period")),
 		query,
 	};
 }
@@ -65,10 +68,10 @@ const PRESETS = { month: "30d", quarter: "90d", year: "1y" } as const;
 function pagePeriod(page: ActivityPeriod): ChartPeriod {
 	const named =
 		page.kind === "preset"
-			? CHART_PERIODS.find(({ value }) => value !== "week" && PRESETS[value] === page.preset)
+			? PERIODS.find((period) => period !== "week" && PRESETS[period] === page.preset)
 			: undefined;
 	// The switch has no "All time" and no days of the reader's own choice.
-	return named?.value ?? "quarter";
+	return named ?? "quarter";
 }
 
 /**

@@ -95,7 +95,14 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"
                                     + " with pending or failed metadata reads.",
                             "work.sync.SyncRuns.tick",
-                            true)));
+                            true)),
+            Map.entry(
+                    "reviews.runtime.RunUpdates.changed",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The signal only wakes an open page early. Its stream reads the stored run every 15 seconds.",
+                            "reviews.runtime.RunUpdates.subscribe",
+                            false)));
 
     @Test
     void shouldNameARepairForEveryPlainAfterCommitListener() {
