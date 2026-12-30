@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 import { practiceDetail } from "./-PracticeDetail";
@@ -21,6 +22,9 @@ beforeAll(async () => loadRouteCode(pathname), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
+		http.get("*/workspaces/acme/practice-profile/overview", () =>
+			HttpResponse.json(OVERVIEW_FIXTURE),
+		),
 		http.get("*/workspaces/acme/conversation", () =>
 			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 		),
@@ -56,4 +60,27 @@ it("resolves only the current workspace's canonical practice address while pract
 	]) {
 		expect(practiceDetail({ ...address, ...invalid }, "acme", true)).toBeUndefined();
 	}
+});
+
+it("offers setup to the admin of this workspace", async () => {
+	server.use(
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+	);
+	renderRouteAt(pathname);
+	const setup = await screen.findByRole("link", { name: "Practice setup" }, ROUTE_RENDER_WAIT);
+	expect(setup.getAttribute("href")).toContain("/w/acme/admin/practices?");
+	expect(setup.getAttribute("href")).toContain(practice.slug);
+});
+
+it("does not fetch a practice in a workspace with practice reviews off", async () => {
+	const catalog = vi.fn(() => HttpResponse.json([practice]));
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: false })]),
+		),
+		http.get("*/workspaces/acme/practices/reviewed", catalog),
+	);
+	renderRouteAt(pathname);
+	await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+	expect(catalog).not.toHaveBeenCalled();
 });
