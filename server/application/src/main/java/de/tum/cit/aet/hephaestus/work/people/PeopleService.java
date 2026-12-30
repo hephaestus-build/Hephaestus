@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -46,20 +47,36 @@ public class PeopleService {
         return PersonKeys.ofMember(accountId);
     }
 
-    public CursorPageDTO<PersonDTO> page(
-            long workspaceId,
-            long accountId,
+    /** What a list of people is narrowed by. An absent part narrows nothing. */
+    public record Filter(
             @Nullable String place,
-            @Nullable String query,
-            @Nullable String cursor,
-            int size) {
+            @Nullable String tool,
+            @Nullable String q,
+            @Nullable Boolean member,
+            @Nullable Boolean automated) {
+        boolean keeps(PersonDTO person) {
+            var accounts = person.accounts();
+            return (place == null || isIn(person, place))
+                    && (tool == null
+                            || accounts.stream()
+                                    .anyMatch(account -> tool.equalsIgnoreCase(
+                                            account.reference().origin().provider())))
+                    && (member == null || member == (person.member() != null))
+                    && (automated == null || automated == accounts.stream().anyMatch(PersonAccountDTO::automated));
+        }
+    }
+
+    public CursorPageDTO<PersonDTO> page(
+            long workspaceId, long accountId, Filter filter, @Nullable String cursor, int size) {
+        var place = filter.place();
+        var query = filter.q();
         if (size < 1 || size > 100) throw new InvalidInputException("Choose a page size from 1 to 100.");
         var after = cursor == null ? null : decode(cursor);
         var seen = places.seen(workspaceId, accountId);
         if (place != null) requirePlace(seen.all(), place);
         var words = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
         var people = all(seen).stream()
-                .filter(person -> place == null || isIn(person, place))
+                .filter(filter::keeps)
                 .filter(person -> words.isEmpty() || matches(person, words))
                 .filter(person -> after == null || after.isBefore(person))
                 .sorted(ORDER)
@@ -165,16 +182,28 @@ public class PeopleService {
     }
 
     private static PersonDTO person(Draft draft) {
-        return new PersonDTO(
-                draft.key(),
-                draft.member(),
-                draft.accounts().values().stream()
-                        .map(account -> new PersonAccountDTO(
-                                account.person().key(),
-                                account.person().reference(),
-                                account.person().automated(),
-                                List.copyOf(account.places())))
-                        .toList());
+        var member = draft.member();
+        var accounts = draft.accounts().values().stream()
+                .map(account -> new PersonAccountDTO(
+                        account.person().key(),
+                        account.person().reference(),
+                        account.person().automated(),
+                        List.copyOf(account.places())))
+                .toList();
+        var references = accounts.stream().map(PersonAccountDTO::reference).toList();
+        var name = Stream.concat(
+                        Stream.ofNullable(member == null ? null : member.displayName()),
+                        references.stream().flatMap(reference -> Stream.of(reference.title(), reference.nativeLabel())))
+                .filter(candidate -> candidate != null && !candidate.isBlank())
+                .findFirst()
+                .orElse("");
+        var avatarUrl = Stream.concat(
+                        Stream.ofNullable(member == null ? null : member.avatarUrl()),
+                        references.stream().map(Visible::avatarUrl))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        return new PersonDTO(draft.key(), name, avatarUrl, member, accounts);
     }
 
     private static Stream<String> names(PersonDTO person) {
@@ -189,7 +218,7 @@ public class PeopleService {
     }
 
     static String name(PersonDTO person) {
-        return names(person).findFirst().orElse("").toLowerCase(Locale.ROOT);
+        return person.name().toLowerCase(Locale.ROOT);
     }
 
     static boolean matches(PersonDTO person, String words) {

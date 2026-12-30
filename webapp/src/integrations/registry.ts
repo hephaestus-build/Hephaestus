@@ -22,6 +22,12 @@ if (byProvider.size !== adapters.length) {
 	throw new Error("Duplicate integration provider");
 }
 
+export function workType(provider: string, kind: string) {
+	return byProvider
+		.get(provider)
+		?.activityMeasures?.find((type) => type.kind === kind || type.key === kind);
+}
+
 export function displayHost(provider: string | undefined, host: string | undefined) {
 	return provider !== undefined && byProvider.get(provider)?.publicHost === host?.toLowerCase()
 		? undefined

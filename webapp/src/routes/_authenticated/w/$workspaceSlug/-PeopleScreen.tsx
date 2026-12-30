@@ -1,9 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
-import { getPersonOptions, getWorkPlacesOptions } from "@/api/@tanstack/react-query.gen";
-import type { Places, Person } from "@/api/types.gen";
-import { directoryData } from "@/areas/workspaces/people/directory";
+import {
+	getPersonOptions,
+	listPlacesOptions,
+	listToolsOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { Person } from "@/api/types.gen";
+import { directoryData, type PlaceList } from "@/areas/workspaces/people/directory";
 import { peopleStack } from "@/areas/workspaces/people/people-address";
 import {
 	PeopleDirectory,
@@ -17,7 +21,12 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { allPlaces } from "@/integrations/places/people";
-import { queryLoadState, type LoadState } from "@/lib/panel-state";
+import {
+	combinePanelStates,
+	combineReadFailures,
+	queryLoadState,
+	type LoadState,
+} from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -39,17 +48,17 @@ function usePeople(workspaceSlug: string, place?: string, q?: string, enabled = 
 
 function Roster({
 	workspaceSlug,
-	places,
+	filters,
 	placeKey,
 	work,
 }: {
 	workspaceSlug: string;
-	places: Places;
+	filters: PlaceList;
 	placeKey: string;
 	work: React.ComponentProps<typeof PeopleTable>["work"];
 }) {
 	const state = usePeople(workspaceSlug, placeKey);
-	const data = directoryData(places, state.status === "ready" ? state.people : []);
+	const data = directoryData(filters, state.status === "ready" ? state.people : []);
 	const selected = allPlaces(data.places).find((place) => place.key === placeKey);
 	return (
 		<PeopleTable
@@ -66,11 +75,11 @@ function Roster({
 function Directory({
 	retryRef,
 	workspaceSlug,
-	places,
+	filters,
 	person,
 	search,
 }: ScreenProps & {
-	places: Places;
+	filters: PlaceList;
 	retryRef: React.Ref<HTMLButtonElement>;
 }) {
 	const navigate = useNavigate();
@@ -106,7 +115,7 @@ function Directory({
 			}
 		}
 	}
-	const data = directoryData(places, [...list, ...extra], useAuth().getUserId());
+	const data = directoryData(filters, [...list, ...extra], useAuth().getUserId());
 	const visible = new Set(list.map((row) => row.key));
 	return (
 		<PeopleDirectory
@@ -119,7 +128,7 @@ function Directory({
 			more={rows.status === "ready" ? rows : undefined}
 			personStates={states}
 			placeRoster={(placeKey, work) => (
-				<Roster workspaceSlug={workspaceSlug} places={places} placeKey={placeKey} work={work} />
+				<Roster workspaceSlug={workspaceSlug} filters={filters} placeKey={placeKey} work={work} />
 			)}
 			onChange={(next) => {
 				void navigate({
@@ -152,10 +161,16 @@ export function PeopleScreen(props: ScreenProps) {
 	} = useWorkspaceAccess();
 	const allowed =
 		workspace?.workspaceSlug === workspaceSlug && role !== undefined && error === undefined;
-	const options = getWorkPlacesOptions({ path: { workspaceSlug } });
-	const query = useQuery({ ...options, enabled: allowed });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const { state, data } = retainedRead(query);
+	const path = { workspaceSlug };
+	const placesOptions = listPlacesOptions({ path });
+	const toolsOptions = listToolsOptions({ path });
+	const places = useQuery({ ...placesOptions, enabled: allowed });
+	const tools = useQuery({ ...toolsOptions, enabled: allowed });
+	useQueryReadRefusal(placesOptions.queryKey, places.isError, places.error);
+	useQueryReadRefusal(toolsOptions.queryKey, tools.isError, tools.error);
+	const placeRead = retainedRead(places);
+	const toolRead = retainedRead(tools);
+	const state = combinePanelStates([placeRead.state, toolRead.state]);
 	if (error !== undefined) {
 		return (
 			<PageLayout>
@@ -180,7 +195,7 @@ export function PeopleScreen(props: ScreenProps) {
 	if (!allowed) {
 		return <NoWorkspaceContainer />;
 	}
-	const failure = state.status === "ready" ? state.refreshFailure : undefined;
+	const failure = state.status === "ready" ? combineReadFailures([places, tools]) : undefined;
 	return (
 		<PageLayout>
 			{person === undefined && <PageHeader title="People" headingId={headingId} />}
@@ -189,7 +204,14 @@ export function PeopleScreen(props: ScreenProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{data && <Directory retryRef={retryRef} {...props} key={workspaceSlug} places={data} />}
+			{placeRead.data && toolRead.data && (
+				<Directory
+					retryRef={retryRef}
+					{...props}
+					key={workspaceSlug}
+					filters={{ places: placeRead.data, tools: toolRead.data }}
+				/>
+			)}
 		</PageLayout>
 	);
 }

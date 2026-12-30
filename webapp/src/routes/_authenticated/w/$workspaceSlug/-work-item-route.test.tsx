@@ -121,22 +121,24 @@ it("reads only the missing merger before the reader opens the other item and fol
 	await waitFor(() => expect(reads).toStrictEqual(["acme/903"]));
 	const user = userEvent.setup();
 	await user.click(trigger);
-	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
-	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
-	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
-	const reviewLink = await panel.findByRole<HTMLAnchorElement>(
+	// The row opens the item's level over Work. Work has no second kind of panel.
+	const reviewLink = await screen.findByRole<HTMLAnchorElement>(
 		"link",
 		{ name: "Open review" },
 		ROUTE_RENDER_WAIT,
 	);
+	const level = within(screen.getByRole("dialog"));
+	expect(router.state.location.maskedLocation).toBeUndefined();
+	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+	expect(level.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
-	expect(router.state.location.maskedLocation?.pathname).toBe(page);
-	expect(panel.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
+	expect(level.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
 		"1 not met",
 	);
-	await user.click(panel.getByRole("link", { name: /Closes.*#41/u }));
+	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
 	await screen.findByRole(
 		"heading",
 		{ level: 2, name: /Saved stops disappear/u },
@@ -145,14 +147,15 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
-	expect(router.state.location.maskedLocation?.pathname).toBe("/w/acme/work/items/902");
+	expect(router.state.location.search.detail).toBe("item:902");
 	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
+	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
-	await user.click(panel.getByRole("button", { name: "Back" }));
-	await panel.findByRole("heading", { level: 2, name: /Save the last stop/u });
-	await user.click(panel.getByRole("button", { name: "Close" }));
+	await user.click(await screen.findByRole("button", { name: /Back to.*Save the last stop/u }));
+	await screen.findByRole("heading", { level: 2, name: /Save the last stop/u });
+	await user.click(screen.getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	expect(router.state.location.maskedLocation).toBeUndefined();
+	expect(router.state.location.search.detail).toBeUndefined();
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
@@ -179,7 +182,7 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	);
 	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
 	// The level names itself for a screen reader, and the work shows its own title.
-	await screen.findAllByRole(
+	await screen.findByRole(
 		"heading",
 		{ level: 2, name: /Saved stops disappear/u },
 		ROUTE_RENDER_WAIT,
@@ -188,6 +191,43 @@ it("opens an item of the address as a level over Work, and a linked item in its 
 	await user.click(await screen.findByRole("button", { name: /Back to/u }, ROUTE_RENDER_WAIT));
 	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
 	expect(router.state.location.state.workTrail).toBeUndefined();
+});
+
+it("steps to the row after and back in the place of the level, off the trail", async () => {
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () =>
+			HttpResponse.json({
+				content: [
+					{
+						...WORK_LOG[0],
+						work: { ...WORK_LOG[0]?.work, reference: pull },
+						itemId: request.id,
+						hasLinkedWork: false,
+					},
+					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+				],
+			}),
+		),
+		readItems([]),
+	);
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	// The first row of the timeline: no row before it.
+	const next = await level.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("button", { name: "Previous work" }).hasAttribute("disabled")).toBe(true);
+	const entry = router.history.location.state.__TSR_index;
+
+	const user = userEvent.setup();
+	await user.click(next);
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${bug.id}`));
+	expect(router.history.location.state.__TSR_index).toBe(entry);
+	expect(router.state.location.state.workTrail).toBeUndefined();
+	// The row after has a level of its own, with the last row's controls.
+	const previous = await screen.findByRole("link", { name: "Previous work" }, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("button", { name: "Next work" }).hasAttribute("disabled")).toBe(true);
+
+	await user.click(previous);
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
 });
 
 it("opens the exact heading of a document and returns to the full text", async () => {
@@ -247,6 +287,23 @@ it("marks only the description on arrival", async () => {
 		targets.push(this);
 	});
 	renderRouteAt(`${page}#at:DESCRIPTION:description`);
+	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
+	expect(scroll).toHaveBeenCalledWith({ block: "center" });
+});
+
+it("marks in the level what its address points at", async () => {
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get(path, () => HttpResponse.json(detail)),
+	);
+	const targets: Element[] = [];
+	using scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+		this: Element,
+	) {
+		targets.push(this);
+	});
+	renderRouteAt(`${timeline}&detail=item:${request.id}&at=DESCRIPTION:description`);
 	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
 	expect(scroll).toHaveBeenCalledWith({ block: "center" });

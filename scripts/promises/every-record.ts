@@ -195,8 +195,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		.map((row) => asRecord(row, "person"))
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
-	const places = asRecord(await owner.json("GET", `${place}/places`), "places");
-	const [visiblePlace] = asArray(places.places, "visible places");
+	const [visiblePlace] = asArray(await owner.json("GET", `${place}/places`), "visible places");
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),

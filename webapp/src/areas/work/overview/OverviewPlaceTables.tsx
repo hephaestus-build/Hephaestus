@@ -48,9 +48,9 @@ export function OverviewPlaces({ tables, limit, ...links }: OverviewPlacesProps)
 	if (tables.length === 1) {
 		return (
 			<section aria-label={label} className="space-y-3">
-				<h2 className="text-lg font-semibold">
+				<h3 className="text-lg font-semibold tracking-tight">
 					<Kind table={first} />
-				</h2>
+				</h3>
 				<OverviewPlaceTable table={first} limit={limit} {...links} />
 			</section>
 		);

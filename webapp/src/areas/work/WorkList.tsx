@@ -21,7 +21,7 @@ import type { ItemLinks } from "@/integrations/define-integration";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { workColumns, WorkCell } from "@/integrations/items/WorkCell";
 import { WorkRow } from "@/integrations/items/WorkRow";
-import { byProvider } from "@/integrations/registry";
+import { workType } from "@/integrations/registry";
 import { formatTime, formatShortDay, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
@@ -54,11 +54,7 @@ export function WorkList({ section, ...props }: WorkListProps) {
 		return <ListRows {...props} />;
 	}
 	const { typeFilter, state } = props;
-	const label = typeFilter
-		? byProvider
-				.get(typeFilter.tool)
-				?.activityMeasures?.find((measure) => measure.kind === typeFilter.kind)?.label
-		: undefined;
+	const label = typeFilter ? workType(typeFilter.tool, typeFilter.kind)?.label : undefined;
 	const title = label ?? "Work";
 	return (
 		<Section

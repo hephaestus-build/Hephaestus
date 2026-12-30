@@ -50,6 +50,7 @@ let peak = 0;
 let callbacks = 0;
 let peakCallbacks = 0;
 const firstWave = Promise.withResolvers<null>();
+const waitingSeen = Promise.withResolvers<null>();
 const failFirstCall = fault === "known" || fault === "truncated" || fault === "throttled";
 // The workflow check asks for another round until the round in the map.
 const rounds = new Map([
@@ -370,6 +371,19 @@ async function stop() {
 		await delay(6000);
 	}
 }
+/** Java keeps an event that arrives again. It does not answer the event before the restart that the wait forces. */
+function recordEvent(raw: string, body: object) {
+	assert.ok("position" in body && "kind" in body && typeof body.kind === "string");
+	assert.ok(typeof body.position === "number");
+	if (body.position === received.length && received.length > 0) {
+		assert.equal(raw, records.at(-1));
+		return true;
+	}
+	assert.equal(body.position, received.length + 1);
+	received.push(body.kind);
+	records.push(raw);
+	return fault !== "wait" || interrupted || !raw.includes('"waiting"');
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -415,15 +429,14 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			return ok(page(body.query));
 		}
 		case "detail": {
+			await (fault === "wait" ? waitingSeen.promise : undefined);
 			return ok(keep(body));
 		}
 		case "record": {
-			assert.ok("position" in body && "kind" in body && typeof body.kind === "string");
-			assert.equal(body.position, received.length + 1);
-			received.push(body.kind);
-			records.push(raw);
-
-			return ok({ position: body.position });
+			if (recordEvent(raw, body)) {
+				ok({ position: received.length });
+			}
+			return;
 		}
 		default: {
 			return payment(op, slot, body, prior, ok);
@@ -780,6 +793,10 @@ async function wake() {
 		await delay(50);
 	}
 	assert.ok(records.some((r) => r.includes('"waiting"')));
+	// The text of the log is kept, and its last event waits behind the unanswered one. After the
+	// restart the kept text is there at once, so the two steps finish in the other order.
+	waitingSeen.resolve(null);
+	await delay(300);
 	await interrupt("wait");
 	assert.deepEqual(await signal("e1", "other", "thread"), { ok: true, value: { position: 1 } });
 	assert.deepEqual(await signal("e2", "author", "other"), { ok: true, value: { position: 2 } });

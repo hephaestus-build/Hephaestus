@@ -81,6 +81,12 @@ const command = z.discriminatedUnion("op", [
 	z.strictObject({ op: z.literal("child"), path, version, input: z.unknown() }),
 ]);
 type EventBody<T> = T extends RunEvent ? Omit<T, "position" | "run"> : never;
+function pathOf(body: EventBody<RunEvent>) {
+	if ("progress" in body) {
+		return body.progress.path;
+	}
+	return "path" in body ? body.path : [];
+}
 const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) => ({
 	source: sourceId,
 	revision,
@@ -154,19 +160,33 @@ export async function runReview(host: Host, a: Start) {
 	}
 	let position = 0;
 	let serial = Promise.resolve();
+	const counts = new Map<string, number>();
+	const recorded = new Set<string>();
 	async function record(body: EventBody<RunEvent>) {
-		position += 1;
-		const n = position;
+		const about = JSON.stringify([body.kind, pathOf(body)]);
+		const count = (counts.get(about) ?? 0) + 1;
+		counts.set(about, count);
+		const name = `${about}${count}`;
 		const previous = serial;
 		const send = (async () => {
 			await previous;
-			const event = await host.step.do(`event-${n}`, policy, async () => ({
-				...body,
-				position: n,
-				run,
-			}));
-
-			await host.java("record", String(n), event, z.strictObject({ position: z.literal(n) }));
+			// After a restart, parallel steps can finish in another order than before. A stored position keeps
+			// the event that took it first, so an event goes on to the next position until its own is stored.
+			while (!recorded.has(name)) {
+				position += 1;
+				const n = position;
+				const stored = await host.step.do(`event-${n}`, policy, async () => ({
+					name,
+					event: { ...body, position: n, run },
+				}));
+				await host.java(
+					"record",
+					String(n),
+					stored.event,
+					z.strictObject({ position: z.literal(n) }),
+				);
+				recorded.add(stored.name);
+			}
 		})();
 		serial = send;
 		return send;

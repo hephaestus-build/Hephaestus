@@ -2,6 +2,7 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
 import { merge, sam } from "./token-examples";
+import { columns as fields } from "./work-columns";
 import type { WorkListItem } from "./work-list-item";
 import { WorkCell, workColumns } from "./WorkCell";
 
@@ -21,7 +22,7 @@ const item = {
 const meta = preview.meta({
 	component: WorkCell,
 	args: {
-		column: { key: "title", label: "Merge request" },
+		column: fields.title("Merge request"),
 		item,
 		itemLink: (id) => <a href={`#work-${id}`} />,
 		placeLink: (key) => <a href={`#place-${key}`} />,
@@ -86,8 +87,29 @@ export const InProject = meta.story({
 
 export const Unavailable = meta.story({
 	args: { item: { ...item, reference: { ...merge, availability: "HIDDEN" } } },
+	render: (args) => (
+		<>
+			<WorkCell {...args} />
+			<WorkCell {...args} column={fields.reviewer} />
+			<WorkCell {...args} column={fields.comments} />
+		</>
+	),
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(canvas.queryByText(/atlas|Keep the route/u)).toBeNull();
+		await expect(canvas.queryByText(/atlas|Keep the route|Sam|^0$/u)).toBeNull();
+	},
+});
+
+export const ToolColumn = meta.story({
+	args: {
+		column: {
+			key: "discussion",
+			label: "Discussion",
+			render: ({ item: row }) =>
+				row.commentCount === undefined ? null : `${row.commentCount} notes`,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("0 notes")).toBeVisible();
 	},
 });

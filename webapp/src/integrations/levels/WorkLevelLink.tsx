@@ -15,6 +15,11 @@ export type WorkLevelLinkProps = Omit<
 	 * opened. They are written with the last level.
 	 */
 	levelSearch?: Record<string, unknown>;
+	/**
+	 * The level is the row before or after the one in front. It takes that level's place in the
+	 * same history entry, so the trail does not grow and closing still returns to the rows.
+	 */
+	inPlace?: boolean;
 } & (
 		| {
 				/** The level to open, where its kind belongs in the stack. */
@@ -38,6 +43,7 @@ export function WorkLevelLink({
 	level,
 	levels,
 	levelSearch,
+	inPlace = false,
 	onClick,
 	...props
 }: WorkLevelLinkProps) {
@@ -54,8 +60,8 @@ export function WorkLevelLink({
 				...levelSearch,
 				...(last !== undefined && { detail: last.detail }),
 			})}
-			state={(previous) => last?.state(previous) ?? previous}
-			replace={last === undefined}
+			state={(previous) => (inPlace ? previous : (last?.state(previous) ?? previous))}
+			replace={inPlace || last === undefined}
 			resetScroll={false}
 			{...props}
 			onClick={(event) => {
