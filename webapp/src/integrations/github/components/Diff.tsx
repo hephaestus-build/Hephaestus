@@ -10,7 +10,7 @@ import {
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
-import { diffLine } from "@/integrations/citations/diff-line";
+import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatNumber } from "@/lib/numbers";
@@ -343,7 +343,9 @@ function LineNumber({
 }) {
 	return (
 		<span className={d.number} data-selected={selected}>
-			<ProviderLink href={href}>{value}</ProviderLink>
+			<ProviderLink className="justify-end whitespace-nowrap" href={href}>
+				{value}
+			</ProviderLink>
 			{selected && (
 				<span className="sr-only">
 					{selected === "OLD" ? "Selected original line" : "Selected new line"}
@@ -552,7 +554,11 @@ function DiffLines({
 		digits = Math.max(digits, String(row.old ?? "").length, String(row.next ?? "").length);
 	}
 	return (
-		<div className={d.diff} dir="ltr" style={{ "--digits": `${digits + 1}ch` }}>
+		<div
+			className={d.diff}
+			dir="ltr"
+			style={{ "--digits": linkedGutter(lines) ?? `${digits + 1}ch` }}
+		>
 			{split
 				? pairs(rows).map(({ before, after, full }, index) =>
 						full ? (

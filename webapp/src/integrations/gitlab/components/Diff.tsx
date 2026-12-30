@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactElement } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
-import { diffLine } from "@/integrations/citations/diff-line";
+import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -63,6 +63,7 @@ export function GitLabDiff({
 	offsets?: { old: number; next: number };
 }) {
 	const { selection } = diff;
+	const gutter = linkedGutter(diff.lines);
 	const targetSide = diff.linkSide ?? selection?.side ?? "NEW";
 	function selected(old?: number, next?: number) {
 		if (!validRange(selection)) {
@@ -87,7 +88,7 @@ export function GitLabDiff({
 		: -1;
 	function renderLines(rows: typeof lines) {
 		return (
-			<code dir="ltr" className={css.code}>
+			<code dir="ltr" className={css.code} style={{ "--linked-gutter": gutter }}>
 				{rows.map((line) => (
 					<span
 						className={css.line}
@@ -97,6 +98,7 @@ export function GitLabDiff({
 					>
 						<span>
 							<ProviderLink
+								className="justify-end whitespace-nowrap"
 								href={
 									line.old !== undefined && targetSide === "OLD"
 										? diff.lines?.[line.index]?.url
@@ -108,6 +110,7 @@ export function GitLabDiff({
 						</span>
 						<span>
 							<ProviderLink
+								className="justify-end whitespace-nowrap"
 								href={
 									line.next !== undefined && targetSide === "NEW"
 										? diff.lines?.[line.index]?.url
