@@ -31,6 +31,9 @@ export const NativeAndSharedLabels = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merge request")).toBeVisible();
 		await expect(canvas.getByText("Threads")).toBeVisible();
+		await expect(canvas.getByText("Code change").parentElement).toHaveTextContent(
+			"GitHub and GitLab",
+		);
 		await expect(
 			canvas.getByText("Code change").parentElement?.querySelectorAll("svg"),
 		).toHaveLength(2);

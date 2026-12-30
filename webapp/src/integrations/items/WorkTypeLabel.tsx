@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { ItemEventOption } from "@/api/types.gen";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { itemKindLabel } from "@/lib/item-kinds";
+import { andList } from "@/lib/text";
 import { useWorkOptions } from "@/lib/work-options";
 
 export interface WorkTypeLabelProps {
@@ -32,16 +33,17 @@ export function WorkTypeLabel({
 	];
 	const Icon = useWorkGlyph(itemKind ?? "", providers.length === 1 ? providers[0] : undefined);
 	const tools = providers.flatMap((provider) => byProvider.get(provider) ?? []);
+	const shared = providers.length > 1 && tools.length === providers.length;
 	return (
 		<span
 			className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle", className)}
 		>
-			{providers.length > 1 && tools.length === providers.length ? (
+			{shared ? (
 				tools.map((tool) => (
 					<tool.mark
 						key={tool.provider}
 						aria-hidden
-						className="size-3.5 shrink-0 text-foreground"
+						className="size-3.5 shrink-0 text-foreground forced-colors:hidden"
 					/>
 				))
 			) : (
@@ -53,6 +55,12 @@ export function WorkTypeLabel({
 						? fallbackLabel
 						: itemKindLabel(itemKind, 1, options))}
 			</span>
+			{shared && (
+				<span className="sr-only forced-colors:not-sr-only">
+					{" "}
+					({andList.format(tools.map((tool) => tool.name))})
+				</span>
+			)}
 		</span>
 	);
 }
