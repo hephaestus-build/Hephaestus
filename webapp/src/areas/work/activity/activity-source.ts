@@ -16,19 +16,25 @@ export function activitySelection(
 	requested?: string,
 	paths?: readonly string[],
 	allowAll = false,
+	otherSites: readonly ProviderReference[] = [],
 ) {
-	const choices = activitySources(sites);
-	const canSelectAll = allowAll && choices.length > 1 && (paths?.length ?? 0) === 0;
+	const code = activitySources(sites);
+	const unfiltered = allowAll && (paths?.length ?? 0) === 0;
+	const others = unfiltered ? activitySources(otherSites) : [];
+	const choices = [...code, ...others];
+	const canSelectAll = unfiltered && choices.length > 1;
 	const all = canSelectAll && requested === undefined;
 	const fallback = all ? undefined : choices[0];
 	const selected =
 		requested === undefined ? fallback : choices.find((source) => source.sourceKey === requested);
+	const readOther = others.some((source) => all || source.sourceKey === selected?.sourceKey);
+	const readCode = !readOther || (all && code.length > 0);
 	// A saved link must never reinterpret a project path on a replacement connection.
 	const sourceKey = requested ?? (choices.length > 1 ? selected?.sourceKey : undefined);
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
 	function narrow(facets?: ActivityFacets) {
-		if (all) {
+		if (all || !readCode) {
 			return { teams: [], repositories: [] };
 		}
 		if (!facets || sourceKey === undefined) {
@@ -40,5 +46,14 @@ export function activitySelection(
 		};
 	}
 	const repo = sourceKey === undefined ? paths?.slice() : [`source:${sourceKey}`, ...(paths ?? [])];
-	return { selected, choices, narrow, canSelectAll, sourceKey, repo: all ? undefined : repo };
+	return {
+		selected,
+		choices,
+		narrow,
+		canSelectAll,
+		sourceKey,
+		readCode,
+		readOther,
+		repo: all || !readCode ? undefined : repo,
+	};
 }

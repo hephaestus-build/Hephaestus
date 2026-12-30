@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { merge, pull } from "@/stories/integrations/examples";
+import { merge, pull, thread, notes } from "@/stories/integrations/examples";
 import { activitySelection } from "./activity-source";
 
 it("keeps the same project path and team on two connections separate", () => {
@@ -66,4 +66,37 @@ it("keeps a stale source or a path scoped and requires two distinct available si
 	);
 	expect(single.canSelectAll).toBe(false);
 	expect(single.selected).toStrictEqual(pull.origin);
+});
+
+it("keeps activity from other tools out of a code source, repository or team filter", () => {
+	const others = [thread, notes];
+	const all = activitySelection([pull], undefined, undefined, true, others);
+	expect(all.canSelectAll).toBe(true);
+	expect(all.readCode).toBe(true);
+	expect(all.readOther).toBe(true);
+	const project = activitySelection([merge], merge.origin.sourceKey, undefined, true, others);
+	expect(project.readCode).toBe(true);
+	expect(project.readOther).toBe(false);
+	const filtered = activitySelection([pull], undefined, ["org/app"], true, others);
+	expect(filtered.choices).toStrictEqual([pull.origin]);
+	expect(filtered.readOther).toBe(false);
+	const scoped = activitySelection([pull], undefined, undefined, false, others);
+	expect(scoped.choices).toStrictEqual([pull.origin]);
+	expect(scoped.readOther).toBe(false);
+});
+
+it("selects a conversation without asking the code service for a repository", () => {
+	const selected = activitySelection([pull], thread.origin.sourceKey, undefined, true, [thread]);
+	expect(selected.readCode).toBe(false);
+	expect(selected.readOther).toBe(true);
+	expect(selected.repo).toBeUndefined();
+	expect(selected.narrow()).toStrictEqual({ teams: [], repositories: [] });
+	const alone = activitySelection([], undefined, undefined, true, [
+		thread,
+		{ availability: "UNAVAILABLE" },
+	]);
+	expect(alone.selected).toStrictEqual(thread.origin);
+	expect(alone.readCode).toBe(false);
+	expect(alone.readOther).toBe(true);
+	expect(alone.canSelectAll).toBe(false);
 });
