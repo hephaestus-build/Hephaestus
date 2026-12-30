@@ -23,7 +23,7 @@ public final class CalibrationDTO {
     private static final String ID = "[1-9][0-9]{0,17}";
 
     public record WorkflowDTO(@NotNull @Pattern(regexp=KEY) String workflow, @Nullable @Pattern(regexp=ID) String version) {}
-    public record EditDTO(@NotNull @Pattern(regexp=KEY) String workflow, @Nullable @Pattern(regexp=ID) String expectedVersion,
+    public record EditDTO(@NotNull @Pattern(regexp=KEY) String workflow, @Nullable @Pattern(regexp=ID) String expectedVersion, @NotNull @PositiveOrZero Long draftRevision,
             @NotNull @Pattern(regexp="write|replace|restore") String op, @Nullable @Size(max=1) Map<String,String> files,
             @Nullable @Size(max=256) String path, @Nullable @Size(max=65536) String find,
             @Nullable @Size(max=262144) String replacement, @Nullable @Pattern(regexp=ID) String version,
@@ -48,7 +48,7 @@ public final class CalibrationDTO {
     public record VersionDTO(String id, String digest, boolean runnable, Instant createdAt) {}
     public record AdoptionDTO(@Nullable String from, String to, Instant at, String actor, SettingDTO setting,
             List<UUID> runs, List<String> limits) {}
-    public record WorkflowViewDTO(String workflow, String state, @Nullable String active, @Nullable String draft,
+    public record WorkflowViewDTO(String workflow, String state, @Nullable String active, @Nullable String draft, long draftRevision,
             @Nullable String version, Map<String,String> files, Map<String,String> practices, List<VersionDTO> versions,
             SettingDTO setting, @Nullable String paused, List<AdoptionDTO> history) {}
     public record StepDTO(String path, String state, int attempt, @Nullable String detail) {}
