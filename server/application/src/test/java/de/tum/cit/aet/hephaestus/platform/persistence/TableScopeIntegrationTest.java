@@ -102,6 +102,8 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "provider_event:scope_key",
             "product_feedback:account_id,submission_minute",
             "llm_usage_event:id,workspace_id",
+            // The assignment UUID identifies a run. Reassigning an account must not permit a second purchase.
+            "llm_usage_event:workspace_id,source_id,runtime_call,source_attempt",
             "llm_usage_event:run_id,lease_epoch");
 
     private void assertMixedKeys(String schema, String table, boolean privateRows) {
