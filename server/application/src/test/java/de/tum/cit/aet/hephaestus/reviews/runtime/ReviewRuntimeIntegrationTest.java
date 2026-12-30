@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -319,8 +320,16 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             return true;
         });
         if (audience == ReviewAudience.OPERATIONAL) {
-            ReviewRunFixture.export(json, details, resultDetails, history, workspace, author, review, run, graph);
             var reader = new RunHistory.Reader(workspace, author, null, () -> true);
+            assertThat(details.detailForRequester(workspace, review, author).runs())
+                    .isEmpty();
+            assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                            + " public_observation_at=now(), "
+                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                    workspace);
+            ReviewRunFixture.export(json, details, resultDetails, history, workspace, author, review, run, graph);
             var step = history.events(reader, run, null, 100).content().stream()
                     .map(RunEventDTO::detailId)
                     .filter(Objects::nonNull)
