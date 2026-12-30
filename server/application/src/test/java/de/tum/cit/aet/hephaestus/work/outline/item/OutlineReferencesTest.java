@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -33,6 +34,33 @@ class OutlineReferencesTest {
     private final ItemRef item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
 
     @Test
+    void shouldDropTheEntirePathOnDenialMoveOrCycle() {
+        var root = mock(OutlineDocumentRepository.Reference.class);
+        var parent = mock(OutlineDocumentRepository.Reference.class);
+        var leaf = mock(OutlineDocumentRepository.Reference.class);
+        when(leaf.getNativeId()).thenReturn("leaf");
+        when(leaf.getParent()).thenReturn("parent");
+        when(parent.getParent()).thenReturn("root");
+        when(parent.getTitle()).thenReturn("Guide");
+        when(root.getTitle()).thenReturn("Handbook");
+        var admitted = Map.of("root", root, "parent", parent, "leaf", leaf);
+        assertThat(OutlineReferences.breadcrumb(leaf, admitted)).isEqualTo("Handbook / Guide");
+        assertThat(OutlineReferences.breadcrumb(leaf, Map.of("parent", parent))).isNull();
+        when(root.getParent()).thenReturn("leaf");
+        assertThat(OutlineReferences.breadcrumb(leaf, admitted)).isNull();
+        when(root.getParent()).thenReturn(null);
+        when(root.getRegistration()).thenReturn(3L);
+        assertThat(OutlineReferences.breadcrumb(leaf, admitted)).isNull();
+    }
+
+    @Test
+    void shouldKeepOnlyTheSectionsThatContainTheCitedLine() {
+        var body = "# Top\n## Earlier\n## Current\n```\n# Code\n```\npassage\n# Later";
+        assertThat(OutlineReferences.headings(body, 7)).containsExactly("Top", "Current");
+        assertThat(OutlineReferences.headings(body, 8)).containsExactly("Later");
+    }
+
+    @Test
     void shouldDoNoReadsForAnotherWorkspace() {
         assertThat(references.preview(8, 5, List.of(item))).isEmpty();
         verifyNoInteractions(sources, viewers, documents, activities, words);
@@ -46,6 +74,7 @@ class OutlineReferencesTest {
         var viewer = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
         var row = mock(OutlineDocumentRepository.Reference.class);
         when(row.getId()).thenReturn(19L);
+        when(row.getNativeId()).thenReturn("doc");
         when(row.getPublished()).thenReturn(now.minusSeconds(9));
         when(row.getRegistration()).thenReturn(10L);
         when(row.getGeneration()).thenReturn(11L);

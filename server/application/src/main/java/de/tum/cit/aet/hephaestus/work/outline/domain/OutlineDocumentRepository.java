@@ -130,33 +130,38 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("reader") Reader reader,
             @Param("ids") Collection<Long> ids);
 
-    @NativeQuery("SELECT d.id AS id, d.title AS title, d.slug AS slug, d.outline_updated_at AS updated, "
-            + "d.archived_at AS archived, d.outline_revision AS revision, d.published_at AS published, "
-            + "place.id AS registration, d.reader_generation AS generation, place.name AS collection FROM outline_document d "
-            + "JOIN outline_collection place ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration "
-            + "WHERE d.workspace_id=:workspaceId AND d.id IN (:ids) "
-            + SELECTED)
-    List<Reference> references(
-            @Param("workspaceId") long workspaceId,
-            @Param("source") Server source,
-            @Param("reader") Reader reader,
-            @Param("ids") Collection<Long> ids);
+    /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
+    @NativeQuery("""
+            WITH RECURSIVE selected AS NOT MATERIALIZED (
+                SELECT d.id,d.document_id AS native_id,d.parent_document_id AS parent,d.title,d.slug,
+                    d.outline_updated_at AS updated,d.archived_at AS archived,d.outline_revision AS revision,
+                    d.published_at AS published,d.reader_registration AS registration,
+                    d.reader_generation AS generation,place.name AS collection
+                FROM outline_document d JOIN outline_collection place
+                  ON place.workspace_id=d.workspace_id AND place.id=d.reader_registration
+                WHERE d.workspace_id=:workspaceId
+            """ + SELECTED + """
+            ), ancestors AS (
+                SELECT s.*,0 AS depth FROM selected s WHERE s.id IN (:ids)
+                UNION ALL
+                SELECT p.*,a.depth+1 FROM ancestors a JOIN selected p
+                  ON p.native_id=a.parent AND p.registration=a.registration AND p.generation=a.generation
+                WHERE a.depth < 8
+            )
+            SELECT DISTINCT id,native_id AS "nativeId",parent,title,slug,updated,archived,revision,
+                    published,registration,generation,collection FROM ancestors
+            """)
+    List<Reference> references(@Param("workspaceId") long workspaceId, @Param("source") Server source,
+            @Param("reader") Reader reader, @Param("ids") Collection<Long> ids);
 
     interface Reference {
         long getId();
-
-        @Nullable
-        String getTitle();
-
-        @Nullable
-        String getSlug();
-
-        @Nullable
-        Instant getUpdated();
-
-        @Nullable
-        Instant getArchived();
-
+        String getNativeId();
+        @Nullable String getParent();
+        @Nullable String getTitle();
+        @Nullable String getSlug();
+        @Nullable Instant getUpdated();
+        @Nullable Instant getArchived();
         long getRevision();
 
         Instant getPublished();

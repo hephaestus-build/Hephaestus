@@ -10,18 +10,26 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityStore;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.Reference;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.commonmark.node.Heading;
+import org.commonmark.node.Text;
+import org.commonmark.parser.IncludeSourceSpans;
+import org.commonmark.parser.Parser;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,7 +88,12 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                     rows.stream()
                             .map(OutlineDocumentRepository.Reference::getId)
                             .toList());
-            var events = activities.activity(workspaceId, source.connectionId(), permitted);
+            var parents = new HashMap<String, Reference>();
+            for (var row : rows) if (permitted.contains(row.getId())) parents.put(row.getNativeId(), row);
+            var requested = new HashSet<>(permitted);
+            requested.retainAll(ids.keySet());
+            if (requested.isEmpty()) continue;
+            var events = activities.activity(workspaceId, source.connectionId(), requested);
             var allowed = viewers.permittedSubjects(
                     source,
                     events.stream()
@@ -121,7 +134,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                         new ProviderReference.Noun(name.one(), name.many()),
                         null,
                         row.getTitle(),
-                        null,
+                        breadcrumb(row, parents),
                         address,
                         null,
                         state,
@@ -150,6 +163,44 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
             }
         }
         return Map.copyOf(result);
+    }
+
+    static @Nullable String breadcrumb(Reference row, Map<String, Reference> admitted) {
+        var seen = new HashSet<String>();
+        var names = new ArrayDeque<String>();
+        seen.add(row.getNativeId());
+        var next = row.getParent();
+        while (next != null) {
+            var parent = admitted.get(next);
+            if (parent == null
+                    || !seen.add(next)
+                    || names.size() == 8
+                    || row.getRegistration() != parent.getRegistration()
+                    || row.getGeneration() != parent.getGeneration()) return null;
+            var title = parent.getTitle();
+            if (title == null || title.isBlank()) return null;
+            names.addFirst(title);
+            next = parent.getParent();
+        }
+        return names.isEmpty() ? null : String.join(" / ", names);
+    }
+
+    private static final Parser MARKDOWN =
+            Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS).build();
+
+    /** Use source lines in the verified version. Never turn a title into an unverified Outline fragment. */
+    static List<String> headings(String body, int line) {
+        var levels = new java.util.TreeMap<Integer, String>();
+        for (var block = MARKDOWN.parse(body).getFirstChild(); block != null; block = block.getNext()) {
+            if (!(block instanceof Heading heading) || heading.getSourceSpans().isEmpty()) continue;
+            if (heading.getSourceSpans().getFirst().getLineIndex() >= line) break;
+            levels.tailMap(heading.getLevel()).clear();
+            if (heading.getFirstChild() instanceof Text text
+                    && text.getNext() == null
+                    && !text.getLiteral().isBlank())
+                levels.put(heading.getLevel(), EvidenceReader.plain(text.getLiteral()));
+        }
+        return List.copyOf(levels.values());
     }
 
     @Override
@@ -192,7 +243,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                 request.version(),
                 request.observedAt(),
                 List.of(),
-                List.of(),
+                headings(body, citation.startLine()),
                 EvidenceReader.plain(String.join("\n", lines)),
                 EvidenceReader.plain(citation.quote()));
     }
