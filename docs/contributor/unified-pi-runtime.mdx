@@ -40,30 +40,24 @@ Thus, export, search, and erasure read one column.
 
 ### Owner and tenancy
 
-The account owns the conversation.
-`conversation.account_id` is a foreign key to `account` with `ON DELETE RESTRICT`.
+The account owns its conversations in each workspace.
+The runtime uses the workspace ID and the account ID together to find the Mentor object.
+The server checks access before it sends a command.
+The runtime checks the owner and the workspace again.
 
-The server finds the conversation by account.
-In the app, it uses the account of the request (`CurrentDeveloperLookup`).
-In Slack, it uses the account of the Slack identity (`SlackConversationIdentityResolver.resolveActiveAccountId`).
-The first write of an account in a workspace creates its main conversation (`ConversationService.findOrCreateMain`).
-A lock on the account and the workspace makes sure that two first writes create one main conversation.
+Roster sync can create an unclaimed account.
+When a person claims it, `MentorAbsorption` publishes a transfer for each workspace of that account.
+The transfer names the workspace and both accounts.
+An open transfer blocks conversation reads and exports for both accounts in that workspace.
 
-Each of the three tables has a unique key on `(id, workspace_id)`.
-Each reference inside a workspace also names the workspace.
-These references are the parent of a thread, the conversation and the turn of an entry, and the conversation of a turn.
-`feedback_copy.conversation_entry_id` and `feedback_copy.conversation_turn_id` also name the workspace.
-Thus, no row can refer to a row of another workspace.
-
-Roster sync can create an unclaimed account, and a conversation can belong to that account.
-When a person claims the account, `ConversationAccountAbsorptionContributor` moves the conversations of the unclaimed account to the claiming account.
-If both accounts have a main conversation in a workspace, it merges them:
-
-1. The entries of the absorbed main conversation follow the entries of the claiming main conversation, in their own order. They get new `seq` values and keep their ids, so threads, turns, and feedback copies still find them.
-2. Its turns and threads move to the claiming main conversation. Before they move, a running attempt of the absorbed conversation goes back to the queue (`ConversationTurnService.requeueRunning`), as for an expired lease. Its sandbox driver loses the lease, so the ledger refuses its later writes. The attempt is billed, and its feedback claims get `UNCONFIRMED` receipts (`ConversationLedgerEvents.AttemptTakenBack`).
-3. Its summaries are erased, so the next turn summarizes the merged conversation again.
-4. Its Slack identity moves only if the claiming main conversation has none.
-5. The absorbed conversation row is deleted.
+1. The runtime stops pending turns before it combines the two histories.
+2. It appends the messages of the unclaimed account after those of the claiming account.
+   It keeps their order and moves the positions of edits with them.
+   If both accounts have a read mark for the same conversation, it keeps the later one.
+3. It saves each page and its cursor in one transaction.
+   After an interruption, it continues from that cursor.
+4. It connects the work subscriptions to the new owner before it removes the old object data.
+5. The server completes the publication after the runtime confirms the transfer.
 
 ## Turn lifecycle
 

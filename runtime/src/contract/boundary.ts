@@ -75,7 +75,7 @@ export interface Runtime {
 				op: "status" | "stop" | "revoke" | "erase" | "export";
 				cursor?: string;
 		  },
-		{ state: Status | "absent"; page?: Ref; cursor?: string }
+		{ state: Status | "absent"; page?: Ref; cursor?: string; progress?: number }
 	>;
 	stream: Pair<{ owner: Mentor | Session; conversation: string; after: number }, Detail<Frame>>;
 	inspect: Pair<
