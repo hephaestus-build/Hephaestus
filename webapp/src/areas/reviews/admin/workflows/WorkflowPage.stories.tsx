@@ -22,21 +22,12 @@ const meta = preview.meta({
 		draft: "8",
 		versions: ["8", "7"],
 		pending: false,
-		tests: [
-			{
-				id: "1",
-				title: "Closed with an explanation",
-				expected: "MET",
-				before: { outcome: "NOT_MET", summary: "The closing comment was not considered." },
-				after: { outcome: "MET", summary: "The closing comment explains the decision." },
-			},
-			{ id: "2", title: "Reopened issue" },
-		],
+		tests: <p>The tests of this version</p>,
 		guidance: "Check the case again without the closing comment.",
 		onSave: fn(),
 		onSelect: fn(),
 		onUse: fn(),
-		onTest: fn(),
+		onTests: fn(),
 	},
 });
 export const Source = meta.story({
@@ -60,22 +51,20 @@ export const Versions = meta.story({
 		await expect(args.onSelect).toHaveBeenCalledWith("7");
 	},
 });
+/** The tab shows what the route gives it. The table of tests has its own stories. */
 export const Tests = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("tab", { name: "Tests" }));
-		await expect(canvas.getByText("Now right")).toBeVisible();
-		await expect(canvas.getByText("No expected answer")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Closed with an explanation" }));
-		await expect(canvas.getByText("The closing comment explains the decision.")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Run test" }));
-		await expect(args.onTest).toHaveBeenCalledWith("1");
+		await expect(canvas.getByText("The tests of this version")).toBeVisible();
+		await expect(args.onTests).toHaveBeenCalledWith(true);
 	},
 });
-export const NoCases = meta.story({
-	args: { tests: [] },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("tab", { name: "Tests" }));
-		await expect(canvas.getByText("No saved cases.")).toBeVisible();
+/** A link to one test case opens the page on its tab. */
+export const OpenedOnTests = meta.story({
+	args: { testsOpen: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("tab", { name: "Tests" })).toHaveAttribute("aria-selected", "true");
+		await expect(canvas.getByText("The tests of this version")).toBeVisible();
 	},
 });
 export const Saving = meta.story({ args: { pending: true } });

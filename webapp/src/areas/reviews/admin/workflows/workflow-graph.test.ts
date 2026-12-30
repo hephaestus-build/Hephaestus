@@ -3,7 +3,6 @@ import type { RunEvent } from "@/api/types.gen";
 import { readCoverage, stepRecord } from "./run-evidence";
 import { runHistory, runReason } from "./run-history";
 import { interval, practiceState, workflowGraph, comparePractices } from "./workflow-graph";
-import { comparison } from "./WorkflowPage";
 
 it("orders failures, current work and unmet practices before the rest", () => {
 	const rows = [
@@ -58,16 +57,6 @@ it("rejects a published step with no source location", () => {
 		}).success,
 	).toBe(false);
 });
-it("compares both answers to the expected one and distinguishes an absent answer", () => {
-	const test = { id: "test", title: "Sample", expected: "MET" } as const;
-	const right = { outcome: "MET" } as const;
-	const wrong = { outcome: "NOT_MET" } as const;
-	expect(comparison({ ...test, before: right, after: wrong })).toBe("Now wrong");
-	expect(comparison({ ...test, before: right, after: right })).toBe("Still right");
-	expect(comparison({ ...test, before: wrong, after: wrong })).toBe("Still wrong");
-	expect(comparison({ ...test, before: wrong })).toBe("Comparison unavailable");
-});
-
 it("takes the practice status from its recorded result even when a read finished first", () => {
 	const read = { start: 5, end: 7, state: "finished" };
 	expect(practiceState("open", read)).toBe("running");
