@@ -95,7 +95,7 @@ class BoardAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadEachFragmentThroughAnIndex() {
-        long developer = Objects.requireNonNull(personal.getDeveloperId());
+        long developer = Objects.requireNonNull(personal.getAboutAccountId());
         var standings = reads.measure(() -> results.forDevelopersSince(ws, List.of(developer), Instant.EPOCH, false));
         var cohort = reads.measure(() -> results.developersSince(ws, Instant.EPOCH));
 

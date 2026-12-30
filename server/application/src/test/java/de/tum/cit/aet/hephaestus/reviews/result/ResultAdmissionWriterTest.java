@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -55,7 +56,7 @@ class ResultAdmissionWriterTest extends BaseUnitTest {
                 mock(ReviewPracticeRepository.class),
                 assignments,
                 policy,
-                mock(ResultClaimWriter.class),
+                mock(ResultAdmission.class),
                 mock(FeedbackModeQuery.class),
                 mock(ResultRepository.class),
                 mock(ResultProofMapper.class),
@@ -72,13 +73,13 @@ class ResultAdmissionWriterTest extends BaseUnitTest {
         assertThat(review.getAdmittedAt()).isNull();
     }
 
-    private static ResultCandidate candidate(long author) {
+    private static ResultCandidate candidate(long person) {
         return new ResultCandidate(
                 31,
                 32,
                 2,
                 "docs:one",
-                author,
+                About.account(person, "AUTHOR"),
                 ResultOutcome.MET,
                 "Clear names",
                 "The names state their purpose.",

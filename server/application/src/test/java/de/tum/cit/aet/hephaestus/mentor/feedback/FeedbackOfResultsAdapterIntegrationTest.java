@@ -272,7 +272,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("destination", destination.name())
                 .param("body", body)
                 .param("at", Timestamp.from(AT))
@@ -290,7 +290,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }
@@ -352,7 +352,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", feedbackId)
-                .param("actor", result.getDeveloperId())
+                .param("actor", result.getAboutAccountId())
                 .param("at", Timestamp.from(AT))
                 .update();
     }

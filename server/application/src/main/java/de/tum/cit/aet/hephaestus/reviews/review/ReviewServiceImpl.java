@@ -238,9 +238,7 @@ public class ReviewServiceImpl implements ReviewService {
         if (claim == null)
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The review occasion has no claim.");
-        if (claim.observation()
-                || (!claim.id().equals(request.eventId())
-                        && !request.coalesced().contains(claim.id()))
+        if ((!claim.id().equals(request.eventId()) && !request.coalesced().contains(claim.id()))
                 || !events.owns(request.workspaceId(), request.itemId(), claim))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.PRACTICES_CHANGED, "The review occasion claim expired.");
@@ -386,8 +384,8 @@ public class ReviewServiceImpl implements ReviewService {
                                 || r.requestDigest() == null
                                 || r.commentAnswer() != null))
                 || (r.origin() != ReviewOrigin.TRIAL && r.practiceVersionId() != null)
-                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL)
-                        && r.batchId() == null))
+                || ((r.origin() == ReviewOrigin.SCHEDULE || r.origin() == ReviewOrigin.BACKFILL) && r.batchId() == null)
+                || ((r.cause() != null || r.question() != null) && r.requestedById() == null))
             throw new IllegalArgumentException("The review origin requires its recorded link.");
     }
 }

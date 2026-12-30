@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.model;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -105,6 +106,30 @@ public class Review {
     @Column(name = "requested_by_id")
     private @Nullable Long requestedById;
 
+    /** What asked for the review, when it is not the event, the batch or the person above: see {@link #cause()}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cause_source", length = 16, updatable = false)
+    private ReviewCause.@Nullable Source causeSource;
+
+    /** The id of that cause. It never names a person. */
+    @Column(name = "cause_id", length = 512, updatable = false)
+    private @Nullable String causeId;
+
+    /** The id of the first cause of the chain. Null when the cause of this review is the first. */
+    @Column(name = "cause_root", length = 512, updatable = false)
+    private @Nullable String causeRoot;
+
+    /** What the review is asked to look at again, in the asker's words. The erasure of the asker clears it. */
+    @RawObservationAccess
+    @Column(name = "question", columnDefinition = "TEXT", updatable = false)
+    private @Nullable String question;
+
+    /** The pinned sources that the question is about: a list of {@code ReviewQuestion.Source}. */
+    @RawObservationAccess
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "question_sources", columnDefinition = "jsonb", updatable = false)
+    private @Nullable JsonNode questionSources;
+
     @Default
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'QUEUED'")
@@ -152,14 +177,6 @@ public class Review {
     @Column(name = "completed_at")
     @Setter(AccessLevel.NONE)
     private @Nullable Instant completedAt;
-
-    /**
-     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). Only the result
-     * writer sets it, once, and the database refuses any later change.
-     */
-    @Column(name = "sealed_at", insertable = false, updatable = false)
-    @Setter(AccessLevel.NONE)
-    private @Nullable Instant sealedAt;
 
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
@@ -210,6 +227,24 @@ public class Review {
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
+    }
+
+    /**
+     * What started the review. An event and a batch have a link of their own. The cause of a person's request is the
+     * request, so this review names it, and nothing here names the person. A review of an earlier release can have lost
+     * its link: then it names itself too.
+     */
+    public ReviewCause cause() {
+        if (causeSource != null && causeId != null) return new ReviewCause(causeSource, causeId, causeRoot);
+        return switch (origin) {
+            case EVENT -> cause(ReviewCause.Source.EVENT, eventId);
+            case SCHEDULE, BACKFILL -> cause(ReviewCause.Source.SCHEDULE, batchId);
+            case REQUEST, TRIAL -> cause(ReviewCause.Source.PERSON, null);
+        };
+    }
+
+    private ReviewCause cause(ReviewCause.Source source, @Nullable UUID link) {
+        return new ReviewCause(source, (link == null ? id : link).toString(), causeRoot);
     }
 
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */

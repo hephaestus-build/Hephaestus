@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -14,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ResultAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final PracticesPrivacyRepository rows;
-    private final Clock clock;
     private final EvidenceFolderPersonDataCatalog copies;
 
     @Override
@@ -24,8 +22,9 @@ public class ResultAccountAbsorptionContributor implements AccountAbsorptionCont
         // Never transfer a private expectation to another account, even after a restore.
         copies.eraseOwnedCases(unclaimedAccountId);
         rows.lockAccountResults(claimedAccountId, unclaimedAccountId);
-        rows.endOverlappingClaims(claimedAccountId, unclaimedAccountId, clock.instant());
         rows.reassignResults(claimedAccountId, unclaimedAccountId);
+        rows.reassignProblems(claimedAccountId, unclaimedAccountId);
+        rows.reassignQuotes(claimedAccountId, unclaimedAccountId);
     }
 
     @Override

@@ -76,7 +76,7 @@ final class BoardAudienceReaderFixtures {
 
         @Override
         public long joined() {
-            return jdbc.sql("SELECT count(*) FROM result r JOIN problem p ON p.result_id = r.id")
+            return jdbc.sql("SELECT count(*) FROM result r JOIN sighting s ON s.result_id = r.id")
                     .query(Long.class)
                     .single();
         }

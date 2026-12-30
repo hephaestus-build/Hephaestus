@@ -18,7 +18,17 @@ import type {
 	Source,
 	Task,
 } from "./forms.ts";
-import type { Advice, Entry, Intent, News, Problem, Refusal, Touch, Where } from "./protocol.ts";
+import type {
+	Advice,
+	Because,
+	Entry,
+	Intent,
+	News,
+	Problem,
+	Refusal,
+	Touch,
+	Where,
+} from "./protocol.ts";
 
 interface Pair<I, O> {
 	request: I;
@@ -209,14 +219,14 @@ export interface Together {
 		{ n: number }
 	>;
 	/**
-	 * The writer of a place decides that a point is not told there, also a serious one. The reason is
-	 * recorded and shown in the plan. Without one the answer is `noReason`. For a serious one on the
-	 * work it is a reason in the work: repaired already, said there already, wrong after a look at the
-	 * code. What a person prefers is no such reason. Code cannot see the difference; the texts for the
-	 * model say it.
+	 * The writer of a place decides that a point is not told there. The reason is recorded and shown
+	 * in the plan. A serious one on the work also needs `because`: it is fixed already, it is said
+	 * there already, or it is wrong after a look at the code. What a person prefers decides how and
+	 * when it is said, never whether. Without a reason, or without `because` where it is needed, the
+	 * answer is `noReason`.
 	 */
 	leave: Pair<
-		{ item: Id; by: Address; entry: string; reason: string },
+		{ item: Id; by: Address; entry: string; reason: string; because?: Because },
 		{ ok: true; n: number } | Refusal
 	>;
 	/**

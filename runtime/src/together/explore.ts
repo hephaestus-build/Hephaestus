@@ -452,7 +452,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 	const planned = work.view.find((key) => db.entries[key]?.state === "planned");
 	if (planned !== undefined) {
 		spend("leave", `the work session leaves out ${planned}`, (next) => {
-			if (protocol.leave(next.db, writer, planned, "it is known").ok) {
+			if (protocol.leave(next.db, writer, planned, "it is known", "saidThere").ok) {
 				next.truth.leftOut.push(problemOf(planned));
 				next.work.view = next.work.view.filter((key) => key !== planned);
 			}

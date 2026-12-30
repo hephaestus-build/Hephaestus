@@ -4,18 +4,23 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.GroupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
@@ -29,9 +34,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -41,7 +47,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -50,7 +55,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 @Service
 @ConditionalOnServerRole
@@ -58,7 +62,9 @@ import tools.jackson.databind.JsonNode;
 @Transactional(readOnly = true)
 public class ReviewResultQueryService {
     private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final SightingRepository sightings;
+    private final ProblemRecords problemRecords;
+    private final EvidenceRepository evidence;
     private final ResultViewQuery views;
     private final ResultPresentation presentation;
     private final EvidenceAuthorization authorization;
@@ -130,9 +136,14 @@ public class ReviewResultQueryService {
                         .collect(Collectors.groupingBy(
                                 ReviewResultListRepository.ProblemSummary::resultId,
                                 Collectors.mapping(
-                                        row -> new ProblemSummaryDTO(row.id(), row.severity(), row.summary()),
+                                        row -> new ProblemSummaryDTO(
+                                                row.id(),
+                                                row.severity(),
+                                                Objects.requireNonNullElse(
+                                                        row.statement(), EvidenceVersion.CLEARED_SUMMARY)),
                                         Collectors.toList())));
         var feedback = feedbackCounts.byResult(workspaceId, ids);
+        var severities = problemRecords.worstSeen(workspaceId, ids);
         var notRead = presentation.notRead(
                 workspaceId,
                 content.stream()
@@ -151,7 +162,7 @@ public class ReviewResultQueryService {
                             v.practice().slug(),
                             presentation.name(v),
                             r.outcome(),
-                            r.severity(),
+                            severities.get(r.id()),
                             withheld ? null : r.summary(),
                             withheld,
                             v.review().getOrigin(),
@@ -170,25 +181,21 @@ public class ReviewResultQueryService {
     }
 
     /**
-     * The elements that the citations of each of {@code readable} and of its problems name, in citation order, keyed by
-     * result id. A result that names none is absent. The caller found the results and their sources readable.
+     * The elements that the quotes of each of {@code readable} and of its problems name, in the order of the quotes,
+     * keyed by result id. A result that names none is absent. The caller found the results and their sources readable.
      */
     public Map<UUID, List<String>> citedElements(long workspaceId, List<Result> readable) {
         Map<UUID, List<String>> byResult = new HashMap<>();
-        // A problem's citations name elements too, and the permit above read their sources as it read the result's.
-        Map<UUID, List<JsonNode>> problemCitations = new HashMap<>();
-        if (!readable.isEmpty())
-            for (var row : problems.findCitations(
-                    workspaceId, readable.stream().map(Result::getId).toList()))
-                row.citations()
-                        .forEach(citation -> problemCitations
-                                .computeIfAbsent(row.resultId(), id -> new ArrayList<>())
-                                .add(citation));
+        if (readable.isEmpty()) return byResult;
+        // A problem's quotes name elements too, and the permit above read their sources as it read the result's.
+        var quotes = evidence
+                .findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
+                        workspaceId, readable.stream().map(Result::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(Evidence::getResultId));
         for (var result : readable) {
-            var elements = Stream.concat(
-                            result.citations().stream(),
-                            problemCitations.getOrDefault(result.getId(), List.of()).stream())
-                    .map(citation -> citedElement(citation.path("anchor"), result.getItemVersion()))
+            var elements = quotes.getOrDefault(result.getId(), List.of()).stream()
+                    .map(quote -> citedElement(quote, result.getRevision()))
                     .filter(Objects::nonNull)
                     .distinct()
                     .toList();
@@ -197,12 +204,15 @@ public class ReviewResultQueryService {
         return byResult;
     }
 
-    /** The element that the anchor names in the version that the result is about, or null where it names none. */
-    private static @Nullable String citedElement(JsonNode anchor, @Nullable String itemVersion) {
-        var version = anchor.path("versionId");
-        var element = anchor.path("elementId");
-        if (!version.isString() || !element.isString()) return null;
-        return version.asString().equals(itemVersion) && !element.asString().isBlank() ? element.asString() : null;
+    /**
+     * The element that the quote names in the revision that the result is about, or null where it names none. A quote
+     * whose text ended names none.
+     */
+    private static @Nullable String citedElement(Evidence quote, @Nullable String revision) {
+        var element = quote.getPartNativeId();
+        if (quote.getQuote() == null || quote.getPartScope() == null || element == null || element.isBlank())
+            return null;
+        return quote.getRevision() != null && quote.getRevision().equals(revision) ? element : null;
     }
 
     public ReviewResultDetailDTO get(long ws, UUID id) {
@@ -217,7 +227,7 @@ public class ReviewResultQueryService {
                 v.practice().slug(),
                 presentation.name(v),
                 r.getOutcome(),
-                r.getSeverity(),
+                severity(ws, r.getId()),
                 permitted ? r.getSummary() : null,
                 v.review().getOrigin(),
                 r.getRecordedAt(),
@@ -230,7 +240,7 @@ public class ReviewResultQueryService {
                         ? null
                         : r.getPracticeVersionId().toString(),
                 v.version() == null ? null : v.version().number(),
-                r.getItemVersion(),
+                r.getRevision(),
                 permitted ? r.getExplanation() : null,
                 presentation.evidence(r, permitted),
                 permitted ? presentation.notRead(ws, List.of(r)).get(r.getId()) : null,
@@ -239,8 +249,6 @@ public class ReviewResultQueryService {
                         .toList(),
                 presentation.example(r, permitted),
                 presentation.facts(r, permitted),
-                r.getEndedAt(),
-                r.getEndReason(),
                 r.getEvidenceVersion(),
                 !permitted,
                 marks.listOfReadableResult(ws, id).stream()
@@ -259,7 +267,16 @@ public class ReviewResultQueryService {
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var rows = results.problems(workspaceId, filter.forStaff(), child, page);
         var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
-        return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
+        var shown = presentation.problems(
+                workspaceId,
+                rows.getContent(),
+                parents.values().stream()
+                        .filter(Parent::permitted)
+                        .map(parent -> parent.result().getId())
+                        .collect(Collectors.toSet()));
+        return rows.map(p -> problemRow(
+                Objects.requireNonNull(shown.get(new Sighting.Key(p.getResultId(), p.getProblemId()))),
+                Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -272,14 +289,23 @@ public class ReviewResultQueryService {
         return results.countProblems(workspaceId, filter.forStaff(), child);
     }
 
+    /**
+     * A problem has one id in each result that saw it. The detail shows it as the newest of those results that Practice
+     * reviews show saw it.
+     */
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
-        var p = problems.findByIdAndWorkspaceId(id, ws)
+        var seen = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
+                .filter(Sighting::isSeen)
+                .collect(Collectors.toMap(Sighting::getResultId, Function.identity()));
+        var shown = results.findIdsForStaff(ws, seen.keySet().toArray(UUID[]::new));
+        var p = results.findByWorkspaceIdAndIdIn(ws, shown).stream()
+                .max(Comparator.comparing(Result::getRecordedAt).thenComparing(Result::getId))
+                .map(newest -> Objects.requireNonNull(seen.get(newest.getId())))
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
-        if (results.findForStaff(p.getResultId(), ws).isEmpty())
-            throw new EntityNotFoundException("Problem", id.toString());
         var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
                 .get(p.getResultId()));
-        var row = problemRow(p, parent);
+        var dto = presentation.problem(p, parent.permitted());
+        var row = problemRow(dto, parent);
         var v = parent.view();
         return new ReviewProblemDetailDTO(
                 row.id(),
@@ -303,11 +329,17 @@ public class ReviewResultQueryService {
                 row.markedIncorrectAt(),
                 row.acceptedAt(),
                 row.recordedAt(),
-                presentation.problem(p, !row.evidenceHidden()),
-                bound(v, !row.evidenceHidden()));
+                dto,
+                bound(v, !row.evidenceHidden(), severity(ws, row.resultId())));
     }
 
-    public ReviewBoundResultDTO bound(ResultView v, boolean permitted) {
+    /** The severity of a result: that of the worst problem that it saw. */
+    private @Nullable Severity severity(long ws, UUID resultId) {
+        return problemRecords.worstSeen(ws, List.of(resultId)).get(resultId);
+    }
+
+    /** @param severity the result's severity, as {@link ProblemRecords#worstSeen} gives it */
+    public ReviewBoundResultDTO bound(ResultView v, boolean permitted, @Nullable Severity severity) {
         var r = v.result();
         var freshness = presentation.freshness(v);
         return new ReviewBoundResultDTO(
@@ -316,7 +348,7 @@ public class ReviewResultQueryService {
                 v.practice().slug(),
                 presentation.name(v),
                 r.outcome(),
-                r.severity(),
+                severity,
                 permitted ? r.summary() : null,
                 v.item(),
                 r.recordedAt(),
@@ -331,9 +363,9 @@ public class ReviewResultQueryService {
     /**
      * The results of {@code rows}, each with its view, its evidence permission, and its active marks, read for all of them at once and keyed by result id.
      */
-    private Map<UUID, Parent> parents(long ws, List<Problem> rows, SourceUsePurpose purpose) {
+    private Map<UUID, Parent> parents(long ws, List<Sighting> rows, SourceUsePurpose purpose) {
         if (rows.isEmpty()) return Map.of();
-        var ids = rows.stream().map(Problem::getResultId).distinct().toList();
+        var ids = rows.stream().map(Sighting::getResultId).distinct().toList();
         var byId = results.findByWorkspaceIdAndIdIn(ws, ids).stream()
                 .collect(Collectors.toMap(Result::getId, Function.identity()));
         var loaded = ids.stream()
@@ -361,23 +393,22 @@ public class ReviewResultQueryService {
         return parents;
     }
 
-    private ReviewProblemDTO problemRow(Problem p, Parent parent) {
+    private ReviewProblemDTO problemRow(ProblemDTO dto, Parent parent) {
         var r = parent.result();
         var v = parent.view();
         boolean permitted = parent.permitted();
-        var dto = presentation.problem(p, permitted);
         var primary = dto.citations().isEmpty() ? null : dto.citations().getFirst();
         var group = v.practice().group();
         var freshness = presentation.freshness(v);
         return new ReviewProblemDTO(
-                p.getId(),
+                dto.id(),
                 r.getId(),
                 r.getReviewId(),
                 v.item(),
                 v.practice().slug(),
                 presentation.name(v),
                 group == null ? null : new GroupRefDTO(group.slug(), group.name(), group.icon(), group.color()),
-                p.getSeverity(),
+                dto.severity(),
                 dto.summary(),
                 primary == null ? null : primary.path(),
                 primary == null ? null : primary.startLine(),

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
 import java.util.Collection;
@@ -35,12 +36,13 @@ public class ResultVisibilityPolicy {
     private final ReviewPracticeQueries practices;
     private final ResultSourceAuthorization sources;
     private final FreshnessRead freshness;
+    private final ResultRepository resultRepository;
 
     /**
      * The rows a standing may be read off at {@code at}, out of rows the standing reader already selected. Unlike
-     * {@link #permitsAt}, a row need not hold its claim at {@code at}: the reader decides which ended live run still
-     * stands. Every other fence holds at {@code at}: the workspace, recording before {@code at}, no Incorrect mark,
-     * and {@link ResultSourceAuthorization#permitsHumanStanding}.
+     * {@link #permitsAt}, a row can be one that a newer result replaced: the reader decides which replaced live run
+     * still stands. Every other fence holds at {@code at}: the workspace, recording before {@code at}, no Incorrect
+     * mark, and {@link ResultSourceAuthorization#permitsHumanStanding}.
      *
      * <p>A row with current proof must be verifiable under the practice version current at {@code at}. A row
      * recorded before the current result model (evidence version 0) has no proof to verify: it counts only as an
@@ -129,14 +131,16 @@ public class ResultVisibilityPolicy {
                 purpose);
     }
 
-    /** The result's freshness: its sources' freshness, unless the result or its practice says more. */
+    /**
+     * The result's freshness: its sources' freshness, unless the result or its practice says more. The sources'
+     * freshness already says when a newer result replaced this one, or when its work is gone or changed.
+     */
     public static Freshness freshness(
             ResultFacts result, @Nullable PracticeVersionFacts pinned, PracticeVersionFacts current, Freshness source) {
         if (result.migratedHistory()) return Freshness.recordMissing();
-        var ended = result.endReason();
         if (pinned == null || !matches(result, pinned) || !result.carriesCapturedProof())
-            return ended == null ? Freshness.recordMissing() : Freshness.ended(ended, source.capturedAt());
-        return source.checked(ended, pinned.meaningKey(), current.meaningKey());
+            return source.validity() instanceof ResultValidity.Old ? source : Freshness.recordMissing();
+        return source.checked(pinned.meaningKey(), current.meaningKey());
     }
 
     private static boolean matches(ResultFacts result, PracticeVersionFacts version) {
@@ -152,11 +156,18 @@ public class ResultVisibilityPolicy {
     }
 
     public Set<UUID> permitsAt(long workspaceId, Collection<ResultFacts> rows, SourceUsePurpose purpose, Instant at) {
-        var owned = rows.stream()
-                .filter(r -> r.workspaceId() == workspaceId
-                        && !r.recordedAt().isAfter(at)
-                        && (r.endedAt() == null || r.endedAt().isAfter(at)))
+        var recorded = rows.stream()
+                .filter(r -> r.workspaceId() == workspaceId && !r.recordedAt().isAfter(at))
                 .toList();
+        // A newer result replaced a row when it was recorded. Nothing stores when the work of a row changed or went,
+        // so at a past time a row holds until a newer result replaced it.
+        var replaced = recorded.isEmpty()
+                ? Set.<UUID>of()
+                : Set.copyOf(resultRepository.findReplacedIdsAt(
+                        workspaceId,
+                        recorded.stream().map(ResultFacts::id).distinct().toArray(UUID[]::new),
+                        at));
+        var owned = recorded.stream().filter(r -> !replaced.contains(r.id())).toList();
         var pinned = pinnedVersions(workspaceId, owned);
         var current = practices.meaningKeysAt(
                 workspaceId, owned.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()), at);

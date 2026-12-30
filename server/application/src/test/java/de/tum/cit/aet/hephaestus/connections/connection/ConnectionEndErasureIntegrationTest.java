@@ -401,13 +401,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
                 INSERT INTO feedback (id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,
                     created_at)
-                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), person_account_id, 'PRACTICE_PAGE', 'READY',
+                SELECT ?, workspace_id, review_id, item_id,(SELECT i.kind FROM item i WHERE i.id=result.item_id AND i.workspace_id=result.workspace_id), about_account_id, 'PRACTICE_PAGE', 'READY',
                     'Name the failing case in the test.', now()
                 FROM result WHERE id = ?
                 """, id, basis);
         jdbc.update("""
                 INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
-                SELECT ?, workspace_id, ?, id, person_account_id, 0 FROM result WHERE id = ?
+                SELECT ?, workspace_id, ?, id, about_account_id, 0 FROM result WHERE id = ?
                 """, UUID.randomUUID(), id, basis);
         return id;
     }

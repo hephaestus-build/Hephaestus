@@ -67,7 +67,7 @@ class WorkflowFeedbackReaders {
         if (review.kind() != ReviewKind.ITEM) return List.of();
         long workspace = job.getWorkspaceId();
         var rows = admitted.forAttempt(workspace, review.id(), job.getId(), job.getAttempt()).stream()
-                .filter(row -> row.candidate().developerId() != null)
+                .filter(row -> row.candidate().about().accountId() != null)
                 .toList();
         if (rows.isEmpty()) return List.of();
         var entities =
@@ -81,7 +81,7 @@ class WorkflowFeedbackReaders {
                 .collect(Collectors.toMap(assignment -> assignment.id().practiceId(), Function.identity()));
         var people = rows.stream()
                 .collect(Collectors.groupingBy(
-                        row -> Objects.requireNonNull(row.candidate().developerId()),
+                        row -> Objects.requireNonNull(row.candidate().about().accountId()),
                         LinkedHashMap::new,
                         Collectors.toList()));
         var publicResults = publication.publicResultIds(job, rows);

@@ -22,15 +22,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** The reviews that are about a person, with the person's role in the reviewed work. An erasure deletes the rows. */
+/**
+ * The reviews that are about a person, with the person's role in the reviewed work, and what results quote from the
+ * person. An erasure deletes the rows about the person, and the text of the quotes.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 @PersonDataStores(
-        value = {"review_person", "review_target"},
+        value = {"review_person", "review_target", "evidence_author"},
         dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
-@ErasesColumns("review_target.person_account_id")
+@ErasesColumns({"review_target.person_account_id", "evidence.author_account_id"})
 public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -59,7 +62,18 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                         "workspace_id,review_id,account_id,role",
                         "workspace_id,review_id,account_id,role",
                         ""),
-                targets());
+                targets(),
+                // The text of a quote goes with the account that wrote the quoted part, also in a result about somebody
+                // else. The row and its digests stay.
+                new JdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "evidence_author",
+                        "evidence",
+                        "t.author_account_id=:account",
+                        "id,workspace_id,result_id,item_id,revision,source,path,quote,author_account_id",
+                        "id,workspace_id",
+                        "quote=NULL,author_account_id=NULL"));
     }
 
     private PersonDataContributor targets() {

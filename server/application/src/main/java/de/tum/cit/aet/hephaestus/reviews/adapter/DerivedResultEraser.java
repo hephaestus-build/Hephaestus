@@ -55,7 +55,13 @@ class DerivedResultEraser {
         context.requireExcluded(ws);
         var itemIds = itemIds(ws, work);
         var reviews = stop(ws, work, itemIds);
-        return erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.WITHDRAWAL) + clearCopies(ws, reviews);
+        int erased = erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.WITHDRAWAL);
+        // After the results about the person are gone, a result about somebody else can still quote the person.
+        Long person = work.person();
+        if (person != null) erased += rows.endQuotesBy(ws, work.kinds(), work.everySource(), itemIds, person);
+        // The results of the erased items are gone. A result of other work can still quote one of these items.
+        else if (itemIds.length > 0) erased += rows.endQuotesOf(ws, itemIds);
+        return erased + clearCopies(ws, reviews);
     }
 
     /** The age of the source says nothing about when its review started. Keep the answers on their own retention. */
@@ -63,6 +69,7 @@ class DerivedResultEraser {
         var itemIds = itemIds(ws, work);
         var reviews = stop(ws, work, itemIds);
         erase(ws, resultIds(ws, work, itemIds), ResultErasureCause.RETENTION);
+        if (work.person() == null && itemIds.length > 0) rows.endQuotesOf(ws, itemIds);
         clearCopies(ws, reviews);
     }
 
@@ -152,6 +159,8 @@ class DerivedResultEraser {
         results.lockInIdOrder(ws, selected);
         privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);
-        return erased + rows.deleteResults(ws, selected);
+        var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
+        erased += rows.deleteResults(ws, selected);
+        return erased + rows.deleteProblemsWithoutSighting(ws, problems);
     }
 }

@@ -53,9 +53,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private ItemRepository items;
 
     @Autowired
-    private SubmittedBaseline baseline;
-
-    @Autowired
     private ReviewRepository reviews;
 
     @Autowired
@@ -205,72 +202,9 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
                 .isOne();
     }
 
-    @Test
-    void shouldCompareOnlyWithTheVersionThatTheEarlierReviewReadAndOnlyWhileItStands() {
-        UUID first = version();
-        closed(submitted(first, 30));
-        UUID second = version();
-        closed(submitted(second, 20));
-        // A review that is still open is no baseline.
-        submitted(version(), 15);
-        UUID later = submitted(version(), 10).review().getId();
-
-        assertThat(admits(later, second.toString())).isTrue();
-        assertThat(admits(later, first.toString()))
-                .as("an older version never takes the place of the baseline")
-                .isFalse();
-
-        end(second);
-
-        assertThat(admits(later, second.toString())).isFalse();
-        assertThat(admits(later, first.toString())).isFalse();
-        assertThat(admits(
-                        admissions
-                                .pending(course, Instant.now(), developer)
-                                .review()
-                                .getId(),
-                        "any"))
-                .as("other work has no such rule")
-                .isTrue();
-    }
-
-    @Test
-    void shouldExcludeALaterReviewWithTheSameOrderingTime() {
-        UUID earlier = version();
-        closed(submitted(earlier, 30));
-        Instant orderedAt = Instant.now().minusSeconds(600);
-        UUID current = submitted(version(), orderedAt).review().getId();
-        UUID later = version();
-        closed(submitted(later, orderedAt));
-
-        assertThat(admits(current, later.toString())).isFalse();
-        assertThat(admits(current, earlier.toString())).isTrue();
-    }
-
-    private void closed(ReviewAdmissionData.Pending pending) {
-        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
-                .param("id", pending.review().getId())
-                .update();
-    }
-
-    private boolean admits(UUID review, String priorVersion) {
-        return baseline.admits(
-                reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow(),
-                course.practice().getId(),
-                priorVersion);
-    }
-
-    private ReviewAdmissionData.Pending submitted(UUID version) {
-        return submitted(version, 1);
-    }
-
-    private ReviewAdmissionData.Pending submitted(UUID version, int minutesAgo) {
-        return submitted(version, Instant.now().minusSeconds(60L * minutesAgo));
-    }
-
     /** A running board review that says it reads {@code version}. */
-    private ReviewAdmissionData.Pending submitted(UUID version, Instant orderedAt) {
-        var pending = admissions.pending(board, orderedAt, developer, version.toString());
+    private ReviewAdmissionData.Pending submitted(UUID version) {
+        var pending = admissions.pending(board, Instant.now().minusSeconds(60), developer, version.toString());
         new BoardReviewRows(jdbc).asBoardReview(pending.review().getId());
         return pending;
     }

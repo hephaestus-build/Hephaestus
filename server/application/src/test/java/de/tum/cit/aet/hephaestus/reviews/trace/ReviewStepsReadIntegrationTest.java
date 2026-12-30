@@ -441,13 +441,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         long reader = Objects.requireNonNull(scenario.account().getId());
         admin = "mock-jwt-member-" + reader;
         var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
-        var source = recordResultRead(call, scenario);
+        recordResultRead(call, scenario);
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
 
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                UPDATE result SET ended_at=clock_timestamp(),end_reason='REPLACED'
-                WHERE workspace_id=? AND id=?
-                """, workspace(scenario), source.result());
         data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
 
         assertThat(ok(ownSteps(review))

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -187,7 +188,8 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         var current = Result.builder()
                 .id(snapshot.id())
                 .workspaceId(1)
-                .developerId(PERSON)
+                .aboutAccountId(PERSON)
+                .aboutRole("AUTHOR")
                 .practiceId(practiceId)
                 .itemId(item)
                 .build();
@@ -256,7 +258,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         var row = mock(Result.class);
         lenient().when(row.getId()).thenReturn(UUID.randomUUID());
         lenient().when(row.getWorkspaceId()).thenReturn(workspace);
-        lenient().when(row.getDeveloperId()).thenReturn(person);
+        lenient().when(row.getAboutAccountId()).thenReturn(person);
         lenient().when(row.getPracticeId()).thenReturn(practice);
         lenient().when(row.getItemId()).thenReturn(item);
         lenient().when(row.isAdmissibleProof()).thenReturn(true);
@@ -278,7 +280,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 assignment.practice().practiceVersionId(),
                 assignment.item().itemId(),
                 Objects.requireNonNull(assignment.version()).value(),
-                PERSON,
+                About.account(PERSON, "AUTHOR"),
                 ResultOutcome.NOT_MET,
                 words,
                 "The change needs a clearer description.",

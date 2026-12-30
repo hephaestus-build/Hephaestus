@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -72,7 +73,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /** A recorded observation also names its person when the original assignment did not. */
     String OWN_PRACTICES = """
         FROM (
-          SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND person_account_id=:account
+          SELECT review_id,item_id,practice_id FROM result WHERE workspace_id=:workspaceId AND about_account_id=:account
           UNION ALL
           SELECT m.review_id,m.item_id,m.practice_id
         """ + PEOPLE + """
@@ -230,7 +231,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     @Query(value = """
         SELECT count(DISTINCT person)>1 FROM (
           SELECT account_id AS person FROM public.review_people(:workspaceId,:reviewId)
-          UNION ALL SELECT person_account_id FROM result WHERE workspace_id=:workspaceId AND review_id=:reviewId
+          UNION ALL SELECT about_account_id FROM result WHERE workspace_id=:workspaceId AND review_id=:reviewId
         ) people
         """, nativeQuery = true)
     boolean multiplePeople(long workspaceId, UUID reviewId);
@@ -251,21 +252,22 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     }
 
     @Query(value = """
-        SELECT m.practice_id FROM review_item m JOIN review r ON r.id=m.review_id AND
-        r.workspace_id=m.workspace_id JOIN review_practice p ON p.review_id=m.review_id AND
+        SELECT m.practice_id FROM review_item m JOIN review q ON q.id=m.review_id AND
+        q.workspace_id=m.workspace_id JOIN review_practice p ON p.review_id=m.review_id AND
         p.workspace_id=m.workspace_id AND p.practice_id=m.practice_id
         LEFT JOIN LATERAL (
-          SELECT BOOL_OR(v.ended_at IS NULL AND v.item_version=m.item_version
-            AND v.practice_version_id=p.practice_version_id) AS has_current,
-            MAX(v.recorded_at) AS last_verdict
-          FROM result v WHERE v.workspace_id=m.workspace_id AND v.item_id=m.item_id
-            AND v.practice_id=m.practice_id
-            AND (v.person_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
-                WHERE a.role=p.about AND a.account_id=v.person_account_id))
+          SELECT BOOL_OR(r.revision=m.item_version AND r.practice_version_id=p.practice_version_id
+            AND NOT\s""" + ResultRepository.REPLACED + """
+            ) AS has_current,
+            MAX(r.recorded_at) AS last_verdict
+          FROM result r WHERE r.workspace_id=m.workspace_id AND r.item_id=m.item_id
+            AND r.practice_id=m.practice_id
+            AND (r.about_account_id IS NULL OR EXISTS (SELECT 1 FROM public.review_people(m.workspace_id,m.review_id) a
+                WHERE a.role=p.about AND a.account_id=r.about_account_id))
         ) history ON true WHERE m.workspace_id=:workspaceId
         AND m.review_id=:reviewId AND m.item_id=:itemId AND m.state='LISTED' AND p.status IN ('QUEUED','READY')
-        AND r.status IN ('QUEUED','RUNNING') AND NOT
-        r.cancel_requested
+        AND q.status IN ('QUEUED','RUNNING') AND NOT
+        q.cancel_requested
         ORDER BY COALESCE(history.has_current,false),history.last_verdict ASC NULLS FIRST,m.practice_id
         """, nativeQuery = true)
     List<Long> executablePracticeIds(long workspaceId, UUID reviewId, long itemId);

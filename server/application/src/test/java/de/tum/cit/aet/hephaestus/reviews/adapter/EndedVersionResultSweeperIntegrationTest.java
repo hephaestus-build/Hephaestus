@@ -65,9 +65,9 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteTheResultsOfEndedVersionsAndKeepEveryOtherResult() {
         BoardWork board = boardWork(scm);
         UUID deleted = version(board);
-        Result ofDeleted = closed(boardResult(board, deleted.toString()));
+        Result ofDeleted = boardResult(board, deleted.toString());
         UUID expired = version(board);
-        Result ofExpired = closed(boardResult(board, expired.toString()));
+        Result ofExpired = boardResult(board, expired.toString());
         Result ofAvailable = boardResult(board, version(board).toString());
         BoardWork removed = boardWork(scm);
         Result ofRemovedBoard = boardResult(removed, version(removed).toString());
@@ -85,7 +85,7 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         for (Result gone : new Result[] {ofDeleted, ofExpired, ofRemovedBoard}) {
             assertThat(rows("result", "id", gone.getId())).isZero();
-            assertThat(rows("problem", "result_id", gone.getId())).isZero();
+            assertThat(rows("sighting", "result_id", gone.getId())).isZero();
             assertThat(rows("review_item", "review_id", gone.getReviewId())).isZero();
             assertThat(rows("review", "id", gone.getReviewId())).isOne();
         }
@@ -227,14 +227,6 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     private void submitted(UUID review) {
         new BoardReviewRows(jdbc).asBoardReview(review);
-    }
-
-    /** One open result per practice and item: end an earlier one before the next version's result. */
-    private Result closed(Result result) {
-        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
-                .param("id", result.getId())
-                .update();
-        return result;
     }
 
     private void end(UUID version) {

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.result.trend;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.ended;
 import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.judged;
 import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.noVerdict;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
@@ -18,20 +16,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class OpportunityBundlerTest {
-
-    @Test
-    void shouldKeepOnlyLatestRunWithinAnArtifact() {
-        UUID older = UUID.randomUUID();
-        UUID latest = UUID.randomUUID();
-
-        var prior = judged(1, older, "2026-08-10T09:00:00Z", ResultOutcome.NOT_MET);
-        prior = ended(prior, ResultEndReason.REPLACED, Instant.parse("2026-08-11T09:00:00Z"));
-        OpportunityBundler.Bundles result = bundle(prior, judged(1, latest, "2026-08-11T09:00:00Z", ResultOutcome.MET));
-
-        assertThat(result.current()).hasSize(1);
-        assertThat(result.current().getFirst().outcomes().met()).isEqualTo(1);
-        assertThat(result.current().getFirst().outcomes().notMet()).isZero();
-    }
 
     @Test
     void shouldTreatBurstySameDayArtifactsAsSeparateOpportunities() {
@@ -119,17 +103,6 @@ class OpportunityBundlerTest {
         assertThat(result.current()).hasSize(2);
         assertThat(result.current())
                 .noneMatch(opportunity -> opportunity.outcomes().doesNotApply() > 0);
-    }
-
-    @Test
-    void shouldNotLetAVerdictlessRunSupersedeAnEarlierVerdictOnTheSameArtifact() {
-        var prior = judged(1, UUID.randomUUID(), "2026-08-10T09:00:00Z", ResultOutcome.NOT_MET);
-        prior = ended(prior, ResultEndReason.REPLACED, Instant.parse("2026-08-11T09:00:00Z"));
-        OpportunityBundler.Bundles result = bundle(prior, noVerdict(1, UUID.randomUUID(), "2026-08-11T09:00:00Z"));
-
-        assertThat(result.trail()).hasSize(1);
-        assertThat(result.trail().getFirst().decided()).isFalse();
-        assertThat(result.current()).isEmpty();
     }
 
     private static OpportunityBundler.Bundles bundle(ResultView... practiceResults) {

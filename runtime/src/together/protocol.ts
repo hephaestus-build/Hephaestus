@@ -37,6 +37,8 @@ export interface Problem {
 	version: number;
 	revision: string;
 }
+/** Why a serious finding is left out on the work. What a person prefers is none of these. */
+export type Because = "fixed" | "saidThere" | "wrong";
 export interface Entry {
 	problem: string;
 	person: string;
@@ -54,6 +56,8 @@ export interface Entry {
 	unsure?: true;
 	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
+	/** The kind of the reason, for a serious finding that the work session left out. */
+	because?: Because;
 }
 export interface Intent {
 	key: string;
@@ -462,7 +466,13 @@ export function advise(
 }
 
 /** The writer of a place decides that a problem is not told there, and says why, also for a serious one. The problem stays in the person's record. */
-export function leave(item: Item, by: string, key: string, reason: string): Ok<object> | Refusal {
+export function leave(
+	item: Item,
+	by: string,
+	key: string,
+	reason: string,
+	because?: Because,
+): Ok<object> | Refusal {
 	const entry = item.entries[key];
 	if (entry === undefined) {
 		return refuse(item, "unknown");
@@ -473,11 +483,14 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	if (entry.state !== "planned") {
 		return refuse(item, "held");
 	}
-	if (reason.trim() === "") {
+	if (reason.trim() === "" || (staysOnTheWork(item, entry) && because === undefined)) {
 		return refuse(item, "noReason");
 	}
 	entry.state = "closed";
 	entry.reason = reason;
+	if (because !== undefined) {
+		entry.because = because;
+	}
 	arrive(item, {
 		id: `leave:${key}:${item.n}`,
 		what: "plan",
@@ -502,22 +515,35 @@ export const unsaid = (item: Item) =>
 		}));
 
 /**
- * Where a finding is and the names in it, read from its statement and its quotes. A name is what
+ * Where a finding is, from its quotes and its statement, and the names in its statement. A name is what
  * nobody writes by accident: code in backticks, a word such as `exportTrips`, `trip_id` or `nightly()`.
+ * Give `path` and lines only for a quote from a file: in a description or a comment the lines count
+ * inside that text. The quoted code gives no names: it also has the names of what it calls, and
+ * these are often the subject of another finding.
  */
 export function placeOf(
 	statement: string,
-	quotes: readonly { path?: string; line?: number; quote: string }[] = [],
+	quotes: readonly { path?: string; line?: number; end?: number }[] = [],
 ): { where: Where[]; names: string[] } {
-	const where: Where[] = quotes.flatMap(({ path, line }) =>
-		path === undefined ? [] : [{ path, ...(line === undefined ? {} : { line }) }],
+	const where: Where[] = quotes.flatMap(({ path, line, end }) =>
+		path === undefined
+			? []
+			: [
+					{
+						path,
+						...(line === undefined ? {} : { line }),
+						...(end === undefined ? {} : { end }),
+					},
+				],
 	);
 	for (const { groups } of statement.matchAll(
 		/(?<path>[\w.@-]+(?:\/[\w.@-]+)+\.[a-z]\w*)(?:(?::|,? lines? )(?<line>\d+))?/giu,
 	)) {
 		const path = groups?.path ?? "";
 		const line = groups?.line === undefined ? undefined : Number(groups.line);
-		if (!where.some((one) => one.path === path && (line === undefined || one.line === line))) {
+		if (
+			!where.some((one) => one.path === path && (line === undefined || covers(one, path, line)))
+		) {
 			where.push({ path, ...(line === undefined ? {} : { line }) });
 		}
 	}
@@ -526,7 +552,7 @@ export function placeOf(
 		...[...statement.matchAll(/`(?<name>[^`\s]+)`|\b(?<call>\w+)\(\)/gu)].map(({ groups }) =>
 			(groups?.name ?? groups?.call ?? "").replace(/\(\)$/u, ""),
 		),
-		...[statement, ...quotes.map((one) => one.quote)].flatMap((text) => text.match(compound) ?? []),
+		...(statement.match(compound) ?? []),
 	];
 	return { where, names: [...new Set(names)].filter((name) => name !== "") };
 }
