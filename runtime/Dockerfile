@@ -7,12 +7,14 @@ WORKDIR /app
 RUN pnpm runtime set node ${NODE_VERSION} -g
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches patches
+COPY docker/agents/pi/patches docker/agents/pi/patches
 COPY runtime/package.json runtime/package.json
 RUN pnpm --filter @hephaestus/workflow install --ignore-scripts --frozen-lockfile
 COPY runtime/src runtime/src
 COPY runtime/*.capnp runtime/build.ts runtime/
 WORKDIR /app/runtime
-RUN node build.ts && cp -L /app/node_modules/.pnpm/@cloudflare+workerd-linux-*/node_modules/@cloudflare/workerd-linux-*/bin/workerd /app/workerd
+RUN pnpm exec node build.ts && \
+    pnpm exec node -e "require('node:fs').copyFileSync(require('workerd').default, '/app/workerd')"
 
 FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 WORKDIR /app
