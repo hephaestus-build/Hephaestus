@@ -1,13 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { formatDistance } from "date-fns";
+import { cn } from "cn";
+import { startOfDay, startOfWeek, subDays, formatDistance } from "date-fns";
 import { millisecondsInWeek } from "date-fns/constants";
 import { HistoryIcon, XIcon } from "lucide-react";
-import { createContext, use, useState } from "react";
+import { type ReactElement, createContext, use, useState } from "react";
+import { BarChart, Bar, XAxis, YAxis } from "recharts";
 import type { ProviderReference, VisibleReference } from "@/api/types.gen";
 import { WorkItemDetails } from "@/areas/work/items/WorkItemDetails";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { BAR_RADIUS, MAX_BAR_SIZE, TRACK_FILL } from "@/components/patterns/metrics/bar-chart";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { ChartContainer } from "@/components/ui/chart";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
@@ -47,6 +51,7 @@ import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { formatDate, formatUtcShortDay } from "@/lib/dates";
 
+import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 
@@ -89,6 +94,7 @@ export interface WorkspacePeople {
 	people: Person[];
 	automation: Person[];
 	items: WorkEntry[];
+	timings: TrendSeries[];
 	weeks: { start: Date; provider: string; kind: string; items: VisibleReference[] }[];
 }
 
@@ -272,11 +278,13 @@ function CountIcon({ measure, tool }: { measure: ActivityMeasure; tool: LibraryA
 }
 
 function WorkCount({
+	trigger,
 	items,
 	title,
 	measure,
 	tool,
 }: {
+	trigger?: ReactElement;
 	items: ProviderReference[];
 	title: string;
 	measure: ActivityMeasure;
@@ -285,14 +293,18 @@ function WorkCount({
 	const amount = formatNumber(items.length);
 	return (
 		<Popover presentation="auto">
-			<PopoverTrigger
-				render={<Button variant="ghost" size="xs" />}
-				aria-label={`${title}, ${amount}`}
-				title={measure.label}
-			>
-				<CountIcon measure={measure} tool={tool} />
-				{amount}
-			</PopoverTrigger>
+			{trigger ? (
+				<PopoverTrigger render={trigger} />
+			) : (
+				<PopoverTrigger
+					render={<Button variant="ghost" size="xs" />}
+					aria-label={`${title}, ${amount}`}
+					title={measure.label}
+				>
+					<CountIcon measure={measure} tool={tool} />
+					{amount}
+				</PopoverTrigger>
+			)}
 			<PopoverContent className="w-96">
 				<div className="flex items-center gap-2">
 					<PopoverTitle className="flex-1">{title}</PopoverTitle>
@@ -564,121 +576,344 @@ function PeopleGrid({
 	);
 }
 
-interface WorkEntry {
-	latest: WorkEvent & { name: string };
-	participants: string[];
-	waitingSince?: Date;
-	related: { label: string; reference: VisibleReference; participants: string[] }[];
+interface Participant {
+	key: string;
+	name: string;
+	avatarUrl?: string;
+	actions: WorkEvent[];
 }
-
-function ItemRows({ items }: { items: WorkEntry[] }) {
-	const tools = use(Tools);
+interface WorkEntry {
+	latest: WorkEvent & { name?: string };
+	participants: Participant[];
+	excerpt?: string;
+	waitingSince?: Date;
+	related: {
+		label: string;
+		reference: VisibleReference;
+		participants: Participant[];
+		url?: string;
+		excerpt?: string;
+	}[];
+}
+function Participants({ people }: { people: Participant[] }) {
 	return (
-		<ol className="divide-y border-y" aria-label="Work items">
-			{items.map(({ latest, participants, related, waitingSince }) => {
-				const tool = tools.find((candidate) => candidate.provider === latest.provider);
+		<div className="-ms-2 flex flex-wrap gap-x-2 gap-y-1">
+			{people.map((person) => (
+				<Tooltip key={person.key} toggleable delay={150}>
+					<TooltipTrigger render={<Button variant="ghost" size="xs" />}>
+						<PersonAvatar size="sm" className="size-5" person={person} />
+						{person.name}
+					</TooltipTrigger>
+					<TooltipContent>
+						<span className="block font-medium">{person.name}</span>
+						{person.actions.map((action, i) => (
+							<span key={i} className="block">
+								<EventMark event={action} textOnly /> · <RelativeTime value={action.occurredAt} />
+							</span>
+						))}
+					</TooltipContent>
+				</Tooltip>
+			))}
+		</div>
+	);
+}
+const itemGrid =
+	"grid items-start gap-x-5 gap-y-1 @3xl/items:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]";
+function ItemRows({ items, since }: { items: WorkEntry[]; since?: Date }) {
+	const now = useNow();
+	const today = startOfDay(now);
+	const yesterday = subDays(today, 1);
+	const week = startOfWeek(now, { weekStartsOn: 1 });
+	let previous = "";
+	return (
+		<ol className="@container/items divide-y border-b" aria-label="Work items">
+			{items.map(({ latest, participants, related, waitingSince, excerpt }) => {
+				const at = latest.occurredAt;
+				let day = "Earlier";
+				if (at >= today) {
+					day = "Today";
+				} else if (at >= yesterday) {
+					day = "Yesterday";
+				} else if (at >= week) {
+					day = "This week";
+				}
+				const heading = previous !== day;
+				previous = day;
+				const fresh = since !== undefined && at > since;
 				return (
-					<li key={refKey(latest.reference)} className="space-y-2 py-3 text-sm">
-						<div className="flex flex-wrap items-start gap-x-4 gap-y-1">
-							<div className="min-w-0 flex-1 basis-64">
-								<CurrentItem item={{ reference: latest.reference, waitingSince }} />
+					<li key={refKey(latest.reference)} className="text-sm">
+						{heading && (
+							<h3 className="border-b bg-muted/50 px-2 py-1.5 text-xs font-medium">{day}</h3>
+						)}
+						<div
+							className={cn(
+								"space-y-2 border-s-2 px-2 py-3",
+								fresh ? "border-highlight" : "border-transparent",
+							)}
+						>
+							<div className={itemGrid}>
+								<div>
+									<CurrentItem item={{ reference: latest.reference, waitingSince }} />
+								</div>
+								<div className="line-clamp-2 text-muted-foreground">{excerpt}</div>
+								<div>
+									<Participants people={participants} />
+									<div className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+										{fresh && <span className="me-1 font-medium text-highlight">New</span>}
+										{participants.length > 1 && latest.name}
+										<EventMark event={latest} showLabel /> · <RelativeTime value={at} />
+									</div>
+								</div>
 							</div>
-							<div className="flex flex-wrap items-center gap-2 text-xs">
-								{tool && <tool.mark size={14} aria-label={tool.name} />}
-								{latest.name}
-								<EventMark event={latest} showLabel />
-								<span className="text-muted-foreground">
-									<RelativeTime value={latest.occurredAt} />
-								</span>
-							</div>
+							{related.length > 0 && (
+								<ul className="space-y-2">
+									{related.map((link) => (
+										<li
+											key={refKey(link.reference)}
+											className={cn(
+												itemGrid,
+												"@max-3xl/items:ms-2 @max-3xl/items:border-s @max-3xl/items:ps-3",
+											)}
+										>
+											<div className="@3xl/items:ms-2 @3xl/items:border-s @3xl/items:ps-3">
+												<WorkTitle item={link.reference} />
+											</div>
+											<div className="text-xs text-muted-foreground">
+												{link.url === undefined ? (
+													link.label
+												) : (
+													<InlineLink
+														tone="prose"
+														size="xs"
+														render={<a href={address(link.url)?.href} />}
+													>
+														{link.label}
+													</InlineLink>
+												)}
+												{link.excerpt !== undefined && (
+													<span className="mt-0.5 line-clamp-2">{link.excerpt}</span>
+												)}
+											</div>
+											<Participants people={link.participants} />
+										</li>
+									))}
+								</ul>
+							)}
 						</div>
-						{participants.length > 1 && (
-							<div className="text-xs text-muted-foreground">
-								With {participants.filter((name) => name !== latest.name).join(", ")}
-							</div>
-						)}
-						{related.length > 0 && (
-							<ul className="ms-2 space-y-2 border-s ps-3">
-								{related.map(({ reference, label, participants: names }) => (
-									<li
-										key={refKey(reference)}
-										className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
-									>
-										<span className="text-xs text-muted-foreground">{label}</span>
-										<WorkTitle item={reference} />
-										<span className="text-xs text-muted-foreground">{names.join(", ")}</span>
-									</li>
-								))}
-							</ul>
-						)}
 					</li>
 				);
 			})}
 		</ol>
 	);
 }
+interface TrendPoint {
+	value: number | null;
+	items: VisibleReference[];
+}
+interface TrendSeries {
+	tool: LibraryAdapter;
+	measure: ActivityMeasure;
+	points: TrendPoint[];
+}
+const trendGrid =
+	"grid grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-1 @3xl/trends:grid-cols-[12rem_minmax(0,1fr)_5rem_6rem]";
+function trendValue(value: number | null, hours: boolean) {
+	if (value === null) {
+		return "—";
+	}
+	const number = formatNumber(Math.round(value * 10) / 10);
+	return hours ? `${number} h` : number;
+}
 
-function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] }) {
+function TrendRow({
+	series,
+	starts,
+	hours,
+	active,
+	select,
+}: {
+	series: TrendSeries;
+	starts: Date[];
+	hours: boolean;
+	active?: number;
+	select: (index: number | undefined) => void;
+}) {
+	const { tool, measure, points } = series;
+	const name = tool.openIn?.(measure.kind) ?? tool.name;
+	const title = `${name} · ${measure.label}`;
+	const values = points.flatMap(({ value }) => (value === null ? [] : [value]));
+	const average =
+		values.length === 0 ? null : values.reduce((sum, n) => sum + n, 0) / values.length;
+	const max = Math.max(1, ...values);
+	const color = hours ? "var(--color-chart-2)" : "var(--color-chart-1)";
 	return (
-		<Table bordered aria-label="Weekly activity">
-			<TableHeader>
-				<TableRow variant="static">
-					<TableHead pinned className="w-40">
-						Week of
-					</TableHead>
-					{starts.map((start) => (
-						<TableHead className="text-center" key={start.getTime()}>
+		<div
+			className={cn(trendGrid, "border-b py-2 text-sm tabular-nums")}
+			role="group"
+			aria-label={title}
+		>
+			<div className="flex items-center gap-2">
+				<tool.mark size={16} aria-label={name} />
+				<div>
+					{measure.label}
+					<div className="text-xs text-muted-foreground">Scale 0–{trendValue(max, hours)}</div>
+				</div>
+			</div>
+			<div
+				className="relative col-span-3 row-start-2 h-12 min-w-0 @3xl/trends:col-span-1 @3xl/trends:col-start-2 @3xl/trends:row-start-1"
+				onPointerLeave={() => select(undefined)}
+			>
+				<ChartContainer
+					aria-hidden
+					config={{ value: { label: title, color } }}
+					className="pointer-events-none aspect-auto h-full w-full"
+				>
+					<BarChart
+						title={title}
+						data={points}
+						margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+						accessibilityLayer={false}
+					>
+						<XAxis hide />
+						<YAxis hide domain={[0, max]} />
+						<Bar
+							dataKey="value"
+							fill="var(--series-value)"
+							radius={BAR_RADIUS}
+							maxBarSize={MAX_BAR_SIZE}
+							background={{ fill: TRACK_FILL }}
+							isAnimationActive={false}
+						/>
+					</BarChart>
+				</ChartContainer>
+				<div className="absolute inset-0 grid auto-cols-fr grid-flow-col">
+					{starts.map((start, i) => {
+						const point = points[i];
+						const label = `${title} · Week of ${formatUtcShortDay(start)}`;
+						const value = trendValue(point?.value ?? null, hours);
+						const button = (
+							<Button
+								variant="ghost"
+								size="sm"
+								className={cn("h-full w-full min-w-0", active === i && "bg-muted/50")}
+								onPointerEnter={() => select(i)}
+								onFocus={() => select(i)}
+								onBlur={() => select(undefined)}
+								aria-label={`${label}, ${value}`}
+								aria-disabled={!point || point.items.length === 0}
+							>
+								{active === i && (
+									<span className="rounded bg-background px-1 text-xs font-medium text-foreground">
+										{value}
+									</span>
+								)}
+							</Button>
+						);
+						return point && point.items.length > 0 ? (
+							<WorkCount
+								key={start.getTime()}
+								title={label}
+								items={point.items}
+								measure={measure}
+								tool={tool}
+								trigger={button}
+							/>
+						) : (
+							<span key={start.getTime()} className="min-w-0">
+								{button}
+							</span>
+						);
+					})}
+				</div>
+			</div>
+			<div className="text-end font-medium">
+				<span className="block text-xs font-normal text-muted-foreground @3xl/trends:hidden">
+					This week
+				</span>
+				{trendValue(points.at(-1)?.value ?? null, hours)}
+			</div>
+			<div className="text-end text-muted-foreground">
+				<span className="block text-xs @3xl/trends:hidden">Weekly avg.</span>
+				{trendValue(average, hours)}
+			</div>
+		</div>
+	);
+}
+function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] }) {
+	const [active, select] = useState<number>();
+	const series = data.tools.flatMap((tool) =>
+		(tool.activityMeasures ?? []).map((measure) => ({
+			tool,
+			measure,
+			points: starts.map((start) => {
+				const items =
+					data.weeks.find(
+						(week) =>
+							week.start.getTime() === start.getTime() &&
+							week.kind === measure.kind &&
+							week.provider === tool.provider,
+					)?.items ?? [];
+				return { value: items.length, items };
+			}),
+		})),
+	);
+	return (
+		<section className="@container/trends" aria-label="Weekly activity">
+			<div
+				className={cn(
+					trendGrid,
+					"sticky top-0 z-10 border-b bg-background py-2 text-xs text-muted-foreground",
+				)}
+			>
+				<span className="col-span-3 @3xl/trends:col-span-1">Week of</span>
+				<div className="col-span-3 flex @3xl/trends:col-span-1">
+					{starts.map((start, i) => (
+						<span
+							key={start.getTime()}
+							onPointerEnter={() => select(i)}
+							onPointerLeave={() => select(undefined)}
+							className={cn(
+								"min-w-0 flex-1 text-center",
+								active === i && "font-semibold text-foreground",
+							)}
+						>
 							{formatUtcShortDay(start)}
-						</TableHead>
+						</span>
 					))}
-				</TableRow>
-			</TableHeader>
-			{data.tools.map((tool) => {
-				const measures = tool.activityMeasures ?? [];
-				const name = tool.openIn?.(measures[0]?.kind ?? "") ?? tool.name;
-				return (
-					<TableBody key={tool.provider} aria-label={name}>
-						<TableRow variant="static">
-							<TableHead pinned>
-								<span className="inline-flex items-center gap-2">
-									<tool.mark aria-hidden size={16} />
-									{name}
-								</span>
-							</TableHead>
-							<TableCell colSpan={starts.length} />
-						</TableRow>
-						{measures.map((measure) => (
-							<TableRow key={measure.kind}>
-								<TableCell pinned>{measure.label}</TableCell>
-								{starts.map((start) => {
-									const items =
-										data.weeks.find(
-											(week) =>
-												week.start.getTime() === start.getTime() &&
-												week.kind === measure.kind &&
-												week.provider === tool.provider,
-										)?.items ?? [];
-									return (
-										<TableCell key={start.getTime()} className="text-center tabular-nums">
-											{items.length > 0 ? (
-												<WorkCount
-													measure={measure}
-													tool={tool}
-													items={items}
-													title={`${name} · ${measure.label} · Week of ${formatUtcShortDay(start)}`}
-												/>
-											) : (
-												<span className="text-muted-foreground">0</span>
-											)}
-										</TableCell>
-									);
-								})}
-							</TableRow>
-						))}
-					</TableBody>
-				);
-			})}
-		</Table>
+				</div>
+				<span className="hidden text-end @3xl/trends:block">This week</span>
+				<span className="hidden text-end @3xl/trends:block">Weekly avg.</span>
+			</div>
+			{series.map((row) => (
+				<TrendRow
+					key={row.tool.provider + row.measure.kind}
+					series={row}
+					starts={starts}
+					active={active}
+					select={select}
+					hours={false}
+				/>
+			))}
+			{data.timings.length > 0 && (
+				<>
+					<h3 className="mt-5 text-sm font-medium">Time from opening</h3>
+					<p className="mb-2 text-xs text-muted-foreground">
+						Mean hours to the first review or merge, by week of the event. Weeks without an event
+						have no value.
+					</p>
+					{data.timings.map((row) => (
+						<TrendRow
+							key={row.tool.provider + row.measure.kind}
+							series={row}
+							starts={starts}
+							active={active}
+							select={select}
+							hours
+						/>
+					))}
+				</>
+			)}
+		</section>
 	);
 }
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
@@ -759,7 +994,7 @@ export function WorkspacePeopleTable({
 												{data.since ? "Since you last looked" : "Latest"}
 											</h2>
 											<ul className="divide-y border-y">
-												{data.latest.slice(0, 3).map((item) => (
+												{data.latest.slice(0, itemsView ? 1 : 3).map((item) => (
 													<li
 														className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
 														key={refKey(item.reference)}
@@ -805,7 +1040,7 @@ export function WorkspacePeopleTable({
 									</div>
 									{itemsView &&
 										(items.length > 0 ? (
-											<ItemRows items={items} />
+											<ItemRows items={items} since={data.since} />
 										) : (
 											<p className="text-sm text-muted-foreground">
 												{query ? "No items match your search." : "No items in this range."}

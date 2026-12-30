@@ -126,6 +126,13 @@ const quill: LibraryAdapter = {
 };
 const repositories = ["atlas-lab/maps", "field-research/surveys", "open-mobility/routing"];
 const projects = ["geo-lab/tiles", "transit-models/routes"];
+const requestStates = new Map([
+	[4, { code: "DRAFT", name: "Draft" }],
+	[9, { code: "MERGED", name: "Merged" }],
+	[13, { code: "CLOSED", name: "Closed" }],
+	[14, { code: "MERGED", name: "Merged" }],
+	[17, { code: "CLOSED", name: "Closed" }],
+]);
 function codeItem(source: VisibleReference, index: number, problem = false): VisibleReference {
 	const paths = source === merge ? projects : repositories;
 	const path = paths[index % paths.length] ?? "atlas-lab/maps";
@@ -147,7 +154,9 @@ function codeItem(source: VisibleReference, index: number, problem = false): Vis
 		}),
 		title: titleList[index % titleList.length],
 		nativeLabel: original.nativeLabel?.replace(/\d+$/u, id),
-		state: { code: "OPEN", name: "Open" },
+		state: (problem || (source === merge && index === 9)
+			? undefined
+			: requestStates.get(index)) ?? { code: "OPEN", name: "Open" },
 		url: `https://${origin.host ?? "git.example.org"}/${path}/${source === merge ? gitLabPath : gitHubPath}/${id}`,
 	};
 }
@@ -286,10 +295,12 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 				)
 				.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
 		];
-		const current = changesNow.map((item, i) => ({
-			reference: item,
-			waitingSince: index % 5 === 0 && i === 0 && index < 20 ? daysBefore(2) : undefined,
-		}));
+		const current = changesNow
+			.filter((item) => item.state?.code === "OPEN" || item.state?.code === "DRAFT")
+			.map((item, i) => ({
+				reference: item,
+				waitingSince: index % 5 === 0 && i === 0 && index < 20 ? daysBefore(2) : undefined,
+			}));
 		return {
 			key: String(index),
 			name,
@@ -308,6 +319,27 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 			(names[index % names.length] ?? "Ari") + (index >= names.length ? ` ${index}` : ""),
 		),
 	);
+	if (sources.includes(pull) && sources.includes(merge) && sources.length === tools.length) {
+		const actor = people[5];
+		if (actor) {
+			const merged = {
+				provider: pull.origin.provider,
+				kind: "PULL_REQUEST_MERGED",
+				occurredAt: minutesBefore(215),
+				reference: codeItem(pull, 9),
+			};
+			actor.events.splice(1, 0, merged);
+		}
+		const closer = people[10];
+		if (closer) {
+			closer.events.splice(1, 0, {
+				provider: pull.origin.provider,
+				kind: "PULL_REQUEST_CLOSED",
+				occurredAt: minutesBefore(870),
+				reference: codeItem(pull, 13),
+			});
+		}
+	}
 	const linked = people.slice(0, 4);
 	const references = [
 		...linked.flatMap((row) => (row.lastWork ? [row.lastWork.reference] : [])),
@@ -321,42 +353,131 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		const key = refKey(event.reference);
 		byItem.set(key, [...(byItem.get(key) ?? []), event]);
 	}
-	const participants = (item: VisibleReference) => [
-		...new Map(byItem.get(refKey(item))?.map((event) => [event.personKey, event.name])).values(),
-	];
-	const connected =
-		linked.length > 0
-			? [
-					{
-						items: references,
-						participants: [
-							...new Map(
-								references
-									.flatMap((item) => byItem.get(refKey(item)) ?? [])
-									.map((event) => [event.personKey, event.name]),
-							).values(),
-						],
-					},
-				]
-			: [];
-	const linkedKeys = new Set(references.slice(1).map((reference) => refKey(reference)));
+	const participants = (reference: VisibleReference) => {
+		const actions = byItem.get(refKey(reference)) ?? [];
+		return [...new Set(actions.map((event) => event.personKey))].flatMap((key) => {
+			const row = people.find((candidate) => candidate.key === key);
+			return row
+				? [
+						{
+							name: row.name,
+							key,
+							avatarUrl: row.accounts[0]?.avatarUrl,
+							actions: actions.filter((event) => event.personKey === key),
+						},
+					]
+				: [];
+		});
+	};
+	const groups = [references];
+	if (
+		sources.includes(notes) &&
+		sources.includes(thread) &&
+		sources.includes(pull) &&
+		sources.includes(merge)
+	) {
+		for (const [index, extra] of [5, 10, 15, 12].entries()) {
+			groups.push([
+				codeItem(pull, extra),
+				nativeItem(thread, index + 1),
+				nativeItem(notes, index + 1),
+			]);
+		}
+	}
+	const connected = groups
+		.map((group) => group.filter((item) => byItem.has(refKey(item))))
+		.filter((group) => group.length > 1)
+		.map((group) => ({
+			items: group,
+			participants: [
+				...new Map(group.flatMap(participants).map((member) => [member.key, member.name])).values(),
+			],
+		}));
+	const linkedKeys = new Set(connected.flatMap((group) => group.items.slice(1).map(refKey)));
 	const current = people.flatMap((row) => row.current);
+	const words = new Map([
+		[
+			refKey(codeItem(pull, 9)),
+			"Keep the last known position when the device loses its GPS signal.",
+		],
+		[refKey(codeItem(pull, 13)), "We’ll keep kilometres as the default after the pilot."],
+		[refKey(codeItem(merge, 4)), "Read the elevation profile from the same cache as the route."],
+		[
+			refKey(codeItem(pull, 0)),
+			"The route still loads after I switch off Wi-Fi. Can we keep the elevation profile too?",
+		],
+		[refKey(codeItem(merge, 8)), "The preview now matches the saved route."],
+		[
+			refKey(codeItem(pull, 5)),
+			"Restore saved places from the local cache when the network is down.",
+		],
+		[refKey(codeItem(pull, 12)), "The station name now matches even when the query omits accents."],
+		[
+			refKey(codeItem(merge, 6)),
+			"Show the detour before the next turn and keep the original route visible.",
+		],
+		[refKey(codeItem(pull, 10)), "Remove duplicate symbols from the legend on narrow screens."],
+		[refKey(codeItem(pull, 15)), "Export only the points that participants agreed to share."],
+		[
+			refKey(nativeItem(board, 0)),
+			"Added the steps between planning a trip and boarding the ferry.",
+		],
+	]);
+	const messages = [
+		"Let’s keep the tiles for the whole route.",
+		"I can test the ferry crossing on Friday.",
+		"Please remove the home coordinates first.",
+		"The pilot starts at the north entrance.",
+		"The shared phones have limited storage.",
+	];
+	const paragraphs = [
+		"Save a route before leaving the network.",
+		"Use the same route for both trials.",
+		"Two participants searched by station name.",
+		"Participants can withdraw their tracks.",
+		"Distances are stored in metres.",
+	];
 	const items = [...byItem.values()].flatMap(([latest]) => {
 		if (!latest || linkedKeys.has(refKey(latest.reference))) {
 			return [];
 		}
+		const group = connected.find(
+			(set) => set.items[0] !== undefined && refKey(set.items[0]) === refKey(latest.reference),
+		);
 		const related =
-			latest.reference === references[0]
-				? references.slice(1).map((reference) => ({
-						reference,
-						label: reference.kind === ITEM_KIND.issue ? "Closes" : "Linked from",
-						participants: participants(reference),
-					}))
-				: [];
+			group?.items.slice(1).map((reference) => {
+				const common = { reference, participants: participants(reference) };
+				if (reference.kind === ITEM_KIND.issue || reference.url === undefined) {
+					return { ...common, label: "Closes" };
+				}
+				if (reference.kind === thread.kind) {
+					return {
+						...common,
+						label: "Linked from message",
+						url: `${reference.url}#message-${reference.id}`,
+						excerpt: messages[Number(reference.id)],
+					};
+				}
+				if (reference.kind === notes.kind) {
+					return {
+						...common,
+						label: "Linked from paragraph",
+						url: `${reference.url}#section-${reference.id}`,
+						excerpt: paragraphs[Number(reference.id)],
+					};
+				}
+				return {
+					...common,
+					label: "Linked from description",
+					url: `${reference.url}#description`,
+					excerpt: words.get(refKey(reference)),
+				};
+			}) ?? [];
 		return [
 			{
 				latest,
 				participants: participants(latest.reference),
+				excerpt: words.get(refKey(latest.reference)),
 				related,
 				waitingSince: current.find((item) => refKey(item.reference) === refKey(latest.reference))
 					?.waitingSince,
@@ -388,8 +509,38 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 			}),
 		),
 	);
+	const timings = connectedTools.flatMap((tool) => {
+		const source = [pull, merge].find((candidate) => candidate.origin.provider === tool.provider);
+		if (!source || size === 0) {
+			return [];
+		}
+		const samples =
+			source === pull
+				? [
+						[6, 13, 9, 16, 5, 12],
+						[23, 32, 28, 40, 18, 29],
+					]
+				: [
+						[11, 8, 7, 14, 9, 6],
+						[28, 19, 21, 30, 26, 17],
+					];
+		return samples.map((hours, index) => ({
+			tool,
+			measure: {
+				kind: index === 0 ? "first-review" : "merge",
+				label: index === 0 ? "Time to first review" : "Time to merge",
+			},
+			points: starts.map((start, position) => {
+				const value = hours[position] ?? null;
+				const request = codeItem(source, 45 + position);
+				const reference = { ...request, state: { code: "MERGED", name: "Merged" } };
+				return { start, value, items: value === null ? [] : [reference] };
+			}),
+		}));
+	});
 	return {
 		range,
+		timings,
 		from,
 		to,
 		tools: connectedTools,
@@ -404,7 +555,7 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 			.flatMap((row) => (row.lastWork ? [{ ...row.lastWork, name: row.name }] : [])),
 	};
 }
-const data = { ...sample(tools), since: minutesBefore(60) };
+const data = { ...sample(tools), since: minutesBefore(300) };
 const github = sample([pull]);
 const meta = preview.meta({
 	component: WorkspacePeopleTable,
@@ -528,6 +679,23 @@ export const Items = meta.story({
 		const list = within(canvas.getByRole("list", { name: "Work items" }));
 		await expect(list.getByText("Closes")).toBeVisible();
 		await expect(list.getByText("Offline maps guide")).toBeVisible();
+		await expect(list.getAllByRole("link", { name: /Linked from message/u })).toHaveLength(5);
+		await expect(list.getAllByText("New", { exact: true }).length).toBeGreaterThan(1);
+		const firstMessage = list.getAllByRole("link", { name: /Linked from message/u })[0];
+		await expect(firstMessage).toHaveAttribute(
+			"href",
+			"https://chat.example.org/maps/p41/0#message-0",
+		);
+		const author = list.getAllByRole("button", { name: "Maya Chen" })[0];
+		if (!author) {
+			throw new Error("Missing participant");
+		}
+		await userEvent.hover(author);
+		await expect(await screen.findByRole("tooltip")).toHaveTextContent("Commented on code");
+		await userEvent.unhover(author);
+		await expect(list.getAllByTitle("Merged")[0]).toBeVisible();
+		await expect(list.getAllByTitle("Closed")[0]).toBeVisible();
+		await expect(list.getAllByTitle("Draft")[0]).toBeVisible();
 		const waiting = canvas.getByRole("button", { name: "Waiting for a review" });
 		await userEvent.click(waiting);
 		await expect(canvas.getByRole("status")).toHaveTextContent("4 of");
@@ -537,10 +705,21 @@ export const Items = meta.story({
 export const Trends = meta.story({
 	args: { view: "trends" },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("rowgroup", { name: "GitHub" })).toHaveTextContent(
-			"Pull requests",
-		);
-		await expect(canvas.getByRole("rowgroup", { name: "GitLab" })).toHaveTextContent("Approvals");
+		const pulls = within(canvas.getByRole("group", { name: "GitHub · Pull requests" }));
+		await expect(canvas.getByRole("group", { name: "GitLab · Approvals" })).toBeVisible();
+		const buttons = pulls.getAllByRole("button");
+		const index = buttons.findIndex((button) => button.getAttribute("aria-disabled") !== "true");
+		const week = buttons[index];
+		if (!week) {
+			throw new Error("Missing current week");
+		}
+		await userEvent.hover(week);
+		await expect(week).toHaveTextContent(/\d/u);
+		const approvals = within(canvas.getByRole("group", { name: "GitLab · Approvals" }));
+		await expect(approvals.getAllByRole("button")[index]).toHaveTextContent(/\d/u);
+		await userEvent.click(week);
+		await expect(await screen.findByRole("button", { name: "Copy items" })).toBeVisible();
+		await userEvent.keyboard("{Escape}");
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
