@@ -2183,7 +2183,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .singleElement()
                 .satisfies(action -> assertThat(action.allowed()).isFalse());
 
-        assertThat(requests.request(item.workspaceId(), item.itemId(), author, null).status())
+        assertThat(requests.request(item.workspaceId(), item.itemId(), author, null)
+                        .status())
                 .isEqualTo(ReviewRequestStatus.SUBMITTED);
 
         var refused = requests.request(item.workspaceId(), item.itemId(), author, null);

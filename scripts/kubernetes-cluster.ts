@@ -2405,7 +2405,7 @@ async function withTurnDrill(
 				token,
 				slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 			});
-		} catch (failure) {
+		} catch (error) {
 			// The end of the drill replaces the runtime Pod, and its log goes with it.
 			process.stderr.write(
 				await kubectl([
@@ -2417,9 +2417,9 @@ async function withTurnDrill(
 					"--all-containers",
 					"--tail=200",
 					"--prefix",
-				]).catch((error: unknown) => `No runtime log: ${String(error)}\n`),
+				]).catch((logError: unknown) => `No runtime log: ${String(logError)}\n`),
 			);
-			throw failure;
+			throw error;
 		} finally {
 			await replayRuntime(undefined);
 		}

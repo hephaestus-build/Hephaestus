@@ -42,7 +42,9 @@ export function standInBucket(bucket: string): Server {
 	const objects = new Map<string, Version>();
 	return createServer((request, response) => {
 		const chunks: Buffer[] = [];
-		request.on("data", (part: Buffer) => chunks.push(part));
+		request.on("data", (part: Buffer) => {
+			chunks.push(part);
+		});
 		request.on("end", () => {
 			const url = new URL(request.url ?? "/", "http://bucket");
 			const [, name, ...rest] = decodeURIComponent(url.pathname).split("/");
