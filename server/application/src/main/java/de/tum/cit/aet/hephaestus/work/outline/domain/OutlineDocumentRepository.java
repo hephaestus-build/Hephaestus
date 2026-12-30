@@ -130,6 +130,24 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             @Param("reader") Reader reader,
             @Param("ids") Collection<Long> ids);
 
+    record Relative(long id, boolean parent, long rootVersion, long version) {}
+
+    /** Only structural candidates. The reader must admit both endpoints before returning a link. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository$Relative(
+                d.id, CASE WHEN d.documentId=r.parentDocumentId THEN true ELSE false END, r.version, d.version)
+            FROM OutlineDocument r JOIN OutlineDocument d
+              ON d.workspaceId=r.workspaceId AND d.connectionId=r.connectionId AND d.id<>r.id
+             AND d.collectionId=r.collectionId AND d.readerRegistration=r.readerRegistration
+             AND d.readerGeneration=r.readerGeneration
+             AND (d.documentId=r.parentDocumentId OR d.parentDocumentId=r.documentId)
+            WHERE r.workspaceId=:workspaceId AND r.connectionId=:connectionId AND r.id=:rootId
+              AND r.outlineRevision=:revision AND r.deletedAt IS NULL AND d.deletedAt IS NULL
+            ORDER BY CASE WHEN d.documentId=r.parentDocumentId THEN 0 ELSE 1 END,d.id
+            """)
+    List<Relative> relatives(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId,
+            @Param("rootId") long rootId, @Param("revision") long revision, Pageable page);
+
     /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
     @NativeQuery("""
             WITH RECURSIVE selected AS NOT MATERIALIZED (
