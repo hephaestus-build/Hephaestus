@@ -6,6 +6,7 @@ import type { GitLabGroup } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { Button } from "@/components/ui/button";
 import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ConfigureWorkspaceStep } from "./ConfigureWorkspaceStep";
 import { ProjectScopeField } from "./ProjectScopeField";
@@ -30,9 +31,7 @@ const allProjects = (
 );
 
 /**
- * Final configuration step of the GitLab workspace creation wizard.
- * Shows display name and slug inputs with live validation, the projects to monitor,
- * plus a summary panel of all prior selections.
+ * The GitLab project choice and summary. A new workspace also needs a name and a short name.
  */
 const meta = preview.meta({
 	component: ConfigureWorkspaceStep,
@@ -42,7 +41,7 @@ const meta = preview.meta({
 		docs: {
 			description: {
 				component:
-					"Form step for workspace name, short name and the projects to monitor. Auto-generates slug from display name. Shows summary of instance, group, projects and token owner.",
+					"Choose the projects to monitor and review the group and token owner. An existing workspace keeps its name and address.",
 			},
 		},
 	},
@@ -331,5 +330,25 @@ export const ConfirmAccess = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Display name" }), "{Enter}");
 		await expectCredentialChallenge();
+	},
+});
+
+export const ExistingWorkspace = meta.story({
+	args: { workspaceSlug: "harbor" },
+	parameters: { layout: "padded" },
+	globals: { viewport: { value: "reflow" } },
+	decorators: [
+		withWizardState({
+			serverUrl: "https://gitlab.example.org",
+			step: 3,
+			selectedGroup: makeGroup(17, "Navigation", "harbor/navigation"),
+			tokenValidationResult: { username: "harbor-bot", userId: 27 },
+		}),
+	],
+	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByText("harbor")).toBeVisible();
+		await expect(canvas.getByText("harbor/navigation")).toBeVisible();
+		await expect(canvas.queryByRole("textbox", { name: "Short name" })).not.toBeInTheDocument();
 	},
 });

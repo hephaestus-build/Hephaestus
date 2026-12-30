@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { z } from "zod";
 import { capitalise } from "@/lib/text";
 import { credentialConfirmation } from "@/routes/_authenticated/-credential-confirmation";
@@ -39,6 +39,7 @@ import { useSearchState } from "@/lib/search-params";
 
 import { useConnectResult } from "./-connect-result";
 import { connectionSearch, connectResultSearch } from "./-connect-result-search";
+import { ScmConnectPage } from "./-ScmConnectPage";
 
 const SYNC_HISTORY_ID = "scm-sync-history";
 
@@ -90,15 +91,38 @@ function followSyncJob(
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/integrations/scm")({
 	validateSearch: z.object({
 		...connectionSearch,
+		connect: z.enum(["GITHUB", "GITLAB"]).optional(),
 		repository: z.string().min(1).optional().catch(undefined),
 		...connectResultSearch,
 	}),
 	head: workspaceAdminHead("Source control"),
-	remountDeps: ({ params, search }) => [params.workspaceSlug, search.connectionId],
+	loaderDeps: ({ search }) => ({ gitLab: search.connect === "GITLAB" }),
+	loader: async (options) => {
+		if (!options.deps.gitLab) {
+			return null;
+		}
+		const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+		return credentialLoader(options);
+	},
+	remountDeps: ({ params, search }) => [params.workspaceSlug, search.connectionId, search.connect],
+	gcTime: 0,
 	component: ScmIntegrationPage,
 });
 
 function ScmIntegrationPage() {
+	const { workspaceSlug: slug } = Route.useParams();
+	const search = Route.useSearch();
+	const draft = Route.useLoaderData();
+	if (search.connect !== undefined) {
+		if (search.connectionId !== undefined || search.cleanupConnection !== undefined) {
+			return <MissingConnection workspaceSlug={slug} />;
+		}
+		return <ScmConnectPage workspaceSlug={slug} kind={search.connect} draft={draft} />;
+	}
+	return <ScmConnectionPage />;
+}
+
+function ScmConnectionPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const search = Route.useSearch();
 	const { repository, cleanupConnection } = search;
@@ -215,13 +239,17 @@ function ScmIntegrationPage() {
 				</Card>
 			)}
 
-			{scm.followsGitLabGroup && <WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />}
+			<Fragment key={connectionId}>
+				{scm.followsGitLabGroup && (
+					<WorkspaceGitLabProjectSelection {...scm.projectSelectionProps} />
+				)}
 
-			{isConnectionActive && !isManagedAtProvider && (
-				<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
-			)}
+				{isConnectionActive && !isManagedAtProvider && (
+					<WorkspaceRepositoriesSettings {...scm.repositoriesSettingsProps} />
+				)}
 
-			{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
+				{scm.followsGitLabGroup && <WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />}
+			</Fragment>
 
 			{hasConnection && (
 				<section id={SYNC_HISTORY_ID} aria-label="Sync history">

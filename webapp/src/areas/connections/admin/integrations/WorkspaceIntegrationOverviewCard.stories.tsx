@@ -469,32 +469,53 @@ export const GitHubDisconnected = meta.story({
 	},
 });
 
-export const ScmNotConnected = meta.story({
+export const ConnectGitHub = meta.story({
 	args: {
 		entry: {
 			kind: "GITHUB",
 			reference: exampleReference({
 				provider: "GITHUB",
 				kind: "tool",
-				id: "7",
+				id: "GITHUB",
 				title: "GitHub",
 			}),
-			scope: { one: "repository", many: "repositories" },
 			displayName: "GitHub",
-			nextAction: "NONE",
-			noActionReason: "CHOSEN_WITH_WORKSPACE",
+			nextAction: "CONNECT",
 			managedAtProvider: false,
 			credentialsStored: false,
 		},
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/a workspace keeps the source control that it was created with/iu);
-		await expect(canvas.getByRole("link", { name: "Create another workspace" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Connect GitHub" })).toHaveAttribute(
 			"href",
-			"/workspaces/new",
+			"/w/demo/admin/integrations/scm?connect=GITHUB",
 		);
-		await expect(canvas.queryByRole("link", { name: /connect/iu })).not.toBeInTheDocument();
+	},
+});
+
+export const ConnectGitLab = meta.story({
+	args: {
+		entry: {
+			kind: "GITLAB",
+			reference: exampleReference({
+				provider: "GITLAB",
+				kind: "tool",
+				id: "GITLAB",
+				title: "GitLab",
+			}),
+			displayName: "GitLab",
+			nextAction: "CONNECT",
+			managedAtProvider: false,
+			credentialsStored: false,
+		},
+		status: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Connect GitLab" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/integrations/scm?connect=GITLAB",
+		);
 	},
 });
 

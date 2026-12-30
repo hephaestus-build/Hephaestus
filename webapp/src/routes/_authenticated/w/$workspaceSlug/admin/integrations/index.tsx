@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
-import { scmSettings } from "@/areas/connections/lib/settings";
+import { scmOffer, selectedScmOffer } from "@/areas/connections/lib/settings";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
@@ -64,15 +64,12 @@ function IntegrationsOverview() {
 			</div>
 		);
 	} else {
-		const entries = catalogQuery.data ?? [];
-		const hasSourceControl = entries.some((entry) => scmSettings(entry.kind) !== undefined);
+		const entries = (catalogQuery.data ?? []).filter((entry) => {
+			const kind = scmOffer(entry)?.kind;
+			return kind === undefined || selectedScmOffer(catalogQuery.data, kind) === entry;
+		});
 		catalog = (
 			<div className="grid items-stretch gap-4 sm:grid-cols-2">
-				{!hasSourceControl && (
-					<p className="col-span-full text-sm text-muted-foreground">
-						To use source control, create a workspace with a source control connection.
-					</p>
-				)}
 				{entries.map((entry) => (
 					<IntegrationOverviewCardContainer
 						key={`${entry.kind}/${entry.connectionId ?? "new"}`}
@@ -88,7 +85,7 @@ function IntegrationsOverview() {
 		<PageLayout>
 			<PageHeader
 				title={PAGE_LABELS.integrations}
-				description="Check the health and sync activity of each connection, and start a sync."
+				description="Connect a tool or check the health and sync activity of a connection."
 				headingId={catalogQuery.isSuccess ? headingId : undefined}
 			/>
 

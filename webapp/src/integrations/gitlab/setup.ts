@@ -6,6 +6,7 @@ import { project, mergeRequest } from "./vocabulary";
 const scm = {
 	kind: "GITLAB",
 	name: adapter.name,
+	setup: "Choose a GitLab group and the projects to monitor.",
 	tokenName: "access token",
 	requestNumber: (number: number) => `!${number}`,
 	pathExample: "group/subgroup/project",

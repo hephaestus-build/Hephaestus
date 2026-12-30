@@ -39,8 +39,6 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			listSlackChannelsQueryKey({ path }),
 			listSlackChannelCandidatesQueryKey({ path }),
 			listSlackOptOutsQueryKey({ path }),
-			getRepositoriesToMonitorQueryKey({ path }),
-			getStoppedGitLabProjectsQueryKey({ path }),
 			listConnectionSyncJobsQueryKey({ path: connectionPath }),
 			listConnectionSyncResourcesQueryKey({ path: connectionPath }),
 		].map(([key]) => key._id),
@@ -83,6 +81,13 @@ export function useConnectionSyncStatus(workspaceSlug: string, connectionId: num
 			before.lastJobId !== lastJobId
 		) {
 			void invalidateWorkspaceReads(queryClient, workspaceSlug, readsOfSyncResult(workspaceSlug));
+			const monitoring = { path: { workspaceSlug }, query: { connectionId: statusConnectionId } };
+			void queryClient.invalidateQueries({
+				queryKey: getRepositoriesToMonitorQueryKey(monitoring),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: getStoppedGitLabProjectsQueryKey(monitoring),
+			});
 		}
 	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);
 

@@ -10,6 +10,7 @@ import type { LibraryAdapter } from "./define-integration";
 export interface ScmSettings {
 	kind: Extract<CreateConnectionRequest, { accessToken?: string }>["kind"];
 	name: string;
+	setup: string;
 	tokenName: string;
 	pathExample: string;
 	change: WorkNoun;

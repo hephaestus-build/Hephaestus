@@ -1,8 +1,14 @@
 import type { IntegrationCatalogEntry, SlackMonitoredChannel } from "@/api/types.gen";
+import { selectedConnection } from "@/areas/connections/lib/live-connection";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import { providerGrammar } from "@/integrations/items/grammar";
-import { workSourceSettings, setupByProvider, type DisconnectTool } from "@/integrations/setup";
+import {
+	type ScmSettings,
+	workSourceSettings,
+	setupByProvider,
+	type DisconnectTool,
+} from "@/integrations/setup";
 
 export type {
 	DisconnectTool,
@@ -29,6 +35,23 @@ export function slackRegistrationName({ reference }: SlackMonitoredChannel) {
 
 export function scmSettings(provider: string | undefined) {
 	return provider === undefined ? undefined : setupByProvider.get(provider)?.scm;
+}
+
+/** An offer and a connected account can have the same kind. Only the account has an ID. */
+export function scmOffer(entry: IntegrationCatalogEntry) {
+	return entry.connectionId === undefined &&
+		entry.connectionState === undefined &&
+		entry.nextAction === "CONNECT" &&
+		entry.noActionReason === undefined
+		? scmSettings(entry.kind)
+		: undefined;
+}
+
+export function selectedScmOffer(
+	catalog: readonly IntegrationCatalogEntry[] | undefined,
+	kind: ScmSettings["kind"],
+) {
+	return selectedConnection(catalog, undefined, (row) => scmOffer(row)?.kind === kind);
 }
 
 export type SyncSource = Pick<IntegrationCatalogEntry, "scope" | "kind">;

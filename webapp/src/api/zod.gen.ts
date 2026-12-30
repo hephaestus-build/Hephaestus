@@ -672,6 +672,7 @@ export const zConnectGitHubRequest = z.object({
 		.max(512)
 		.regex(/[\s\S]*\S[\s\S]*/)
 		.optional(),
+	connectionId: z.int().optional(),
 	kind: z.enum(["GITHUB"]),
 });
 
@@ -2133,12 +2134,7 @@ export const zCursorPageDtoFailedEvent = z.object({
 
 export const zIntegrationNextAction = z.enum(["CONNECT", "RECONNECT", "SYNC", "NONE"]);
 
-export const zIntegrationNoActionReason = z.enum([
-	"ERASING",
-	"NOT_ENABLED",
-	"CHOSEN_WITH_WORKSPACE",
-	"PROBLEM",
-]);
+export const zIntegrationNoActionReason = z.enum(["ERASING", "NOT_ENABLED", "PROBLEM"]);
 
 export const zIntroducedBasis = zClaimBasis.and(
 	z.object({
@@ -4219,21 +4215,6 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	upstreamModelId: z.string().min(0).max(256),
 });
 
-/**
- * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
- */
-export const zReconnectGitLabRequest = z.object({
-	accessToken: z.string().min(1).max(512),
-	kind: z.enum(["GITLAB"]),
-});
-
-export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
-	zConnectGitHubRequest.extend({ kind: z.literal("GITHUB") }),
-	zReconnectGitLabRequest.extend({ kind: z.literal("GITLAB") }),
-	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
-	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
-]);
-
 export const zRecordResearchRemovals = z.object({
 	participantKeys: z.array(z.string().min(1)).min(1),
 });
@@ -4412,6 +4393,27 @@ export const zCreateWorkspaceRequest = z.object({
 export const zGitLabRepositorySelection = z.object({
 	repositorySelection: zRepositorySelection,
 });
+
+/**
+ * Give the group path to connect a group or the connection ID to reconnect it.
+ */
+export const zReconnectGitLabRequest = z.object({
+	accessToken: z.string().min(1).max(512),
+	accountId: z.int().optional(),
+	connectionId: z.int().optional(),
+	groupPath: z.string().min(1).max(255).optional(),
+	kind: z.enum(["GITLAB"]),
+	repositorySelection: zRepositorySelection.optional(),
+	selectedProjectIds: z.array(z.int()).optional(),
+	serverUrl: z.string().optional(),
+});
+
+export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
+	zConnectGitHubRequest.extend({ kind: z.literal("GITHUB") }),
+	zReconnectGitLabRequest.extend({ kind: z.literal("GITLAB") }),
+	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
+	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
+]);
 
 export const zResearchConsent = z.object({
 	granted: z.boolean(),

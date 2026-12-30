@@ -164,10 +164,12 @@ export function useScmIntegration(
 		onJobReceived,
 	});
 
-	const repositoriesQueryOptions = getRepositoriesToMonitorOptions({ path: { workspaceSlug } });
+	const monitorsRepositories = isConnectionActive && !isManagedAtProvider;
+	const monitoring = { path: { workspaceSlug }, query: { connectionId: connectionId ?? -1 } };
+	const repositoriesQueryOptions = getRepositoriesToMonitorOptions(monitoring);
 	const repositoriesQuery = useQuery({
 		...repositoriesQueryOptions,
-		enabled: isConnectionActive && !isManagedAtProvider,
+		enabled: monitorsRepositories,
 		refetchInterval: syncPollInterval(sync.hasActiveJob),
 	});
 	useQueryReadRefusal(
@@ -183,7 +185,7 @@ export function useScmIntegration(
 	// both reads for any other, and removes stopped work only while the connection is active.
 	const followsGitLabGroup = kind === "GITLAB" && isConnectionActive;
 
-	const stoppedQueryOptions = getStoppedGitLabProjectsOptions({ path: { workspaceSlug } });
+	const stoppedQueryOptions = getStoppedGitLabProjectsOptions(monitoring);
 	const stoppedQuery = useQuery({
 		...stoppedQueryOptions,
 		enabled: followsGitLabGroup,
@@ -203,8 +205,10 @@ export function useScmIntegration(
 		sync.invalidateSyncActivity();
 	};
 
+	// A different mutation key detaches the observer and leaves callbacks with the original account.
 	const addRepository = useMutation({
 		...addRepositoryToMonitorMutation(),
+		mutationKey: repositoriesQueryOptions.queryKey,
 		onSuccess: invalidateRepositorySet,
 		onError: (e) => {
 			toast.error(`Couldn’t add the ${scope.one}`, { description: problemDetailOf(e) });
@@ -212,6 +216,7 @@ export function useScmIntegration(
 	});
 	const removeRepository = useMutation({
 		...removeRepositoryToMonitorMutation(),
+		mutationKey: repositoriesQueryOptions.queryKey,
 		onSuccess: invalidateRepositorySet,
 		onError: (e) => {
 			if (isProblemType(e, "journal-pending")) {
@@ -229,38 +234,61 @@ export function useScmIntegration(
 	// read then replaces the row and its open confirmation, so the reason also stays in a toast.
 	const removeStoppedProject = useMutation({
 		...removeStoppedGitLabProjectMutation(),
+		mutationKey: stoppedQueryOptions.queryKey,
 		onError: (e) => {
 			toast.error("We could not remove the synced work", { description: problemDetailOf(e) });
 		},
 		onSettled: invalidateRepositorySet,
 	});
 
-	const selectionQueryOptions = getGitLabRepositorySelectionOptions({ path: { workspaceSlug } });
+	const selectionQueryOptions = getGitLabRepositorySelectionOptions(monitoring);
 	const selectionQuery = useQuery({ ...selectionQueryOptions, enabled: followsGitLabGroup });
 	useQueryReadRefusal(selectionQueryOptions.queryKey, selectionQuery.isError, selectionQuery.error);
 	const selection = retainedRead(selectionQuery);
 
 	const changeSelection = useMutation({
 		...updateGitLabRepositorySelectionMutation(),
+		mutationKey: selectionQueryOptions.queryKey,
 		// The answer is the stored choice; reading it again afterwards catches a change made meanwhile.
-		onSuccess: (stored, { path }) => {
-			queryClient.setQueryData(getGitLabRepositorySelectionQueryKey({ path }), stored);
+		onSuccess: (stored, { path, query }) => {
+			queryClient.setQueryData(getGitLabRepositorySelectionQueryKey({ path, query }), stored);
 		},
-		onSettled: async (_stored, _error, { path }) => {
+		onSettled: async (_stored, _error, { path, query }) => {
 			await queryClient.invalidateQueries({
-				queryKey: getGitLabRepositorySelectionQueryKey({ path }),
+				queryKey: getGitLabRepositorySelectionQueryKey({ path, query }),
 			});
 		},
 	});
 
+	// Mutation observers reset after render. The first render of another account must already be idle.
+	const isCurrent = (target: typeof monitoring | undefined) =>
+		target?.path.workspaceSlug === workspaceSlug && target.query.connectionId === connectionId;
+	const writeState = (mutation: {
+		status: string;
+		error: unknown;
+		variables?: typeof monitoring;
+	}): ComponentProps<typeof WorkspaceGitLabProjectSelection>["saveState"] => {
+		if (!isCurrent(mutation.variables)) {
+			return { status: "idle" };
+		}
+		return mutation.status === "error"
+			? { status: "error", error: mutation.error }
+			: { status: mutation.status === "pending" ? "pending" : "idle" };
+	};
+	const saveState = writeState(changeSelection);
+
 	const handleSelectionChange = async (
 		repositorySelection: GitLabRepositorySelection["repositorySelection"],
 	) => {
-		if (changeSelection.isPending) {
+		if (
+			!followsGitLabGroup ||
+			selection.state.status !== "ready" ||
+			saveState.status === "pending"
+		) {
 			return false;
 		}
 		try {
-			await changeSelection.mutateAsync({ path: { workspaceSlug }, body: { repositorySelection } });
+			await changeSelection.mutateAsync({ ...monitoring, body: { repositorySelection } });
 			return true;
 		} catch {
 			return false;
@@ -315,10 +343,10 @@ export function useScmIntegration(
 
 	const handleReplaceToken = async (accessToken: string) => {
 		try {
-			if (kind !== undefined && reconnectsWithToken) {
+			if (kind !== undefined && reconnectsWithToken && entry.connectionId !== undefined) {
 				await reconnectWithToken.mutateAsync({
 					path: { workspaceSlug },
-					body: { kind, accessToken },
+					body: { kind, accessToken, connectionId: entry.connectionId },
 				});
 				reconnectWithToken.reset();
 			} else {
@@ -362,9 +390,7 @@ export function useScmIntegration(
 		projectSelectionProps: {
 			selection: selection.data?.repositorySelection,
 			state: selection.state,
-			saveState: changeSelection.isError
-				? { status: "error", error: changeSelection.error }
-				: { status: changeSelection.isPending ? "pending" : "idle" },
+			saveState,
 			onSelectionChange: handleSelectionChange,
 		} satisfies ComponentProps<typeof WorkspaceGitLabProjectSelection>,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
@@ -384,31 +410,51 @@ export function useScmIntegration(
 			})),
 			entry,
 			state: repositories.state,
-			addState: addRepository.isError
-				? { status: "error", error: addRepository.error }
-				: { status: addRepository.isPending ? "pending" : "idle" },
-			removingRepository: removeRepository.isPending
-				? removeRepository.variables.query.nameWithOwner
-				: undefined,
+			addState: writeState(addRepository),
+			removingRepository:
+				removeRepository.isPending && isCurrent(removeRepository.variables)
+					? removeRepository.variables.query.nameWithOwner
+					: undefined,
 			onAddRepository: async (nameWithOwner: string) => {
+				if (!monitorsRepositories || repositories.state.status !== "ready") {
+					return false;
+				}
 				try {
-					await addRepository.mutateAsync({ path: { workspaceSlug }, query: { nameWithOwner } });
+					await addRepository.mutateAsync({
+						path: monitoring.path,
+						query: { ...monitoring.query, nameWithOwner },
+					});
 					return true;
 				} catch {
 					return false;
 				}
 			},
 			onRemoveRepository: (nameWithOwner: string) => {
-				removeRepository.mutate({ path: { workspaceSlug }, query: { nameWithOwner } });
+				if (!monitorsRepositories || repositories.data?.includes(nameWithOwner) !== true) {
+					return;
+				}
+				removeRepository.mutate({
+					path: monitoring.path,
+					query: { ...monitoring.query, nameWithOwner },
+				});
 			},
 		} satisfies ComponentProps<typeof WorkspaceRepositoriesSettings>,
 		stoppedProjectsProps: {
 			projects: stopped.data ?? [],
 			state: stopped.state,
 			onRemove: async ({ repositoryItemId, stopReceipt }: GitLabStoppedProject) => {
+				if (
+					!followsGitLabGroup ||
+					stopped.data?.some(
+						(project) =>
+							project.repositoryItemId === repositoryItemId && project.stopReceipt === stopReceipt,
+					) !== true
+				) {
+					throw new Error("The stopped project is no longer listed.");
+				}
 				await removeStoppedProject.mutateAsync({
 					path: { workspaceSlug, repositoryItemId },
-					query: { stopReceipt },
+					query: { ...monitoring.query, stopReceipt },
 				});
 			},
 		} satisfies ComponentProps<typeof WorkspaceStoppedGitLabProjects>,

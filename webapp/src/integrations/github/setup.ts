@@ -8,6 +8,7 @@ import { repository, pullRequest } from "./vocabulary";
 const scm = {
 	kind: "GITHUB",
 	name: adapter.name,
+	setup: "Choose which repositories the Hephaestus GitHub App can read.",
 	tokenName: "personal access token",
 	requestNumber: (number: number) => `#${number}`,
 	pathExample: "owner/name",

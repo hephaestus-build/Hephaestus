@@ -31,6 +31,8 @@ export interface ConfigureWorkspaceStepProps {
 	 * of its own, so this form sits outside the fields rather than around them.
 	 */
 	formId?: string;
+	/** An existing workspace keeps its name and address. */
+	workspaceSlug?: string;
 	/** The choice of the group's projects to monitor, which reads the group's projects itself. */
 	projects: ReactNode;
 }
@@ -125,17 +127,23 @@ export function WorkspaceDetailsFields({
 	);
 }
 
-export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceStepProps) {
+export function ConfigureWorkspaceStep({
+	formId,
+	workspaceSlug,
+	projects,
+}: ConfigureWorkspaceStepProps) {
 	const { state, dispatch } = useWizard();
 
 	return (
 		<div className="flex flex-col gap-4">
-			<WorkspaceDetailsFields
-				formId={formId}
-				state={state}
-				onName={(value) => dispatch({ type: "SET_DISPLAY_NAME", value })}
-				onSlug={(value, manual) => dispatch({ type: "SET_SLUG", value, manual })}
-			/>
+			{workspaceSlug === undefined && (
+				<WorkspaceDetailsFields
+					formId={formId}
+					state={state}
+					onName={(value) => dispatch({ type: "SET_DISPLAY_NAME", value })}
+					onSlug={(value, manual) => dispatch({ type: "SET_SLUG", value, manual })}
+				/>
+			)}
 
 			{projects}
 
@@ -144,6 +152,9 @@ export function ConfigureWorkspaceStep({ formId, projects }: ConfigureWorkspaceS
 					Summary
 				</h2>
 				<DescriptionList variant="compact" aria-labelledby="workspace-summary-heading">
+					{workspaceSlug !== undefined && (
+						<DescriptionListRow label="Workspace">{workspaceSlug}</DescriptionListRow>
+					)}
 					<DescriptionListRow label="Provider">
 						<span className="inline-flex items-center gap-1.5">
 							<GitLabIcon aria-hidden size={16} />

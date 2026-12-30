@@ -7,6 +7,7 @@ import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import {
+	getConnectionSyncStatusQueryKey,
 	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogQueryKey,
 	getRepositoriesToMonitorQueryKey,
@@ -118,7 +119,10 @@ function mountScm(connectionId?: number) {
 	}
 	return {
 		queryClient,
-		...renderHook(() => useScmIntegration("acme", { connectionId }), { wrapper: Providers }),
+		...renderHook((id: number | undefined) => useScmIntegration("acme", { connectionId: id }), {
+			initialProps: connectionId,
+			wrapper: Providers,
+		}),
 	};
 }
 
@@ -372,7 +376,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 	{
 		read: "monitored repositories",
 		path: "/repositories",
-		queryKey: getRepositoriesToMonitorQueryKey(acme),
+		queryKey: getRepositoriesToMonitorQueryKey({ ...acme, query: { connectionId: 7 } }),
 		shown: ({ repositoriesSettingsProps: props }) => ({
 			kept: props.repositories.length > 0,
 			error: retainedReadFailure(props.state)?.error,
@@ -381,7 +385,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 	{
 		read: "stopped projects",
 		path: "/repositories/stopped",
-		queryKey: getStoppedGitLabProjectsQueryKey(acme),
+		queryKey: getStoppedGitLabProjectsQueryKey({ ...acme, query: { connectionId: 7 } }),
 		shown: ({ stoppedProjectsProps: props }) => ({
 			kept: props.projects.length > 0,
 			error: retainedReadFailure(props.state)?.error,
@@ -390,7 +394,7 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 	{
 		read: "project choice",
 		path: "/repositories/selection",
-		queryKey: getGitLabRepositorySelectionQueryKey(acme),
+		queryKey: getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
 		shown: ({ projectSelectionProps: props }) => ({
 			kept: props.selection !== undefined,
 			error: retainedReadFailure(props.state)?.error,
@@ -422,26 +426,27 @@ it.each<{ read: string; path: string; queryKey: QueryKey; shown: Shown }>([
 	},
 );
 
+function otherGitLab(entry: IntegrationCatalogEntry): IntegrationCatalogEntry {
+	return {
+		...entry,
+		connectionId: 8,
+		reference: exampleReference({
+			provider: "GITLAB",
+			kind: "tool",
+			id: "8",
+			host: "other.example.org",
+			title: "GitLab",
+		}),
+	};
+}
+
 it.each([undefined, 99])(
 	"does not use a neighboring source for selection %s",
 	async (connectionId) => {
 		const { entry } = serveGitLab();
 		server.use(
 			http.get("*/workspaces/acme/connections/catalog", () =>
-				HttpResponse.json([
-					entry,
-					{
-						...entry,
-						connectionId: 8,
-						reference: exampleReference({
-							provider: "GITLAB",
-							kind: "tool",
-							id: "8",
-							host: "other.example.org",
-							title: "GitLab",
-						}),
-					},
-				]),
+				HttpResponse.json([entry, otherGitLab(entry)]),
 			),
 		);
 		const { result } = mountScm(connectionId);
@@ -449,6 +454,12 @@ it.each([undefined, 99])(
 		expect(result.current.hasConnection).toBe(false);
 		expect(result.current.disconnectProps).toBeUndefined();
 		expect(result.current.installationUrl).toBeUndefined();
+		await expect(
+			result.current.repositoriesSettingsProps.onAddRepository("team/example"),
+		).resolves.toBe(false);
+		await expect(result.current.projectSelectionProps.onSelectionChange("SELECTED")).resolves.toBe(
+			false,
+		);
 		await expect(result.current.tokenSettingsProps.onSave("replacement")).resolves.toBe(false);
 	},
 );
@@ -457,21 +468,7 @@ it("uses the chosen connection when another account comes first", async () => {
 	const { entry } = serveGitLab();
 	server.use(
 		http.get("*/workspaces/acme/connections/catalog", () =>
-			HttpResponse.json([
-				{
-					...entry,
-					connectionId: 8,
-					connectionState: "DISCONNECTED",
-					reference: exampleReference({
-						provider: "GITLAB",
-						kind: "tool",
-						id: "8",
-						host: "other.example.org",
-						title: "GitLab",
-					}),
-				},
-				entry,
-			]),
+			HttpResponse.json([{ ...otherGitLab(entry), connectionState: "DISCONNECTED" }, entry]),
 		),
 	);
 	const { result } = mountScm(7);
@@ -505,4 +502,128 @@ it.each([
 	const { result } = mountScm(7);
 	await waitFor(() => expect(result.current.hasConnection).toBe(true));
 	expect(result.current.installationUrl).toBe(expected);
+});
+
+it("refreshes only the synced account’s monitored and stopped projects", async () => {
+	serveGitLab();
+	const { result, queryClient } = mountScm(7);
+	const other = { ...acme, query: { connectionId: 8 } };
+	const otherProjects = getRepositoriesToMonitorQueryKey(other);
+	const otherStopped = getStoppedGitLabProjectsQueryKey(other);
+	queryClient.setQueryData(otherProjects, ["another/team"]);
+	queryClient.setQueryData(otherStopped, []);
+	await waitFor(() => {
+		expect(result.current.syncStatusHeaderProps.status).toBeDefined();
+		expect(result.current.stoppedProjectsProps.projects).toHaveLength(1);
+		expect(result.current.repositoriesSettingsProps.repositories).toHaveLength(1);
+	});
+	const { status } = result.current.syncStatusHeaderProps;
+	assert(status !== undefined);
+	server.use(
+		http.get("*/workspaces/acme/repositories", () => HttpResponse.json(["team/new"])),
+		http.get("*/workspaces/acme/repositories/stopped", () => HttpResponse.json([])),
+	);
+	act(() => {
+		queryClient.setQueryData(
+			getConnectionSyncStatusQueryKey({ path: { workspaceSlug: "acme", connectionId: 7 } }),
+			{
+				...status,
+				lastJob: {
+					id: 12,
+					status: "SUCCEEDED",
+					trigger: "SCHEDULED",
+					type: "RECONCILIATION",
+					createdAt: new Date("2026-01-02T00:00:00Z"),
+					cancelRequested: false,
+				},
+			} satisfies ConnectionSyncStatus,
+		);
+	});
+	await waitFor(() => {
+		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([
+			{ nameWithOwner: "team/new" },
+		]);
+		expect(result.current.stoppedProjectsProps.projects).toStrictEqual([]);
+	});
+	expect(queryClient.getQueryState(otherProjects)?.isInvalidated).toBe(false);
+	expect(queryClient.getQueryState(otherStopped)?.isInvalidated).toBe(false);
+});
+
+function requestedConnection(request: Request) {
+	return new URL(request.url).searchParams.get("connectionId") ?? "missing";
+}
+
+it("keeps a pending project choice and its late answer with the chosen GitLab account", async () => {
+	const { entry } = serveGitLab();
+	const other = otherGitLab(entry);
+	const answer = deferred();
+	const writes: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([other, entry])),
+		http.get("*/workspaces/acme/connections/8", () =>
+			HttpResponse.json({ id: 8, reference: other.reference, kind: other.kind }),
+		),
+		http.get("*/workspaces/acme/connections/8/sync", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		),
+		http.get("*/workspaces/acme/connections/8/sync/resources", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/connections/8/sync/jobs", () =>
+			HttpResponse.json({ content: [], totalPages: 0 }),
+		),
+		http.get("*/workspaces/acme/repositories", ({ request }) =>
+			HttpResponse.json([`team/${requestedConnection(request)}`]),
+		),
+		http.get("*/workspaces/acme/repositories/stopped", ({ request }) =>
+			HttpResponse.json([
+				{
+					repositoryItemId: "9001",
+					pathWithNamespace: `stopped/${requestedConnection(request)}`,
+					stopReceipt: `00000000-0000-4000-8000-00000000000${requestedConnection(request)}`,
+				},
+			]),
+		),
+		http.patch("*/workspaces/acme/repositories/selection", async ({ request }) => {
+			writes.push(requestedConnection(request));
+			await answer.promise;
+			return HttpResponse.json({ repositorySelection: "SELECTED" });
+		}),
+	);
+	const { result, rerender, queryClient } = mountScm(7);
+	const checkAccount = (id: number) => {
+		expect(result.current.repositoriesSettingsProps.repositories).toStrictEqual([
+			{ nameWithOwner: `team/${id}` },
+		]);
+		expect(result.current.stoppedProjectsProps.projects[0]?.pathWithNamespace).toBe(
+			`stopped/${id}`,
+		);
+		expect(result.current.projectSelectionProps.selection).toBe("ALL");
+	};
+	await waitFor(() => checkAccount(7));
+	const previousStop = result.current.stoppedProjectsProps.projects[0];
+	assert(previousStop !== undefined);
+	let saving: Promise<boolean> | undefined;
+	try {
+		act(() => {
+			saving = result.current.projectSelectionProps.onSelectionChange("SELECTED");
+		});
+		await waitFor(() => expect(writes).toStrictEqual(["7"]));
+		expect(result.current.projectSelectionProps.saveState.status).toBe("pending");
+		rerender(8);
+		expect(result.current.projectSelectionProps.saveState.status).toBe("idle");
+		await waitFor(() => checkAccount(8));
+		await expect(result.current.stoppedProjectsProps.onRemove(previousStop)).rejects.toThrow(
+			"no longer listed",
+		);
+	} finally {
+		answer.resolve();
+	}
+	await act(async () => {
+		await saving;
+	});
+	checkAccount(8);
+	expect(
+		queryClient.getQueryData(
+			getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
+		),
+	).toStrictEqual({ repositorySelection: "SELECTED" });
 });

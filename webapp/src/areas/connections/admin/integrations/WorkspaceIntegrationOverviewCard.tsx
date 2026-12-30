@@ -6,7 +6,7 @@ import type {
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
 import { syncStatusOf } from "@/areas/connections/lib/live-connection";
-import { connectionScope } from "@/areas/connections/lib/settings";
+import { connectionScope, scmOffer, scmSettings } from "@/areas/connections/lib/settings";
 import { ConnectionIcon } from "@/components/icons/concept-icons";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -20,7 +20,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -205,7 +204,6 @@ interface OverviewBodyProps {
 const NO_ACTION_COPY = {
 	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
-	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
@@ -216,22 +214,15 @@ function NextStep({
 }: Pick<OverviewBodyProps, "entry" | "detailTo" | "workspaceSlug">) {
 	if (entry.noActionReason !== undefined) {
 		const copy = definitionFor(NO_ACTION_COPY, entry.noActionReason, undefined);
-		return (
-			copy !== undefined && (
-				<p className="text-sm text-muted-foreground">
-					{copy}
-					{entry.noActionReason === "CHOSEN_WITH_WORKSPACE" && (
-						<>
-							{" "}
-							<InlineLink render={<Link to="/workspaces/new" />}>
-								Create another workspace
-							</InlineLink>{" "}
-							to use {entry.displayName}.
-						</>
-					)}
-				</p>
-			)
-		);
+		return copy !== undefined && <p className="text-sm text-muted-foreground">{copy}</p>;
+	}
+	const connect = scmOffer(entry)?.kind;
+	if (
+		scmSettings(entry.kind) &&
+		!connect &&
+		(entry.connectionId === undefined || entry.nextAction !== "RECONNECT")
+	) {
+		return null;
 	}
 	const source = connectionLabel(entry);
 	const reconnects = entry.nextAction === "RECONNECT";
@@ -243,7 +234,7 @@ function NextStep({
 		<Link
 			to={detailTo}
 			params={{ workspaceSlug }}
-			search={{ connectionId: entry.connectionId }}
+			search={connect ? { connect } : { connectionId: entry.connectionId }}
 			className={buttonVariants({ size: "sm" })}
 		>
 			{reconnects ? (
@@ -252,9 +243,7 @@ function NextStep({
 					{source !== entry.displayName && <span className="sr-only"> · {source}</span>}
 				</>
 			) : (
-				<>
-					Connect <span className="sr-only">{source}</span>
-				</>
+				<>Connect {connect ? entry.displayName : <span className="sr-only">{source}</span>}</>
 			)}
 			<ArrowRightIcon className="size-3.5" />
 		</Link>
@@ -270,6 +259,7 @@ function OverviewBody({
 	statusState,
 }: OverviewBodyProps) {
 	if (!isConnectionActive) {
+		const setup = scmOffer(entry)?.setup;
 		const unknown =
 			entry.connectionId === undefined && entry.connectionState === undefined
 				? "Not connected"
@@ -277,8 +267,8 @@ function OverviewBody({
 		return (
 			<div className="space-y-3">
 				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-					<ConnectionIcon className="size-4" />
-					{entry.connectionState === "DISCONNECTED" ? "Disconnected" : unknown}
+					{setup === undefined && <ConnectionIcon className="size-4" />}
+					{setup ?? (entry.connectionState === "DISCONNECTED" ? "Disconnected" : unknown)}
 				</p>
 				{entry.eraseAfter && (
 					<p className="text-sm text-muted-foreground">

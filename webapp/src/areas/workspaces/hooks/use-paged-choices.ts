@@ -21,7 +21,7 @@ export function usePagedChoices<Item, ReadError>(
 	mutation: UseMutationOptions<{ content: Item[]; nextCursor?: string }, ReadError, PageRequest>,
 	isCurrent: (body: GitLabTokenValidationRequest) => boolean,
 ) {
-	const list = useMutation(mutation);
+	const list = useMutation({ ...mutation, gcTime: 0 });
 	// The cursors of the pages from the second to the one shown. GitLab gives no total, so the list
 	// remembers the way back.
 	const [trail, setTrail] = useState<readonly string[]>([]);
