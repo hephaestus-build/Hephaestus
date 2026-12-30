@@ -8,7 +8,7 @@ import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
+import { accountOf, openMergeRequest, places, savedCheckIn, teamReviewRequest } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -115,7 +115,9 @@ export async function twoPeople(
 		const { text } = await owner.request("GET", `${place}/practices/items`);
 		return text.includes(titles.second) ? true : undefined;
 	});
-	for (const { userId } of [base.mergeRequest, mergeRequest]) {
+	for (const request of [base.mergeRequest, mergeRequest]) {
+		await teamReviewRequest(asString(base.values.teamAtProvider, "team"), request);
+		const { userId } = request;
 		const automation = `${place}/activity/people/${userId}/automation`;
 		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
 	}

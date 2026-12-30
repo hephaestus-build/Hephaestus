@@ -438,6 +438,19 @@ export async function openMergeRequest(
 	};
 }
 
+export async function teamReviewRequest(teamId: string, request: MergeRequest): Promise<void> {
+	await query(
+		`INSERT INTO team_inherited_member (team_id, user_id, native_role)
+		VALUES ($1, $2, 'DEVELOPER')`,
+		[teamId, request.userId],
+	);
+	await query(
+		`INSERT INTO pull_request_requested_team (pull_request_id, team_id, requested_by_id, requested_at)
+		SELECT source_id, $2, $3, now() FROM item WHERE id = $1 AND kind = 'scm.pull_request'`,
+		[request.itemId, teamId, request.userId],
+	);
+}
+
 export interface FinishedReview {
 	resultId: string;
 	problemId: string;
