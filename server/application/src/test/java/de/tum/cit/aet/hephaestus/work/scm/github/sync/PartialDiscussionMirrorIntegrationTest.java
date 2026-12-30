@@ -88,6 +88,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubBackfillRep
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
@@ -305,10 +306,13 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,
                 coordinator);
-        var scheduler = mock(SyncSchedulerProperties.class);
-        lenient()
-                .when(scheduler.backfill())
-                .thenReturn(new SyncSchedulerProperties.BackfillProperties(true, 2, 100, 60));
+        var settings = context.getBean(SyncSchedulerProperties.class);
+        var scheduler = new SyncSchedulerProperties(
+                settings.timeframeDays(),
+                settings.cron(),
+                settings.cooldownMinutes(),
+                new SyncSchedulerProperties.BackfillProperties(true, 2, 100, 60),
+                settings.filters());
         backfill = new GitHubHistoricalBackfillService(
                 targets,
                 context.getBean(BackfillStateProvider.class),
@@ -1075,10 +1079,16 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private void runScheduledBatch(int processed) {
-        var session = mock(SyncTargetProvider.SyncSession.class);
-        when(session.scopeId()).thenReturn(workspaceId);
         var target = storedTarget();
-        when(session.syncTargets()).thenReturn(List.of(target));
+        var session = new SyncTargetProvider.SyncSession(
+                workspaceId,
+                "history",
+                "History",
+                "partial",
+                target.installationId(),
+                null,
+                List.of(target),
+                new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()));
         when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
