@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import {
 	createConnectionMutation,
 	getIntegrationCatalogOptions,
@@ -32,9 +32,14 @@ import {
 	type useCredentialDraft,
 } from "@/routes/_authenticated/-credential-confirmation";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { GitLabWizard } from "./-GitLabWizard";
 
 import { MissingConnection } from "./-MissingConnection";
+
+// The steps of one tool load when its setup opens, so the setup of another tool does not carry them.
+const GitLabWizard = lazy(async () => {
+	const { GitLabWizard: Wizard } = await import("./-GitLabWizard");
+	return { default: Wizard };
+});
 
 export function AddRepositoryConnection({
 	workspaceSlug,
@@ -151,15 +156,26 @@ export function AddRepositoryConnection({
 			return missing;
 		}
 		return (
-			<GitLabWizard
-				key={serverUrl}
-				serverUrl={serverUrl}
-				title={title}
-				header={header}
-				draft={draft}
-				write={connect}
-				onConnect={(body) => connect.mutate({ path, body }, { onSuccess })}
-			/>
+			<Suspense
+				fallback={
+					<>
+						{levelHeader}
+						<DrawerBody>
+							<GitLabWizardSkeleton />
+						</DrawerBody>
+					</>
+				}
+			>
+				<GitLabWizard
+					key={serverUrl}
+					serverUrl={serverUrl}
+					title={title}
+					header={header}
+					draft={draft}
+					write={connect}
+					onConnect={(body) => connect.mutate({ path, body }, { onSuccess })}
+				/>
+			</Suspense>
 		);
 	}
 	return (
