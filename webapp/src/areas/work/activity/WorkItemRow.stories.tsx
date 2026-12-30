@@ -115,9 +115,19 @@ export const GitLab = meta.story({
 	args: { work: gitLabMergeRequest, viewerId: bob.id },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByRole("link", { name: /!42.*aet\/pipelines.*GitLab.*Merge request.*Open/u }),
+			canvas.getByRole("link", { name: /!42.*Merge request.*aet\/pipelines.*GitLab.*Open/u }),
 		).toBeVisible();
+		await expect(await canvas.findByText("Pipeline failed")).toBeVisible();
+		await expect(canvas.queryByText("Approved")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Bob Brenner")).not.toBeInTheDocument();
+	},
+});
+
+export const GitLabDecision = meta.story({
+	args: { work: { ...gitLabMergeRequest, checks: undefined, reviewDecision: "APPROVED" } },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Approved")).toBeVisible();
+		await expect(canvas.queryByText(/Pipeline failed|No pipeline/u)).not.toBeInTheDocument();
 	},
 });
 

@@ -65,9 +65,9 @@ export const OnOneWork = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merged", { selector: "[aria-hidden=true]" })).toBeVisible();
-		await expect(canvas.getByText("×2")).toBeVisible();
+		await expect(canvas.getByText("Approved 2 times")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "Approved 2 times" })).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "40 comments on code" })).toBeVisible();
+		await expect(canvas.getByText("40 comments on code")).toBeVisible();
 	},
 });
 

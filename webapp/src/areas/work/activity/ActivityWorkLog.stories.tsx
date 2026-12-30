@@ -23,10 +23,6 @@ const copy: CopyWorkActionProps = {
 	onCopy: fn(),
 };
 
-/**
- * One row per pull request or issue, not per event: forty comments on one pull request are one row
- * with "40". A lifecycle event reads by its label, a comment by its count.
- */
 const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: ActivityWorkLog,
@@ -57,10 +53,9 @@ export const Default = meta.story({
 		// The work the provider no longer has keeps its row, named and drawn by what it was.
 		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
 
-		// A comment-only review reads "Commented" beside the eye, and is named for what it was.
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
 		// Ada's own work names nobody; Chen's names Chen.
-		await expect(canvas.getAllByText("Chen Wei")).toHaveLength(2);
+		await expect(canvas.getByText("Chen Wei")).toBeVisible();
 		await expect(canvas.queryByText("Ada Lovelace")).not.toBeInTheDocument();
 	},
 });

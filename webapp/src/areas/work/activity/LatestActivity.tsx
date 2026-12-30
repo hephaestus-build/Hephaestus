@@ -20,7 +20,7 @@ export interface LatestActivityProps {
 const ROWS = 5;
 
 /**
- * The latest activity in the range, one row per pull request or issue, newest first.
+ * The five most recent items in the range, newest first.
  * An empty range shows no section: the people below it already say that there was no activity. Only a
  * refresh that failed still shows, because the range may no longer be empty.
  */

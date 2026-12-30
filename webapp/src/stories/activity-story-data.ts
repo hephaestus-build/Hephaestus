@@ -274,7 +274,7 @@ const secondAssignedIssue = issue(111, 1381, "Explain what counts as a review in
 export const mergedPullRequest = pullRequest(
 	105,
 	2294,
-	"Show the review decision on open pull requests",
+	"Show the review decision beside the reviewers",
 	{
 		state: "MERGED",
 	},
@@ -611,10 +611,13 @@ function spread(total: ActivityTally, count: number): ActivityTally[] {
 
 const REPOSITORY_SPLIT = [0.7, 0.3];
 
-/** A person's counts in the two story repositories, most in Hephaestus. */
-function repositoriesOf(total: ActivityTally): ActivityRepositoryCounts[] {
-	return REPOSITORIES.slice(0, 2).map((repository, index) => {
-		const share = (value: number) => Math.round(value * (REPOSITORY_SPLIT[index] ?? 0));
+function repositoriesOf(
+	total: ActivityTally,
+	repositories = REPOSITORIES,
+): ActivityRepositoryCounts[] {
+	return repositories.map((repository, index) => {
+		const fraction = repositories.length === 1 ? 1 : (REPOSITORY_SPLIT[index] ?? 0);
+		const share = (value: number) => Math.round(value * fraction);
 		return {
 			repository,
 			counts: {
@@ -701,6 +704,12 @@ export const SPARSE_OVERVIEW: ActivityOverview = (() => {
 })();
 
 export const OVERVIEW = overviewOf(TALLY, DEFAULT_ACTIVITY_PRESET);
+export const GITLAB_OVERVIEW = {
+	...OVERVIEW,
+	repositories: repositoriesOf(TALLY, [
+		{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
+	]),
+};
 
 /** The same activity over a month, for a component story that counts weeks one by one. */
 export const MONTH_OVERVIEW = overviewOf(TALLY, "30d");
@@ -1048,7 +1057,11 @@ export const WORK_LOG: ActivityWork[] = [
 		action("REVIEW_APPROVED"),
 		action("CODE_COMMENTED", 40),
 	]),
-	work(assignedIssue, onDay(4, 60), [action("ISSUE_OPENED"), action("COMMENTED")]),
+	work(
+		issue(117, 1390, "Add a restore test for encrypted backups", { author: ada }),
+		onDay(4, 60),
+		[action("ISSUE_OPENED"), action("COMMENTED")],
+	),
 	work(undefined, onDay(5), [action("PULL_REQUEST_CLOSED")], [ada], "5f0c"),
 ];
 

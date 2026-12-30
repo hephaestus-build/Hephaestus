@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
-import { ItemReference, RefGroup, ItemScope } from "@/integrations/items/ItemReference";
+import { RefGroup, ItemScope } from "@/integrations/items/ItemReference";
 import { formatTime, formatWeekdayDay } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -27,6 +27,7 @@ import { useActivityGrammar } from "./activity-grammar";
 import { goneWork, requestNoun } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
+import { WorkRowContent } from "./WorkRowContent";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
@@ -62,11 +63,7 @@ export interface ActivityWorkLogProps {
 
 const SKELETON_ROWS = 4;
 
-/**
- * What happened, one row per pull request or issue rather than per event — forty comments on one
- * pull request are one row with "40" — newest first and grouped by the local day of the latest
- * event. Each row leads with the work and opens it on the provider.
- */
+/** Each item appears once, grouped by the local day of its latest activity. */
 export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const nowMs = useNow();
 	if (state.status === "error") {
@@ -199,7 +196,7 @@ export function workLogReferences(items: readonly ActivityWorkLogItem[]) {
 	);
 }
 
-/** One pull request or issue: its link and place, what happened on it, whose work that was, and when. */
+/** The people credited for the item need not have performed each action. */
 export function WorkLogRow({
 	item,
 	subject,
@@ -218,29 +215,25 @@ export function WorkLogRow({
 		(subject.people === "several" || work.author.id !== subject.userId)
 			? work.author
 			: undefined;
+	const actions = <ActionChips actions={item.actions} display="work" provider={provider} />;
 	return (
 		<Item render={<li />} variant="row" size="sm" className="items-start">
-			<ItemContent className="min-w-0 basis-56 gap-1">
-				<ItemTitle className="w-full min-w-0 font-medium">
-					{work ? (
-						<ItemReference to={work.reference} level="rich" />
-					) : (
-						<span className="text-muted-foreground">
+			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
+				{work ? (
+					<WorkRowContent reference={work.reference} author={author} captions={[actions]} />
+				) : (
+					<>
+						<ItemTitle className="text-muted-foreground">
 							{goneWork(
 								item.actions.map((action) => action.kind),
 								requestNoun(grammar),
 							)}
-						</span>
-					)}
-				</ItemTitle>
-				{author && (
-					<ItemDescription className="text-xs">
-						by <ItemReference to={author.reference} level="named" />
-					</ItemDescription>
+						</ItemTitle>
+						<ItemDescription>{actions}</ItemDescription>
+					</>
 				)}
 			</ItemContent>
 			<ItemActions className="flex-wrap gap-x-4 gap-y-2">
-				<ActionChips actions={item.actions} display="work" provider={provider} />
 				{subject.people === "several" && item.people !== undefined && item.people.length > 0 && (
 					<RefGroup items={item.people.map((user) => user.reference)} variant="stack" />
 				)}

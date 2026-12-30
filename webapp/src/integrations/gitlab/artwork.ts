@@ -93,6 +93,14 @@ const work = new Map<string, ReadonlyMap<string, NativeState>>([
 	["scm.epic", new Map(Object.entries(epic))],
 	["scm.pull_request_review", new Map(Object.entries(review))],
 	[
+		"scm.review_decision",
+		new Map([
+			["APPROVED", review.APPROVED],
+			["CHANGES_REQUESTED", review.CHANGES_REQUESTED],
+			["REVIEW_REQUIRED", review.REQUESTED],
+		]),
+	],
+	[
 		"scm.discussion",
 		new Map([
 			["OPEN", discussion.open],

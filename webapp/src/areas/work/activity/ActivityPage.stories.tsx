@@ -5,7 +5,7 @@ import preview from "#.storybook/preview";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	GITLAB_OPEN_WORK,
-	pipelinesProject,
+	GITLAB_OVERVIEW,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
 	OPEN_WORK,
@@ -17,6 +17,7 @@ import {
 } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
 import { ActivityProvider } from "./activity-grammar";
@@ -55,19 +56,42 @@ const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	render: (args) => (
-		<ActivityProvider
-			value={
-				args.overview.status === "ready"
-					? activitySources(
-							args.overview.overview.repositories.map((row) => row.repository.reference),
-						)[0]?.provider
-					: undefined
-			}
-		>
-			<ActivityPage {...args} />
-		</ActivityProvider>
-	),
+	render: (args) => {
+		const { timeline, overview } = args;
+		const dialog = timeline.status === "ready" ? timeline.copy : undefined;
+		const provider =
+			overview.status === "ready"
+				? activitySources(overview.overview.repositories.map((row) => row.repository.reference))[0]
+						?.provider
+				: undefined;
+		return (
+			<ActivityProvider value={provider}>
+				<StatefulPatch initial={{ period: args.period, open: dialog?.open ?? false }}>
+					{({ period, open }, update) => {
+						const onOpenChange = (next: boolean) => {
+							update({ open: next });
+							dialog?.onOpenChange(next);
+						};
+						return (
+							<ActivityPage
+								{...args}
+								period={period}
+								onPeriodChange={(next) => {
+									update({ period: next });
+									args.onPeriodChange(next);
+								}}
+								timeline={
+									timeline.status === "ready" && dialog
+										? { ...timeline, copy: { ...dialog, open, onOpenChange } }
+										: timeline
+								}
+							/>
+						);
+					}}
+				</StatefulPatch>
+			</ActivityProvider>
+		);
+	},
 	tags: ["page"],
 	args: {
 		account: { status: "ready" },
@@ -100,7 +124,9 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await userEvent.keyboard("{Escape}");
+		await expect(copy.onOpenChange).toHaveBeenLastCalledWith(false);
 	},
 });
 
@@ -159,21 +185,17 @@ export const CustomRange = meta.story({
 export const GitLab = meta.story({
 	args: {
 		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK },
-		overview: readyOverview({
-			...OVERVIEW,
-			repositories: OVERVIEW.repositories.slice(0, 1).map((row) => ({
-				...row,
-				repository: {
-					id: pipelinesProject.id,
-					key: "aet/pipelines",
-					reference: pipelinesProject.reference,
-				},
-			})),
-		}),
+		overview: readyOverview(GITLAB_OVERVIEW),
 		timeline: readyTimeline(GITLAB_WORK_LOG),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Merge requests/u })).toBeVisible();
+		const projects = canvas.getByRole("table", { name: "Projects" });
+		await expect(projects).toHaveTextContent("aet/pipelines");
+		await expect(projects).toHaveTextContent(String(OVERVIEW.tally.contributions));
+		await expect(
+			canvas.queryByRole("link", { name: /GitHub|pull requests/iu }),
+		).not.toBeInTheDocument();
 	},
 });
 

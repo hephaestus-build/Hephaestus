@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+import type { UserInfo, WorkItem } from "@/api/types.gen";
+import { MetaRow } from "@/components/patterns/content/MetaRow";
+import { ItemDescription, ItemTitle } from "@/components/ui/item";
+import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
+import { describeRef, richDetails } from "@/integrations/items/ladder";
+import { isVisibleReference } from "@/lib/item-reference";
+import { capitalise, hasText } from "@/lib/text";
+
+/** One reference with its source and the facts the reader can see in this list. */
+export function WorkRowContent({
+	reference,
+	author,
+	captions,
+}: {
+	reference: WorkItem["reference"];
+	author?: UserInfo;
+	captions: readonly ReactNode[];
+}) {
+	const scope = useRefScope();
+	const ref = isVisibleReference(reference) ? describeRef(reference, "named", scope) : undefined;
+	const Mark = ref?.visual.mark;
+	return (
+		<>
+			<ItemTitle>
+				<ItemReference to={reference} level="named" />
+			</ItemTitle>
+			<ItemDescription className="ps-5 text-xs @max-[12rem]/last-work:ps-0">
+				<MetaRow
+					captions={[
+						ref && hasText(ref.extra) && (
+							<span key="source" className="inline-flex min-w-0 items-center gap-1">
+								{Mark && (
+									<Mark
+										aria-hidden
+										size={14}
+										className="shrink-0 text-foreground @max-[9rem]/last-work:hidden forced-colors:hidden"
+									/>
+								)}
+								<bdi>{ref.extra}</bdi>
+							</span>
+						),
+						ref && (
+							<span key="state">
+								{[capitalise(ref.to.noun.one), ...richDetails(ref).map(({ text }) => text)].join(
+									" · ",
+								)}
+							</span>
+						),
+						author && ref && (
+							<span key="author" className="inline-flex min-w-0 items-center gap-1">
+								<span className="shrink-0">by</span>{" "}
+								<ItemReference to={author.reference} level="named" />
+							</span>
+						),
+						...captions,
+					]}
+				/>
+			</ItemDescription>
+		</>
+	);
+}
