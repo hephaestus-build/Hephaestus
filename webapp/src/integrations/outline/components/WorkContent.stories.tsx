@@ -31,9 +31,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Lena Ortiz").closest("[data-agent-hidden]")).not.toBeNull();
-		await expect(
-			(await canvas.findByText(/Keep the same scale/u)).closest("[data-agent-hidden]"),
-		).not.toBeNull();
+		const paragraph = await canvas.findByText(/Keep the same scale/u);
+		await expect(paragraph.closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(canvas.getByRole("time")).toHaveAttribute("datetime", publishedAt.toISOString());
 		await expect(canvas.queryByText(/Revision/u)).toBeNull();
 	},
