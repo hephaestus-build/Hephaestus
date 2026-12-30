@@ -205,6 +205,7 @@ export class Host {
 						["denied", "WITHHELD"],
 						["conflict", "WORKFLOW_FAILED"],
 						["stale", "SUPERSEDED"],
+						["gone", "UNAVAILABLE"],
 					] as const);
 					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
 				}

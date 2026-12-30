@@ -244,15 +244,29 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
+	// The steps of the earlier run that this run read.
+	const remembered = new Set<string>();
 	// Java keeps the text beside the pinned evidence, with the same readers, expiry and erasure.
 	async function keep(where: string[], text: string) {
 		const detail = { id: await sha(JSON.stringify(where)), digest: await sha(text) };
 		const parts = partsOf(text);
+		// Words of an earlier text can reach each later step, so Java keeps this text for the same people. The
+		// list is stored first: after a restart, parallel steps can read the earlier texts in another order.
+		const continued = targets.some((t) => t.earlier)
+			? await host.step.do(`continued-${detail.id}`, policy, async () => [...remembered].toSorted())
+			: [];
 		for (const [index, part] of parts.entries()) {
 			await host.java(
 				"detail",
 				`${detail.id}/${index + 1}`,
-				{ owner: host.owner, ...detail, part: index + 1, parts: parts.length, text: part },
+				{
+					owner: host.owner,
+					...detail,
+					part: index + 1,
+					parts: parts.length,
+					text: part,
+					...(continued.length > 0 ? { continued } : {}),
+				},
 				z.strictObject({ id: z.literal(detail.id), digest: z.literal(detail.digest) }),
 			);
 		}
@@ -328,12 +342,15 @@ export async function runReview(host: Host, a: Start) {
 		if (!earlier || memories.has(key)) {
 			return memories.get(key);
 		}
-		const saved = await earlierStep(
+		const found = await earlierStep(
 			host,
 			where.map((part) => (part === target.id ? earlier.target : part)),
 		);
-		const memory = saved
-			? `# Your earlier look at revision ${earlier.revision} (data)\nReads then: ${JSON.stringify(saved.tools)}\nAnswer then: ${JSON.stringify(saved.output)}`
+		for (const step of found?.steps ?? []) {
+			remembered.add(step);
+		}
+		const memory = found
+			? `# Your earlier look at revision ${earlier.revision} (data)\nReads then: ${JSON.stringify(found.last.tools)}\nAnswer then: ${JSON.stringify(found.last.output)}`
 			: undefined;
 		memories.set(key, memory);
 		return memory;
