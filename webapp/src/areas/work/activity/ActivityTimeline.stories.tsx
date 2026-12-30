@@ -105,7 +105,7 @@ const meta = preview.meta({
 /** The member sees twenty dated events and the counts for all sixty. */
 export const PartialHistory = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Latest 20 of 60 events · 40 omitted")).toBeVisible();
+		await expect(canvas.getByText("Latest 20 of 60 events")).toBeVisible();
 		const trigger = canvas.getByRole("button", { name: /Events for.*!42.*Approved.*Chen Wei/u });
 		await userEvent.click(trigger);
 		await expect(
@@ -135,7 +135,7 @@ export const OwnReview = meta.story({
 			"href",
 			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
 		);
-		await expect(canvas.getByText("Latest 20 of 60 events · 40 omitted")).toBeVisible();
+		await expect(canvas.getByText("Latest 20 of 60 events")).toBeVisible();
 	},
 });
 

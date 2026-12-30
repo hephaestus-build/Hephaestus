@@ -43,8 +43,8 @@ export interface ActivityTimelineFrameProps extends TimelineProps {
 }
 
 const grid =
-	"grid grid-cols-1 items-center px-2 @min-[54rem]/log:grid-cols-[minmax(0,37fr)_minmax(0,63fr)] @min-[54rem]/log:gap-x-3";
-const track = "grid grid-cols-1 gap-y-1 @min-[54rem]/log:grid-cols-[minmax(0,22fr)_minmax(0,41fr)]";
+	"grid grid-cols-1 items-center ps-8 pe-2 @min-[54rem]/log:grid-cols-[minmax(0,35fr)_minmax(0,65fr)] @min-[54rem]/log:gap-x-3";
+const track = "grid grid-cols-1 gap-y-1 @min-[54rem]/log:grid-cols-[minmax(0,24fr)_minmax(0,41fr)]";
 const cells = "grid grid-flow-col auto-cols-fr";
 
 function Axis({ columns }: Pick<TimelineProps, "columns">) {
@@ -53,12 +53,12 @@ function Axis({ columns }: Pick<TimelineProps, "columns">) {
 			aria-hidden
 			className={cn(
 				grid,
-				"sticky top-0 z-10 bg-background py-1 text-xs font-medium text-muted-foreground",
+				"sticky top-0 z-10 rounded-t-lg border-b bg-background py-1 text-xs font-medium text-muted-foreground",
 			)}
 		>
 			<span className="hidden @min-[54rem]/log:block">Item</span>
 			<div className={track}>
-				<span className="hidden ps-5 @min-[54rem]/log:block">Activity</span>
+				<span className="hidden @min-[54rem]/log:block">Activity</span>
 				<div className={cells}>
 					{columns.map(({ first, label, top, bottom }, index) => (
 						<span
@@ -210,6 +210,7 @@ function EventText({
 			{actor && (
 				<ItemReference
 					to={actor.reference}
+					quiet
 					level="named"
 					interactive={workspaceSlug !== undefined}
 				/>
@@ -339,14 +340,18 @@ export function ActivityTimelineFrame({
 	return (
 		<li>
 			<Collapsible>
-				<div className={cn(grid, "gap-y-1 py-2 text-sm")}>
+				<div
+					className={cn(
+						grid,
+						"relative gap-y-1 py-1.5 text-sm hover:bg-muted/30 has-[[data-open]]:bg-muted/40",
+					)}
+				>
 					<div className="min-w-0">
 						{title}
 						{omitted > 0 && shown > 0 && (
 							<span className="block ps-5 text-xs font-medium wrap-anywhere">
 								Latest {formatNumber(shown)} of{" "}
-								{count(shown + omitted, { one: "event", many: "events" })} · {formatNumber(omitted)}{" "}
-								omitted
+								{count(shown + omitted, { one: "event", many: "events" })}
 							</span>
 						)}
 					</div>
@@ -355,17 +360,19 @@ export function ActivityTimelineFrame({
 							className={cn(
 								track,
 								FOCUS_RING_INSET,
-								"group min-h-9 w-full items-center rounded-md text-start hover:bg-muted/50 data-open:bg-muted/50",
+								"group min-h-9 w-full items-center self-stretch rounded-md text-start",
 							)}
 						>
-							<span className="flex min-w-0 items-center gap-1">
-								<ChevronRightIcon
-									aria-hidden
-									className="size-4 shrink-0 text-muted-foreground group-data-open:rotate-90"
-								/>
+							<span className="flex min-w-0 flex-wrap items-center gap-1">
+								<span className="absolute inset-y-0 start-0 grid w-8 place-items-center rounded-s-md group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-inset">
+									<ChevronRightIcon
+										aria-hidden
+										className="size-4 shrink-0 text-muted-foreground group-data-open:rotate-90 rtl:-scale-x-100"
+									/>
+								</span>
 								<span className="sr-only">Events for {name}. Latest event </span>
-								<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 @min-[54rem]/log:flex-col">
-									<span className="flex min-w-0 items-center gap-1">
+								<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 @min-[54rem]/log:flex-col @min-[54rem]/log:pe-2">
+									<span className="flex min-w-0 flex-wrap items-center gap-1">
 										{latest.reviewId !== undefined && <HephaestusMark label="Hephaestus" />}
 										<EventText event={latest} subjectId={subjectId} />
 									</span>
@@ -428,7 +435,7 @@ export function ActivityTimeline({
 	children: ReactNode;
 }) {
 	return (
-		<div className="group/log @container/log min-w-0 space-y-4">
+		<div className="group/log @container/log min-w-0 rounded-lg border bg-card">
 			<p className="hidden text-xs text-muted-foreground group-has-[[data-aggregate]]/log:block">
 				Each dot marks the last activity on an item. Blank dates may have earlier activity.
 			</p>

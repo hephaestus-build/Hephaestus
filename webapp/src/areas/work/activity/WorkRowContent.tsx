@@ -26,7 +26,7 @@ export function WorkRowContent({
 	return (
 		<>
 			<ItemTitle>
-				<ItemReference to={reference} level="named" />
+				<ItemReference to={reference} level="named" quiet />
 			</ItemTitle>
 			<ItemDescription className="ps-5 text-xs @max-[12rem]/last-work:ps-0">
 				<MetaRow
@@ -53,7 +53,7 @@ export function WorkRowContent({
 						author && ref && (
 							<span key="author" className="inline-flex min-w-0 items-center gap-1">
 								<span className="shrink-0">by</span>{" "}
-								<ItemReference to={author.reference} level="named" />
+								<ItemReference to={author.reference} level="named" quiet />
 							</span>
 						),
 						...captions,

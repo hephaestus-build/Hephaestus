@@ -627,7 +627,7 @@ export const ConnectedWork = meta.story({
 		await expect(canvas.getAllByText("Ada Lovelace")).toHaveLength(5);
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 		await expect(canvas.getByText("Chen Wei")).toBeVisible();
-		await expect(canvas.getByText(/3 omitted/u)).toBeVisible();
+		await expect(canvas.getByText("Latest 3 of 6 events")).toBeVisible();
 		await expect(
 			await canvas.findByRole("button", { name: /Where did the stops go.*Replied/u }),
 		).toBeVisible();

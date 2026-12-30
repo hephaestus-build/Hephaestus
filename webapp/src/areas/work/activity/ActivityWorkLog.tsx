@@ -258,29 +258,35 @@ function PlaceGroup({
 	const [all, setAll] = useState(false);
 	const shown = all ? items : items.slice(0, INITIAL_ITEMS);
 	const frame = { columns, today, workspaceSlug, inPlace: place !== undefined };
-	let heading: ReactNode = "Other activity";
-	if (place) {
-		heading = <ItemReference to={place} level="placed" />;
-	} else if (origin) {
-		heading = (
-			<SourceLabel
-				source={{
-					...origin,
-					mark: byProvider.get(origin.provider)?.mark,
-					server: origin.host,
-					connectionId: undefined,
-				}}
-			/>
-		);
-	}
+	const source = place?.origin ?? origin;
 	return (
-		<div className="flex min-w-0 flex-col gap-2">
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<SectionLabel id={labelId} className="min-w-0 basis-80 text-foreground">
-					{heading}
+		<div className="min-w-0 border-b last:border-b-0">
+			<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-muted/50 px-3 py-1">
+				<SectionLabel
+					id={labelId}
+					className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-normal text-foreground"
+				>
+					{source ? (
+						<SourceLabel
+							source={{
+								...source,
+								mark: byProvider.get(source.provider)?.mark,
+								server: source.host,
+								connectionId: undefined,
+							}}
+						/>
+					) : (
+						"Other activity"
+					)}
+					{place && (
+						<>
+							<span className="text-muted-foreground">{place.noun.one}</span>
+							<ItemReference to={place} level="named" quiet textOnly />
+						</>
+					)}
 				</SectionLabel>
-				{(place ?? origin) && (
-					<span className="text-sm text-muted-foreground">
+				{source && (
+					<span className="text-xs text-muted-foreground">
 						{groupCount(
 							items.flatMap((item) => {
 								if ("reference" in item) {
@@ -293,12 +299,12 @@ function PlaceGroup({
 					</span>
 				)}
 				{items.length > INITIAL_ITEMS && (
-					<Button variant="ghost" size="sm" className="ms-auto" onClick={() => setAll(!all)}>
+					<Button variant="ghost" size="xs" className="ms-auto" onClick={() => setAll(!all)}>
 						{all ? "Show fewer" : `Show all ${formatNumber(items.length)}`}
 					</Button>
 				)}
 			</div>
-			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
+			<ItemGroup render={<ol />} className="gap-0 divide-y" aria-labelledby={labelId}>
 				{shown.map((item) => {
 					if ("reference" in item) {
 						return <SourceActivityRow key={item.itemId} item={item} {...frame} />;

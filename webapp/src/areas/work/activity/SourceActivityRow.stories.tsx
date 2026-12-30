@@ -88,7 +88,7 @@ export const SubmittedVersion = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(await canvas.findByRole("button", { name: /Submitted/u }));
 		await expect(await canvas.findByText(/Stripes mark dates/u)).toBeVisible();
-		await expect(canvas.getByText(/2 omitted/u)).toBeVisible();
+		await expect(canvas.getByText("Latest 1 of 3 events")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
