@@ -61,4 +61,10 @@ interface ClaimedPersonRepository extends Repository<PlanEntry, PlanEntry.Id> {
     @NativeQuery("UPDATE feedback_plan SET person = :person, account_id = :accountId WHERE person = :before")
     void giveEntries(
             @Param("before") String before, @Param("person") String person, @Param("accountId") long accountId);
+
+    /** A session that holds notes about somebody. */
+    record Appearance(long workspaceId, String session) {}
+
+    @NativeQuery("DELETE FROM session_person WHERE subject = :before RETURNING workspace_id, session")
+    List<Appearance> takeAppearances(@Param("before") String before);
 }

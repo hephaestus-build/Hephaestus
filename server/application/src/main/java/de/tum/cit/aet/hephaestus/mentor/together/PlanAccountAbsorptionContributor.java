@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Gives the feedback plans of an unclaimed account to the person who claims it. Nobody signed in to that account, so it
+ * Gives the feedback plans of an unclaimed account, and the notes that sessions hold about it, to the person who claims
+ * it. Nobody signed in to that account, so it
  * has no Mentor, and its entries are all for the work.
  */
 @Component
@@ -14,11 +16,17 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PlanAccountAbsorptionContributor implements AccountAbsorptionContributor {
     private final ClaimedPersonRepository plans;
+    private final SessionPersonRepository appearances;
+    private final ApplicationEventPublisher events;
 
     @Override
     public void absorb(long claimedAccountId, long unclaimedAccountId) {
         String before = People.toolAccount(unclaimedAccountId);
         String person = People.person(claimedAccountId);
+        for (var one : plans.takeAppearances(before)) {
+            appearances.add(one.workspaceId(), one.session(), new String[] {person});
+            events.publishEvent(SessionSubject.claimed(one.workspaceId(), one.session(), before, person));
+        }
         if (plans.lockItems(before).isEmpty()) {
             return;
         }

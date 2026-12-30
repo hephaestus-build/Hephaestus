@@ -25,6 +25,11 @@ public final class People {
         return person.startsWith(TOOL) ? null : Long.valueOf(person);
     }
 
+    /** The account behind the name, also of somebody who cannot sign in. */
+    static long anyAccount(String subject) {
+        return Long.parseLong(subject.startsWith(TOOL) ? subject.substring(TOOL.length()) : subject);
+    }
+
     /** The address of the person's Mentor in the workspace. Null for a tool account without a person. */
     public static @Nullable String mentor(long workspaceId, String person) {
         Long account = account(person);

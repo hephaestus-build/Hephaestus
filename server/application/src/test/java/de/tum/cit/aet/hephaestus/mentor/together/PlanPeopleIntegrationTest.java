@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.FeedbackPlanPersonDataCa
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Send;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -43,6 +44,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private FeedbackPlanPersonDataCatalog catalog;
+
+    @Autowired
+    private TogetherCalls together;
+
+    @Autowired
+    private SharedEventRecorder recorder;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -83,7 +90,14 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(send("w1", new EntryKey(P1, before, Place.WORK), key(P2, jonas, Place.WORK)))
                 .isInstanceOf(Done.class);
 
+        together.appears(ws, work, List.of(before, People.person(jonas)));
+
         people.absorbUnclaimed(verifiedClaim(maya, unclaimed, identity));
+
+        assertThat(subjectsOf(work)).containsExactlyInAnyOrder(People.person(maya), People.person(jonas));
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(before, People.person(maya)));
 
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state)
@@ -113,6 +127,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         plans.ended(ws, item, mentor);
         jdbc.update("INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
         jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
+        together.appears(ws, work, List.of(People.person(maya), People.toolAccount(maya), People.person(jonas)));
+        together.appears(ws, mentor, List.of(People.person(jonas)));
         var person = new PersonScope(maya, List.of(), List.of());
 
         assertThat(catalog.contributors()).allSatisfy(contributor -> {
@@ -131,6 +147,13 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         || text.contains(mentor)
                         || text.contains("briefing:" + maya)
                         || text.startsWith(maya + " wants"));
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        assertThat(subjectsOf(mentor)).isEmpty();
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactlyInAnyOrder(tuple(People.person(maya), null), tuple(People.toolAccount(maya), null));
+        // The person's own Mentor ends as a whole.
+        assertThat(told(mentor)).isEmpty();
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);
         plans.attempt(ws, item, "w1");
@@ -140,6 +163,28 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
         assertThat(jdbc.queryForList("SELECT intent_key FROM send_intent WHERE item_id = ?", String.class, item))
                 .containsExactly("w1");
+    }
+
+    @Test
+    void shouldTellASessionThatNotesSomebodyWhoseRemovalStartedToForgetThem() {
+        jdbc.update("UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?", maya);
+
+        together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
+
+        assertThat(subjectsOf(work)).containsExactly(People.person(jonas));
+        assertThat(told(work))
+                .extracting(SessionSubject::subject, SessionSubject::now)
+                .containsExactly(tuple(People.person(maya), null));
+    }
+
+    private List<String> subjectsOf(String session) {
+        return jdbc.queryForList(
+                "SELECT subject FROM session_person WHERE workspace_id = ? AND session = ?", String.class, ws, session);
+    }
+
+    private List<SessionSubject> told(String session) {
+        return recorder.stream(SessionSubject.class, SessionSubject::session, session)
+                .toList();
     }
 
     /** Every text of the item's rows that can name a person or a session. */

@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -42,6 +43,7 @@ class Together implements TogetherCalls {
     private final ItemReaders readers;
     private final Removals removals;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -82,7 +84,19 @@ class Together implements TogetherCalls {
     @Override
     @Transactional
     public void appears(long workspaceId, String session, List<String> subjects) {
-        appearances.add(workspaceId, session, subjects.toArray(String[]::new));
+        List<Long> accounts = subjects.stream().map(People::anyAccount).toList();
+        removals.holdAccountsBeforeAdmission(accounts);
+        Set<Long> removed = removals.removedAccounts(accounts);
+        List<String> kept = new ArrayList<>();
+        for (String subject : subjects) {
+            if (removed.contains(People.anyAccount(subject))) {
+                // The erasure of this person has listed its sessions already, so tell this one here.
+                events.publishEvent(SessionSubject.erased(workspaceId, session, subject));
+            } else {
+                kept.add(subject);
+            }
+        }
+        appearances.add(workspaceId, session, kept.toArray(String[]::new));
     }
 
     private ObjectNode inbox(long workspaceId, String session) {

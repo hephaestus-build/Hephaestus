@@ -1085,6 +1085,12 @@ final class PersonErasureAllStoresFixture {
                 item,
                 workspace,
                 mentor);
+        jdbc.update(
+                "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
+                workspace,
+                "work:" + item,
+                name);
+        seeded.add(new SeededRow("session_person", Map.of("subject", name)));
         seeded.add(new SeededRow("feedback_plan", Map.of("problem_id", problem)));
         seeded.add(new SeededRow("send_intent", Map.of("intent_key", name)));
         seeded.add(new SeededRow("item_news", Map.of("news_id", name)));

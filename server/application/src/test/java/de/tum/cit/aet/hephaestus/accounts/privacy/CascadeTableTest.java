@@ -654,6 +654,7 @@ class CascadeTableTest extends BaseUnitTest {
             "send_pass",
             "session_item_read",
             "feedback_plan_ended_session",
+            "session_person",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

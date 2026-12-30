@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.together.SessionSubject;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -32,7 +34,8 @@ import tools.jackson.databind.ObjectMapper;
     "person_quiet",
     "send_pass",
     "session_item_read",
-    "feedback_plan_ended_session"
+    "feedback_plan_ended_session",
+    "session_person"
 })
 @ErasesColumns({"feedback_plan.account_id", "feedback_plan_advice.account_id", "person_quiet.account_id"})
 public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
@@ -46,6 +49,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final ApplicationEventPublisher events;
 
     private static String anyNamesThePerson(String texts) {
         return "EXISTS (SELECT FROM unnest(" + texts + ") x WHERE " + X_NAMES_THE_PERSON + ")";
@@ -107,16 +111,47 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
                 live("person_quiet", "t.account_id = :account", "workspace_id,quiet_until", "workspace_id,account_id"),
                 live("send_pass", "t.sender = " + MENTOR, "item_id,workspace_id,n", "item_id,sender"),
                 live("session_item_read", "t.session = " + MENTOR, "item_id,workspace_id,n", "item_id,session"),
-                live(
-                        "feedback_plan_ended_session",
-                        "t.session = " + MENTOR,
-                        "item_id,workspace_id",
-                        "item_id,session"));
+                live("feedback_plan_ended_session", "t.session = " + MENTOR, "item_id,workspace_id", "item_id,session"),
+                new Appearances());
     }
 
     private PersonDataContributor live(String table, String predicate, String columns, String keys) {
         return new LiveJdbcPersonDataStore(jdbc, mapper, table, table, predicate, columns, keys, "");
     }
+
+    /**
+     * Which sessions hold notes about the person, and about whom the person's own Mentor holds notes. After the rows are
+     * gone nothing else knows those sessions, so each hears of the erasure from an event of the same transaction. The
+     * person's own Mentor hears nothing: it ends as a whole.
+     */
+    private final class Appearances extends LiveJdbcPersonDataStore {
+        private static final String TABLE = "session_person";
+        private static final String ROWS = "(t.subject IN (" + PERSON + ") OR t.session = " + MENTOR + ")";
+
+        Appearances() {
+            super(jdbc, mapper, TABLE, TABLE, ROWS, "workspace_id", "workspace_id,session,subject", "");
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            var gone = jdbc.query(
+                    "DELETE FROM session_person t WHERE " + ROWS + " RETURNING t.workspace_id, t.session, t.subject, "
+                            + MENTOR + " AS own",
+                    parameters(frozenScope, mapper),
+                    (row, _) -> new Gone(
+                            row.getLong("workspace_id"),
+                            row.getString("session"),
+                            row.getString("subject"),
+                            row.getString("own")));
+            gone.stream()
+                    .filter(one -> !one.session().equals(one.own()))
+                    .map(one -> SessionSubject.erased(one.workspaceId(), one.session(), one.subject()))
+                    .forEach(events::publishEvent);
+            return gone.size();
+        }
+    }
+
+    private record Gone(long workspaceId, String session, String subject, String own) {}
 
     /**
      * Rows that a step of an item's plan reads and writes back whole. The erasure therefore first takes the lock of each
