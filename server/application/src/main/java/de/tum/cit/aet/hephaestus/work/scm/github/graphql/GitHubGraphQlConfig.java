@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTimelineItems;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTimelineItemsConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestTimelineItems;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestTimelineItemsConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryOwner;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRequestedReviewer;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollupContext;
@@ -76,8 +76,8 @@ public class GitHubGraphQlConfig implements GitHubGraphQlModel {
                 .addMixIn(GHRepositoryOwner.class, GitHubRepositoryOwnerMixin.class)
                 .addMixIn(GHIssue.class, GitHubIssueMixin.class)
                 .addMixIn(GHPullRequest.class, GitHubPullRequestMixin.class)
-                .addMixIn(GHPullRequestTimelineItems.class, GitHubPullRequestTimelineItemMixin.class)
-                .addMixIn(GHIssueTimelineItems.class, GitHubIssueTimelineItemMixin.class)
+                .addMixIn(GHPullRequestTimelineItemsConnection.class, GitHubPullRequestTimelineItemMixin.class)
+                .addMixIn(GHIssueTimelineItemsConnection.class, GitHubIssueTimelineItemMixin.class)
                 .addMixIn(GHStatusCheckRollupContext.class, GitHubStatusCheckRollupContextMixin.class)
                 .build();
     }
