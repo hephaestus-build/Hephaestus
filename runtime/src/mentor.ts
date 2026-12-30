@@ -1,8 +1,10 @@
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import { DurableObject } from "cloudflare:workers";
+import { z } from "zod";
 import type { Instruction, Message } from "./contract/mentor.ts";
 import { Journal, Rejected, type Turn } from "./mentor/journal.ts";
 import { Access, capabilities, instructions } from "./mentor/tools.ts";
+import { restore, transfer } from "./mentor/transfer.ts";
 import {
 	control,
 	inspect,
@@ -27,13 +29,17 @@ export async function receiveMentor(
 	raw: unknown,
 	op: "event" | "inspect" | "stream" | "control",
 ) {
-	const parsed = { event: notice, inspect, stream, control }[op].safeParse(raw);
+	const parsed = { event: notice, inspect, stream, control: z.union([control, transfer]) }[
+		op
+	].safeParse(raw);
 	if (!parsed.success) return Response.json(refused("invalid"));
 	const body = parsed.data;
 	const account = ("to" in body ? body.to : body.owner).person;
 	const audience = headers.get("x-runtime-audience");
 	const system =
-		"op" in body && body.op === "erase" && headers.get("x-runtime-principal") === "system";
+		"op" in body &&
+		(body.op === "erase" || body.op === "import") &&
+		headers.get("x-runtime-principal") === "system";
 	if (
 		!person.safeParse(workspace).success ||
 		headers.get("x-runtime-workspace") !== workspace ||
@@ -58,6 +64,8 @@ export async function receiveMentor(
 		}
 		if ("query" in body) return Response.json(await mentor.inspect(body.query));
 		if ("after" in body) return Response.json(await mentor.frame(body.conversation, body.after));
+		if (body.op === "import")
+			return Response.json(system ? await mentor.restore(workspace, body) : refused("denied"));
 		return Response.json(await mentor.control(body.op, body.cursor));
 	} catch {
 		return new Response(null, { status: 503 });
@@ -88,6 +96,11 @@ export class Mentor extends DurableObject<Env> {
 			storage.kv.delete("reset");
 		});
 	}
+	async restore(workspace: string, body: z.infer<typeof transfer>) {
+		return this.ctx.blockConcurrencyWhile(async () =>
+			success(await restore(this.ctx.storage, this.journal, workspace, body)),
+		);
+	}
 	async accept(entry: Entry) {
 		const { cause, event, to } = entry.body;
 		const index = "cause:" + (await sha(JSON.stringify([cause.source, cause.id])));
@@ -100,7 +113,15 @@ export class Mentor extends DurableObject<Env> {
 							event.kind,
 							event.kind === "message" || event.kind === "correct" || event.kind === "stop"
 								? { ...event, message: { ...event.message, at: null } }
-								: event,
+								: event.kind === "startTask"
+									? {
+											...event,
+											instruction: {
+												...event.instruction,
+												cause: { ...event.instruction.cause, at: null },
+											},
+										}
+									: event,
 						]
 					: entry,
 			),
@@ -109,6 +130,8 @@ export class Mentor extends DurableObject<Env> {
 			const { storage } = this.ctx;
 			await this.reset();
 			if (storage.kv.get("revoked")) return refused("gone");
+			if (storage.kv.get<{ closed: boolean }>("import")?.closed === false)
+				return refused("conflict");
 			const previous = storage.kv.get<{ digest: string; position: number }>(index);
 			if (previous)
 				return previous.digest === digest ? acknowledged(previous.position) : refused("conflict");
@@ -118,17 +141,14 @@ export class Mentor extends DurableObject<Env> {
 					const journal = this.journal;
 					const position = journal.next();
 					storage.kv.put("identity", { workspace: entry.workspace, person: to.person });
-					if (entry.audience === "BOARD")
-						journal.log({
-							kind: "decision",
+					if (entry.audience === "BOARD" && event.kind === "result") {
+						journal.enqueue(
 							cause,
-							conversation: "main",
-							decision: String(position),
-							run: event.kind === "result" ? event.review : undefined,
-							state: "refused",
-							reason: "Board authority required",
-						});
-					else journal.apply(entry.body);
+							{ kind: "app", id: "board:" + event.review },
+							"Review this board result.",
+							{ run: event.review, result: event.result, board: true },
+						);
+					} else journal.apply(entry.body);
 					storage.kv.put(index, { digest, position });
 					return position;
 				});
@@ -185,10 +205,15 @@ export class Mentor extends DurableObject<Env> {
 				return success({ state: "canceled" });
 			}
 			if (op === "export") {
-				const rows = Array.from(storage.kv.list({ startAfter: cursor, limit: 50 })).filter(
-					([key]) => /^(room|message|activity|note|task|rule|read):/u.test(key),
+				const page = Array.from(storage.kv.list({ startAfter: cursor, limit: 50 }));
+				const rows = page.filter(([key]) =>
+					/^(room|message|activity|note|task|rule|read|basis|metadata|archive):/u.test(key),
 				);
-				return success({ state: "finished", rows, cursor: rows.at(-1)?.[0] });
+				return success({
+					state: "finished",
+					rows,
+					cursor: page.length === 50 ? page.at(-1)?.[0] : undefined,
+				});
 			}
 			return success({
 				state: storage.kv.get("revoked")
@@ -202,9 +227,30 @@ export class Mentor extends DurableObject<Env> {
 	private async open(access: Access) {
 		const { storage } = this.ctx;
 		const { registry, task } = capabilities(storage, this.journal, access);
-		const models = sessionModels("mentor", (request, call) =>
-			metered(this.env, storage, access.binding, call)(request),
-		);
+		const models = () =>
+			sessionModels(
+				[
+					"mentor",
+					...new Set(
+						this.journal
+							.pending()
+							.filter((t) => t.board)
+							.map((t) => t.room.id),
+					),
+				],
+				(request, call, modelId) => {
+					const review = modelId.startsWith("board:") ? modelId.slice(6) : undefined;
+					return metered(
+						this.env,
+						storage,
+						access.forBoard(
+							review,
+							this.journal.pending().find((t) => t.board && t.room.id === modelId)?.result,
+						).binding,
+						call,
+					)(request);
+				},
+			);
 		const harness = await openSession(storage, {
 			models,
 			registry,
@@ -215,7 +261,12 @@ export class Mentor extends DurableObject<Env> {
 	private async room(harness: Harness, id: string) {
 		const { kv } = this.ctx.storage;
 		const key = "pi:room:" + id;
-		const room = await conversation(harness, kv.get<ConversationId>(key), instructions, "mentor");
+		const room = await conversation(
+			harness,
+			kv.get<ConversationId>(key),
+			instructions,
+			id.startsWith("board:") ? id : "mentor",
+		);
 		kv.put(key, room.id);
 		return room;
 	}
@@ -228,15 +279,20 @@ export class Mentor extends DurableObject<Env> {
 				journal.finish(turn, { state: "refused", reason: "Superseded" });
 				return;
 			}
-			const context = await access.context(turn);
+			const context = await access
+				.forBoard(turn.board ? turn.run : undefined, turn.result)
+				.context(turn);
 			const room = await this.room(harness, turn.room.id);
 			if (!journal.current(turn)) return;
 			const notes =
-				turn.room.kind === "shared" ? undefined : journal.inspect({ op: "notes", after: 0 });
+				turn.board || turn.room.kind === "shared"
+					? undefined
+					: journal.inspect({ op: "notes", after: 0 });
 			const earlier = journal
 				.rows<Message>("message:")
 				.filter((m) => m.conversation.id === turn.room.id)
 				.slice(-12);
+			journal.observe(turn, earlier);
 			const submission = await room.submit(
 				{
 					type: "input",

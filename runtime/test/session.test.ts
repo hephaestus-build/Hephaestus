@@ -5,9 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { conversation, cx, sessionModels } from "../src/session/index.ts";
+import { conversation, cx, sessionModels } from "#src/session/index.ts";
 
-test("the session resumes the same room and meters each turn independently", async (t) => {
+await test("the session resumes the same room and meters each turn independently", async (t) => {
 	const calls: string[] = [];
 	const models = sessionModels("mentor", async (request, call) => {
 		calls.push(call);

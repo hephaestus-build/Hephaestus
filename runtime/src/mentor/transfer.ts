@@ -1,0 +1,142 @@
+import { z } from "zod";
+import { sha } from "#src/transport.ts";
+import type { Journal } from "./journal.ts";
+
+const uuid = z.uuid();
+const text = z.string().nullable();
+const source = z.strictObject({
+	workspace: z.string(),
+	person: z.string(),
+	id: uuid,
+	at: z.string(),
+});
+const stored = source.extend({
+	conversation: uuid,
+	surface: z.enum(["APP", "SLACK", "SYSTEM"]),
+	request: text,
+	basis: uuid.nullable(),
+});
+export const record = z.discriminatedUnion("type", [
+	source.extend({
+		type: z.literal("room"),
+		parent: uuid.nullable(),
+		fork: uuid.nullable(),
+		epoch: z.string(),
+		read: text,
+		cleared: text,
+		active: z.string(),
+		team: text,
+		user: text,
+		channel: text,
+	}),
+	stored.extend({
+		type: z.literal("turn"),
+		status: z.enum(["DONE", "FAILED", "STOPPED"]),
+		run: uuid,
+		started: text,
+		finished: text,
+		error: text,
+		details: z.json(),
+	}),
+	stored.extend({
+		type: z.literal("entry"),
+		kind: z.enum(["USER", "ANSWER", "TOOL_RESULT", "SYSTEM", "SUMMARY", "DIGEST"]),
+		seq: z.string(),
+		revision: z.string(),
+		edited: text,
+		redacted: text,
+		vote: z.enum(["HELPFUL", "NOT_HELPFUL"]).nullable(),
+		turn: uuid.nullable(),
+		native: text,
+		channel: text,
+		team: text,
+		words: z.string(),
+		payload: z.json(),
+	}),
+]);
+export type RecordRow = z.infer<typeof record>;
+export const transfer = z.strictObject({
+	owner: z.strictObject({ kind: z.literal("mentor"), person: z.string() }),
+	generation: z.literal(1),
+	op: z.literal("import"),
+	ordinal: z.int().nonnegative(),
+	row: record.nullable(),
+	previous: z.string(),
+});
+export const checksum = (previous: string, row: RecordRow) => sha(JSON.stringify([previous, row]));
+type Progress = { count: number; digest: string; closed: boolean };
+export async function restore(
+	storage: DurableObjectStorage,
+	journal: Journal,
+	workspace: string,
+	request: z.infer<typeof transfer>,
+) {
+	const { row, ordinal, previous, owner } = request;
+	const { kv } = storage;
+	if (kv.get("revoked") || (row && (row.workspace !== workspace || row.person !== owner.person)))
+		throw new Error("Wrong owner");
+	const progress = kv.get<Progress>("import") ?? { count: 0, digest: "", closed: false };
+	const digest = row ? await checksum(previous, row) : previous;
+	if (ordinal < progress.count) {
+		if (kv.get("import:" + ordinal) !== digest) throw new Error("History changed");
+		return { count: ordinal + 1, digest };
+	}
+	if (
+		progress.count !== ordinal ||
+		previous !== progress.digest ||
+		(progress.closed && row) ||
+		(!progress.count && journal.position)
+	)
+		throw new Error("Out of order");
+	if (!row) {
+		kv.put("import", { ...progress, closed: true });
+		return progress;
+	}
+	return storage.transactionSync(() => {
+		const position = journal.next();
+		const roomKey = "original:" + (row.type === "room" ? row.id : row.conversation);
+		if (row.type === "room") {
+			const id = row.parent ? "thread:" + row.fork : "main";
+			if (journal.room(id)) throw new Error("Duplicate room");
+			journal.ensure({ kind: "app", id });
+			kv.put(roomKey, id);
+			kv.put("metadata:" + id, row);
+			if (row.read) kv.put("read:" + id, row.read);
+		} else {
+			const id = kv.get<string>(roomKey);
+			if (!id) throw new Error("Missing room");
+			if (row.type === "entry" && (row.kind === "USER" || row.kind === "ANSWER")) {
+				const { words, payload, ...metadata } = row;
+				const message = {
+					position,
+					conversation: { kind: "app", id },
+					sender: row.kind === "ANSWER" ? "mentor" : row.person,
+					nativeId: row.id,
+					revision: row.revision,
+					at: row.at,
+					text: row.redacted ? "" : words,
+					attachments: [],
+					vote: row.vote === "HELPFUL" ? "up" : row.vote === "NOT_HELPFUL" ? "down" : undefined,
+					deleted: !!row.redacted,
+				};
+				kv.put("message:" + String(position).padStart(16, "0"), message);
+				kv.put("basis:" + row.id, { ...metadata, payload: row.redacted ? null : payload });
+			} else {
+				kv.put("archive:" + id + ":" + row.id, row);
+				if (row.type === "turn") {
+					const common = {
+						cause: { source: "history", id: row.id, at: row.at },
+						conversation: id,
+						decision: row.id,
+						run: row.run,
+					};
+					journal.log({ ...common, kind: "turn", state: row.status });
+				}
+			}
+		}
+		const saved = { count: ordinal + 1, digest, closed: false };
+		kv.put("import:" + ordinal, digest);
+		kv.put("import", saved);
+		return saved;
+	});
+}

@@ -8,10 +8,11 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, str, opt } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Instruction, TaskResult } from "../contract/mentor.ts";
-import { id, pin, query, read } from "../schema.ts";
-import { cx } from "../session/index.ts";
-import { bounded, sha, type Env } from "../transport.ts";
+import type { Java } from "#src/contract/boundary.ts";
+import type { Instruction, TaskResult } from "#src/contract/mentor.ts";
+import { id, pin, query, read } from "#src/schema.ts";
+import { cx } from "#src/session/index.ts";
+import { javaRequest, sha, type Env } from "#src/transport.ts";
 import { Journal, type Turn } from "./journal.ts";
 import { delivery, history } from "./wire.ts";
 
@@ -45,6 +46,8 @@ export class Access {
 		owner: string;
 		generation: number;
 		audience: string;
+		review?: string;
+		result?: string;
 	};
 	person: string;
 	constructor(env: Env, workspace: string, person: string) {
@@ -58,36 +61,26 @@ export class Access {
 			audience: "PERSONAL",
 		};
 	}
-	async call<T>(op: string, input: object, schema: z.ZodType<T>) {
-		const { workspace, owner, generation, principal, audience } = this.binding;
+	forBoard(review?: string, result?: string) {
+		if (review === undefined) return this;
+		if (result === undefined) throw new Error("Unbound board result");
+		const access = new Access(this.env, this.binding.workspace, this.person);
+		access.binding = { ...access.binding, audience: "BOARD", review, result };
+		return access;
+	}
+	async call<T>(op: keyof Java, input: object, schema: z.ZodType<T>) {
 		const body = { owner: { kind: "mentor", person: this.person }, ...input };
-		const key = await sha(JSON.stringify([workspace, op, body]));
-		const response = await this.env.JAVA.fetch("http://java/internal/runtime/" + op, {
-			method: "POST",
-			redirect: "manual",
-			signal: AbortSignal.timeout(15000),
-			headers: {
-				"content-type": "application/json",
-				authorization: "Bearer " + this.env.TOKEN,
-				"x-runtime-workspace": workspace,
-				"x-runtime-owner": owner,
-				"x-runtime-principal": principal,
-				"x-runtime-generation": String(generation),
-				"x-runtime-audience": audience,
-			},
-			body: JSON.stringify({ op, key, workspace, body }),
-		});
+		const key = await sha(JSON.stringify([this.binding.workspace, op, body]));
+		const response = await javaRequest(this.env, this.binding, op, key, body);
 		if (!response.ok) throw new Error("Unavailable");
-		const envelope = z
-			.strictObject({ ok: z.literal(true), value: schema })
-			.parse(await bounded(response, 4194304));
-		return schema.parse(envelope.value);
+		return schema.parse(response.value);
 	}
 	async context(turn: Turn) {
 		if (turn.room.kind === "shared") return {};
 		const info = turn.result
 			? await this.call("context", { op: "result", id: turn.result, review: turn.run }, result)
 			: undefined;
+		if (turn.board) return { result: info };
 		return { profile: await this.call("profile", {}, profile), result: info };
 	}
 	async inspect(work: string, revision: string | null, request: unknown) {
@@ -131,15 +124,13 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						...job,
 						state: "done",
 						summary: JSON.stringify(data.receipt),
-						evidence: data.pages
-							.slice(0, 8)
-							.map(({ source, revision, from, to, text }) => ({
-								source,
-								revision,
-								from,
-								to,
-								quote: text,
-							})),
+						evidence: data.pages.slice(0, 8).map(({ source, revision, from, to, text }) => ({
+							source,
+							revision,
+							from,
+							to,
+							quote: text,
+						})),
 					};
 				} catch {
 					result = { ...job, state: "blocked", reason: "The requested revision is unavailable." };
@@ -167,7 +158,10 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
-						return report(journal.history(history.parse(JSON.parse(a.request)), turn.room));
+						if (turn.board) return report({ state: "unavailable" });
+						const page = journal.history(history.parse(JSON.parse(a.request)), turn.room);
+						if (page.op === "messages") journal.observe(turn, page.messages);
+						return report(page);
 					},
 				}),
 				defineTool({
@@ -178,7 +172,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
-						if (turn.room.kind === "shared") return report({ state: "unavailable" });
+						if (turn.board || turn.room.kind === "shared") return report({ state: "unavailable" });
 						const data = await access.inspect(a.work, a.revision ?? null, JSON.parse(a.request));
 						if (!journal.current(turn)) return report({ state: "superseded" }, true);
 						if (data.receipt.scope === "discussion" && data.receipt.status === "complete")
@@ -223,7 +217,9 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						};
 						let status;
 						try {
-							status = await access.call("deliver", { action }, delivery);
+							status = await access
+								.forBoard(turn.board ? turn.run : undefined, turn.result)
+								.call("deliver", { action }, delivery);
 						} catch {
 							status = { state: "uncertain", reason: "No delivery receipt" } as const;
 						}

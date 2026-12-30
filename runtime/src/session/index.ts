@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
 
-import { sha } from "../transport.ts";
+import { sha } from "#src/transport.ts";
 
 export { cx };
 

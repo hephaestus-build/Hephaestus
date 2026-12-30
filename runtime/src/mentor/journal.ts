@@ -9,10 +9,17 @@ import type {
 	Instruction,
 	Message,
 	TaskResult,
-} from "../contract/mentor.ts";
-import { equal } from "../schema.ts";
+} from "#src/contract/mentor.ts";
+import { equal } from "#src/schema.ts";
 import type { Inspection, Notice } from "./wire.ts";
 
+type HistoricTurn = {
+	kind: "turn";
+	state: "DONE" | "FAILED" | "STOPPED";
+	cause: Cause;
+	run: string;
+	conversation: string;
+};
 type Room = Conversation & { archived: boolean };
 type Posted = Message & { position: number; vote?: "up" | "down" };
 type Note = { id: string; revision: string; text: string };
@@ -24,6 +31,7 @@ export type Turn = {
 	room: Conversation;
 	run?: string;
 	result?: string;
+	board?: boolean;
 	task?: Instruction;
 	rule?: { id: string; version: number };
 	input: string;
@@ -71,6 +79,7 @@ export class Journal {
 		return this.kv.get<Room>("room:" + id);
 	}
 	ensure(route: Conversation) {
+		requireState(!route.id.startsWith("board:"));
 		const room = this.room(route.id);
 		if (room) {
 			const { archived, ...saved } = room;
@@ -80,7 +89,7 @@ export class Journal {
 			this.kv.put("room:" + route.id, { ...route, archived: false });
 		}
 	}
-	log(activity: Activity) {
+	log(activity: Activity | HistoricTurn) {
 		const position = this.next();
 		this.kv.put(key("activity:", position), { ...activity, position });
 	}
@@ -88,9 +97,9 @@ export class Journal {
 		cause: Cause,
 		room: Conversation,
 		input: string,
-		extra: Partial<Pick<Turn, "run" | "result" | "rule" | "task">> = {},
+		extra: Partial<Pick<Turn, "run" | "result" | "rule" | "task" | "board">> = {},
 	) {
-		this.ensure(room);
+		if (!extra.board) this.ensure(room);
 		const position = this.next();
 		const turn: Turn = { position, cause, room, input, ...extra };
 		this.kv.put(key("pending:", position), turn);
@@ -103,7 +112,11 @@ export class Journal {
 		return this.rows<Turn>("pending:");
 	}
 	current(turn: Turn) {
-		if (!this.kv.get(key("pending:", turn.position)) || this.room(turn.room.id)?.archived !== false)
+		if (
+			this.kv.get("revoked") ||
+			!this.kv.get(key("pending:", turn.position)) ||
+			(!turn.board && this.room(turn.room.id)?.archived !== false)
+		)
 			return false;
 		if (turn.task) {
 			const job = this.job(turn.task.task);
@@ -140,27 +153,44 @@ export class Journal {
 			status.state === "failed" ||
 			status.state === "refused"
 		) {
-			this.log({ ...common, kind: "decision", state: status.state, reason: status.reason });
+			this.log({
+				...common,
+				kind: "decision",
+				state: status.state,
+				reason: turn.board ? "Board review" : status.reason,
+			});
 			return;
 		}
 		const copy = "reply:" + decision;
-		if (text && (status.state === "confirmed" || status.state === "pending")) {
-			this.post({
-				conversation: turn.room,
-				sender: "mentor",
-				nativeId: copy,
-				revision: "1",
-				at: new Date().toISOString(),
-				text,
-				attachments: [],
-			});
+		if (!turn.board && text && (status.state === "confirmed" || status.state === "pending")) {
+			this.post(
+				{
+					conversation: turn.room,
+					sender: "mentor",
+					nativeId: copy,
+					revision: "1",
+					at: new Date().toISOString(),
+					text,
+					attachments: [],
+				},
+				this.kv.get<number[]>("pi:uses:" + turn.position),
+			);
 		}
 		if (status.state === "confirmed" || status.state === "pending" || status.state === "uncertain")
 			this.log({ ...common, kind: "delivery", copy, status });
 	}
-	post(message: Message) {
+	observe(turn: Turn, messages: readonly Message[]) {
+		const name = "pi:uses:" + turn.position;
+		const uses = new Set(this.kv.get<number[]>(name) ?? []);
+		for (const message of messages) {
+			if ("position" in message && typeof message.position === "number") uses.add(message.position);
+		}
+		this.kv.put(name, [...uses]);
+	}
+	post(message: Message, uses?: number[]) {
 		const position = this.next();
 		this.kv.put(key("message:", position), { ...message, position });
+		if (uses) this.kv.put(key("uses:", position), uses);
 	}
 	history(query: History, room?: Conversation): HistoryPage {
 		const permitted = this.rooms().filter(
@@ -214,6 +244,26 @@ export class Journal {
 	}
 	inspect(q: Inspection) {
 		switch (q.op) {
+			case "room":
+				return {
+					id: q.conversation,
+					position: this.position,
+					lastRead: this.kv.get("read:" + q.conversation),
+					turns: this.pending()
+						.filter((t) => t.room.id === q.conversation)
+						.map((t) => t.cause.id),
+				};
+			case "entries": {
+				const content: Posted[] = [];
+				for (const [, m] of this.kv.list<Posted>({ prefix: "message:", reverse: true })) {
+					if (m.conversation.id !== q.conversation || (q.cursor && m.position >= Number(q.cursor)))
+						continue;
+					if (content.length === q.size)
+						return { content, nextCursor: String(content.at(-1)?.position) };
+					content.push(m);
+				}
+				return { content };
+			}
 			case "activity":
 				return this.rows<Activity & { position: number }>("activity:")
 					.filter((row) => row.position > q.after)
@@ -223,7 +273,7 @@ export class Journal {
 			case "conversations":
 				return this.rooms();
 			case "automations":
-				return this.rows<Rule>("rule:").map(({ next, since, ...rule }) => rule);
+				return this.rows<Rule>("rule:").map(({ next: _next, since: _since, ...rule }) => rule);
 			default:
 				return this.history(q);
 		}
@@ -237,18 +287,19 @@ export class Journal {
 	}
 	complete(result: TaskResult) {
 		const job = this.job(result.task);
-		if (job?.state !== "running" || job.generation !== result.generation) return false;
+		if (this.kv.get("revoked") || job?.state !== "running" || job.generation !== result.generation)
+			return false;
 		this.update(result, job.cause);
 		const room = this.room(job.conversation);
 		if (room && !room.archived) {
-			const { archived, ...route } = room;
+			const { archived: _archived, ...route } = room;
 			this.enqueue(job.cause, route, JSON.stringify(result), { task: job });
 		}
 		return true;
 	}
 	change(rule: Rule, cause: Cause) {
 		this.kv.put("rule:" + rule.id, rule);
-		const { next, since, ...automation } = rule;
+		const { next: _next, since: _since, ...automation } = rule;
 		this.log({ kind: "automation", automation, cause, conversation: rule.conversation });
 	}
 	wake(now: number, signal?: { cause: Cause; work: string; event: string }) {
@@ -285,7 +336,7 @@ export class Journal {
 				this.change({ ...rule, state: "paused" }, cause);
 				continue;
 			}
-			const { archived, ...route } = room;
+			const { archived: _archived, ...route } = room;
 			this.enqueue(cause, route, rule.instruction, {
 				rule: { id: rule.id, version: rule.version },
 			});
@@ -323,8 +374,9 @@ export class Journal {
 					(m) => m.conversation.id === event.conversation && m.nativeId === event.message,
 				);
 				requireState(msg);
+				if (event.op !== "read" && event.op !== "erase") requireState(msg.sender === "mentor");
 				if (event.op === "erase") this.redact(event.conversation, event.message);
-				else if (event.op === "read") this.kv.put("read:" + event.conversation, msg.position);
+				else if (event.op === "read") this.kv.put("read:" + event.conversation, msg.at);
 				else
 					this.kv.put(key("message:", msg.position), {
 						...msg,
@@ -335,7 +387,7 @@ export class Journal {
 			case "note": {
 				const old = this.kv.get<Note>("note:" + event.id);
 				requireState((old?.revision ?? null) === event.expectedRevision);
-				if (old) this.redact();
+				if (old) this.reset();
 				if (event.text === null) this.kv.delete("note:" + event.id);
 				else {
 					requireState(old || this.rows<Note>("note:").length < 100);
@@ -351,6 +403,7 @@ export class Journal {
 						a.version === (event.expectedVersion ?? 0) + 1 &&
 						old?.state !== "canceled",
 				);
+				if (a.conversation === main.id) this.ensure(main);
 				requireState(this.room(a.conversation)?.kind === "app");
 				this.change(
 					{
@@ -364,6 +417,7 @@ export class Journal {
 			}
 			case "startTask": {
 				const job = event.instruction;
+				if (job.conversation === main.id) this.ensure(main);
 				requireState(
 					job.generation === 1 &&
 						!this.job(job.task) &&
@@ -380,6 +434,15 @@ export class Journal {
 				const msg = event.message,
 					room = msg.conversation;
 				requireState(msg.sender === to.person);
+				if (room.kind === "app" && room.id !== main.id && !this.room(room.id)) {
+					requireState(
+						msg.replyTo &&
+							room.id === "thread:" + msg.replyTo &&
+							this.rows<Posted>("message:").some(
+								(m) => m.nativeId === msg.replyTo && m.conversation.id === main.id,
+							),
+					);
+				}
 				this.ensure(room);
 				if (event.kind !== "message") {
 					requireState(room.kind !== "shared");
@@ -439,39 +502,72 @@ export class Journal {
 				else {
 					const room = this.room(sent.conversation);
 					requireState(room);
-					const { archived, ...route } = room;
+					const { archived: _archived, ...route } = room;
 					this.enqueue(cause, route, JSON.stringify(event));
 				}
 				break;
 			}
 		}
 	}
-	redact(room?: string, message?: string) {
-		// A model may have read earlier messages in other private rooms. Invalidate those derivatives too.
-		const rows = this.rows<Posted>("message:");
-		const removed = rows.filter(
-			(m) => m.conversation.id === room && (!message || m.nativeId === message),
-		);
-		const start = removed[0]?.position ?? 0;
-		for (const m of rows)
-			if (
-				removed.includes(m) ||
-				(m.sender === "mentor" && m.position >= start && m.conversation.kind !== "shared")
-			)
-				this.kv.delete(key("message:", m.position));
-		for (const [id, row] of this.kv.list<Activity>({ prefix: "activity:" })) {
-			if (room === row.conversation && (!message || row.cause.id === message)) this.kv.delete(id);
+	reset() {
+		for (const [id] of this.kv.list({ prefix: "pi:" })) this.kv.delete(id);
+		this.kv.put("reset", true);
+	}
+	redact(room: string, message?: string) {
+		const removed = new Set<number>();
+		const ids = new Set<string>();
+
+		for (const row of this.rows<Posted>("message:")) {
+			const direct =
+				row.conversation.id === room && (message === undefined || row.nativeId === message);
+			const uses = this.kv.get<number[]>(key("uses:", row.position));
+			if (!direct && !uses?.some((pos) => removed.has(pos))) continue;
+
+			removed.add(row.position);
+			ids.add(row.nativeId);
+			this.kv.delete(key("message:", row.position));
+			this.kv.delete(key("uses:", row.position));
+			this.kv.delete("basis:" + row.nativeId);
 		}
-		for (const [id, job] of this.kv.list<Job>({ prefix: "task:" })) {
-			if (room === job.conversation && (!message || job.latestInstruction.message === message))
+		if (message === undefined) {
+			this.kv.delete("read:" + room);
+			const metadata = this.kv.get<{ id: string }>("metadata:" + room);
+			if (metadata) this.kv.delete("original:" + metadata.id);
+			this.kv.delete("metadata:" + room);
+		}
+		for (const [id, archive] of this.kv.list<{ basis?: string; turn?: string; id: string }>({
+			prefix: "archive:" + room + ":",
+		})) {
+			if (
+				message === undefined ||
+				(archive.basis && ids.has(archive.basis)) ||
+				(archive.turn && ids.has(archive.turn))
+			)
 				this.kv.delete(id);
 		}
+		const erased = (conversation: string, id: string) =>
+			conversation === room && (message === undefined || ids.has(id));
+		for (const [id, row] of this.kv.list<Activity>({ prefix: "activity:" })) {
+			if (
+				erased(row.conversation, row.cause.id) ||
+				(row.kind === "delivery" && ids.has(row.copy)) ||
+				(row.kind === "task" && erased(row.conversation, row.task.latestInstruction.message))
+			)
+				this.kv.delete(id);
+		}
+		for (const [id, job] of this.kv.list<Job>({ prefix: "task:" })) {
+			if (erased(job.conversation, job.latestInstruction.message)) this.kv.delete(id);
+		}
 		for (const [id, rule] of this.kv.list<Rule>({ prefix: "rule:" })) {
-			if (room === rule.conversation && !message) this.kv.delete(id);
+			if (room === rule.conversation && message === undefined) this.kv.delete(id);
 		}
-		for (const prefix of ["pending:", "pi:"]) {
-			for (const [id] of this.kv.list({ prefix })) this.kv.delete(id);
+		for (const turn of this.pending()) {
+			if (
+				erased(turn.room.id, turn.cause.id) ||
+				this.kv.get<number[]>("pi:uses:" + turn.position)?.some((pos) => removed.has(pos))
+			)
+				this.kv.delete(key("pending:", turn.position));
 		}
-		this.kv.put("reset", true);
+		this.reset();
 	}
 }

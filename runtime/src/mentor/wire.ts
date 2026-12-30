@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Runtime } from "../contract/boundary.ts";
-import { id, pin } from "../schema.ts";
+import type { Runtime } from "#src/contract/boundary.ts";
+import { id, pin } from "#src/schema.ts";
 
 const positive = z.int().positive();
 const at = z.iso.datetime();
@@ -136,6 +136,16 @@ export const inspect = z.strictObject({
 	owner,
 	query: z.union([
 		history,
+		z.strictObject({
+			op: z.literal("entries"),
+			conversation: id,
+			size: z.int().min(1).max(100),
+			cursor: z
+				.string()
+				.regex(/^\d{1,15}$/u)
+				.optional(),
+		}),
+		z.strictObject({ op: z.literal("room"), conversation: id }),
 		z.strictObject({
 			op: z.enum(["activity", "notes", "conversations", "automations"]),
 			after: z.int().nonnegative(),
