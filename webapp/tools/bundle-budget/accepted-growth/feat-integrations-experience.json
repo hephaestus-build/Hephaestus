@@ -2,93 +2,129 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 11434,
+			"growthBytes": 12343,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/figma/artwork.ts",
-			"growthBytes": 7920,
+			"growthBytes": 8283,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/figma/components/WorkContent.tsx",
+			"growthBytes": 7301,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/figma/items/board/Preview.tsx",
-			"growthBytes": 24598,
+			"growthBytes": 25365,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/github/artwork.ts",
-			"growthBytes": 23491,
+			"growthBytes": 27189,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/github/components/Preview.tsx",
+			"growthBytes": 1352,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/github/components/WorkContent.tsx",
+			"growthBytes": 11572,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/gitlab/artwork.ts",
-			"growthBytes": 18937,
+			"growthBytes": 19458,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/gitlab/components/Preview.tsx",
+			"growthBytes": 1236,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/gitlab/components/WorkContent.tsx",
+			"growthBytes": 13328,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/outline/artwork.ts",
-			"growthBytes": 22038,
+			"growthBytes": 25891,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
+		},
+		{
+			"load": "src/integrations/outline/components/WorkContent.tsx",
+			"growthBytes": 5505,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/slack/artwork.ts",
 			"growthBytes": 3912,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/ThreadMessages.tsx",
 			"growthBytes": 8974,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 11975,
+			"growthBytes": 17552,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 16572,
+			"growthBytes": 22321,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 6315,
+			"growthBytes": 6259,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
-			"growthBytes": 13841,
+			"growthBytes": 13851,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 36690,
+			"growthBytes": 43791,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
-			"growthBytes": 1945,
+			"growthBytes": 1950,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 1547,
+			"growthBytes": 2054,
 			"acceptedBy": "branch feat/integrations-experience",
-			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. The setup pages share a wizard for choosing which projects to monitor when an admin adds a connection."
+			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		}
 	]
 }
