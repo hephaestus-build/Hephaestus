@@ -26,7 +26,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { refText } from "@/integrations/items/sentence";

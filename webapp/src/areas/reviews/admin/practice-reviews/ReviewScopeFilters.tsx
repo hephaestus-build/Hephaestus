@@ -1,7 +1,7 @@
 import { XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ProviderReference, WorkOption } from "@/api/types.gen";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { useWorkOptions } from "@/lib/work-options";
 

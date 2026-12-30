@@ -264,7 +264,7 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 			nextStep: "Check the last stop after a reload.",
 			citations: [
 				{
-					...problem.citations[0],
+					...problem.citations[0],piece:null,
 					path: "route.test.ts",
 					startLine: 37,
 					quote: "expect(route).toBeDefined()",

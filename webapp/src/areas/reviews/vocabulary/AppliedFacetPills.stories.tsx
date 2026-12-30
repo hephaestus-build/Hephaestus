@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { kinds } from "@/stories/integrations/examples";
 import { AppliedFacetPills, facetPills } from "./AppliedFacetPills";
