@@ -115,7 +115,7 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load failed events")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load failed events")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -169,7 +169,7 @@ export const ManyEvents = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("button", { name: /^Replay event/u })).toHaveLength(50);
 		await expect(canvas.getByRole("row", { name: /Source unknown event 5004/u })).toBeVisible();
-		await expect(canvas.getByText("We could not load more failed events")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load more failed events")).toBeVisible();
 	},
 });
 

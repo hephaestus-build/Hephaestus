@@ -33,7 +33,7 @@ export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load the list of excluded senders"
+						title="Couldn’t load the list of excluded senders"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>

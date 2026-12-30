@@ -44,7 +44,7 @@ export function SelectGroupStep(props: SelectGroupStepProps) {
 					</>
 				)
 			}
-			errorTitle="We could not load your groups"
+			errorTitle="Couldn’t load your groups"
 			{...props}
 		>
 			{(groups) => {

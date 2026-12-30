@@ -394,7 +394,7 @@ export const CandidatesFailed = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: /add channel/iu }));
 		const dialog = await screen.findByRole("dialog");
-		within(dialog).getByText("We could not load the channels from Slack");
+		within(dialog).getByText("Couldn’t load the channels from Slack");
 		within(dialog).getByLabelText(/paste a channel link or id/iu);
 	},
 });

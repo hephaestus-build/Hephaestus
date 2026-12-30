@@ -199,7 +199,7 @@ function CollectionPicker({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not reach Outline"
+				title="Couldn’t reach Outline"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
