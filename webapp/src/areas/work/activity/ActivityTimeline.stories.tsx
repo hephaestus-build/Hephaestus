@@ -340,23 +340,17 @@ export const CurrentState = meta.story({
 		</ItemScope>
 	),
 	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByRole("link", { name: /#2294.*Pull request.*Merged/u }),
-		).toBeVisible();
-		await expect(await canvas.findByRole("link", { name: /#1374.*Issue.*Closed/u })).toBeVisible();
-		await expect(
-			await canvas.findByRole("link", { name: /#2315.*Pull request.*Draft/u }),
-		).toBeVisible();
-		await expect(
-			await canvas.findByRole("link", { name: /!42.*Merge request.*Merged/u }),
-		).toBeVisible();
+		// Each tool draws its own state: GitHub and GitLab name the kind and the state on the mark.
+		await expect(await canvas.findByRole("img", { name: "pull request · Merged" })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "issue · Closed" })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "pull request · Draft" })).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "Merge request · Merged" })).toBeVisible();
 		await expect(
 			canvas.getByRole("button", { name: /!42.*Commented.*Bob Brenner/u }),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /#2294.*Merged/u })).not.toHaveTextContent(
 			"Ada Lovelace",
 		);
-		await expect(canvas.getAllByText("by")).toHaveLength(current.length);
 		await expectNoPageOverflow();
 	},
 });

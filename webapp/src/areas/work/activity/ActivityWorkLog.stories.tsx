@@ -661,7 +661,8 @@ export const ConnectedWork = meta.story({
 		await expect(groups[2]).toHaveAccessibleName(/Figma/u);
 		await expect(groups[3]).toHaveAccessibleName(/aet\/pipelines/u);
 		await expect(groups[4]).toHaveAccessibleName(/Field notes/u);
-		await expect(canvas.getAllByRole("link", { name: /^Ada Lovelace/u })).toHaveLength(5);
+		// GitHub's own row names the author by login; the event beside it names the person.
+		await expect(await canvas.findAllByText("ada")).toHaveLength(5);
 		await expect(canvas.getAllByRole("button", { name: /Opened.*Ada Lovelace/u })).toHaveLength(5);
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 		await expect(canvas.getByText("Chen Wei")).toBeVisible();
@@ -760,7 +761,7 @@ export const AtlasWeek = meta.story({
 		const project = within(canvas.getByRole("list", { name: /atlas\/routing/u }));
 		await expect(project.getByText("Maya Chen")).toBeVisible();
 		await expect(project.queryByText("maya")).toBeNull();
-		await expect(project.getAllByText("Merge request · Merged")).toHaveLength(2);
+		await expect(project.getAllByRole("img", { name: "Merge request · Merged" })).toHaveLength(2);
 		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
 		const label = canvas.getByText("atlas/routing");
 		await expect(getComputedStyle(label).fontSize).toBe(
