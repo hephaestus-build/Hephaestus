@@ -1,24 +1,47 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+/** What a person's Mentor knows about them from themselves. It goes with the person to every workspace. */
+@Schema(description = "Your profile: your learning goals, how you want feedback, and what you wrote about yourself")
 public record MentorProfileDTO(
-        @NonNull @NotBlank String revision,
-        @NonNull @NotNull @Size(max = 16) List<@NotBlank @Size(max = 500) String> developmentAreas,
-        @NonNull @NotNull @Size(max = 16) List<@NotBlank @Size(max = 500) String> workPreferences) {
+        @NonNull List<LearningGoalDTO> goals,
+        @NonNull List<FeedbackPreferenceDTO> preferences,
+        @Nullable OwnNoteDTO note) {
 
-    @JsonAnySetter
-    public void rejectUnknown(@Nullable String field, @Nullable Object value) {
-        if (field != null || value != null) throw new IllegalArgumentException("Unknown profile field");
-    }
+    public record LearningGoalDTO(
+            @NonNull UUID id,
 
-    static MentorProfileDTO empty() {
-        return new MentorProfileDTO("0", List.of(), List.of());
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long revision,
+
+            @NonNull String words,
+            LearningGoal.@NonNull StartedBy startedBy,
+            LearningGoal.@NonNull State state) {}
+
+    public record FeedbackPreferenceDTO(
+            @NonNull UUID id,
+
+            @Schema(description = "The kind of what it applies to, such as a practice. Absent when it applies always")
+            @Nullable
+            String onKind,
+
+            @Nullable String onId,
+            @NonNull String words) {}
+
+    public record OwnNoteDTO(
+            @NonNull UUID id,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long revision,
+
+            @NonNull String text) {}
+
+    boolean isEmpty() {
+        return goals.isEmpty() && preferences.isEmpty() && note == null;
     }
 }

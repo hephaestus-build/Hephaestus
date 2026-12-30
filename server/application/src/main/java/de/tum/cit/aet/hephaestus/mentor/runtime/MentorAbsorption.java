@@ -47,7 +47,7 @@ public class MentorAbsorption implements AccountAbsorptionContributor {
     public void transfer(Transfer transfer) {
         var client = runtime.requireClient();
         String source = Long.toString(transfer.source());
-        var body = MentorOperations.owner(transfer.target(), "owner")
+        var body = MentorOperations.body(transfer.workspace(), transfer.target())
                 .put("op", "absorb")
                 .put("generation", 1)
                 .put("source", source);
@@ -56,7 +56,7 @@ public class MentorAbsorption implements AccountAbsorptionContributor {
             var reply = client.post(
                     "control",
                     transfer.workspace(),
-                    "mentor:" + transfer.target(),
+                    MentorOperations.owner(transfer.workspace(), transfer.target()),
                     "system",
                     1,
                     "PERSONAL",

@@ -6,16 +6,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
-import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import java.time.Clock;
 import java.util.Objects;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,15 +25,13 @@ class MentorMessagesControllerTest {
     void keepsTheScopeHeaderPartialTurnAndSlackReceiptOfAnAdditionalRoom() {
         var json = new JsonMapper();
         var operations = mock(MentorOperations.class);
+        var timeline = new MentorTimeline(operations, json);
         var controller = new MentorMessagesController(
                 operations,
+                timeline,
+                mock(MentorStreams.class),
                 mock(ConversationAgentProperties.class),
-                json,
-                mock(ConversationRequestScope.class),
-                mock(ConversationTimeline.class),
-                mock(ConversationEntryService.class),
-                mock(ConversationDeletions.class),
-                mock(AssessmentPort.class));
+                Clock.systemUTC());
         var workspace = mock(WorkspaceContext.class);
         when(workspace.id()).thenReturn(7L);
         String room = "d5404395-f9e2-40fa-be68-2d318e14ce53";
@@ -69,8 +64,8 @@ class MentorMessagesControllerTest {
         var page = json.readTree("""
             {"scopeEpoch":13,"position":32,"nextCursor":"11","content":[
              {"scopeEpoch":13,"position":27,"room":"dm:T:D","nativeId":"1700000000.000001","id":"26ca21eb-34b3-4668-9816-edc4de0b0dde",
-              "conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53","seq":11,"kind":"USER","surface":"SLACK","text":"Which revision?",
-              "createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[],"slackDelivery":"DELIVERED"}]}
+              "conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53","seq":11,"kind":"USER","surface":"TOOL","text":"Which revision?",
+              "createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[],"delivery":"DELIVERED"}]}
             """);
         when(operations.inspect(
                         7L,
@@ -87,6 +82,7 @@ class MentorMessagesControllerTest {
                 .singleElement()
                 .satisfies(entry -> {
                     assertThat(entry.position()).isEqualTo(27);
+                    assertThat(entry.surface()).isEqualTo(ConversationEntry.Surface.SLACK);
                     assertThat(entry.slackDelivery()).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
                 });
         assertThatThrownBy(() -> controller.listConversationEntries(workspace, room, "15.0", 5))

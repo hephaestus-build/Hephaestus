@@ -38,7 +38,7 @@ public class SlackNoticeActions {
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
         String source = teamId + ":" + notice.channelId() + ":" + notice.messageTs();
         var mentor = notice.mentor();
-        if (mentor != null) source += ":mentor:" + mentor.account() + ":" + mentor.decision();
+        if (mentor != null) source += ":mentor:" + mentor.account() + ":" + mentor.key();
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
     }
 

@@ -61,8 +61,8 @@ class MentorHistoryTest {
         when(memberships.workspaceIds(7)).thenReturn(List.of(11L, 12L));
         when(people.isCurrentMember(11, 7)).thenReturn(true);
         var mapper = new JsonMapper();
-        var body = MentorOperations.owner(7, "owner").put("op", "export").put("generation", 1);
-        when(runtime.post("control", 11, "mentor:7", "account:7", 1, "PERSONAL", "export", body))
+        var body = MentorOperations.body(11, 7).put("op", "export").put("generation", 1);
+        when(runtime.post("control", 11, "session:mentor:11/7", "account:7", 1, "PERSONAL", "export", body))
                 .thenReturn(mapper.readTree("""
             {"ok":true,"value":{"state":"finished","rows":[["note:1",{"text":"Use a small example"}]]}}
             """));

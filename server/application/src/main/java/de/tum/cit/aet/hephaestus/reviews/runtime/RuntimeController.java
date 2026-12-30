@@ -90,27 +90,13 @@ class RuntimeController {
                     "denied");
             var body = envelope.path("body");
             if (!owner.startsWith("run:")) {
+                boolean person = principal.matches("account:[1-9][0-9]{0,18}");
                 require(
-                        principal.matches("account:[1-9][0-9]*")
-                                && Set.of("PERSONAL", "BOARD", "OPERATIONAL").contains(audience),
+                        (person || principal.equals("system"))
+                                && Set.of("PERSONAL", "OPERATIONAL").contains(audience),
                         "denied");
-                UUID review = null;
-                UUID result = null;
-                if (audience.equals("BOARD")) {
-                    var value = header(request, "Review");
-                    review = UUID.fromString(value);
-                    require(value.equals(review.toString()), "denied");
-                    String source = header(request, "Result");
-                    result = UUID.fromString(source);
-                    require(source.equals(result.toString()), "denied");
-                } else {
-                    require(
-                            request.getHeader("X-Runtime-Review") == null
-                                    && request.getHeader("X-Runtime-Result") == null,
-                            "denied");
-                }
-                var session =
-                        new Binding(ws, owner, Long.parseLong(principal.substring(8)), epoch, audience, review, result);
+                long account = person ? Long.parseLong(principal.substring(8)) : 0;
+                var session = new Binding(ws, owner, account, epoch, audience);
                 return object().put("ok", true).set("value", sessions.invoke(session, op, body));
             }
             var binding = new RuntimeBinding(ws, UUID.fromString(owner.substring(4)), principal, epoch, audience);

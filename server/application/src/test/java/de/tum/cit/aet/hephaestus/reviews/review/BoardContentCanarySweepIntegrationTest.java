@@ -279,7 +279,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
-            Map.entry("/user/mentor-profile", "The account holder sets the development areas and work preferences."),
+            Map.entry("/user/mentor-profile", "The account holder writes their goals, preferences and note."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),

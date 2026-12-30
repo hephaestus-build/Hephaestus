@@ -174,7 +174,7 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.ENDED);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
                 .hasMessage("unbound");
     }
 
@@ -227,9 +227,9 @@ class RuntimePaymentsTest {
     @Test
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
-        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, true, true);
+        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, true, true, null);
         assertThat(duplicate.path("lease").asString()).isEqualTo(row.getId().toString());
-        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, true, true))
+        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, true, true, null))
                 .hasMessage("conflict");
         verifyNoInteractions(usage, models);
     }
@@ -276,10 +276,10 @@ class RuntimePaymentsTest {
         assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
                 .hasMessage("unbound");
         var other = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "other");
-        assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true))
+        assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true, null))
                 .hasMessage("conflict");
     }
 
@@ -287,7 +287,7 @@ class RuntimePaymentsTest {
     void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
         grant();
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);
     }
