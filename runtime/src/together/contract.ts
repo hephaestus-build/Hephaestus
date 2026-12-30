@@ -1,0 +1,202 @@
+// What a session asks of the database to work with other sessions. Java implements it;
+// `fake.ts` implements it for the tests. Each operation is one transaction. An operation
+// on an item runs under the item's lock.
+
+import type {
+	Address,
+	Briefing,
+	Delivery,
+	End,
+	Id,
+	JointConversation,
+	Knows,
+	Message,
+	Point,
+	Proposal,
+	Ref,
+	Role,
+	Source,
+	Task,
+} from "./forms.ts";
+import type { Advice, Entry, Intent, News, Problem, Refusal, Touch } from "./protocol.ts";
+
+interface Pair<I, O> {
+	request: I;
+	response: O;
+}
+interface Refused<R extends string> {
+	ok: false;
+	reason: R;
+	detail?: string;
+}
+type Done<T> = { ok: true } & T;
+
+/** What runs, what is open and what was said on a matter. Every write on a matter returns it. */
+export interface Picture {
+	matter: Ref;
+	tasks: Task[];
+	/** Questions and requests on the matter that have not ended, with who has them. */
+	open: { message: Message; deliveries: Delivery[] }[];
+	/** For an item: its number, its problems and the feedback plan. */
+	item?: {
+		n: number;
+		revision: string;
+		problems: Problem[];
+		entries: ({ key: string } & Entry)[];
+		advice: Advice[];
+	};
+}
+/**
+ * A person as a work session sees them when it writes to them. Computed for each call from
+ * what the readers of the work may open. It is never stored.
+ */
+export interface PersonPicture {
+	person: Id;
+	/** The briefing points about this person that apply now. */
+	points: Point[];
+	/** What was already told to them on this item, where, and how they answered. */
+	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
+	/** Their earlier work in the open, as far as the readers of this work may open it. */
+	history: { text: string; sources: Ref[] }[];
+	/** Problems that are for this person only. The work session learns that they exist, not what they say. */
+	personal: number;
+	/** The item's number at the time of this picture. A send to this person names it. */
+	n: number;
+}
+/** Everything that is new for a session since it last read, in one answer. */
+export interface Inbox {
+	messages: Message[];
+	/** Ends of the session's own messages that it has not seen. */
+	ends: Delivery[];
+	/** Tasks that it owns, that were offered to it, or that returned to it. */
+	tasks: Task[];
+	/** News on the items it follows, after the number it last read. */
+	news: { item: Id; n: number; news: News[] }[];
+	/** Briefings for it whose version changed. */
+	briefings: Briefing[];
+}
+export type Draft = Omit<Message, "id" | "to" | "at" | "from"> & { to: (Address | Role)[] };
+
+export interface Together {
+	inbox: Pair<{ session: Address }, Inbox>;
+	/** The session has read these. The senders learn "read". A second call changes nothing. */
+	read: Pair<{ session: Address; messages: Id[]; items: { item: Id; n: number }[] }, { ok: true }>;
+	/**
+	 * Send a message. Each receiver gets it in the widest circle of readers that may open
+	 * its sources, or not at all. The answer says which, and the picture of each matter.
+	 */
+	send: Pair<
+		{ key: string; from: Address; conversation: Source; message: Draft },
+		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"circle" | "invalid">
+	>;
+	/** Decline a message with a reason. "Answered" is a sent message that names it in `answers`. */
+	end: Pair<
+		{ session: Address; message: Id; end: Extract<End, "declined">; reason: string },
+		{ ok: true }
+	>;
+	/**
+	 * Replace the briefing from one session to another. Points that have a private conversation
+	 * as a source need the person's allowance; without it the answer is a proposal for the person.
+	 */
+	brief: Pair<
+		{ from: Address; to: Address | Role; conversation: Source; points: Omit<Point, "id">[] },
+		Done<{ briefing: Briefing }> | { ok: false; reason: "notReleased"; proposal: Proposal }
+	>;
+	/** The person answers a proposal, or ends a briefing about them. */
+	release: Pair<
+		| { person: Id; proposal: Id; answer: "once" | "work" | "always" | "no" }
+		| { person: Id; end: Id },
+		{ ok: true; written: Id[] }
+	>;
+	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;
+	look: Pair<{ session: Address; matter: Ref }, Picture>;
+	start: Pair<
+		{
+			by: Address;
+			key: string;
+			matters: Ref[];
+			text: string;
+			inputs: Ref[];
+			cause: Message["cause"];
+		},
+		{ task: Task; existing: boolean; pictures: Picture[] }
+	>;
+	/** Change a task. `version` is the one the caller saw; an older one is refused with the owner's name. */
+	task: Pair<
+		{ by: Address | { person: Id }; task: Id; version: number } & (
+			| { do: "steer"; text: string }
+			| { do: "wait"; for: string }
+			| { do: "stop" | "accept" | "giveBack" }
+			| { do: "decline"; why: string }
+			| { do: "handOver"; to: Address; why: string }
+			| { do: "lend"; agent: string; of: Id }
+			| { do: "finish"; text: string; sources: Source[]; madeOn?: Message["madeOn"] }
+		),
+		Done<{ task: Task }> | (Refused<"notYours" | "stale" | "unknown"> & { owner?: Task["owner"] })
+	>;
+	follow: Pair<{ session: Address; subject: Ref; stop?: true }, { ok: true }>;
+	know: Pair<Knows, { ok: true }>;
+	whoKnows: Pair<
+		{ session: Address; about: string },
+		{ sessions: Pick<Knows, "session" | "subject" | "matters">[] }
+	>;
+	open: Pair<
+		{ by: Address; members: JointConversation["members"]; question: string; matters: Ref[] },
+		Done<{ conversation: JointConversation }> | Refused<"circle">
+	>;
+	close: Pair<{ by: Address | { person: Id }; conversation: Id; text: string }, { ok: true }>;
+
+	/** A Mentor's word after a review: a row in the plan, read with all others. */
+	advise: Pair<
+		{
+			item: Id;
+			key: string;
+			mentor: Address;
+			conversation: Source;
+			kind: Advice["kind"];
+			text?: string;
+			until?: string;
+		},
+		{ ok: true; n: number } | Refusal
+	>;
+	/** A Mentor takes private entries before it talks about them, and gets the evidence. */
+	take: Pair<
+		{ item: Id; mentor: Address; token: string; entries: string[] },
+		| {
+				ok: true;
+				n: number;
+				takeBack: string[];
+				evidence: { entry: string; problem: Problem; text: string; sources: Ref[] }[];
+		  }
+		| Refusal
+	>;
+	spoken: Pair<
+		{ item: Id; mentor: Address; token: string; outcome: "said" | "free" },
+		{ n: number }
+	>;
+	held: Pair<{ item: Id; session: Address }, { entries: { key: string; token?: string }[] }>;
+	leave: Pair<
+		{ item: Id; by: Address; entry: string; reason: string },
+		{ ok: true; n: number } | Refusal
+	>;
+	/**
+	 * The door. An action on the work, with the state it was decided on. The action itself
+	 * is whatever the integration declares; this contract carries it unread.
+	 */
+	say: Pair<
+		{
+			item: Id;
+			key: string;
+			by: Address;
+			/** A person in whose name a Mentor asked for it. The work session still decides and sends. */
+			for?: Id;
+			kind: Intent["kind"];
+			covers: string[];
+			dependsOn: Touch[];
+			seen: number;
+			action: { name: string; input: unknown };
+		},
+		{ ok: true; n: number; intent: Intent } | Refusal
+	>;
+}
+export type Operation = keyof Together;

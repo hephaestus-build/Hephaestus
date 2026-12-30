@@ -1,0 +1,664 @@
+// One item's feedback plan and the check at the door. Every exported function is one
+// database transaction under the item's lock. The functions change the item in place;
+// a caller that must keep the old state clones it first.
+
+/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `advice:<person>`, `entry:<key>`. */
+export type Touch = string;
+/** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
+export type Stops = "always" | "once" | "never";
+export interface News {
+	n: number;
+	id: string;
+	what: string;
+	touches: Touch[];
+	stops: Stops;
+	/** The session that caused it. News never stops its own author. */
+	by?: string;
+}
+export type Place = "work" | "private";
+export interface Problem {
+	id: string;
+	/** The people it is told to. */
+	people: string[];
+	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
+	personal?: true;
+	state: "open" | "repaired" | "withdrawn";
+	version: number;
+	revision: string;
+}
+export interface Entry {
+	problem: string;
+	person: string;
+	place: Place;
+	state: "planned" | "saying" | "said" | "closed";
+	/** The saved intent (work) or the token of the Mentor that took it (private). */
+	held?: string;
+	receipt?: string;
+	/** The result changed after it was told here: the writer of this place owes the correction in words. */
+	owes?: true;
+	tookBack?: true;
+	reason?: string;
+}
+export interface Intent {
+	key: string;
+	by: string;
+	kind: "tell" | "takeBack";
+	covers: string[];
+	dependsOn: Touch[];
+	seen: number;
+	state: "saved" | "attempting" | "confirmed" | "notAttempted";
+	receipt?: string;
+}
+export interface Advice {
+	mentor: string;
+	person: string;
+	kind: "nothing" | "consider" | "wait";
+	text?: string;
+	until?: string;
+	n: number;
+}
+export interface Item {
+	n: number;
+	revision: string;
+	/** The one session that writes on the work. The Mentor of a person is `mentor:<person>`. */
+	writer: string;
+	news: News[];
+	arrived: Record<string, number>;
+	problems: Record<string, Problem>;
+	entries: Record<string, Entry>;
+	intents: Record<string, Intent>;
+	advice: Advice[];
+	/** The number at which a sender was last refused. One reading lets it pass news that stops once. */
+	pass: Record<string, number>;
+	/** The sessions whose private entries are free because they ended or failed. */
+	gone: Record<string, true>;
+}
+export interface Refusal {
+	ok: false;
+	reason: "stale" | "held" | "notYours" | "notReleased" | "unknown";
+	n: number;
+	news: News[];
+}
+type Ok<T> = { ok: true; n: number } & T;
+
+export const entryKey = (problem: string, person: string, place: Place) =>
+	`${problem}|${person}|${place}`;
+export const mentorOf = (person: string) => `mentor:${person}`;
+export function newItem(writer: string, revision: string): Item {
+	return {
+		n: 0,
+		revision,
+		writer,
+		news: [],
+		arrived: {},
+		problems: {},
+		entries: {},
+		intents: {},
+		advice: [],
+		pass: {},
+		gone: {},
+	};
+}
+
+const writerOf = (item: Item, entry: Entry) =>
+	entry.place === "work" ? item.writer : mentorOf(entry.person);
+const refuse = (item: Item, reason: Refusal["reason"], news: News[] = []): Refusal => ({
+	ok: false,
+	reason,
+	n: item.n,
+	news,
+});
+
+/** Record a piece of news. The same id a second time changes nothing and returns the first number. */
+export function arrive(item: Item, news: Omit<News, "n">) {
+	const known = item.arrived[news.id];
+	if (known !== undefined) {
+		return known;
+	}
+	item.n += 1;
+	item.arrived[news.id] = item.n;
+	item.news.push({ ...news, n: item.n });
+	return item.n;
+}
+
+const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly Touch[]) => {
+	const touches = new Set<Touch>(["revision", ...dependsOn]);
+	for (const key of covers) {
+		const entry = item.entries[key];
+		if (entry) {
+			touches.add(`entry:${key}`);
+			touches.add(`result:${entry.problem}`);
+			touches.add(`briefing:${entry.person}`);
+			touches.add(`advice:${entry.person}`);
+		}
+	}
+	return touches;
+};
+/** The news that a session has not read. It comes with every refusal, so one reading is enough. */
+export function since(item: Item, by: string, seen: number) {
+	return item.news.filter((news) => news.n > seen && news.by !== by);
+}
+function unseen(item: Item, by: string, seen: number, touches: Set<Touch>) {
+	return item.news.filter(
+		(news) => news.n > seen && news.by !== by && news.touches.some((touch) => touches.has(touch)),
+	);
+}
+
+export function push(item: Item, id: string, revision: string) {
+	if (item.arrived[id] !== undefined) {
+		return item.n;
+	}
+	item.revision = revision;
+	return arrive(item, { id, what: "revision", touches: ["revision"], stops: "always" });
+}
+export function reply(item: Item, id: string, thread: string) {
+	return arrive(item, { id, what: "reply", touches: [`thread:${thread}`], stops: "once" });
+}
+export function reviewStarted(item: Item, id: string) {
+	return arrive(item, { id, what: "review started", touches: [], stops: "never" });
+}
+
+function changed(item: Item, problem: Problem) {
+	for (const entry of Object.values(item.entries)) {
+		if (entry.problem !== problem.id) {
+			continue;
+		}
+		if (entry.state === "planned" && problem.state !== "open") {
+			entry.state = "closed";
+			entry.reason = problem.state;
+		} else if (entry.state === "said" && problem.state !== "repaired") {
+			entry.owes = true;
+		} else if (entry.state === "saying" && entry.place === "work") {
+			const intent = entry.held === undefined ? undefined : item.intents[entry.held];
+			if (intent?.state === "saved") {
+				release(item, intent);
+			}
+		}
+	}
+}
+function release(item: Item, intent: Intent) {
+	intent.state = "notAttempted";
+	for (const key of intent.covers) {
+		const entry = item.entries[key];
+		if (entry?.held !== intent.key) {
+			continue;
+		}
+		delete entry.held;
+		const state = item.problems[entry.problem]?.state;
+		if (intent.kind === "takeBack") {
+			entry.state = "said";
+		} else if (state === "open") {
+			entry.state = "planned";
+		} else {
+			entry.state = "closed";
+			entry.reason = state;
+		}
+	}
+}
+function plan(item: Item, problem: Problem) {
+	for (const person of problem.people) {
+		for (const place of problem.personal
+			? (["private"] as const)
+			: (["work", "private"] as const)) {
+			const key = entryKey(problem.id, person, place);
+			item.entries[key] ??=
+				place === "private" && item.gone[mentorOf(person)] === true
+					? { problem: problem.id, person, place, state: "closed", reason: "the Mentor ended" }
+					: { problem: problem.id, person, place, state: "planned" };
+		}
+	}
+}
+
+/**
+ * Results of a review. A new problem gets a planned entry for each person and place.
+ * A known problem keeps its entries: what was said is not said again.
+ */
+export function reviewCompleted(
+	item: Item,
+	id: string,
+	revision: string,
+	results: { problem: string; people: string[]; state: "open" | "repaired"; personal?: true }[],
+) {
+	if (item.arrived[id] !== undefined) {
+		return item.n;
+	}
+	const touches: Touch[] = [];
+	for (const result of results) {
+		const known = item.problems[result.problem];
+		if (known === undefined) {
+			if (result.state === "open") {
+				const problem: Problem = {
+					id: result.problem,
+					people: result.people,
+					state: "open",
+					version: 1,
+					revision,
+					...(result.personal ? { personal: true } : {}),
+				};
+				item.problems[result.problem] = problem;
+				plan(item, problem);
+			}
+		} else if (known.state !== result.state && known.state !== "withdrawn") {
+			known.state = result.state;
+			known.version += 1;
+			known.revision = revision;
+			touches.push(`result:${known.id}`);
+			changed(item, known);
+		}
+	}
+	return arrive(item, {
+		id,
+		what: "completed review",
+		touches,
+		stops: touches.length > 0 ? "always" : "never",
+	});
+}
+
+/** Another look confirmed, changed or withdrew a result. Confirmed is known and stops nothing. */
+export function resultChanged(
+	item: Item,
+	id: string,
+	problemId: string,
+	outcome: "confirmed" | "changed" | "withdrawn",
+) {
+	const problem = item.problems[problemId];
+	if (item.arrived[id] !== undefined || problem === undefined || problem.state === "withdrawn") {
+		return item.n;
+	}
+	if (outcome === "confirmed") {
+		return arrive(item, { id, what: "result confirmed", touches: [], stops: "never" });
+	}
+	problem.version += 1;
+	if (outcome === "withdrawn") {
+		problem.state = "withdrawn";
+	}
+	const n = arrive(item, {
+		id,
+		what: `result ${outcome}`,
+		touches: [`result:${problemId}`],
+		stops: "always",
+	});
+	changed(item, problem);
+	return n;
+}
+
+/** A briefing about a person changed or ended, or the person said "please don't". */
+export function briefingChanged(item: Item, id: string, person: string) {
+	return arrive(item, {
+		id,
+		what: "briefing",
+		touches: [`briefing:${person}`],
+		stops: "always",
+		by: mentorOf(person),
+	});
+}
+
+/**
+ * What a Mentor adds after a review. It is read by everybody who reads the work session,
+ * so it needs the person's release or sources that everybody on the work may open.
+ */
+export function advise(
+	item: Item,
+	id: string,
+	advice: Omit<Advice, "n">,
+	released: boolean,
+): Ok<object> | Refusal {
+	if (advice.mentor !== mentorOf(advice.person)) {
+		return refuse(item, "notYours");
+	}
+	if (!released && advice.kind !== "nothing") {
+		return refuse(item, "notReleased");
+	}
+	if (item.arrived[id] === undefined) {
+		const n = arrive(item, {
+			id,
+			what: `advice ${advice.kind}`,
+			touches: [`advice:${advice.person}`],
+			stops: advice.kind === "nothing" ? "never" : "once",
+			by: advice.mentor,
+		});
+		item.advice = item.advice.filter((old) => old.mentor !== advice.mentor);
+		item.advice.push({ ...advice, n });
+	}
+	return { ok: true, n: item.n };
+}
+
+/** The writer of a place decides that a problem is not told there. The problem stays in the person's record. */
+export function leave(item: Item, by: string, key: string, reason: string): Ok<object> | Refusal {
+	const entry = item.entries[key];
+	if (entry === undefined) {
+		return refuse(item, "unknown");
+	}
+	if (writerOf(item, entry) !== by) {
+		return refuse(item, "notYours");
+	}
+	if (entry.state !== "planned") {
+		return refuse(item, "held");
+	}
+	entry.state = "closed";
+	entry.reason = reason === "" ? "not here" : reason;
+	arrive(item, {
+		id: `leave:${key}:${item.n}`,
+		what: "plan",
+		touches: [`entry:${key}`],
+		stops: "never",
+		by,
+	});
+	return { ok: true, n: item.n };
+}
+
+/**
+ * The door. It saves the intent and claims the entries, or refuses with the news.
+ * The same key a second time returns the first answer.
+ */
+export function send(
+	item: Item,
+	request: {
+		key: string;
+		by: string;
+		kind: Intent["kind"];
+		covers: readonly string[];
+		dependsOn: readonly Touch[];
+		seen: number;
+	},
+): Ok<{ intent: Intent }> | Refusal {
+	const known = item.intents[request.key];
+	if (known !== undefined) {
+		return known.state === "notAttempted"
+			? refuse(item, "stale")
+			: { ok: true, n: item.n, intent: known };
+	}
+	for (const key of request.covers) {
+		const entry = item.entries[key];
+		if (entry === undefined) {
+			return refuse(item, "unknown");
+		}
+		if (entry.place !== "work" || request.by !== item.writer) {
+			return refuse(item, "notYours");
+		}
+		const free =
+			request.kind === "tell"
+				? entry.state === "planned"
+				: entry.state === "said" && entry.owes === true;
+		if (!free) {
+			return refuse(item, "held");
+		}
+	}
+	const news = unseen(
+		item,
+		request.by,
+		request.seen,
+		touchesOf(item, request.covers, request.dependsOn),
+	);
+	const passed = item.pass[request.by];
+	const stopping = news.filter(
+		(one) =>
+			one.stops === "always" ||
+			(one.stops === "once" && (passed === undefined || request.seen < passed)),
+	);
+	if (stopping.length > 0) {
+		item.pass[request.by] = item.n;
+		return refuse(item, "stale", since(item, request.by, request.seen));
+	}
+	item.pass = Object.fromEntries(Object.entries(item.pass).filter(([by]) => by !== request.by));
+	const intent: Intent = {
+		...request,
+		covers: [...request.covers],
+		dependsOn: [...request.dependsOn],
+		state: "saved",
+	};
+	item.intents[request.key] = intent;
+	for (const key of request.covers) {
+		const entry = item.entries[key];
+		if (entry) {
+			entry.state = "saying";
+			entry.held = request.key;
+		}
+	}
+	arrive(item, {
+		id: `intent:${request.key}`,
+		what: "being said",
+		touches: request.covers.map((key) => `entry:${key}`),
+		stops: "never",
+		by: request.by,
+	});
+	return { ok: true, n: item.n, intent };
+}
+
+/**
+ * The sender asks before each try to reach the tool, also the first.
+ *
+ * Before the first try, news that stops always and arrived after the intent was saved ends the
+ * intent; its entries are free again. After a try the comment may still land, so the intent
+ * ends only when the tool says that it is absent for sure: the integration declares after which
+ * time a call cannot land any more. Until then a repeat goes out only on the state it was decided
+ * on, and only if the tool recognizes the repeat by its marker.
+ */
+export function attempt(
+	item: Item,
+	key: string,
+	tried?: { absent: "so far" | "for sure"; marker: boolean },
+): { go: boolean; intent?: Intent } {
+	const intent = item.intents[key];
+	if (intent === undefined || intent.state === "confirmed" || intent.state === "notAttempted") {
+		return { go: false, intent };
+	}
+	const news = unseen(
+		item,
+		intent.by,
+		intent.seen,
+		touchesOf(item, intent.covers, intent.dependsOn),
+	);
+	const stale = news.some((one) => one.stops === "always");
+	const landed = intent.state === "attempting" && tried?.absent !== "for sure";
+	if (stale && !landed) {
+		release(item, intent);
+		arrive(item, { id: `ended:${key}`, what: "not sent", touches: [], stops: "never" });
+		return { go: false, intent };
+	}
+	if (stale || (landed && tried?.marker !== true)) {
+		return { go: false, intent };
+	}
+	intent.state = "attempting";
+	return { go: true, intent };
+}
+
+/** The tool confirmed the comment. A result that changed meanwhile leaves the correction owed. */
+export function receipt(item: Item, key: string, native: string) {
+	const intent = item.intents[key];
+	if (intent === undefined || intent.state === "confirmed") {
+		return item.n;
+	}
+	const unexpected = intent.state === "notAttempted";
+	intent.state = "confirmed";
+	intent.receipt = native;
+	if (unexpected) {
+		// The tool was declared to be past the time in which a call can land, and it landed.
+		// The plan has moved on, so the writer of the place removes the comment.
+		return arrive(item, {
+			id: `receipt:${key}`,
+			what: "sent after all",
+			touches: intent.covers.map((entryId) => `entry:${entryId}`),
+			stops: "never",
+		});
+	}
+	for (const entryId of intent.covers) {
+		const entry = item.entries[entryId];
+		if (entry === undefined || entry.held !== key) {
+			continue;
+		}
+		delete entry.held;
+		entry.state = "said";
+		tell(item, entry, intent.kind, native, intent.seen);
+	}
+	return arrive(item, {
+		id: `receipt:${key}`,
+		what: "said",
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "never",
+		by: intent.by,
+	});
+}
+function tell(item: Item, entry: Entry, kind: Intent["kind"], native: string, decidedAt: number) {
+	// The result changed again after this text was decided: the correction is still owed.
+	const later =
+		item.problems[entry.problem]?.state !== "repaired" &&
+		item.news.some(
+			(news) =>
+				news.n > decidedAt &&
+				news.stops === "always" &&
+				news.touches.includes(`result:${entry.problem}`),
+		);
+	if (kind === "takeBack") {
+		entry.tookBack = true;
+	} else {
+		entry.receipt = native;
+	}
+	if (later) {
+		entry.owes = true;
+	} else {
+		delete entry.owes;
+	}
+}
+
+/**
+ * A Mentor takes private entries before it talks about them. Taking returns the token that
+ * its standing answer confirms. A problem that changed after it was told is taken to correct it.
+ */
+export function take(
+	item: Item,
+	by: string,
+	token: string,
+	keys: string[],
+): Ok<{ token: string; takeBack: string[] }> | Refusal {
+	const takeBack: string[] = [];
+	for (const key of keys) {
+		const entry = item.entries[key];
+		if (entry === undefined) {
+			return refuse(item, "unknown");
+		}
+		if (entry.place !== "private" || writerOf(item, entry) !== by) {
+			return refuse(item, "notYours");
+		}
+		if (entry.held === token) {
+			continue;
+		}
+		if (entry.state === "said" && entry.owes) {
+			takeBack.push(key);
+		} else if (entry.state !== "planned") {
+			return refuse(item, "held");
+		}
+	}
+	for (const key of keys) {
+		const entry = item.entries[key];
+		if (entry === undefined || entry.held === token) {
+			continue;
+		}
+		entry.state = "saying";
+		entry.held = token;
+		arrive(item, {
+			id: `taken:${key}:${token}`,
+			what: "being said privately",
+			touches: [`entry:${key}`],
+			stops: "never",
+			by,
+		});
+	}
+	return { ok: true, n: item.n, token, takeBack };
+}
+
+/** The Mentor's answer stands (`said`), or it never came (`free`). A second call changes nothing. */
+export function spoken(item: Item, by: string, token: string, outcome: "said" | "free") {
+	for (const [key, entry] of Object.entries(item.entries)) {
+		if (entry.held !== token || writerOf(item, entry) !== by) {
+			continue;
+		}
+		delete entry.held;
+		const correction = entry.receipt !== undefined;
+		if (outcome === "free") {
+			const state = item.problems[entry.problem]?.state;
+			if (correction) {
+				entry.state = "said";
+			} else if (state === "open") {
+				entry.state = "planned";
+			} else {
+				entry.state = "closed";
+				entry.reason = state;
+			}
+			continue;
+		}
+		entry.state = "said";
+		tell(
+			item,
+			entry,
+			correction ? "takeBack" : "tell",
+			token,
+			item.arrived[`taken:${key}:${token}`] ?? item.n,
+		);
+		arrive(item, {
+			id: `spoken:${token}:${key}`,
+			what: "said privately",
+			touches: [`entry:${key}`],
+			stops: "never",
+			by,
+		});
+	}
+	return item.n;
+}
+
+/** The entries that a session holds. A Mentor that restarts asks this and frees what it did not say. */
+export function held(item: Item, by: string) {
+	return Object.entries(item.entries)
+		.filter(([, entry]) => entry.state === "saying" && writerOf(item, entry) === by)
+		.map(([key, entry]) => ({ key, token: entry.held }));
+}
+
+/** A session ended or failed for good. What it held is free; what only it could tell is closed with the reason. */
+export function ended(item: Item, session: string) {
+	if (item.gone[session]) {
+		return item.n;
+	}
+	item.gone[session] = true;
+	for (const entry of Object.values(item.entries)) {
+		if (entry.place !== "private" || writerOf(item, entry) !== session) {
+			continue;
+		}
+		if (entry.state === "planned" || entry.state === "saying") {
+			delete entry.held;
+			entry.state = "closed";
+			entry.reason = "the Mentor ended";
+		}
+		delete entry.owes;
+	}
+	item.advice = item.advice.filter((advice) => advice.mentor !== session);
+	return arrive(item, {
+		id: `ended:${session}`,
+		what: "session ended",
+		touches: [],
+		stops: "never",
+	});
+}
+
+/** The news on an intent's own ground that arrived after its sender decided: "this arrived after you wrote". */
+export function after(item: Item, key: string) {
+	const intent = item.intents[key];
+	return intent === undefined
+		? []
+		: unseen(item, intent.by, intent.seen, touchesOf(item, intent.covers, intent.dependsOn));
+}
+
+/** What runs, what is open and what was said on the item, as every session on it sees it. */
+export function picture(item: Item) {
+	const entries = Object.entries(item.entries).map(([key, entry]) => ({ key, ...entry }));
+	return {
+		n: item.n,
+		revision: item.revision,
+		problems: Object.values(item.problems),
+		open: entries.filter(
+			(entry) => entry.state === "planned" || entry.state === "saying" || entry.owes,
+		),
+		said: entries.filter((entry) => entry.state === "said"),
+		closed: entries.filter((entry) => entry.state === "closed"),
+		advice: item.advice,
+	};
+}
