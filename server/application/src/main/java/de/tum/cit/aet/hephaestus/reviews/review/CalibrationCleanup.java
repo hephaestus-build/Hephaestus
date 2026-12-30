@@ -88,7 +88,7 @@ public class CalibrationCleanup {
     private JsonNode control(long ws, UUID id, String principal, String op) {
         var body = JsonNodeFactory.instance.objectNode().put("generation", 1).put("op", op);
         body.putObject("owner").put("kind", "calibration").put("id", id.toString());
-        var reply = client.post("control", ws, "calibration:" + id, principal, 1, "OPERATIONAL", id + "/" + op, body);
+        var reply = client.post("control", ws, "calibration:" + id, principal, id + "/" + op, body);
         if (!reply.path("ok").asBoolean(false)) throw new IllegalStateException("Calibration control failed.");
         return reply.required("value");
     }

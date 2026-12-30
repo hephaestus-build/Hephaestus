@@ -72,6 +72,28 @@ public class RuntimePayments {
         }
     }
 
+    /**
+     * What a call asks for.
+     *
+     * @param deciding whether the call itself takes the decision
+     * @param needsDecision whether the run still needs the charge of a decision after this call
+     */
+    public record Question(
+            String version,
+            String role,
+            int input,
+            boolean deciding,
+            boolean needsDecision,
+            @Nullable JsonNode cause) {}
+
+    /**
+     * What the call of a report draft asks for.
+     *
+     * @param outputLimit the most tokens that the answer needs
+     * @param settleAfter when an answer that never came counts at its bound
+     */
+    public record Draft(String role, int input, int outputLimit, Instant settleAfter) {}
+
     /** The bytes of one request on the wire. The runtime keeps a conversation within them. */
     private static final int MAX_REQUEST = 512000;
 
@@ -124,17 +146,10 @@ public class RuntimePayments {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public JsonNode reserve(
-            Attempt attempt,
-            ModelRoute route,
-            String version,
-            String role,
-            int input,
-            boolean deciding,
-            boolean needsDecision,
-            @Nullable JsonNode cause) {
+    public JsonNode reserve(Attempt attempt, ModelRoute route, Question question) {
         long workspace = Objects.requireNonNull(attempt.workspace());
-        var request = request(attempt, version, role, input);
+        int input = question.input();
+        var request = request(attempt, question.version(), question.role(), input);
         var held = held(attempt, request);
         if (held != null) return held;
         var frozen = models.freeze(route).orElseThrow(() -> new IllegalArgumentException("unbound"));
@@ -150,7 +165,9 @@ public class RuntimePayments {
         if (modelOutput == null) throw new IllegalArgumentException("unbound");
         var bound = price.upperBound(input, modelOutput);
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
-        var allowance = needsDecision && !deciding ? price.upperBound(MAX_REQUEST, modelOutput) : BigDecimal.ZERO;
+        var allowance = question.needsDecision() && !question.deciding()
+                ? price.upperBound(MAX_REQUEST, modelOutput)
+                : BigDecimal.ZERO;
         var required = bound == null || allowance == null ? null : bound.add(allowance);
         var hold = budgets.hold(workspace, attempt.source(), price.fundingSource(), price.pricingState(), required);
         if (hold == LlmBudgetHold.HELD_BY_OPEN_CALLS) return waiting();
@@ -158,16 +175,16 @@ public class RuntimePayments {
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
         check(pool.equals(resolver.resolveCallPool(model.connectionRef())), "unbound");
         var used = ledger.runtimeCapacity(pool, workspace, attempt.run());
-        int output = withinPool(modelOutput, input, limits);
+        int output = CallCapacity.withinPool(modelOutput, input, limits);
         check(output > 0, "budget");
         request.put("maxOutput", output);
         boolean review = attempt.review() != null;
-        if (!fits(limits, used, review, input, output)) {
+        if (!CallCapacity.fits(limits, used, review, input, output)) {
             if (review) pools.waitForTurn(pool, workspace, attempt.run());
             return waiting();
         }
         if (review) pools.leaveQueue(pool, workspace, attempt.run());
-        observe(request, limits, used, review);
+        CallCapacity.observe(request, limits, used, review);
         var target = frozen.target();
         var scope = Objects.requireNonNull(target.scope());
         var id = usage.open(new LlmUsageRecorder.OpenCall(
@@ -179,7 +196,7 @@ public class RuntimePayments {
                 attempt.run(),
                 attempt.attempt(),
                 attempt.review(),
-                deciding ? ModelKind.DECISION : ModelKind.CHAT,
+                question.deciding() ? ModelKind.DECISION : ModelKind.CHAT,
                 null,
                 frozen.upstreamModelId(),
                 price,
@@ -189,7 +206,7 @@ public class RuntimePayments {
                 scope == UsageFundingSource.INSTANCE ? target.modelId() : null));
         request.set("binding", binding(scope, Objects.requireNonNull(target.modelId()), frozen.upstreamModelId()));
         request.set("frozen", frozen.json());
-        if (cause != null) request.set("cause", cause);
+        if (question.cause() != null) request.set("cause", question.cause());
         return opened(id, attempt, request, pool);
     }
 
@@ -212,22 +229,14 @@ public class RuntimePayments {
      * Opens a call that the installation pays for. It locks the budget, the model and the pool in this order. The
      * caller holds the report.
      *
-     * @param outputLimit the most tokens that the answer needs
-     * @param settleAfter when an answer that never came counts at its bound
      * @param admitted takes the report's own quota as the last lock; {@code false} opens nothing
      * @return empty when {@code admitted} refused
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<JsonNode> reserveForInstance(
-            Attempt attempt,
-            long modelId,
-            String role,
-            int input,
-            int outputLimit,
-            Instant settleAfter,
-            BooleanSupplier admitted) {
+    public Optional<JsonNode> reserveForInstance(Attempt attempt, long modelId, Draft draft, BooleanSupplier admitted) {
         check(attempt.workspace() == null && attempt.review() == null, "denied");
-        var request = request(attempt, role, role, input);
+        int input = draft.input();
+        var request = request(attempt, draft.role(), draft.role(), input);
         var held = held(attempt, request);
         if (held != null) return Optional.of(held);
         check(input <= MAX_REQUEST, "invalid");
@@ -241,16 +250,16 @@ public class RuntimePayments {
         Integer modelOutput = model.maxOutputTokens() != null
                 ? model.maxOutputTokens()
                 : ModelLimits.derivedMaxOutputTokens(model.contextWindow());
-        int most = modelOutput == null ? outputLimit : Math.min(modelOutput, outputLimit);
+        int most = modelOutput == null ? draft.outputLimit() : Math.min(modelOutput, draft.outputLimit());
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
-        int output = withinPool(most, input, limits);
+        int output = CallCapacity.withinPool(most, input, limits);
         check(output > 0, "budget");
         // Workspace 0 does not exist. A draft takes no place in the order of the reviews.
         var used = ledger.runtimeCapacity(pool, 0, attempt.run());
-        if (!fits(limits, used, false, input, output)) return Optional.of(waiting());
+        if (!CallCapacity.fits(limits, used, false, input, output)) return Optional.of(waiting());
         if (!admitted.getAsBoolean()) return Optional.empty();
         request.put("maxOutput", output);
-        observe(request, limits, used, false);
+        CallCapacity.observe(request, limits, used, false);
         request.set("binding", binding(UsageFundingSource.INSTANCE, modelId, upstream));
         var id = usage.openInstallation(
                         new LlmUsageRecorder.OpenCall(
@@ -268,7 +277,7 @@ public class RuntimePayments {
                                 charge.price(),
                                 charge.price().upperBound(input, output),
                                 null,
-                                settleAfter,
+                                draft.settleAfter(),
                                 modelId),
                         budget)
                 .orElseThrow(() -> new IllegalArgumentException("budget"));
@@ -293,56 +302,6 @@ public class RuntimePayments {
                                         .path("binding")),
                 "unbound");
         return sent(row);
-    }
-
-    private static boolean fits(
-            LlmCallPoolRepository.Admission limits,
-            LlmUsageEventRepository.Capacity used,
-            boolean review,
-            int input,
-            int output) {
-        return hasRoom(limits, used, review)
-                && !exceeds(limits.getRequestsPerMinute(), used.getCalls() + 1L)
-                && !exceeds(limits.getInputTokensPerMinute(), used.getInputs() + input)
-                && !exceeds(limits.getOutputTokensPerMinute(), used.getOutputs() + output)
-                && !exceeds(limits.getTokensPerMinute(), used.getInputs() + used.getOutputs() + input + output);
-    }
-
-    /** What the settlement needs to teach the pool its limit. */
-    private static void observe(
-            ObjectNode request,
-            LlmCallPoolRepository.Admission limits,
-            LlmUsageEventRepository.Capacity used,
-            boolean review) {
-        var mark = limits.getThrottleMark();
-        if (mark != null) request.put("throttleMark", mark.longValue());
-        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
-        if (used.getBusy() + 1 == limit || (review && used.getReviews() + 1 == limit - LlmCallLimit.reserve(limit)))
-            request.put("saturated", true);
-    }
-
-    static boolean hasRoom(
-            LlmCallPoolRepository.Admission limits, LlmUsageEventRepository.Capacity used, boolean review) {
-        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
-        return limits.getCooldownMillis() == 0
-                && used.getBusy() < limit
-                && (!review || (used.getTurn() && used.getReviews() < limit - LlmCallLimit.reserve(limit)));
-    }
-
-    /** The admin's limits of the pool can make one answer shorter than the model allows. */
-    static int withinPool(int modelOutput, int input, LlmCallPoolRepository.Admission limits) {
-        long output = modelOutput;
-        Number perCall = limits.getTokensPerCall();
-        Number outputPerMinute = limits.getOutputTokensPerMinute();
-        Number perMinute = limits.getTokensPerMinute();
-        if (perCall != null) output = Math.min(output, perCall.longValue() - input);
-        if (outputPerMinute != null) output = Math.min(output, outputPerMinute.longValue());
-        if (perMinute != null) output = Math.min(output, perMinute.longValue() - input);
-        return (int) Math.max(output, 0);
-    }
-
-    private static boolean exceeds(@Nullable Number maximum, long actual) {
-        return maximum != null && actual > maximum.longValue();
     }
 
     private JsonNode waiting() {
