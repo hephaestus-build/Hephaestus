@@ -72,8 +72,17 @@ class MentorSlackTest {
                 "Please check the test log.",
                 false,
                 null,
-                new SlackNotice.MentorSource("T", "U", 7, 2, digest));
+                new SlackNotice.MentorSource("T", "U", 7, 2, digest, ts));
         assertThat(slack.current(11, notice)).isTrue();
+        var otherThread = new SlackNotice(
+                "C",
+                ts,
+                ts,
+                "Check the test log.",
+                false,
+                null,
+                new SlackNotice.MentorSource("T", "U", 7, 2, digest, "1700000002.000001"));
+        assertThat(slack.current(11, otherThread)).isFalse();
         when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first, latest));
         assertThat(slack.current(11, notice)).isFalse();
         when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first));

@@ -22,7 +22,8 @@ public record SlackNotice(
             String user,
             long account,
             long decision,
-            @Nullable String digest) {}
+            @Nullable String digest,
+            @Nullable String source) {}
 
     public SlackNotice(
             String channelId,

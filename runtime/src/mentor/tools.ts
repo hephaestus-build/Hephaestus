@@ -21,7 +21,7 @@ Use history to find earlier conversation messages. Use investigate to read the w
 Distinguish a report from what the speaker tried. Preserve qualifications. Check the caller, setup, mocks and assertions.
 For a partial failure, distinguish the failed item's stored value from its neighbors. Check a retry through the real client.
 On a Review compare each earlier claim to the new evidence. Withdraw a wrong claim in the original conversation without waiting for a question.
-For a shared thread, answer only the mention from the supplied discussion. Identify the source messages. Do not infer a fact from a question or claim to have tested code. If evidence is insufficient, stay quiet.
+For a shared thread, answer only the mention from the supplied discussion. Supply the id of the thread message that supports the reply in source. Do not infer a fact from a question or claim to have tested code. If evidence is insufficient, stay quiet.
 Respect the audience. Never disclose or hint at private information in shared text. Use only evidence that the audience can open.
 Call reply once for a useful answer. Otherwise call quiet with a reason. Text alone cannot send a reply.`;
 const profile = z.strictObject({
@@ -39,6 +39,21 @@ const result = z.strictObject({
 	summary: z.string().nullable(),
 	explanation: z.string().nullable(),
 });
+const discussionQuery = { op: "source", scope: "discussion" } as const;
+function discussionDigest(data: z.infer<typeof read>) {
+	return sha(
+		JSON.stringify(
+			data.pages.map(({ source, revision, from, to, text, author }) => ({
+				source,
+				revision,
+				from,
+				to,
+				text,
+				author,
+			})),
+		),
+	);
+}
 const available = z.strictObject({ state: z.literal("available"), value: pin });
 export class Access {
 	env: Env;
@@ -122,7 +137,10 @@ export class Access {
 		if (info && (info.review !== turn.review || info.result !== turn.result))
 			throw new Error("Mismatched result");
 		if (turn.board) return { result: info };
-		return { profile: await this.call("profile", {}, profile), result: info };
+		const discussion = info
+			? await this.inspect(info.work, info.revision, discussionQuery).catch(() => null)
+			: undefined;
+		return { profile: await this.call("profile", {}, profile), result: info, discussion };
 	}
 	async inspect(work: string, revision: string | null, request: unknown) {
 		const audience = this.binding.audience;
@@ -141,6 +159,17 @@ function report(data: unknown, terminate = false): ToolExecutionResult {
 }
 export function capabilities(storage: DurableObjectStorage, journal: Journal, access: Access) {
 	const registry = createRegistry();
+	const rememberDiscussion = async (turn: Turn, data: z.infer<typeof read>) => {
+		if (
+			!equal(data.receipt.query, discussionQuery) ||
+			data.receipt.scope !== "discussion" ||
+			data.receipt.status !== "complete"
+		)
+			return;
+		const digest = await discussionDigest(data);
+		if (journal.current(turn))
+			storage.kv.put("pi:discussion:" + turn.position, { pin: data.receipt.pin, digest });
+	};
 	const deliver = async (turn: Turn, value: object): Promise<Delivery> => {
 		const action = {
 			decision: String(turn.position),
@@ -246,8 +275,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						if (!data) return report({ state: "unavailable" });
 						journal.timeline.used(turn, "FILES", data.pages.length > 0);
 						if (!journal.current(turn)) return report({ state: "superseded" }, true);
-						if (data.receipt.scope === "discussion" && data.receipt.status === "complete")
-							storage.kv.put("pi:discussion:" + turn.position, data.receipt.pin);
+						await rememberDiscussion(turn, data);
 						return report(data);
 					},
 				}),
@@ -271,7 +299,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					name: "reply",
 					description:
 						"Reply in this conversation. For a Review, supply a separate public work comment only when useful and supported by current discussion.",
-					parameters: obj({ text: str(), workComment: opt(str()) }),
+					parameters: obj({ text: str(), source: opt(str()), workComment: opt(str()) }),
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
@@ -281,11 +309,34 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							.min(1)
 							.max(turn.result ? 8000 : 12000)
 							.parse(a.text);
-						const discussion = storage.kv.get<z.infer<typeof pin>>(
+						const prior = storage.kv.get<{ pin: z.infer<typeof pin>; digest: string }>(
 							"pi:discussion:" + turn.position,
 						);
-						if (a.workComment && (!turn.result || !discussion))
-							return report({ state: "refused", reason: "Read the latest discussion first." });
+						if (turn.room.kind === "shared") {
+							const sources = storage.kv.get<string[]>("pi:shared:" + turn.position);
+							if (!a.source || !sources?.includes(a.source))
+								return report({ state: "refused", reason: "Cite a message in this thread." });
+						}
+						let discussion;
+						if (a.workComment) {
+							if (turn.board || !turn.result || !prior)
+								return report({ state: "refused", reason: "Read the latest discussion first." });
+							const fresh = await access
+								.inspect(prior.pin.work, null, discussionQuery)
+								.catch(() => null);
+							if (
+								!fresh ||
+								fresh.receipt.status !== "complete" ||
+								fresh.receipt.pin.revision !== prior.pin.revision ||
+								(await discussionDigest(fresh)) !== prior.digest
+							)
+								return report({
+									state: "refused",
+									reason: "The work or discussion changed. Check it again.",
+								});
+							discussion = fresh.receipt.pin;
+						}
+						if (!journal.current(turn)) return report({ state: "superseded" }, true);
 						journal.timeline.progress(
 							turn,
 							journal.next(),
@@ -295,6 +346,7 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						);
 						const status = await deliver(turn, {
 							replyTo: turn.replyTo,
+							source: turn.room.kind === "shared" ? a.source : undefined,
 							threadDigest: storage.kv.get<string>("pi:thread:" + turn.position),
 							text,
 							...(a.workComment ? { workComment: a.workComment, discussion } : {}),
@@ -307,5 +359,5 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 			],
 		}),
 	);
-	return { registry, task };
+	return { registry, task, rememberDiscussion };
 }

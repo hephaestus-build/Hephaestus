@@ -14,6 +14,9 @@ const review = randomUUID(),
 	result = randomUUID();
 let quiet = false;
 let pendingSlack = false;
+const reviewRun = randomUUID();
+let changedDiscussion = 0;
+let reviewing = false;
 const boardEvents: string[] = [];
 const events: string[] = [];
 const pin = {
@@ -74,6 +77,7 @@ const server = createServer((req, res) => {
 			status: "complete",
 			omitted: [],
 		};
+		if (reviewing) changedDiscussion++;
 		const page = {
 			id: "p",
 			path: "thread",
@@ -81,7 +85,7 @@ const server = createServer((req, res) => {
 			revision: "abc",
 			from: 1,
 			to: 1,
-			text: "One test failed.",
+			text: changedDiscussion > 1 ? "The discussion changed." : "One test failed.",
 			plain: "One test failed.",
 			receipt: "receipt",
 		};
@@ -96,18 +100,29 @@ const server = createServer((req, res) => {
 		});
 		req.on("end", () => {
 			const { body } = z
-				.object({ body: z.object({ op: z.enum(["app", "thread"]) }) })
+				.object({ body: z.object({ op: z.enum(["app", "thread", "result"]) }) })
 				.parse(JSON.parse(request));
 			res.end(
 				JSON.stringify({
 					ok: true,
 					value:
-						body.op === "app"
+						body.op === "result"
 							? {
-									goal: "Private saved goal",
-									plans: [{ name: "Session plan", goal: "Check setup" }],
+									review,
+									result,
+									run: reviewRun,
+									work: "42",
+									revision: "abc",
+									outcome: "needs_changes",
+									summary: "Check the caller.",
+									explanation: "The client test stubs the service.",
 								}
-							: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
+							: body.op === "app"
+								? {
+										goal: "Private saved goal",
+										plans: [{ name: "Session plan", goal: "Check setup" }],
+									}
+								: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
 				}),
 			);
 		});
@@ -120,6 +135,14 @@ const server = createServer((req, res) => {
 			content += chunk;
 		});
 		req.on("end", () => {
+			if (reviewing && content.includes("Check the caller.")) {
+				assert.ok(
+					content.includes("sentence") &&
+						content.includes("The client test stubs the service.") &&
+						!content.includes("Private saved goal"),
+				);
+				checked.push("correction");
+			}
 			if (content.includes("Private saved goal")) checked.push("app");
 			if (content.includes("The retry failed.")) {
 				assert.ok(!content.includes("Private saved goal") && !content.includes("Session plan"));
@@ -152,7 +175,14 @@ const server = createServer((req, res) => {
 								function: {
 									name: quiet ? "quiet" : "reply",
 									arguments: JSON.stringify(
-										quiet ? { reason: "No new evidence" } : { text: "Check the saved score." },
+										quiet
+											? { reason: "No new evidence" }
+											: reviewing
+												? {
+														text: "I withdraw my earlier claim.",
+														...(changedDiscussion === 1 ? { workComment: "Stale comment." } : {}),
+													}
+												: { text: "Check the saved score.", source: "123" },
 									),
 								},
 							},
@@ -166,6 +196,17 @@ const server = createServer((req, res) => {
 		res.setHeader("Content-Type", "text/event-stream");
 		res.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
 		return;
+	}
+	if (reviewing && op === "deliver") {
+		let request = "";
+		req.setEncoding("utf8");
+		req.on("data", (chunk: string) => {
+			request += chunk;
+		});
+		req.on("end", () => {
+			assert.ok(!request.includes("Stale comment."));
+			checked.push("updated");
+		});
 	}
 	const replies = new Map<string, object>([
 		[
@@ -406,7 +447,15 @@ const correct = {
 	target: { task: "t1", generation: 1 },
 	message: { ...question.event.message, nativeId: "new", text: "Check only the retry." },
 };
-assert.match(JSON.stringify(await event("new", correct)), /"ok":true/u);
+const steer = {
+	kind: "message",
+	message: {
+		...correct.message,
+		conversation: { kind: "dm", id: "dm:T:D", connection: "T", channel: "D" },
+		text: "For my running check task:t1, Check only the retry.",
+	},
+};
+assert.match(JSON.stringify(await event("new", steer, "slack")), /"ok":true/u);
 assert.match(JSON.stringify(await event("late", correct)), /conflict/u);
 release?.();
 await until(() => events.filter((op) => op === "deliver").length === 3);
@@ -631,3 +680,27 @@ await submit(
 	"slack-edit",
 );
 assert.doesNotMatch(JSON.stringify(await timeline("page")), /correction/u);
+
+pendingSlack = false;
+const privateRequest = randomUUID();
+await submit(privateRequest, {
+	kind: "message",
+	message: { ...question.event.message, nativeId: privateRequest },
+});
+for (
+	let i = 0;
+	i < 80 && !JSON.stringify(await timeline("page")).includes("Check the saved score.");
+	i++
+)
+	await delay(50);
+reviewing = true;
+await submit(board.cause.id, board.event, "review");
+await until(() => checked.includes("updated"));
+assert.ok(checked.includes("correction"));
+assert.equal(changedDiscussion, 2);
+const reviewed = () =>
+	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } }, "20");
+for (let i = 0; i < 80 && !JSON.stringify(await reviewed()).includes(reviewRun); i++)
+	await delay(50);
+assert.ok(JSON.stringify(await reviewed()).includes(reviewRun));
+assert.match(JSON.stringify(await timeline("page")), /I withdraw my earlier claim/u);

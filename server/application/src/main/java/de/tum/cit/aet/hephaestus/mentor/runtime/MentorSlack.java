@@ -244,7 +244,10 @@ public class MentorSlack {
                 notice.messageTs(),
                 scope.user(),
                 scope.account());
-        return thread != null && scope.digest().equals(thread.required("digest").asString());
+        if (thread == null || !scope.digest().equals(thread.required("digest").asString())) return false;
+        for (var message : thread.required("messages"))
+            if (message.required("id").asString().equals(scope.source())) return true;
+        return false;
     }
 
     JsonNode handle(Binding b, JsonNode action, boolean write) {
@@ -285,7 +288,8 @@ public class MentorSlack {
                 user,
                 b.account(),
                 decision,
-                shared ? action.required("threadDigest").asString() : null);
+                shared ? action.required("threadDigest").asString() : null,
+                shared ? action.required("source").asString() : null);
         var notice =
                 new SlackNotice(channel, thread, ts, action.required("text").asString(), false, null, scope);
         if (!current(b.workspace(), notice)) throw new SecurityException();

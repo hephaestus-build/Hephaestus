@@ -236,7 +236,7 @@ export class Mentor extends DurableObject<Env> {
 	}
 	private async open(access: Access) {
 		const { storage } = this.ctx;
-		const { registry, task } = capabilities(storage, this.journal, access);
+		const { registry, task, rememberDiscussion } = capabilities(storage, this.journal, access);
 		const models = () =>
 			sessionModels(
 				[
@@ -267,7 +267,7 @@ export class Mentor extends DurableObject<Env> {
 			registry,
 			settings: { toolExecution: "sequential", followUpMode: "one-at-a-time" },
 		});
-		return { harness, task };
+		return { harness, task, rememberDiscussion };
 	}
 	private async room(harness: Harness, id: string, contextRevision?: string, app = false) {
 		const { kv } = this.ctx.storage;
@@ -296,8 +296,19 @@ export class Mentor extends DurableObject<Env> {
 				.forBoard(turn.board ? turn.review : undefined, turn.result)
 				.context(turn);
 			if (context.result?.run) journal.link(turn, context.result.run);
-			if (context.thread)
+			if (!journal.current(turn)) return;
+			if (context.thread) {
 				this.ctx.storage.kv.put("pi:thread:" + turn.position, context.thread.digest);
+				this.ctx.storage.kv.put(
+					"pi:shared:" + turn.position,
+					context.thread.messages.map((m) => m.id),
+				);
+			}
+			if (context.discussion) {
+				const session = await this.session;
+				await session?.rememberDiscussion(turn, context.discussion);
+				journal.timeline.used(turn, "REPOSITORY", context.discussion.receipt.status === "complete");
+			}
 			const room = await this.room(
 				harness,
 				turn.room.id,
@@ -317,6 +328,17 @@ export class Mentor extends DurableObject<Env> {
 							.filter((m) => m.conversation.id === turn.room.id)
 							.slice(-12);
 			journal.observe(turn, earlier);
+			const claims =
+				turn.result && !turn.board
+					? earlier
+							.filter((m) => m.sender === "mentor")
+							.flatMap((m) =>
+								m.text
+									.split(/(?<=[.!?])\s+|\n+/u)
+									.filter(Boolean)
+									.map((text, index) => ({ message: m.nativeId, sentence: index + 1, text })),
+							)
+					: undefined;
 			const submission = await room.submit(
 				{
 					type: "input",
@@ -328,6 +350,7 @@ export class Mentor extends DurableObject<Env> {
 						cause: turn.cause,
 						destination: turn.room,
 						earlier,
+						claims,
 						notes,
 						...context,
 					}),

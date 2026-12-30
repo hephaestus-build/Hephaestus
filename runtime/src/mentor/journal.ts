@@ -26,6 +26,17 @@ type Room = Conversation & { archived: boolean };
 type Note = { id: string; revision: string; text: string };
 type Rule = Automation & { next?: number; since: string };
 type Job = (Instruction & { state: "running" }) | TaskResult;
+function sameInstruction(job: Job | undefined, input: Instruction) {
+	return (
+		job?.task === input.task &&
+		job.generation === input.generation &&
+		job.source === input.source &&
+		job.revision === input.revision &&
+		job.conversation === input.conversation &&
+		equal(job.cause, input.cause) &&
+		equal(job.latestInstruction, input.latestInstruction)
+	);
+}
 export type Turn = {
 	id: string;
 	pageContext?: string;
@@ -136,7 +147,13 @@ export class Journal {
 			return false;
 		if (turn.task) {
 			const job = this.job(turn.task.task);
-			if (job?.generation !== turn.task.generation || job.state === "canceled") return false;
+			if (
+				!sameInstruction(job, turn.task) ||
+				job?.state === "canceled" ||
+				turn.room.id !== turn.task.conversation ||
+				!equal(turn.cause, turn.task.cause)
+			)
+				return false;
 		}
 		if (turn.rule) {
 			const rule = this.kv.get<Rule>("rule:" + turn.rule.id);
@@ -325,7 +342,7 @@ export class Journal {
 	}
 	complete(result: TaskResult) {
 		const job = this.job(result.task);
-		if (this.kv.get("revoked") || job?.state !== "running" || job.generation !== result.generation)
+		if (this.kv.get("revoked") || job?.state !== "running" || !sameInstruction(job, result))
 			return false;
 		this.update(result, job.cause);
 		const room = this.room(job.conversation);
@@ -390,7 +407,7 @@ export class Journal {
 		}
 		return earliest;
 	}
-	apply({ event, cause, to }: Notice) {
+	apply({ event, cause, to }: Notice): void {
 		if (cause.source === "slack-edit") {
 			const update = event.kind === "message" ? event.message : undefined;
 			const channel =
@@ -516,6 +533,26 @@ export class Journal {
 				const msg = event.message,
 					room = msg.conversation;
 				requireState(msg.sender === to.person);
+				if (event.kind === "message" && room.kind === "dm" && cause.source === "slack") {
+					const command = /^(?:stop|cancel)\s+task:([a-z0-9-]+)\s*$/iu.exec(msg.text);
+					const match =
+						command ?? /^(?:for my running check )?task:([a-z0-9-]+)[,:]\s+\S/iu.exec(msg.text);
+					if (match?.[1]) {
+						const job = this.job(match[1]);
+						if (job) {
+							requireState(Date.parse(cause.at) >= Date.parse(job.cause.at));
+							return this.apply({
+								cause,
+								to,
+								event: {
+									kind: command ? "stop" : "correct",
+									target: { task: job.task, generation: job.generation },
+									message: msg,
+								},
+							});
+						}
+					}
+				}
 				if (event.kind === "stop" && "turn" in event.target) {
 					const id = event.target.turn;
 					const state = this.timeline.state(id);
@@ -590,10 +627,15 @@ export class Journal {
 				break;
 			}
 			case "result":
-				this.enqueue(cause, main, "Compare the Review with your earlier answers.", {
-					result: event.result,
-					review: event.review,
-				});
+				this.enqueue(
+					cause,
+					main,
+					"Compare each numbered sentence of your earlier answers with this Review. Withdraw or qualify a contradicted sentence now. Say what the evidence demonstrates and what remains untested.",
+					{
+						result: event.result,
+						review: event.review,
+					},
+				);
 				break;
 			case "revision":
 			case "checks":
