@@ -729,9 +729,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$.places[?(@.key=='github.team." + ownTeam.getId() + "')]")
+                    .jsonPath("$[?(@.key=='github.team." + ownTeam.getId() + "')]")
                     .exists()
-                    .jsonPath("$.places.length()")
+                    .jsonPath("$.length()")
                     .isEqualTo(2);
             webTestClient
                     .get()
@@ -757,6 +757,25 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             expectDetailStatus("/people?place={key}", "gitlab.team." + foreignTeam.getId())
                     .isNotFound()
                     .expectBody(Void.class);
+            expectDetailStatus("/places/{key}", "github.team." + ownTeam.getId())
+                    .isOk()
+                    .expectBody(Void.class);
+            expectDetailStatus("/places/{key}", "gitlab.team." + foreignTeam.getId())
+                    .isNotFound()
+                    .expectBody(Void.class);
+            expectDetailStatus("/places?parent={key}", "gitlab.team." + foreignTeam.getId())
+                    .isNotFound()
+                    .expectBody(Void.class);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/tools", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$[?(@.key=='GITLAB')]")
+                    .doesNotExist();
         }
 
         @Test

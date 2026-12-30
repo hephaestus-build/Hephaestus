@@ -85,8 +85,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                 mock(RepositoryReadAccess.class),
                 identities,
                 providers);
-        var controller = new WorkOptionsController(
-                sources,
+        var controller = new WorkOptions(
                 new IntegrationManifestRegistry(List.of(new SlackManifest(mock()), new OutlineManifest())),
                 new ItemDescriptorRegistry(List.of(new ThreadItemDescriptor(), new DocumentItemDescriptor())));
         var chat = "https://slack.com";
@@ -121,8 +120,7 @@ class WorkOptionsControllerTest extends BaseUnitTest {
 
     @Test
     void shouldKeepScheduledEventsAndOnlyTheCopiesAndEventsOfThisProvider() {
-        var controller = new WorkOptionsController(
-                mock(MemberWorkSources.class),
+        var controller = new WorkOptions(
                 new IntegrationManifestRegistry(List.of(new GitLabManifest(), new SlackManifest(mock()))),
                 new ItemDescriptorRegistry(List.of(
                         new ThreadItemDescriptor(),
