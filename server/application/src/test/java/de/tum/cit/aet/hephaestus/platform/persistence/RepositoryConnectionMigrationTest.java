@@ -172,6 +172,12 @@ class RepositoryConnectionMigrationTest {
             UPDATE repository_to_monitor SET proof_connection_id=981034,proof_access_generation=1 WHERE id=981015;
             INSERT INTO gitlab_item_retry(workspace_id,monitor_id,kind,iid,last_attempt_at)
             VALUES (981015,981015,'ISSUE',2,now()),(981014,981014,'ISSUE',2,now());
+            INSERT INTO team(id,provider_id,native_id,name,organization_id) VALUES (981001,981001,501,'Team',981001);
+            INSERT INTO label(id,provider_id,native_id,repository_id,name) VALUES (981001,981001,601,981001,'bug');
+            INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (981001,981001,true);
+            INSERT INTO workspace_team_repository_settings(workspace_id,team_id,repository_id,hidden_from_contributions)
+            VALUES (981001,981001,981001,true);
+            INSERT INTO workspace_team_label_filter(workspace_id,team_id,label_id) VALUES (981001,981001,981001);
             """);
         seedResults(owner);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -199,6 +205,17 @@ class RepositoryConnectionMigrationTest {
                 """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+        assertThat(
+                        PracticeMigrationFixture.column(
+                                owner,
+                                "SELECT hidden::text FROM workspace_team_settings WHERE (workspace_id,team_id)=(981001,981001)"))
+                .as("the choice to hide a team stays")
+                .containsExactly("true");
+        assertThat(PracticeMigrationFixture.column(
+                        owner,
+                        "SELECT relname FROM pg_class WHERE relname IN"
+                                + " ('workspace_team_label_filter','workspace_team_repository_settings')"))
+                .isEmpty();
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT discussion_read_whole::text FROM issue WHERE id BETWEEN 982001 AND 982007 ORDER BY id
                 """))

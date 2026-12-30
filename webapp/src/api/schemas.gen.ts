@@ -1556,6 +1556,16 @@ export const AuthEventViewSchema = {
 	required: ["elevatedViaInstanceAdmin", "eventType", "id", "occurredAt", "result"],
 } as const;
 
+export const AutomationSchema = {
+	type: "object",
+	properties: {
+		automated: {
+			type: "boolean",
+		},
+	},
+	required: ["automated"],
+} as const;
+
 export const AvailableLlmModelSchema = {
 	type: "object",
 	description: "A model available for this workspace to bind a Task to",
@@ -9373,9 +9383,6 @@ export const LabelInfoSchema = {
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
-		repository: {
-			$ref: "#/components/schemas/RepositoryInfo",
-		},
 	},
 	required: ["color", "id", "reference"],
 } as const;
@@ -10544,6 +10551,16 @@ export const MemberReviewReadinessSchema = {
 		},
 	},
 	required: ["blocker", "events"],
+} as const;
+
+export const MemberRoleSchema = {
+	type: "object",
+	properties: {
+		role: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+		},
+	},
+	required: ["role"],
 } as const;
 
 export const MembershipRoleSourceSchema = {
@@ -12437,22 +12454,34 @@ export const PersonSchema = {
 		avatarUrl: {
 			type: "string",
 		},
+		hidden: {
+			type: "boolean",
+			description: "True if an admin hid this person. Only workspace admins get it",
+		},
 		key: {
 			type: "string",
 			description: "Stable for one person. Actors in work and activity carry the same key",
 		},
+		links: {
+			type: "array",
+			description:
+				"Whether this person linked an account in each connected tool. Only they and workspace admins get it, and only for a current member. Absent if it is not told",
+			items: {
+				$ref: "#/components/schemas/PersonLink",
+			},
+		},
 		member: {
 			$ref: "#/components/schemas/AccountRef",
-			description: "Absent if no current member linked this account",
+			description:
+				"The member who linked these accounts. Workspace admins also get it for a person who left. Absent if no member linked them",
+		},
+		membership: {
+			$ref: "#/components/schemas/PersonMembership",
+			description: "The person's place in this workspace. Only workspace admins get it",
 		},
 		name: {
 			type: "string",
 			description: "The member's name, else the name or handle of the account. It can be empty",
-		},
-		workspaceRole: {
-			$ref: "#/components/schemas/MembershipWorkspaceRole",
-			description:
-				"The member's role in this workspace. Only workspace admins get it. Absent without a member",
 		},
 	},
 	required: ["accounts", "key", "name"],
@@ -12463,6 +12492,11 @@ export const PersonAccountSchema = {
 	properties: {
 		automated: {
 			type: "boolean",
+		},
+		automatedBy: {
+			$ref: "#/components/schemas/PersonAutomatedBy",
+			description:
+				"Who says that the account is automated. Only workspace admins get it. An admin can take back only ADMIN",
 		},
 		key: {
 			type: "string",
@@ -12479,6 +12513,11 @@ export const PersonAccountSchema = {
 		},
 	},
 	required: ["automated", "key", "places", "reference"],
+} as const;
+
+export const PersonAutomatedBySchema = {
+	type: "string",
+	enum: ["TOOL", "ADMIN"],
 } as const;
 
 export const PersonDataAdminPersonDataStoreStateSchema = {
@@ -12625,6 +12664,62 @@ export const PersonDataStoreSchema = {
 export const PersonDataWaitingForSchema = {
 	type: "string",
 	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
+} as const;
+
+export const PersonLinkSchema = {
+	type: "object",
+	description: "Whether a person linked their account in one connected tool of the workspace",
+	properties: {
+		linked: {
+			type: "boolean",
+		},
+		name: {
+			type: "string",
+			description: "The name of that team; absent if the tool did not give one",
+		},
+		server: {
+			type: "string",
+			description: "The host of the tool, such as github.com",
+		},
+		signIn: {
+			type: "string",
+			description:
+				"The registration ID of the identity provider that links the account. Only for your own missing link, and absent if this instance cannot link it",
+		},
+		team: {
+			type: "string",
+			description:
+				"The tool's own ID of the team, where the account belongs to one team of the server",
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["linked", "server", "tool"],
+} as const;
+
+export const PersonMembershipSchema = {
+	type: "object",
+	properties: {
+		joinedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		leftAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the membership ended; absent for a current member",
+		},
+		role: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+		},
+		roleSource: {
+			$ref: "#/components/schemas/MembershipRoleSource",
+			description:
+				"PROVIDER while the connected tool decides the role at each sync, PERSON after somebody set it here. An owner role is always PERSON",
+		},
+	},
+	required: ["joinedAt", "role", "roleSource"],
 } as const;
 
 export const PersonPlaceSchema = {
@@ -12989,6 +13084,25 @@ export const PlanSilenceSchema = {
 		"UNREAD_MESSAGE",
 		"WROTE_TODAY",
 	],
+} as const;
+
+export const PostSlackReadersNoticeRequestSchema = {
+	type: "object",
+	description: "The channels that get the notice about who can read them",
+	properties: {
+		slackChannelIds: {
+			type: "array",
+			description: "Slack channel IDs",
+			items: {
+				type: "string",
+				maxLength: 32,
+				minLength: 1,
+			},
+			maxItems: 1000,
+			minItems: 1,
+		},
+	},
+	required: ["slackChannelIds"],
 } as const;
 
 export const PostedCardSchema = {
@@ -17028,25 +17142,16 @@ export const RepositoryInfoSchema = {
 		description: {
 			type: "string",
 		},
-		hiddenFromContributions: {
-			type: "boolean",
-		},
 		id: {
 			type: "integer",
 			format: "int64",
 			description: "Unique identifier of the repository",
 		},
-		labels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/LabelInfo",
-			},
-		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
 	},
-	required: ["hiddenFromContributions", "id", "reference"],
+	required: ["id", "reference"],
 } as const;
 
 export const RepositoryReviewRequestSchema = {
@@ -23449,6 +23554,10 @@ export const SlackMonitoredChannelSchema = {
 	type: "object",
 	description: "An allow-listed Slack channel with its consent state",
 	properties: {
+		archived: {
+			type: "boolean",
+			description: "Whether the channel is archived in Slack. A restored channel stays paused",
+		},
 		consentAnnouncedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -23469,6 +23578,31 @@ export const SlackMonitoredChannelSchema = {
 			description: "Internal allow-list row id",
 			pattern: "^[1-9][0-9]*$",
 		},
+		pauseReason: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/SlackMonitoredChannelPauseReason",
+					description:
+						"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Why a paused channel is paused. Null in another state, and for a pause from before reasons were recorded, which an admin ends like every pause",
+		},
+		readersNotice: {
+			$ref: "#/components/schemas/SlackMonitoredChannelReadersNotice",
+			description:
+				"Whether the channel was told that everyone who can open it can read its threads",
+		},
+		readersNoticeAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When that notice was posted. Before that, only people who wrote in a thread can read it.",
+		},
 		reference: {
 			$ref: "#/components/schemas/ProviderReference",
 		},
@@ -23482,10 +23616,14 @@ export const SlackMonitoredChannelSchema = {
 		},
 	},
 	required: [
+		"archived",
 		"consentAnnouncedAt",
 		"consentState",
 		"createdAt",
 		"id",
+		"pauseReason",
+		"readersNotice",
+		"readersNoticeAt",
 		"reference",
 		"slackChannelId",
 		"slackTeamId",
@@ -23495,6 +23633,16 @@ export const SlackMonitoredChannelSchema = {
 export const SlackMonitoredChannelConsentStateSchema = {
 	type: "string",
 	enum: ["PENDING", "ACTIVATING", "ACTIVE", "FAILED", "PAUSED", "REVOKED"],
+} as const;
+
+export const SlackMonitoredChannelPauseReasonSchema = {
+	type: "string",
+	enum: ["ADMIN", "ARCHIVED", "APP_REMOVED", "NOT_FOUND"],
+} as const;
+
+export const SlackMonitoredChannelReadersNoticeSchema = {
+	type: "string",
+	enum: ["NOT_POSTED", "POSTING", "POSTED", "FAILED"],
 } as const;
 
 export const SlackOptOutSchema = {
@@ -23539,6 +23687,21 @@ export const SlackPersonalContextSchema = {
 		},
 	},
 	required: ["granted", "termsVersion"],
+} as const;
+
+export const SlackReadersNoticeSchema = {
+	type: "object",
+	description: "The notice that tells a channel who can read it in Hephaestus",
+	properties: {
+		paragraphs: {
+			type: "array",
+			description: "The exact words of the notice, one entry for each paragraph",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["paragraphs"],
 } as const;
 
 export const SlackScopesSchema = {
@@ -24177,7 +24340,7 @@ export const SyncResourceStateTypeSchema = {
 
 export const TeamInfoSchema = {
 	type: "object",
-	description: "Detailed information about a team including members, repositories, and labels",
+	description: "Detailed information about a team including members and repositories",
 	properties: {
 		connectionId: {
 			type: "integer",
@@ -24201,13 +24364,6 @@ export const TeamInfoSchema = {
 		},
 		kind: {
 			type: "string",
-		},
-		labels: {
-			type: "array",
-			description: "Labels configured as filters for this team",
-			items: {
-				$ref: "#/components/schemas/LabelInfo",
-			},
 		},
 		lastSyncAt: {
 			type: "string",
@@ -24288,7 +24444,6 @@ export const TeamInfoSchema = {
 		"host",
 		"id",
 		"kind",
-		"labels",
 		"members",
 		"membershipCount",
 		"nativeId",
@@ -24404,7 +24559,8 @@ export const ToolSchema = {
 		},
 		connected: {
 			type: "boolean",
-			description: "Whether you can see a place of this tool in the workspace",
+			description:
+				"Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member",
 		},
 		key: {
 			$ref: "#/components/schemas/IntegrationKind",
@@ -24426,7 +24582,7 @@ export const ToolSchema = {
 			},
 		},
 	},
-	required: ["activities", "connected", "key", "name", "placeKinds", "workKinds"],
+	required: ["activities", "key", "name", "placeKinds", "workKinds"],
 } as const;
 
 export const ToolCallSchema = {
@@ -25736,9 +25892,20 @@ export const VersionWorkflowSchema = {
 	required: ["itemKind", "kind"],
 } as const;
 
+export const VisibilitySchema = {
+	type: "object",
+	description: "Whether the members of the workspace see a person or a place.",
+	properties: {
+		hidden: {
+			type: "boolean",
+		},
+	},
+	required: ["hidden"],
+} as const;
+
 export const VisibilityUpdateSchema = {
 	type: "object",
-	description: "Whether a team or repository is hidden from workspace activity.",
+	description: "Whether a team is hidden from workspace activity.",
 	properties: {
 		hidden: {
 			type: "boolean",

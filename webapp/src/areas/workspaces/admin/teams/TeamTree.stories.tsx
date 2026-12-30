@@ -2,7 +2,7 @@ import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
-import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
+import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
 import { TeamTree } from "./TeamTree";
 
@@ -20,7 +20,6 @@ const repoA: RepositoryInfo = {
 		title: "org/api",
 		url: "https://github.com/org/api",
 	}),
-	hiddenFromContributions: false,
 };
 const repoB: RepositoryInfo = {
 	id: 101,
@@ -31,15 +30,7 @@ const repoB: RepositoryInfo = {
 		title: "org/web",
 		url: "https://github.com/org/web",
 	}),
-	hiddenFromContributions: false,
 };
-const bug: LabelInfo = {
-	id: 1,
-	reference: exampleReference({ provider: "GITHUB", kind: "scm.label", id: "1", title: "bug" }),
-	color: "d73a4a",
-	repository: repoA,
-};
-
 const child: TeamInfo = exampleTeam({
 	id: 2,
 	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "2", title: "Frontend" }),
@@ -48,7 +39,6 @@ const child: TeamInfo = exampleTeam({
 	repoPermissionCount: 0,
 	slug: "team-2",
 	repositories: [repoB],
-	labels: [],
 	members: [],
 });
 
@@ -74,7 +64,6 @@ const parent: TeamInfo = exampleTeam({
 		},
 	],
 	repositories: [repoA],
-	labels: [bug],
 });
 
 const childrenMap = new Map<number, TeamInfo[]>([[1, [child]]]);
@@ -85,8 +74,6 @@ export const Default = meta.story({
 		team: parent,
 		childrenMap,
 		displaySet,
-		getCatalogLabels: (repo: RepositoryInfo) => (repo.id === 100 ? [bug] : []),
 		onToggleVisibility: fn(),
-		onToggleRepositoryVisibility: fn(),
 	},
 });

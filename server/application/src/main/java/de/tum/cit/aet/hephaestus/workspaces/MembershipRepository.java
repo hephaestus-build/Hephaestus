@@ -143,15 +143,12 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     List<Membership> findMembersByAccountIds(
             @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
 
-    record MemberRole(long accountId, WorkspaceRole role) {}
-
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$MemberRole(m.id.accountId, m.role)
-        FROM Membership m
-        WHERE m.workspace.id = :workspaceId AND m.id.accountId IN :accountIds AND m.leftAt IS NULL
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.ManagedMembership(
+            m.id.accountId, m.role, m.roleSource, m.joinedAt, m.leftAt, m.hidden, m.neverJoined)
+        FROM Membership m WHERE m.workspace.id = :workspaceId ORDER BY m.id.accountId
         """)
-    List<MemberRole> findStandingRoles(
-            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
+    List<ManagedMembership> findManaged(@Param("workspaceId") long workspaceId);
 
     /** What {@code ServingRequest} reads of a membership, as committed now. */
     record ServingFacts(

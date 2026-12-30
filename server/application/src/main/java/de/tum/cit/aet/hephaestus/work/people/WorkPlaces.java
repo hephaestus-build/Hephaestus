@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.work.people;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.people.PeopleService.Reader;
 import de.tum.cit.aet.hephaestus.work.people.ToolDTO.ActivityWordDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolDTO.PlaceKindDTO;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
@@ -73,6 +76,13 @@ public class WorkPlaces {
         }
     }
 
+    /** Somebody who may administer the workspace but is not a member of it sees no place and no work. */
+    public Seen seen(long workspaceId, Reader reader) {
+        return reader.member()
+                ? seen(workspaceId, reader.accountId())
+                : new Seen(workspaceId, reader.accountId(), Map.of(), Map.of(), List.of());
+    }
+
     public Seen seen(long workspaceId, long accountId) {
         var visible = sources.visible(workspaceId, accountId);
         var places = readers.stream()
@@ -112,16 +122,31 @@ public class WorkPlaces {
                 .distinct()
                 .sorted()
                 .flatMap(kind -> manifests.manifestFor(kind).stream())
-                .map(manifest -> new ToolDTO(
-                        manifest.kind(),
-                        manifest.kind().displayName(),
+                .map(manifest -> tool(
+                        manifest,
                         connected.contains(manifest.kind()),
-                        manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
-                        workKinds.getOrDefault(manifest.kind(), List.of()),
-                        manifest.activityWords().stream()
-                                .map(ActivityWordDTO::from)
-                                .toList()))
+                        workKinds.getOrDefault(manifest.kind(), List.of())))
                 .toList();
+    }
+
+    /** The words of every tool, the same for each workspace: an instance admin outside it learns nothing about it. */
+    public List<ToolDTO> vocabulary() {
+        return manifests.registeredKinds().stream()
+                .sorted()
+                .flatMap(kind -> manifests.manifestFor(kind).stream())
+                .map(manifest -> tool(manifest, null, List.of()))
+                .toList();
+    }
+
+    private static ToolDTO tool(
+            IntegrationManifest manifest, @Nullable Boolean connected, List<WorkOptionDTO> workKinds) {
+        return new ToolDTO(
+                manifest.kind(),
+                manifest.kind().displayName(),
+                connected,
+                manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
+                workKinds,
+                manifest.activityWords().stream().map(ActivityWordDTO::from).toList());
     }
 
     /**
@@ -151,6 +176,18 @@ public class WorkPlaces {
     public WorkPlaceDTO one(long workspaceId, long accountId, String key) {
         return WorkPlaceDTO.from(
                 PeopleService.requirePlace(seen(workspaceId, accountId).all(), key));
+    }
+
+    /** An empty list for a tool that nobody knows would say that it has nothing. */
+    public void requireTools(@Nullable List<String> tools) {
+        var known =
+                manifests.registeredKinds().stream().map(IntegrationKind::name).toList();
+        if (tools != null && !tools.stream().allMatch(tool -> names(known, tool)))
+            throw new InvalidInputException("Choose a tool from the list of tools.");
+    }
+
+    static boolean names(List<String> chosen, @Nullable String code) {
+        return chosen.stream().anyMatch(candidate -> candidate.equalsIgnoreCase(code));
     }
 
     private static boolean named(Place place, String words) {

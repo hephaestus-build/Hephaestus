@@ -1,20 +1,17 @@
 import { Users } from "lucide-react";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
-import { isAvailableReference } from "@/lib/item-reference";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import type { LabelInfo, TeamInfo, RepositoryInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SearchInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { refKey } from "@/integrations/items/ladder";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
-import { byLabel } from "./repository-labels";
 import { TeamTree, type TeamChangesPending } from "./TeamTree";
 
 export interface TeamSetupPageProps {
@@ -24,13 +21,6 @@ export interface TeamSetupPageProps {
 	onSearchChange: (search: string) => void;
 	pending?: TeamChangesPending;
 	onHideTeam: (teamId: number, hidden: boolean) => Promise<void>;
-	onToggleRepositoryVisibility: (
-		teamId: number,
-		repositoryId: number,
-		hidden: boolean,
-	) => Promise<void>;
-	onAddLabelToTeam?: (teamId: number, labelId: number) => Promise<void>;
-	onRemoveLabelFromTeam?: (teamId: number, labelId: number) => Promise<void>;
 }
 
 /**
@@ -84,7 +74,7 @@ function teamsMatchingSearch(
 	return result;
 }
 
-/** Workspace admins choose which teams and repositories count toward workspace activity. */
+/** Workspace admins choose which teams appear in workspace activity. */
 export function TeamSetupPage({
 	teams,
 	state,
@@ -92,9 +82,6 @@ export function TeamSetupPage({
 	onSearchChange,
 	pending,
 	onHideTeam,
-	onToggleRepositoryVisibility,
-	onAddLabelToTeam,
-	onRemoveLabelFromTeam,
 }: TeamSetupPageProps) {
 	const allTeamsById = new Map(teams.map((t) => [t.id, t]));
 
@@ -121,38 +108,10 @@ export function TeamSetupPage({
 	const displaySet = teamsMatchingSearch(search, teams, rootsAll, childrenMap);
 	const roots = rootsAll.filter((team) => displaySet.has(team.id));
 
-	const repoLabelCatalog = new Map<string, Map<number, LabelInfo>>();
-	for (const t of teams) {
-		if (!isAvailableReference(t.reference)) {
-			continue;
-		}
-		for (const repo of t.repositories) {
-			if (!isAvailableReference(repo.reference)) {
-				continue;
-			}
-			const key = refKey(repo.reference);
-			const byId = repoLabelCatalog.get(key) ?? new Map<number, LabelInfo>();
-			for (const lbl of repo.labels ?? []) {
-				byId.set(lbl.id, lbl);
-			}
-			repoLabelCatalog.set(key, byId);
-		}
-	}
-
-	const getCatalogLabels = (repo: RepositoryInfo): LabelInfo[] => {
-		const byId = isAvailableReference(repo.reference)
-			? repoLabelCatalog.get(refKey(repo.reference))
-			: undefined;
-		if (!byId) {
-			return [];
-		}
-		return [...byId.values()].sort(byLabel);
-	};
-
 	const header = (
 		<PageHeader
 			title={PAGE_LABELS["team-setup"]}
-			description="Choose which teams, groups, repositories and projects count in workspace activity. Use labels to limit which issues and code changes count."
+			description="Choose which teams and groups appear in workspace activity."
 		/>
 	);
 
@@ -220,10 +179,6 @@ export function TeamSetupPage({
 								displaySet={displaySet}
 								pending={pending}
 								onToggleVisibility={async (teamId, hidden) => onHideTeam(teamId, hidden)}
-								onToggleRepositoryVisibility={onToggleRepositoryVisibility}
-								onAddLabel={onAddLabelToTeam}
-								onRemoveLabel={onRemoveLabelFromTeam}
-								getCatalogLabels={getCatalogLabels}
 							/>
 						))}
 					</div>

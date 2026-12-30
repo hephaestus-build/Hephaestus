@@ -10,6 +10,6 @@ public class GitHubAlertsConfig {
     @Bean
     public static Tool githubAlertText() {
         var kind = IntegrationKind.GITHUB;
-        return Tool.syncing(kind, "/scm", "token", "", "https://github.com/settings/installations");
+        return Tool.syncing(kind, "token", "", "https://github.com/settings/installations");
     }
 }

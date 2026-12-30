@@ -48,7 +48,7 @@ public final class ConversationLedgerEvents {
 
     /**
      * Data of the workspace that a Hephaestus turn may have staged changed: a person was erased, chose not to have AI read
-     * their work, or a repository was hidden or no longer monitored. The server revokes the conversation sandboxes
+     * their work, or a repository is no longer monitored. The server revokes the conversation sandboxes
      * of the workspace, so no running turn reads a copy that is no longer allowed.
      *
      * @param accountIds the accounts whose conversations read what changed, or {@code null} for every account of the

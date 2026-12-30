@@ -5,17 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberRole;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import java.time.Clock;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.PropertyReferenceException;
@@ -166,12 +161,10 @@ public class MembershipService {
         return memberships.findDirectoryAccountIds(workspaceId);
     }
 
-    /** The roles of those of the accounts that are members now, by account ID. */
+    /** Everybody whom the workspace stores, also who left and who only was hidden. For admins. */
     @Transactional(readOnly = true)
-    public Map<Long, WorkspaceRole> standingRoles(long workspaceId, Collection<Long> accountIds) {
-        if (accountIds.isEmpty()) return Map.of();
-        return memberships.findStandingRoles(workspaceId, accountIds).stream()
-                .collect(Collectors.toMap(MemberRole::accountId, MemberRole::role));
+    public List<ManagedMembership> managed(long workspaceId) {
+        return memberships.findManaged(workspaceId);
     }
 
     @Transactional(readOnly = true)

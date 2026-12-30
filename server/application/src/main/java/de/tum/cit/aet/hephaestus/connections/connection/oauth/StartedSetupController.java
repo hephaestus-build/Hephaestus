@@ -54,6 +54,10 @@ class StartedSetupController {
             summary = "List the connections that an admin started and nobody finished",
             description = "Has at most one entry for each integration, the newest.")
     @ApiResponse(responseCode = "200", description = "The started setups")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public List<StartedSetupDTO> list(WorkspaceContext workspace) {
         return setups.open(workspace.id(), CurrentAccount.requireId());
     }

@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -50,12 +49,10 @@ class ScmContextLoaderTest extends BaseUnitTest {
     private final ScmConversationWorkQuery work = mock(ScmConversationWorkQuery.class);
     private final ConversationContextQueryRepository authored = mock(ConversationContextQueryRepository.class);
     private final ScmRepositoryCheckouts checkouts = mock(ScmRepositoryCheckouts.class);
-    private final WorkspaceTeamRepositorySettingsRepository settings =
-            mock(WorkspaceTeamRepositorySettingsRepository.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final ScmContextLoader loader = new ScmContextLoader(
-            checkouts, preparer, settings, pullRequests, work, authored, access, ScmLabelFixtures.manifests());
+            checkouts, preparer, pullRequests, work, authored, access, ScmLabelFixtures.manifests());
 
     private Repository repository(long id, String name, String defaultBranch) {
         var repository = new Repository();
@@ -80,7 +77,6 @@ class ScmContextLoaderTest extends BaseUnitTest {
                         serverUrl))
                 .toList();
         when(preparer.permittedRepositories(WS)).thenReturn(projects);
-        when(settings.findHiddenRepositoryIdsByWorkspace(WS)).thenReturn(Set.of());
         when(checkouts.enabled()).thenReturn(true);
         confirmed(repositories);
     }

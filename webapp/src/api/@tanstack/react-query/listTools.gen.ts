@@ -12,6 +12,8 @@ export const listToolsQueryKey = (options: Options<ListToolsData>) =>
 
 /**
  * List the tools that you can see, with each tool's words for places, roles and activities
+ *
+ * An instance admin who is not a member of the workspace gets every tool that Hephaestus knows, and not which of them the workspace uses.
  */
 export const listToolsOptions = (options: Options<ListToolsData>) =>
 	queryOptions<

@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -11,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -55,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -70,7 +76,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,6 +86,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
@@ -156,6 +168,19 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     @Autowired
     private ReviewPermission permission;
+
+    /** Whether the admin can open the work in its tool. The tests of each tool prove the answer itself. */
+    @Autowired
+    private OpenWork openWork;
+
+    @BeforeEach
+    void openEveryWork() {
+        doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
+    }
+
+    private OpenWork opens() {
+        return AopTestUtils.getUltimateTargetObject(openWork);
+    }
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
 
@@ -472,6 +497,23 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 .getResponseBody());
     }
 
+    /** A call without a request still acts as the signed-in admin. */
+    private static <T> T asAdmin(Tried tried, Supplier<T> call) {
+        var token = Jwt.withTokenValue("test")
+                .header("alg", "ES256")
+                .subject(Long.toString(tried.admin()))
+                .jti(UUID.randomUUID().toString())
+                .build();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new JwtAuthenticationToken(token));
+        SecurityContextHolder.setContext(context);
+        try {
+            return call.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private void assertDetailWithheld(Tried tried, TrialDTO before, PracticeTrialService trials) {
         var current = read(tried, before.id());
         assertThat(current.outcomeRemoved()).isFalse();
@@ -483,8 +525,45 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(outcome.citations()).isEmpty();
         assertThat(outcome.problems()).isEmpty();
         assertThat(outcome.notRead()).isNull();
-        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail())
+        assertThat(asAdmin(
+                        tried,
+                        () -> trials.forClient(tried.workspace(), before, tried.admin())
+                                .mayReadDetail()))
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(Kind kind, @Autowired PracticeTrialService trials)
+            throws Exception {
+        var tried = tried(kind);
+        var trial = start(tried);
+        assertTried(trial);
+        var saved = save(tried);
+        var before = read(tried, trial);
+        assertThat(Objects.requireNonNull(before.outcome()).summary()).isNotEmpty();
+        // Slack and Outline do not confirm the reader here, so only the repository has a title and a link to hide.
+        if (kind == Kind.REPOSITORY) assertThat(saved.reference()).isNotEqualTo(ProviderReference.UNAVAILABLE);
+
+        doReturn(false)
+                .when(opens())
+                .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
+
+        assertDetailWithheld(tried, before, trials);
+        // The case stays for tests, without the words and the address of the work.
+        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+                        .content())
+                .containsExactly(saved.withoutWork());
+        for (var path : List.of("", "/cases"))
+            client.post()
+                    .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
+                    .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .bodyValue(path.isEmpty() ? target(tried) : Map.of("trial", target(tried)))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
     }
 
     @Test
@@ -531,8 +610,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                 "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
         var step = ReviewStepFixtures.store(
                 ws, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"%s\"}".formatted(WORDS));
-        assertThat(Objects.requireNonNull(
-                                steps.one(ws, trial, step, tried.admin()).answer())
+        assertThat(Objects.requireNonNull(asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin()))
+                                .answer())
                         .asString())
                 .isEqualTo(WORDS);
         var team = Objects.requireNonNull(jdbc.queryForObject(
@@ -567,7 +646,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
                     .isOne();
             assertDetailWithheld(tried, before, trials);
-            var hidden = steps.one(ws, trial, step, tried.admin());
+            var hidden = asAdmin(tried, () -> steps.one(ws, trial, step, tried.admin()));
             assertThat(hidden.call().contentState()).isEqualTo(ContentState.HIDDEN);
             assertThat(hidden.answer()).isNull();
             assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))

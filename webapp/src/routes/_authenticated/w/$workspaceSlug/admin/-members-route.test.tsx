@@ -147,7 +147,6 @@ const REVIEWERS = {
 	membershipCount: 1,
 	repoPermissionCount: 0,
 	repositories: [],
-	labels: [],
 	members: [],
 };
 

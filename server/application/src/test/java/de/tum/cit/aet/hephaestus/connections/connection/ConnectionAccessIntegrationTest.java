@@ -110,12 +110,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "?connectionId=1",
                     "{\"repositorySelection\": \"ALL\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/teams/{id}/visibility", "{\"hidden\": true}"),
-            write(
-                    HttpMethod.PATCH,
-                    WORKSPACE + "/teams/{teamId}/repositories/{repositoryId}/visibility",
-                    "{\"hidden\": true}"),
-            write(HttpMethod.PUT, WORKSPACE + "/teams/{teamId}/labels/{labelId}", null),
-            write(HttpMethod.DELETE, WORKSPACE + "/teams/{teamId}/labels/{labelId}", null),
             read(WORKSPACE + "/outline/collections"),
             read(WORKSPACE + "/outline/collections/candidates"),
             write(HttpMethod.POST, WORKSPACE + "/outline/collections", "{\"collectionId\": \"collection\"}"),
@@ -125,6 +119,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/slack/channels"),
             read(WORKSPACE + "/slack/channels/candidates"),
             read(WORKSPACE + "/slack/channels/opt-outs"),
+            read(WORKSPACE + "/slack/channels/readers-notice"),
+            write(
+                    HttpMethod.POST,
+                    WORKSPACE + "/slack/channels/readers-notice",
+                    "{\"slackChannelIds\": [\"C012345678\"]}"),
             write(HttpMethod.POST, WORKSPACE + "/slack/channels", "{\"slackChannelId\": \"C012345678\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/channels/{slackChannelId}", "{\"consentState\": \"PAUSED\"}"),
             read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"));
