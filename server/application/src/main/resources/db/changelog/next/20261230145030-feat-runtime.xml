@@ -1160,10 +1160,47 @@ ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app
     USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.case_expectation TO hephaestus_app;
+-- An expected answer about a person makes the case one of that person's cases: erasure removes it.
+CREATE OR REPLACE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
+RETURNS TABLE(workspace_id bigint, id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    WHERE c.account_id=person_account OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
+            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        JOIN jsonb_to_recordset(people)
+            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+        WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+               JOIN jsonb_array_elements(roles) i ON r.value=i.value)
+    OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
+               WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
+    OR EXISTS (SELECT 1 FROM public.case_expectation e
+               WHERE e.workspace_id=c.workspace_id AND e.case_id=c.id AND e.about_account_id=person_account)
+    ORDER BY c.workspace_id,c.id
+$$;
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
+RETURNS TABLE(workspace_id bigint, id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    WHERE c.account_id=person_account OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
+            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        JOIN jsonb_to_recordset(people)
+            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+        WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+               JOIN jsonb_array_elements(roles) i ON r.value=i.value)
+    OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
+               WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
+    ORDER BY c.workspace_id,c.id
+$$;
 DROP TABLE public.case_expectation;
 ALTER TABLE public.calibration_capture DROP CONSTRAINT uk_calibration_capture_workspace;
             ]]></sql>
