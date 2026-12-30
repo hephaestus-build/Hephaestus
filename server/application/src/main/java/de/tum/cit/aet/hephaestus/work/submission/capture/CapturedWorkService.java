@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.BoardCaptures;
 import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +67,7 @@ class CapturedWorkService implements BoardCaptures {
     private final Removals removals;
     private final OwnerScope owners;
     private final ItemIndexService itemIndex;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(readOnly = true)
@@ -193,6 +197,8 @@ class CapturedWorkService implements BoardCaptures {
             if (!works.stream().allMatch(work -> locked.contains(work.workspaceId())))
                 throw new CaptureRefusedException(BUSY);
             for (var work : works) {
+                var dependency = SourceDependencies.boardSender(work.workspaceId(), work.workId(), accountId);
+                events.publishEvent(new SourceErased(work.workspaceId(), dependency));
                 int deleted = captures.deleteVersions(work.workspaceId(), accountId, work.workId());
                 log.info(
                         "captured.deletion: its sender deleted a board: workspaceId={}, workId={}, versions={}",

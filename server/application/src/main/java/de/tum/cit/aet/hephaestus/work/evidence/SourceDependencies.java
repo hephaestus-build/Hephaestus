@@ -17,6 +17,14 @@ public final class SourceDependencies {
         return key("connection", workspaceId, connectionId).add(tool).hex();
     }
 
+    /** A sender deletes all their versions of one board. Other senders keep theirs. */
+    public static String boardSender(long workspaceId, long workId, long accountId) {
+        if (accountId <= 0) throw new IllegalArgumentException("Invalid board sender");
+        return key("board-sender", workspaceId, workId)
+                .add(Long.toString(accountId))
+                .hex();
+    }
+
     private static CanonicalDigest key(String kind, long workspaceId, long id) {
         if (workspaceId <= 0 || id <= 0) throw new IllegalArgumentException("Invalid source identity");
         return new CanonicalDigest()

@@ -125,8 +125,11 @@ class FigmaReviewReaderTest {
         when(versions.ofVersions(1, List.of(id), CapturedVersionFacts.Lock.NONE))
                 .thenReturn(List.of(fact));
         when(contents.read(1, fact)).thenReturn(Optional.of(content)).thenReturn(Optional.empty());
+        assertThat(reader.read(new Access(1, 4, "run", "run", 1, "BOARD"), pinned))
+                .isEmpty();
         var result = reader.read(review, pinned).getFirst();
-        assertThat(result.scope()).isEqualTo("design.work.elements");
+        assertThat(result.scope()).isEqualTo("record");
+        assertThat(result.entries().getFirst().kind().value()).isEqualTo("design.work.elements");
         assertThat(result.status()).isEqualTo("partial");
         assertThat(result.omissions()).containsExactly("PART_OF_PAGE", "HIDDEN", "NOT_CAPTURED");
         var entry = result.entries().getFirst();

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.work.provider.figma.FigmaReviewReader;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
+import de.tum.cit.aet.hephaestus.work.submission.capture.BoardReviewGate;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
@@ -43,13 +45,11 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -117,28 +117,10 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(ALLOWED);
         when(manifest.kind()).thenReturn(IntegrationKind.FIGMA);
         when(manifest.submittedKinds()).thenReturn(Set.of(board.kind()));
-        when(manifest.reader(board.kind())).thenReturn(Optional.of(reader));
+        when(manifest.reader(board.kind()))
+                .thenReturn(Optional.of(new FigmaReviewReader(facts, contents, mock(BoardReviewGate.class))));
         when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false, null)));
-        var grant = new Proof(NOW.plusSeconds(30), List.of("version"), List.of(fact.accountId()));
-        when(reader.authorize(access, board, version.toString())).thenReturn(Optional.of(grant));
-        when(reader.read(any(), any())).thenAnswer(call -> {
-            ItemSnapshot pin = call.getArgument(1);
-            var capture = stored.capture(pin, ItemSource.recordRequest(CapturedWorkSource.ELEMENTS, null));
-            var text = capture.citableTexts().getFirst();
-            byte[] bytes = Objects.requireNonNull(capture.files().get(text.stagedPath()));
-            var entry = new Entry(
-                    "selection",
-                    pin.version().value(),
-                    text.path(),
-                    new String(bytes, StandardCharsets.UTF_8),
-                    null,
-                    null,
-                    null,
-                    List.of(),
-                    CapturedWorkSource.ELEMENTS,
-                    null);
-            return List.of(new Section("record", "complete", List.of(entry), List.of()));
-        });
+        when(contents.expiry(1, fact)).thenReturn(Optional.of(NOW.plusSeconds(30)));
         var operations = service(new CapturedBoardDescriptor(), stored, stored, List.of(manifest));
         assertThat(operations.capture(REVIEW, "9", version.toString())).isEmpty();
         assertThat(operations.capture(access, "9", null)).isEmpty();
@@ -151,8 +133,16 @@ class AdmittedSourceOperationsTest {
         assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond\n");
         assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
                 .isTrue();
-        when(reader.authorize(access, board, version.toString()))
-                .thenReturn(Optional.of(new Proof(NOW.plusSeconds(30), List.of("version"), List.of(8L))));
+        var run = new Access(1, 7, "run", "run-id", 1, "BOARD");
+        assertThat(snapshot.dependencies())
+                .contains(SourceDependencies.boardSender(1, 101, 7))
+                .doesNotContain(SourceDependencies.boardSender(1, 101, 8), SourceDependencies.boardSender(2, 101, 7));
+        assertThat(operations.permits(run, "9", snapshot.revision(), snapshot.dependencies()))
+                .isTrue();
+        assertThat(operations.capture(run, "9", version.toString())).isEmpty();
+        when(facts.ofVersions(1, List.of(version), CapturedVersionFacts.Lock.NONE))
+                .thenReturn(
+                        List.of(new CapturedVersionFacts.Fact(101, board.kind().value(), 8, version, 1, true)));
         assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
                 .isFalse();
         assertThat(operations.capture(access, "9", version.toString())).isEmpty();

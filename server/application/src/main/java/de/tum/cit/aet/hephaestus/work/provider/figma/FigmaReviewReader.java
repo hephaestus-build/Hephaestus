@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.provider.figma;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
@@ -16,8 +18,6 @@ import de.tum.cit.aet.hephaestus.work.submission.capture.BoardReviewGate;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
-import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -40,24 +40,24 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
         return admitted(access, item, revision)
                 .flatMap(version -> contents.expiry(access.workspaceId(), version)
                         .map(expiry -> {
-                            var grant = String.join(
-                                    "/",
-                                    "figma",
-                                    Long.toString(access.workspaceId()),
-                                    Long.toString(item.itemId()),
-                                    Long.toString(version.workId()),
-                                    revision,
-                                    Long.toString(version.accountId()),
-                                    access.ownerId(),
-                                    Long.toString(access.generation()));
-                            var dependency = SubmittedDocuments.sha256(grant.getBytes(StandardCharsets.UTF_8));
-                            return new Proof(expiry, List.of(dependency), List.of(version.accountId()));
+                            var sender = SourceDependencies.boardSender(
+                                    access.workspaceId(), version.workId(), version.accountId());
+                            // A review pins the submission and its run rechecks the same grant.
+                            var grant = new CanonicalDigest()
+                                    .add(sender)
+                                    .add(Long.toString(item.itemId()))
+                                    .add(revision)
+                                    .add(Long.toString(access.generation()))
+                                    .hex();
+                            return new Proof(expiry, List.of(sender, grant), List.of(version.accountId()));
                         }));
     }
 
     @Override
     public List<Section> read(Access access, ItemSnapshot pinned) {
-        if (pinned.integration() != null || pinned.version().baseVersion() != null) return List.of();
+        if (!access.ownerKind().equals("review")
+                || pinned.integration() != null
+                || pinned.version().baseVersion() != null) return List.of();
         String revision = pinned.version().value();
         return admitted(access, pinned.item(), revision)
                 .flatMap(version -> contents.read(access.workspaceId(), version))
@@ -68,7 +68,7 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
 
     private Optional<CapturedVersionFacts.Fact> admitted(Access access, ItemRef item, String revision) {
         Long board = item.sourceId();
-        if (!access.ownerKind().equals("review")
+        if ((!access.ownerKind().equals("review") && !access.ownerKind().equals("run"))
                 || !access.audience().equals("BOARD")
                 || access.accountId() <= 0
                 || item.workspaceId() != access.workspaceId()
@@ -118,6 +118,6 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
         if (content.extent() == CapturedExtent.PART_OF_PAGE)
             omissions.add(content.extent().name());
         for (var limitation : content.limitations()) omissions.add(limitation.code());
-        return new Section(kind.value(), omissions.isEmpty() ? "complete" : "partial", List.of(entry), omissions);
+        return new Section("record", omissions.isEmpty() ? "complete" : "partial", List.of(entry), omissions);
     }
 }
