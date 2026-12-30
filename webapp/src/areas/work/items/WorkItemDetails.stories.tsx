@@ -18,7 +18,7 @@ import { boardWork } from "@/integrations/figma/components/work-example";
 import { adapter as github } from "@/integrations/github/artwork";
 import { FilesChanged } from "@/integrations/github/components/WorkContent.stories";
 import { adapter as gitlab } from "@/integrations/gitlab/artwork";
-import { MergeRequest } from "@/integrations/gitlab/components/WorkContent.stories";
+import { mergeRequestDetail as detail } from "@/integrations/gitlab/components/work-examples";
 import { merge } from "@/integrations/items/token-examples";
 import { adapter as outline } from "@/integrations/outline/artwork";
 import { documentWork } from "@/integrations/outline/components/work-example";
@@ -34,7 +34,6 @@ import { minutesBefore } from "@/stories/story-clock";
 import { storyWorld, selectItem } from "@/stories/world/world-api";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
-const { detail } = MergeRequest.composed.args;
 const asOf = minutesBefore(1);
 const events = [
 	{
