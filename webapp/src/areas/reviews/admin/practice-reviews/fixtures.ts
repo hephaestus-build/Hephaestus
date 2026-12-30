@@ -81,9 +81,8 @@ import {
 } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
-import type { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import type { KnownReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
-import { FEEDBACK_LOCATION_DEFS } from "@/integrations/items/feedback-location-defs";
 import { toDayParam } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
@@ -1721,20 +1720,19 @@ export function reasonCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
 	}));
 }
 
-const LOCATION_ORDER: ReviewFeedback["location"][] = [
-	"GITHUB",
-	"GITLAB",
-	"OTHER_WORK",
-	"CONVERSATION",
-	"PRACTICE_PAGES",
-];
+// Playwright loads these API answers without the browser's provider registry.
+const locationLabels = {
+	GITHUB: `On ${reviewItem.reference.origin.name}`,
+	GITLAB: `On ${gitlabMergeRequest.reference.origin.name}`,
+	OTHER_WORK: FEEDBACK_DESTINATION_DEFS.ON_WORK.label,
+	CONVERSATION: FEEDBACK_DESTINATION_DEFS.CONVERSATION.label,
+	PRACTICE_PAGES: FEEDBACK_DESTINATION_DEFS.PRACTICE_PAGE.label,
+} satisfies Record<ReviewFeedback["location"], string>;
 
 export function locationCounts(rows: readonly ReviewFeedback[]): ReasonCount[] {
-	return LOCATION_ORDER.flatMap((location) => {
-		const count = rows.filter((row) => row.location === location).length;
-		return count === 0
-			? []
-			: [{ reason: location, description: FEEDBACK_LOCATION_DEFS[location].label, count }];
+	return Object.entries(locationLabels).flatMap(([reason, description]) => {
+		const count = rows.filter((row) => row.location === reason).length;
+		return count === 0 ? [] : [{ reason, description, count }];
 	});
 }
 
@@ -3072,9 +3070,9 @@ export const practiceReviewOverview: ShownReviewOverview = {
 };
 
 export const deliveredByLocationCounts: ReasonCount[] = [
-	{ reason: "GITHUB", description: FEEDBACK_LOCATION_DEFS.GITHUB.label, count: 8 },
-	{ reason: "CONVERSATION", description: FEEDBACK_LOCATION_DEFS.CONVERSATION.label, count: 2 },
-	{ reason: "PRACTICE_PAGES", description: FEEDBACK_LOCATION_DEFS.PRACTICE_PAGES.label, count: 4 },
+	{ reason: "GITHUB", description: locationLabels.GITHUB, count: 8 },
+	{ reason: "CONVERSATION", description: locationLabels.CONVERSATION, count: 2 },
+	{ reason: "PRACTICE_PAGES", description: locationLabels.PRACTICE_PAGES, count: 4 },
 ];
 
 export const deliveredCounts: DeliveredCounts = {
