@@ -148,8 +148,17 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
 
-    private static final Set<String> WORK_ROUTES =
-            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
+    private static final String BOARD_PAGE = W + "/work/figma/boards/{itemId}";
+    /** The routes that show the sender what the board itself holds. */
+    private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
+
+    private static final Set<String> WORK_ROUTES = Set.of(
+            W + "/work/activity",
+            W + "/work/items",
+            W + "/work/items/{itemId}",
+            W + "/work/counts",
+            W + "/work/figma/boards",
+            BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
@@ -296,6 +305,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
+            Map.entry(
+                    W + "/work/figma/insights",
+                    "FigJamInsightsDTO: how many boards the member submitted on which days."),
             Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
             Map.entry(W + "/work/outline/collections", "Names of Outline collections that the member may read."),
             Map.entry(W + "/work/outline/insights", "Counts of Outline documents."),
@@ -667,7 +679,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     assertThat(content).contains(SELECTION);
                 }
                 if (content.contains(SELECTION)) {
-                    if (probe.reader() == Reader.MEMBER && route.path().equals(W + "/work/items/{itemId}")) {
+                    if (probe.reader() == Reader.MEMBER && CONTENT_ROUTES.contains(route.path())) {
                         selectionSeen.add(route.path());
                     } else if (probe.reader() != Reader.MEMBER || !(ownCopy || BOARD_ROUTES.contains(route.path()))) {
                         leaks.add(probe.label() + " " + route.path() + " (selection contents)");
@@ -754,7 +766,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     .as("only the former member's own export holds the version they sent")
                     .contains(OWN_EXPORT)
                     .isSubsetOf(OWN_COPIES);
-            softly.assertThat(selectionSeen).containsExactly(W + "/work/items/{itemId}");
+            softly.assertThat(selectionSeen).containsExactlyInAnyOrderElementsOf(CONTENT_ROUTES);
             softly.assertThat(submissionSeen).containsExactlyInAnyOrderElementsOf(WORK_ROUTES);
             softly.assertThat(boardSeen)
                     .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))

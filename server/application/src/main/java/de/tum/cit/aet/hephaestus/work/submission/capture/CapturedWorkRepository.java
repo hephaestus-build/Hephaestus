@@ -58,6 +58,14 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             """)
     List<Submission> activity(long workspaceId, long accountId, String kind, Window window);
 
+    record Stored(
+            long itemId, UUID version, @Nullable String title, String extent, Instant capturedAt, Instant expiresAt) {}
+
+    @NativeQuery("SELECT i.id, v.id, v.title, v.extent, v.captured_at, v.expires_at " + LIVE_SUBMISSIONS + """
+            ORDER BY v.captured_at DESC, v.sequence_number DESC
+            """)
+    List<Stored> submissions(long workspaceId, long accountId, String kind);
+
     record Sent(UUID version, Instant capturedAt) {}
 
     @NativeQuery("SELECT v.id, v.captured_at " + LIVE_SUBMISSIONS + """

@@ -234,6 +234,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The workspace has no Slack thread.":
 		/\/work\/slack\/threads(?: query person|\/\{itemId\}(?:\/messages)? path itemId)$/u,
+	"The item of this suite is no submitted board.": /\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
