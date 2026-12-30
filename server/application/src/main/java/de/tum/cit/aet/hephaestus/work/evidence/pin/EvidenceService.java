@@ -135,7 +135,7 @@ class EvidenceService implements PinnedEvidence {
                 .add(work)
                 .addNullable(revision)
                 .hex();
-        try (var ignored = fence.capture()) {
+        try (var _ = fence.capture()) {
             var existing = index.find(workspace, key);
             if (existing.isPresent()) {
                 var metadata = permitted(access, authority, existing.orElseThrow());
@@ -263,7 +263,7 @@ class EvidenceService implements PinnedEvidence {
 
     private <T> T use(
             PinnedSources.Access access, String authority, String key, JsonNode pin, Function<PinnedRead, T> read) {
-        try (var ignored = fence.capture()) {
+        try (var _ = fence.capture()) {
             var work = open(access, authority, key, pin);
             T value = read.apply(work);
             var current = permitted(

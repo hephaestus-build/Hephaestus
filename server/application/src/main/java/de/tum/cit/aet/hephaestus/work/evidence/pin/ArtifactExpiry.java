@@ -38,7 +38,7 @@ class ArtifactExpiry {
             if (objects != null) workspaces.addAll(objects.captureWorkspaces());
             var batch = new ArrayList<ArtifactRecords.Address>();
             for (long workspace : workspaces) {
-                try (var ignored = fence.erase()) {
+                try (var _ = fence.erase()) {
                     batch.addAll(records.due(workspace, 20 - batch.size()));
                 }
                 if (batch.size() == 20) break;
