@@ -48,7 +48,10 @@ export const Directory = meta.story({
 		await expect(page.queryByRole("columnheader", { name: "Workspace role" })).toBeNull();
 		await expect(page.queryByRole("columnheader", { name: "Memberships" })).toBeNull();
 		await userEvent.click(ada.getByRole("link", { name: "Ada Lindqvist" }));
-		const drawer = within(await screen.findByRole("dialog", { name: "Ada Lindqvist" }));
+		// The first open also loads the drawer and its header.
+		const panel = await screen.findByRole("dialog", { name: "Ada Lindqvist" }, { timeout: 5000 });
+		await expectSettledVisible(panel);
+		const drawer = within(panel);
 		await expect(drawer.getByRole("link", { name: "Lab handbook" })).toBeVisible();
 		await userEvent.click(drawer.getByRole("button", { name: "Close" }));
 		await waitFor(async () => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

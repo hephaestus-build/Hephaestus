@@ -5,7 +5,7 @@ import {
 	workspaceMemberRows,
 	assignableWorkspaceRoles,
 } from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
+import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMemberAccess";
 import { personLevel } from "@/integrations/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
