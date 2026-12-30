@@ -1,17 +1,16 @@
 import type { ProviderReference } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
-import { activitySelection } from "@/areas/work/activity/activity-source";
+import type { WorkSearch } from "@/areas/work/activity/activity-search";
+import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import { ActivitySourcePicker } from "@/areas/work/activity/ActivitySourcePicker";
 import { useSearchState } from "@/lib/search-params";
 
 export function useActivitySource(
 	sites: readonly ProviderReference[] | undefined,
-	requested?: string,
-	paths?: readonly string[],
-	allowAll = false,
+	search: WorkSearch,
 ) {
 	const setSearch = useSearchState();
-	const selection = activitySelection(sites ?? [], requested, paths, allowAll);
+	const selection = pageActivitySelection(sites ?? [], search);
 	const provider = selection.selected?.provider;
 	const grammar = useActivityGrammar(provider);
 	function changeSource(source?: string) {

@@ -66,9 +66,7 @@ export function YourActivity() {
 	const view = search.list === "people" ? "timeline" : search.list;
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
 		workspace?.activitySources,
-		search.source,
-		undefined,
-		view === "timeline" && !detailStack.some(({ target }) => target.kind === "activity"),
+		search,
 	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));

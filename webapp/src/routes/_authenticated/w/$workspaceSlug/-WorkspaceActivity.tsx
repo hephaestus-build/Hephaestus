@@ -86,7 +86,6 @@ function workspaceList(search: WorkSearch) {
 		detailStack,
 		view,
 		peopleEnabled,
-		allowAll: !peopleEnabled && search.team === undefined,
 	} as const;
 }
 
@@ -98,12 +97,10 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const { detailStack, view, peopleEnabled, allowAll } = workspaceList(search);
+	const { detailStack, view, peopleEnabled } = workspaceList(search);
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
 		workspace?.activitySources,
-		search.source,
-		search.repo,
-		allowAll,
+		search,
 	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");

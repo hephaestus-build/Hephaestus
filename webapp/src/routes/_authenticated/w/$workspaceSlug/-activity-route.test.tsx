@@ -1584,7 +1584,9 @@ describe("Workspace activity", () => {
 			),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&source=18&repo=acme/api");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=people&source=18&repo=acme/api",
+		);
 		const picker = await screen.findByRole(
 			"combobox",
 			{ name: "Activity source" },
@@ -1610,12 +1612,14 @@ describe("Workspace activity", () => {
 			expect(readsOf("/activity/work").at(-1)?.searchParams.getAll("repo")).toStrictEqual([]),
 		);
 		expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
+		expect(router.state.location.search.source).toBeUndefined();
 		await user.click(screen.getByRole("tab", { name: "Trends" }));
 		await waitFor(() =>
 			expect(screen.getByRole("combobox", { name: "Activity source" }).textContent).toContain(
 				"GitHub",
 			),
 		);
+		expect(router.state.location.search.source).toBe("17");
 		expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
 			"source:17",
 		]);

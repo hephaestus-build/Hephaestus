@@ -1,6 +1,38 @@
 import type { ActivityFacets, ProviderReference, ProviderOrigin } from "@/api/types.gen";
 import { isAvailableReference } from "@/lib/item-reference";
 
+import {
+	parseActivityStack,
+	SELF_ACTIVITY_LEVEL_KINDS,
+	WORKSPACE_ACTIVITY_LEVEL_KINDS,
+	type WorkSearch,
+} from "./activity-search";
+
+/** Only an unfiltered timeline can combine connections. A person or category uses one account. */
+export function pageActivitySelection(
+	sites: readonly ProviderReference[],
+	search: WorkSearch,
+	otherSites: readonly ProviderReference[] = [],
+) {
+	const own = search.view === "yours";
+	const details = parseActivityStack(
+		search.detail,
+		own ? SELF_ACTIVITY_LEVEL_KINDS : WORKSPACE_ACTIVITY_LEVEL_KINDS,
+	);
+	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
+	const allowAll =
+		timeline &&
+		(own || search.team === undefined) &&
+		!details.some(({ target }) => target.kind === "person" || target.kind === "activity");
+	return activitySelection(
+		sites,
+		search.source,
+		own ? undefined : search.repo,
+		allowAll,
+		otherSites,
+	);
+}
+
 export function activitySources(sites: readonly ProviderReference[]) {
 	const sources = new Map<string, ProviderOrigin>();
 	for (const site of sites) {
