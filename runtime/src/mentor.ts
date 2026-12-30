@@ -1,7 +1,7 @@
 import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
-import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import type { Instruction, Message } from "./contract/mentor.ts";
+import { Erasable, forget } from "./erasable.ts";
 import { append, interrupt, transferPage, type Incoming, type Receipt } from "./mentor/absorb.ts";
 import { Journal, rejected, type Turn } from "./mentor/journal.ts";
 import { Access, capabilities, instructions } from "./mentor/tools.ts";
@@ -108,6 +108,28 @@ function systemControl(headers: Headers, op: string) {
 function isWorkEvent(op: string, headers: Headers) {
 	return op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:work:") === true;
 }
+const address = async (workspace: string, account: string) =>
+	sha(JSON.stringify([workspace, account]));
+
+async function absorb(env: Env, workspace: string, key: string, source: string, account: string) {
+	if (!validClaim(key, account, source)) {
+		return refused("denied");
+	}
+	const mentor = env.MENTOR.getByName(await address(workspace, account));
+	const answer = await mentor.absorb(workspace, source, account);
+	if ("value" in answer && answer.value.state === "finished") {
+		const merged = await address(workspace, source);
+		await forget(() => env.MENTOR.getByName(merged));
+	}
+	return answer;
+}
+async function controlled(env: Env, name: string, body: z.infer<typeof control>, system: boolean) {
+	const answer = await env.MENTOR.getByName(name).control(body.op, body.cursor, system);
+	if (body.op === "erase" && answer.ok) {
+		await forget(() => env.MENTOR.getByName(name));
+	}
+	return answer;
+}
 export async function receiveMentor(
 	env: Env,
 	headers: Headers,
@@ -141,7 +163,8 @@ export async function receiveMentor(
 	) {
 		return Response.json(refused("denied"));
 	}
-	const mentor = env.MENTOR.getByName(await sha(JSON.stringify([workspace, account])));
+	const name = await address(workspace, account);
+	const mentor = env.MENTOR.getByName(name);
 	try {
 		if ("event" in body) {
 			if (!matches(key, body, account)) {
@@ -156,21 +179,20 @@ export async function receiveMentor(
 			return Response.json(await mentor.frame(body.conversation, body.after));
 		}
 		if (body.op === "absorb") {
-			if (!system || !validClaim(key, account, body.source)) {
-				return Response.json(refused("denied"));
-			}
-			return Response.json(await mentor.absorb(workspace, body.source, account));
+			return Response.json(
+				system ? await absorb(env, workspace, key, body.source, account) : refused("denied"),
+			);
 		}
 		if (body.op === "import") {
 			return Response.json(system ? await mentor.restore(workspace, body) : refused("denied"));
 		}
-		return Response.json(await mentor.control(body.op, body.cursor, system));
+		return Response.json(await controlled(env, name, body, system));
 	} catch {
 		return new Response(null, { status: 503 });
 	}
 }
 
-export class Mentor extends DurableObject<Env> {
+export class Mentor extends Erasable<Env> {
 	private session?: Promise<Awaited<ReturnType<Mentor["open"]>>>;
 	private readonly active = new Set<number>();
 	private get journal() {
@@ -344,25 +366,7 @@ export class Mentor extends DurableObject<Env> {
 		kv.put("revoked", true);
 		await this.routes();
 		await storage.deleteAlarm();
-		this.purge();
-	}
-	private purge() {
-		const { storage } = this.ctx;
-		// A crash between clearing the journal and writing the tombstone would
-		// let an old request recreate an erased owner.
-		storage.transactionSync(() => {
-			const { kv } = storage;
-			for (;;) {
-				const keys = Array.from(kv.list({ limit: 32 }), ([key]) => key);
-				for (const key of keys) {
-					kv.delete(key);
-				}
-				if (keys.length < 32) {
-					break;
-				}
-			}
-			kv.put("revoked", true);
-		});
+		await this.clear("revoked");
 	}
 	private merging = false;
 	private get fenced() {
@@ -583,7 +587,7 @@ export class Mentor extends DurableObject<Env> {
 			this.journal.reset();
 			await this.reset();
 			if (op === "erase") {
-				this.purge();
+				await this.clear("revoked");
 			}
 			return success({ state: "canceled" });
 		}

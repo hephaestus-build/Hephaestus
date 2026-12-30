@@ -441,12 +441,14 @@ assert.equal(erased[2]?.text, "");
 await seed("10", at, "HELPFUL");
 assert.deepEqual(await absorb("10", "9"), running(0));
 assert.deepEqual(await absorb("10", "9"), running(1));
+workers.holds(["USER 7"]);
 await erase("9");
 await restart();
 await complete("10", "9");
 for (const person of ["9", "10"]) {
 	assert.deepEqual(await inspect(person), { ok: false, reason: "gone" });
 }
+await workers.forgets(["USER 7", "USER 8", "USER 10"]);
 
 const ts = "1700000000.000001";
 await seed("11", at, "HELPFUL", ts);

@@ -739,8 +739,10 @@ assert.ok(
 		"payment:",
 	),
 );
+workers.holds([question.event.message.text]);
 await post("control", "erase", { owner, generation: 1, op: "erase" }, "17", "system");
 assert.match(JSON.stringify(await inspect()), /gone/u);
+await workers.forgets([question.event.message.text]);
 assert.match(JSON.stringify(await event("q", question.event)), /gone/u);
 
 quiet = true;

@@ -279,12 +279,15 @@ assert.deepEqual(exported.value, {
 		{ position: 6, text: steer.text },
 	],
 });
+const said = [say.text, start.text, "account:7"];
+workers.holds(said);
 const refusedErase = await send("control", { owner, generation: 1, op: "erase" }, id, "account:8");
 assert.equal(refusedErase.ok, false);
 const erased = await send("control", { owner, generation: 1, op: "erase" }, id, "system");
 assert.ok(erased.ok);
 const again = await send("control", { owner, generation: 1, op: "erase" }, id, "system");
 assert.deepEqual(again, erased);
+await workers.forgets(said);
 const hidden = await inspect();
 assert.equal(hidden.ok, false);
 const reopen = await event("one", opening);

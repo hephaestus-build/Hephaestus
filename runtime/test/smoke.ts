@@ -660,6 +660,8 @@ async function control(
 	return req.json();
 }
 async function erasure() {
+	const personal = ["sample detail", "account:7"];
+	workers.holds(personal);
 	const absent = { ok: true, value: { state: "absent" } };
 	const denied = { ok: false, reason: "denied" };
 	for (const op of ["status", "stop", "revoke"]) {
@@ -672,6 +674,7 @@ async function erasure() {
 	assert.deepEqual(await control("erase"), absent);
 	assert.deepEqual(await control("erase"), absent);
 	assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
+	await workers.forgets(personal);
 	const late = randomUUID();
 	assert.deepEqual(await control("erase", late), absent);
 	const req = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
