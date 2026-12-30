@@ -103,7 +103,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         UUID waiting = waiting(local, since);
         var running =
                 data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(700), ReviewStatus.RUNNING);
-        data.activeJob(running, "RUNNING");
+        data.run(running.getWorkspaceId(), running.getReviewId(), now.minusSeconds(700), now.minusSeconds(690), null);
         finished(data.onOtherWork(local), 60);
         var foreign = data.inAnotherWorkspace(local);
         waiting(foreign, since.minusSeconds(300));
@@ -176,7 +176,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(timing.path("finished").path("medianSeconds").asDouble()).isEqualTo(60);
         assertThat(timing.path("finished").path("p90Seconds").asDouble()).isEqualTo(60);
         assertThat(timing.path("totalShares").isNull()).isTrue();
-        assertThat(timing.path("finishedShares").isNull()).isTrue();
+        assertThat(timing.path("finishedShares").path("runUnsplit").asDouble()).isOne();
         assertThat(timing.path("waitingLong").asLong()).isOne();
         assertThat(timing.path("finishedAfterMerge").asLong()).isZero();
         assertThat(timing.has("read")).isFalse();
@@ -781,7 +781,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID waiting(Scenario scenario, Instant since) {
         var review = data.result(scenario, ResultOutcome.MET, since, ReviewStatus.QUEUED);
-        availableAt(data.activeJob(review, "QUEUED"), since);
+        data.run(review.getWorkspaceId(), review.getReviewId(), since, null, null);
         return review.getReviewId();
     }
 
@@ -789,14 +789,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         Instant at = now.minusSeconds(60);
         Instant since = at.minusSeconds(elapsedSeconds);
         var review = data.result(scenario, ResultOutcome.MET, since, at);
-        data.job(review);
-    }
-
-    private void availableAt(UUID job, Instant at) {
-        jdbc.sql("UPDATE agent_run SET available_at=:at WHERE id=(SELECT run_id FROM review_job WHERE" + " id=:job)")
-                .param("at", Timestamp.from(at))
-                .param("job", job)
-                .update();
+        data.run(review.getWorkspaceId(), review.getReviewId(), since, since, at);
     }
 
     private static void assertWindow(JsonNode timing, int days) {
