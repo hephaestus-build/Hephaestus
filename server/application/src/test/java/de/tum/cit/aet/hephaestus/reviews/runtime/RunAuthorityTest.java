@@ -60,7 +60,7 @@ class RunAuthorityTest {
                 .itemVersion("revision")
                 .audience(ReviewAudience.PERSONAL)
                 .build();
-        var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
+        var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
         var target = new ReviewTarget(run, 5, 6, 10, null, null);
         var audience = mock(ReviewRunRepository.Audience.class);
         when(tx.writeOfWorkspace(eq(7L), any()))

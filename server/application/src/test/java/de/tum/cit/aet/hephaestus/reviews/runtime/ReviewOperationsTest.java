@@ -59,7 +59,7 @@ class ReviewOperationsTest {
             .status(ReviewStatus.RUNNING)
             .build();
     private final ReviewRun run =
-            new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
+            new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
 
     private JsonNode checks() {
         var checks = RuntimeProtocol.object();

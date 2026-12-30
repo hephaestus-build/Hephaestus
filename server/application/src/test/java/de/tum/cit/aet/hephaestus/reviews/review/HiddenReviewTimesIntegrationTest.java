@@ -383,13 +383,13 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private @Nullable Instant sealedAt(Result result) {
-        return jdbc.sql("SELECT sealed_at FROM review WHERE id = :id")
+    /** When the review recorded its first result. */
+    private Instant sealedAt(Result result) {
+        return jdbc.sql("SELECT min(recorded_at) FROM result WHERE review_id = :id")
                 .param("id", result.getReviewId())
                 .query(OffsetDateTime.class)
-                .optional()
-                .map(OffsetDateTime::toInstant)
-                .orElse(null);
+                .single()
+                .toInstant();
     }
 
     /** The developer's scenario on a new board of the workspace. */

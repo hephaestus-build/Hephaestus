@@ -149,10 +149,11 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
     @CsvSource({
         "review_job,capture",
         "problem,workspace_id",
-        "result,severity",
         "result,explanation",
-        "result,evidence",
-        "result,example",
+        "result,warrants",
+        "result,example_note",
+        "sighting,severity",
+        "evidence,quote",
         "result,coverage",
         "person_evidence_copy,payload",
         "review_attempt_input,content",
@@ -206,7 +207,7 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                 .anySatisfy(query -> assertThat(query).contains("jobOutcome("))
                 .anySatisfy(query -> assertThat(query).contains("aggregatedJob("))
                 .anySatisfy(query -> assertThat(query).contains("captureFailureText("))
-                .anySatisfy(query -> assertThat(query).contains("endReasons("))
+                .anySatisfy(query -> assertThat(query).contains("exampleNotes("))
                 .anySatisfy(query -> assertThat(query).contains("sourceKinds("))
                 .anySatisfy(query -> assertThat(query).contains("recordedStopReason("))
                 .anySatisfy(query -> assertThat(query).contains("arrayOfJobs("))

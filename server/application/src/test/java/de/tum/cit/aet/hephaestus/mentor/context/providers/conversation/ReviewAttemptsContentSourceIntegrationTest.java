@@ -340,20 +340,15 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .jobId(job)
                 .attemptedAt(Instant.now())
                 .build());
-        data.freeze(
-                workspace(),
-                reviewId,
-                about,
-                AboutRole.valueOf(practice.getCurrentVersion()
-                        .getDefinition()
-                        .path("about")
-                        .asString()));
+        var role = AboutRole.valueOf(
+                practice.getCurrentVersion().getDefinition().path("about").asString());
+        data.freeze(workspace(), reviewId, about, role);
         if (state == ReviewItemState.JUDGED) {
             var result = UUID.randomUUID();
             jdbc.sql("""
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,person_account_id,
-                    outcome,evidence,facts,recorded_at)
-                VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,revision,about_account_id,about_role,
+                    outcome,facts,recorded_at)
+                VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:revision,:developer,:role,'MET','{}'::jsonb,now())
                 """)
                     .param("id", result)
                     .param("ws", workspace())
@@ -361,8 +356,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .param("practice", practice.getId())
                     .param("version", practice.getCurrentVersion().getId())
                     .param("item", scenario.item().getId())
-                    .param("itemVersion", "retained-work-version")
+                    .param("revision", "retained-work-version")
                     .param("developer", about)
+                    .param("role", role.name())
                     .update();
             member.judge();
             items.saveAndFlush(member);

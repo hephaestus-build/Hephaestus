@@ -136,7 +136,7 @@ public class PracticeAssessments implements AssessmentPort {
     }
 
     private static boolean ownObservation(ResultHistoryEntry entry, long workspaceId, long accountId) {
-        return Objects.equals(entry.developerAccountId(), accountId)
+        return Objects.equals(entry.aboutAccountId(), accountId)
                 && entry.item().workspaceId() == workspaceId
                 && entry.origin() != ReviewOrigin.TRIAL;
     }
@@ -151,12 +151,11 @@ public class PracticeAssessments implements AssessmentPort {
                 entry.practiceVersion(),
                 entry.itemId(),
                 entry.itemKind(),
-                entry.itemVersion(),
+                entry.revision(),
                 entry.outcome(),
                 entry.summary(),
                 entry.recordedAt(),
-                entry.endedAt(),
-                entry.endReason(),
+                entry.lapsed(),
                 entry.capturedAt(),
                 switch (entry.storedWorkVersion()) {
                     case SAME -> StoredWorkVersion.SAME;

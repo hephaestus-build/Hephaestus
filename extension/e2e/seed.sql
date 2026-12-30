@@ -286,7 +286,8 @@ DECLARE
   version text;
   page_url text;
   note_base bigint;
-  citation jsonb := '{"sourceKind":"scm.pull-request.diff","sourcePath":"work/change/diff.patch","path":"README.md","side":"NEW","commit":null,"startLine":12,"endLine":12,"quote":"Synthetic line","verification":null}'::jsonb;
+  this_problem uuid;
+  cited_line text := 'Synthetic line';
   fixture_time timestamptz := '2026-09-27 08:00:00+00';
 BEGIN
   SELECT id INTO other FROM account WHERE id = 920002;
@@ -330,23 +331,32 @@ BEGIN
       VALUES (20, this_review, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, 'LISTED', this_job, fixture_time,
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
-      INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-        person_account_id, outcome, summary, explanation, evidence, recorded_at)
-      VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader,
+      INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+        about_account_id, about_role, outcome, summary, explanation, recorded_at)
+      VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
         f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
-        'Synthetic explanation for deterministic browser validation only.',
-        jsonb_build_object('citations', CASE WHEN f.ordinal IN (1, 2) THEN jsonb_build_array(citation)
-          ELSE '[]'::jsonb END, 'openQuestions', '[]'::jsonb), fixture_time)
+        'Synthetic explanation for deterministic browser validation only.', fixture_time)
       ON CONFLICT (id) DO NOTHING;
       -- A not met result has at least one problem; the check runs when the transaction commits.
       IF f.outcome = 'NOT_MET' THEN
-        INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, basis)
-        VALUES (format('8f1e2026-%s-4e00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid, 20,
-          this_result, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
-          'Synthetic explanation for deterministic browser validation only.', jsonb_build_array(citation),
-          '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
+        this_problem := format('8f1e2026-%s-4e00-8000-000000000001', lpad(target.number::text, 4, '0'))::uuid;
+        INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+        VALUES (this_problem, 20, target.item_id, 923100 + f.ordinal, reader, 'AUTHOR', 'synthetic-problem')
         ON CONFLICT (id) DO NOTHING;
+        INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
+        VALUES (this_result, this_problem, 20, true, 0, 'MAJOR', 'Synthetic browser-test problem; no model reviewed this work.',
+          'Synthetic explanation for deterministic browser validation only.',
+          '{"type":"duty","criterionQuote":"Synthetic extension fixture only.","event":0,"explanation":"Synthetic basis."}'::jsonb)
+        ON CONFLICT (result_id, problem_id) DO NOTHING;
       END IF;
+      -- The first two results quote one line. The first one quotes it again for its problem.
+      INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path, path,
+        side, from_pos, to_pos, quote, digest)
+      SELECT gen_random_uuid(), 20, this_result, CASE q WHEN 1 THEN this_problem END, q, 'CLAIM', target.item_id, version,
+        'scm.pull-request.diff', 'work/change/diff.patch', 'README.md', 'NEW', 12, 12, cited_line,
+        encode(sha256(convert_to(cited_line, 'UTF8')), 'hex')
+      FROM generate_series(0, 1) q WHERE f.ordinal = 1 OR (f.ordinal = 2 AND q = 0)
+      ON CONFLICT (result_id, ordinal) DO NOTHING;
       UPDATE review_item SET state = 'JUDGED'
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';

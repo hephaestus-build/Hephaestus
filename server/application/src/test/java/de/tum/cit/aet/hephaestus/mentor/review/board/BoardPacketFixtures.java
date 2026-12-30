@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.board;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
@@ -61,7 +62,7 @@ final class BoardPacketFixtures {
                 practiceId + 100,
                 7,
                 versionId.toString(),
-                null,
+                About.WORK,
                 outcome,
                 summary,
                 "Explanation of " + summary,
@@ -100,7 +101,7 @@ final class BoardPacketFixtures {
                 practiceId + 100,
                 7,
                 versionId.toString(),
-                null,
+                About.WORK,
                 ResultOutcome.NOT_MET,
                 summary,
                 explanation,
@@ -158,8 +159,8 @@ final class BoardPacketFixtures {
                 was.practiceId(),
                 was.practiceVersionId(),
                 was.itemId(),
-                was.itemVersion(),
-                was.developerId(),
+                was.revision(),
+                was.about(),
                 was.outcome(),
                 was.summary(),
                 was.explanation(),

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -43,6 +45,7 @@ class RuntimeStarts {
     private final PinnedEvidence evidence;
     private final RuntimeClient client;
     private final RunOutcomes outcomes;
+    private final KnownWork known;
     private final Clock clock;
     private final JsonMapper json;
 
@@ -199,14 +202,17 @@ class RuntimeStarts {
         require(published.version().equals(version), "stale");
         var body = object().put("review", review.getId().toString())
                 .put("run", run.getRunId().toString());
-        var cause = body.putObject("cause").put("at", review.getCreatedAt().toString());
-        var fallback = review.getId().toString();
-        switch (review.getOrigin()) {
-            case EVENT -> cause.put("source", "event").put("id", Objects.toString(review.getEventId(), fallback));
-            case SCHEDULE, BACKFILL ->
-                cause.put("source", "schedule").put("id", Objects.toString(review.getBatchId(), fallback));
-            case REQUEST, TRIAL ->
-                cause.put("source", "person").put("id", Objects.toString(review.getRequestedById(), fallback));
+        var cause = review.cause();
+        // The time of the cause is the one that orders the reviews: when the event occurred, or when somebody asked.
+        body.putObject("cause")
+                .put("source", cause.source().wire())
+                .put("id", cause.id())
+                .put("at", review.getOrderedAt().toString())
+                .put("root", cause.first());
+        if (review.getQuestion() != null) {
+            var question = body.putObject("question").put("words", review.getQuestion());
+            var sources = review.getQuestionSources();
+            question.set("sources", sources == null ? json.createArrayNode() : sources);
         }
         body.set("version", version);
         body.set("dependencies", run.getDependencies());
@@ -233,10 +239,12 @@ class RuntimeStarts {
             }
         } else body.put("mode", "official");
         var list = body.putArray("targets");
+        var wires = new HashMap<UUID, ObjectNode>();
         for (var target : held.targets()) {
             var assignment = held.assignment(target);
             var practice = assignment.practice();
             var wire = list.addObject().put("id", target.getId().toString());
+            wires.put(target.getId(), wire);
             var about = wire.putObject("about");
             if (target.getPerson() == null) about.put("kind", "work");
             else
@@ -253,8 +261,11 @@ class RuntimeStarts {
                     .put("text", practice.criteria())
                     .put("whatCountsHere", String.join("\n", practice.limits()))
                     .set("required", json.valueToTree(RunJudgment.required(practice)));
-            wire.putArray("problems");
+            // A test compares versions on one pin, so nothing from before may change its answer.
+            if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
         }
+        if (review.getKind() != ReviewKind.TRIAL)
+            known.tell(run, held.targets(), target -> Objects.requireNonNull(wires.get(target.getId())));
         return body;
     }
 }

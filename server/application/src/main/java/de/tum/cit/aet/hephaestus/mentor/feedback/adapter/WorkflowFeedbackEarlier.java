@@ -42,10 +42,10 @@ class WorkflowFeedbackEarlier {
 
     List<AfterReview.EarlierResult> of(Result current, String practice, PracticePageSupportReader.Selection window) {
         long workspace = current.getWorkspaceId();
-        long person = Objects.requireNonNull(current.getDeveloperId());
+        long person = Objects.requireNonNull(current.getAboutAccountId());
         var candidates = window.evidence().stream()
                 .filter(row -> row.getWorkspaceId() == workspace
-                        && Objects.equals(row.getDeveloperId(), person)
+                        && Objects.equals(row.getAboutAccountId(), person)
                         && row.getPracticeId() == current.getPracticeId()
                         && row.getItemId() != current.getItemId()
                         && row.isAdmissibleProof())

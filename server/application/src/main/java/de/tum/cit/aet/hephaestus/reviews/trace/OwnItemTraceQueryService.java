@@ -106,7 +106,7 @@ public class OwnItemTraceQueryService {
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {
         return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), account) && r.getItemId() == itemId)
+                .filter(r -> Objects.equals(r.getAboutAccountId(), account) && r.getItemId() == itemId)
                 .toList();
     }
 

@@ -134,18 +134,18 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHideSemanticProblemKeysWhenSourceUseIsRefused() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         String semanticKey = "private-authentication-credential";
-        jdbc.update(
-                "UPDATE problem SET key = ? WHERE workspace_id = ? AND result_id = ?",
-                semanticKey,
-                scenario.workspace().getId(),
-                result.getId());
         var problemId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM problem WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 scenario.workspace().getId(),
                 result.getId()));
+        historical(
+                "UPDATE problem SET key = ? WHERE workspace_id = ? AND id = ?",
+                ResultProofMapper.CHOSEN_KEY + semanticKey,
+                scenario.workspace().getId(),
+                problemId);
         var paths = Map.of(
                 "/practices/results/" + result.getId(), "$.problems[0].key",
                 "/practices/reviews/results/" + result.getId(), "$.problems[0].key",
@@ -176,16 +176,14 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadAMigratedRowInAHistoryAsItsFullRecordReadsIt() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var retained = json.createObjectNode();
-        retained.set("citations", Objects.requireNonNull(result.getEvidence()).path("citations"));
-        migrated(result, retained.toString());
+        migrated(result);
         var full = results.findById(Objects.requireNonNull(result.getId()))
                 .orElseThrow()
                 .facts();
 
         var history = results.forDevelopersSince(
                 scenario.workspace().getId(),
-                List.of(Objects.requireNonNull(result.getDeveloperId())),
+                List.of(Objects.requireNonNull(result.getAboutAccountId())),
                 Instant.EPOCH,
                 false);
 
@@ -199,9 +197,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadMigratedTextAndQuotesAsUnverifiedHistoryWithoutCustodyReceipts() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        var retained = json.createObjectNode();
-        retained.set("citations", Objects.requireNonNull(result.getEvidence()).path("citations"));
-        migrated(result, retained.toString());
+        migrated(result);
         get("/practices/reviews/results/" + result.getId())
                 .expectStatus()
                 .isOk()
@@ -290,17 +286,14 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(true);
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "{\"citations\":[]}",
-                "{\"openQuestions\":[]}",
-                "{\"citations\":null,\"openQuestions\":null}"
-            })
-    void shouldReadAnOlderEvidenceObjectWithoutInventingQuotations(String retained) {
+    @Test
+    void shouldReadAMigratedResultThatKeptNoQuoteWithoutInventingQuotations() {
         var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, retained);
+        migrated(result);
+        historical(
+                "DELETE FROM evidence WHERE workspace_id=? AND result_id=?",
+                scenario.workspace().getId(),
+                result.getId());
         get("/practices/reviews/results/" + result.getId())
                 .expectStatus()
                 .isOk()
@@ -326,7 +319,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
     void shouldRefuseMigratedHistoryAfterAnIdentityInAReadyCopyIsErased(String dependencies) {
         var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         var copiedPerson = data.member(scenario.workspace().getId());
         var providerId = identity(copiedPerson);
         var job = producingJob(result);
@@ -381,7 +374,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepMigratedHistoryClosedWhileAStoppedErasureStillHasToDeleteIt() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         long workspaceId = scenario.workspace().getId();
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         // What the erasure's review_item step leaves: no review item names whose words the result copied.
@@ -418,7 +411,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseMigratedHistoryWhileARealErasureStoppedBeforeItsResultStep() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         long workspaceId = scenario.workspace().getId();
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         assertThat(authorization.permitsHistory(workspaceId, result.getId(), purpose))
@@ -466,7 +459,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotServeMigratedHistoryThatAnErasureDeletedAfterItsRowsWereRead() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         long workspaceId = scenario.workspace().getId();
         jdbc.update(
                 "DELETE FROM review_item WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
@@ -503,7 +496,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPermitAnUnlinkedCopiedContributorUntilADisabledLinkNamesAnInactiveAccount() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         var job = producingJob(result);
         var subject = "unlinked-" + UUID.randomUUID();
         var payload = json.createObjectNode().put("dependencies", "COMPLETE");
@@ -561,7 +554,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountAMigratedStandingOfANoAiDeveloperWhileEveryProcessingReadStillRefusesIt() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         long workspaceId = scenario.workspace().getId();
         jdbc.update(
                 "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?",
@@ -596,19 +589,16 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldClassifyMigratedEvidenceBeforeEndedResultsAndMissingProof() {
+    void shouldClassifyMigratedEvidenceBeforeReplacedResultsAndMissingProof() {
         var at = Instant.now().minusSeconds(60);
         var legacy = data.result(scenario, ResultOutcome.NOT_MET, at);
         long ws = legacy.getWorkspaceId();
         historical(
-                "UPDATE result SET evidence_version=0,practice_version_id=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                "UPDATE result SET evidence_version=0,practice_version_id=NULL WHERE workspace_id=? AND id=?",
                 ws,
                 legacy.getId());
-        var ended = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(1));
-        historical(
-                "UPDATE result SET facts=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
-                ws,
-                ended.getId());
+        var replaced = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(1));
+        historical("UPDATE result SET facts=NULL WHERE workspace_id=? AND id=?", ws, replaced.getId());
         var missing = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(2));
         historical("UPDATE result SET facts=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
         for (var state : Currentness.values()) {
@@ -628,7 +618,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     null);
             List<UUID> expected = switch (state) {
                 case CURRENT -> List.of();
-                case STALE -> List.of(ended.getId());
+                case STALE -> List.of(replaced.getId());
                 case UNVERIFIABLE -> List.of(missing.getId(), legacy.getId());
             };
             assertThat(results.list(ws, filter, ResultSort.NEWEST, false, PageRequest.ofSize(3))
@@ -642,14 +632,9 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipUnpinnedMigratedResultsBeforePagingHistory(@Autowired ResultHistoryRepository history) {
         var pinned = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
-        // A practice holds one open result per item and person (uk_result_current): the newer result replaced it.
-        historical(
-                "UPDATE result SET ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
-                pinned.getWorkspaceId(),
-                pinned.getId());
         var legacy = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         long workspace = legacy.getWorkspaceId();
-        migrated(legacy, Objects.requireNonNull(legacy.getEvidence()).toString());
+        migrated(legacy);
         historical(
                 "UPDATE result SET practice_version_id=NULL WHERE workspace_id=? AND id=?", workspace, legacy.getId());
 
@@ -666,7 +651,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountAnUnpinnedMigratedStandingButRefuseAVersionOfAnotherWorkspace() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
-        migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        migrated(result);
         long workspaceId = scenario.workspace().getId();
         historical(
                 "UPDATE result SET practice_version_id=NULL WHERE workspace_id=? AND id=?",
@@ -839,11 +824,12 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 result.getItemId(),
                 result.getItemId(),
                 scenario.workspace().getId(),
-                result.getDeveloperId());
-        jdbc.update("""
+                result.getAboutAccountId());
+        jdbc.update(
+                """
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(?,?,?,?,?,0)
-            """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getDeveloperId());
+            """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getAboutAccountId());
     }
 
     @ParameterizedTest
@@ -851,8 +837,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     void shouldShowEachFeedbackToAnAdminExceptThatOfAConversation(
             FeedbackDestination destination, int evidenceVersion) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        if (evidenceVersion == 0)
-            migrated(result, Objects.requireNonNull(result.getEvidence()).toString());
+        if (evidenceVersion == 0) migrated(result);
         var job = producingJob(result);
         receipt(job, "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[]}");
         identity(scenario.account());
@@ -1163,20 +1148,17 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * {@code size} results of one practice on one work, each ended by the store before the next is recorded, so one
-     * holds the claim. All but the newest are then carried over as earlier reviews.
+     * {@code size} results of one practice on one work, each replaced by the next. All but the newest are then carried
+     * over as earlier reviews.
      */
     private List<Result> chain(int size) {
         var start = Instant.now().minusSeconds(3600);
         List<Result> chain = new ArrayList<>();
         for (int index = 0; index < size; index++) {
             var at = start.plusSeconds(60L * index);
-            if (!chain.isEmpty()) data.end(chain.getLast(), at);
             chain.add(data.result(scenario, index % 2 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET, at));
         }
-        chain.subList(0, size - 1)
-                .forEach(row ->
-                        migrated(row, Objects.requireNonNull(row.getEvidence()).toString()));
+        chain.subList(0, size - 1).forEach(this::migrated);
         return chain.stream().map(this::stored).toList();
     }
 
@@ -1230,15 +1212,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void migrated(Result result, String evidence) {
-        // Only migration creates these historical rows; the new-write guard must keep refusing them.
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update(
-                    "UPDATE result SET evidence_version=0,evidence=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
-                    evidence,
-                    scenario.workspace().getId(),
-                    result.getId());
-        });
+    private void migrated(Result result) {
+        historical(
+                "UPDATE result SET evidence_version=0 WHERE workspace_id=? AND id=?",
+                scenario.workspace().getId(),
+                result.getId());
     }
 }

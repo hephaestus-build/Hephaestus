@@ -44,7 +44,7 @@ public class PracticePageAdmission {
         var review = reviews.find(about.getWorkspaceId(), about.getReviewId()).orElseThrow();
         var check = gate.evaluateComposition(
                 review,
-                Objects.requireNonNull(about.getDeveloperId()),
+                Objects.requireNonNull(about.getAboutAccountId()),
                 support.isEmpty() ? List.of(about) : support,
                 FeedbackDestination.PRACTICE_PAGE);
         if (!check.allowed())

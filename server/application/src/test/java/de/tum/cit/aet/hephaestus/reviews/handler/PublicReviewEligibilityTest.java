@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
@@ -195,7 +196,7 @@ class PublicReviewEligibilityTest {
         when(candidate.practiceId()).thenReturn(practiceId);
         when(candidate.practiceVersionId()).thenReturn(versionId);
         when(candidate.itemId()).thenReturn(itemId);
-        when(candidate.developerId()).thenReturn(developerId);
+        when(candidate.about()).thenReturn(developerId == null ? About.WORK : About.account(developerId, "AUTHOR"));
         return new AdmittedResultSnapshot(UUID.randomUUID(), candidate, List.of());
     }
 }

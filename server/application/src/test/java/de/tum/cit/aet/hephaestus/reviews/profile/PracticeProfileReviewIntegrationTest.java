@@ -205,7 +205,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         var other = data.member(scenario.workspace().getId());
         jdbc.update("""
             INSERT INTO result SELECT (jsonb_populate_record(r,
-                jsonb_build_object('id',gen_random_uuid(),'person_account_id',?::bigint))).*
+                jsonb_build_object('id',gen_random_uuid(),'about_account_id',?::bigint))).*
             FROM result r WHERE id=?
             """, other.getId(), result.getId());
         var path = "/practices/items/" + scenario.item().getId() + "/own-trace?reviewId=" + result.getReviewId();
@@ -583,8 +583,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void itemFilterKeepsOnlyTheReviewsOfThatWork() {
         var at = Instant.now();
         var first = data.result(scenario, ResultOutcome.NOT_MET, at);
-        // One current result per work and practice: the second review replaces the first.
-        data.end(first, at.plusMillis(500));
         var second = data.result(scenario, ResultOutcome.MET, at.plusSeconds(1));
         var other = historyItem(scenario.account(), "scm.issue", scenario.item());
         data.result(other, ResultOutcome.MET, at.plusSeconds(2));
@@ -613,7 +611,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void statusFilterIsAppliedBeforePagination() {
         var at = Instant.now();
         var complete = data.result(scenario, ResultOutcome.MET, at);
-        data.end(complete, at.plusMillis(500));
         var partial = data.result(
                 scenario,
                 ResultOutcome.NOT_MET,
@@ -667,7 +664,6 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     void shouldGiveEachReviewItsPlaceOnTheWorkWhenAFilterHidesTheOthers() {
         var at = Instant.now();
         var complete = data.result(scenario, ResultOutcome.MET, at.minus(Duration.ofDays(40)));
-        data.end(complete, at.minus(Duration.ofDays(39)));
         var partial = data.result(
                 scenario, ResultOutcome.NOT_MET, at, ReviewStatus.PARTIAL, ReviewStopReason.RESULT_WITHHELD);
 
@@ -711,17 +707,5 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.content[0].results[0].problems.length()")
                 .isEqualTo(0);
-    }
-
-    @Test
-    void endedResultsStillHaveAReviewHistory() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        data.end(r, Instant.now().plusSeconds(1));
-        get("/practice-profile/reviews")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(1);
     }
 }

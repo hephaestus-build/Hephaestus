@@ -1043,7 +1043,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 "resultId", twinResult.toString(),
                 "problemId",
                         Objects.requireNonNull(jdbc.queryForObject(
-                                        "SELECT id FROM problem WHERE result_id = ? ORDER BY position LIMIT 1",
+                                        "SELECT problem_id FROM sighting WHERE result_id = ? ORDER BY position LIMIT 1",
                                         UUID.class,
                                         twinResult))
                                 .toString(),
@@ -1159,22 +1159,17 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 .toString();
     }
 
-    /** Puts {@code marker} in every text column of the result and its problem. */
+    /** Puts {@code marker} in every text column of the result, its quotes and what it says about its problem. */
     private void mark(UUID result, String marker) {
+        replica("UPDATE result SET summary = ?, explanation = ? WHERE id = ?", marker, marker, result);
         replica(
-                "UPDATE result SET summary = ?, explanation = ?,"
-                        + " evidence = CASE WHEN evidence IS NULL THEN NULL ELSE replace(evidence::text, 'changed();', ?)::jsonb END"
-                        + " WHERE id = ?",
+                "UPDATE sighting SET statement = ?, explanation = ?, next_step = ? WHERE result_id = ?",
                 marker,
                 marker,
                 marker,
                 result);
         replica(
-                "UPDATE problem SET summary = ?, explanation = ?, next_step = ?,"
-                        + " citations = CASE WHEN citations IS NULL THEN NULL ELSE replace(citations::text, 'changed();', ?)::jsonb END"
-                        + " WHERE result_id = ?",
-                marker,
-                marker,
+                "UPDATE evidence SET quote = ?, digest = encode(sha256(convert_to(?, 'UTF8')), 'hex') WHERE result_id = ?",
                 marker,
                 marker,
                 result);

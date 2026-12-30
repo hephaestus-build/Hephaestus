@@ -63,18 +63,25 @@ import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -194,6 +201,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultRepository practiceResultRepository;
+
+    @Autowired
+    private EvidenceRepository evidence;
+
+    @Autowired
+    private StoredResults storedResults;
 
     @Autowired
     private UserRepository userRepository;
@@ -419,7 +432,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .path("criteria")
                 .asString());
         assertThat(currentCriteria).isEqualTo("The second definition");
-        assertThat(kept.getEvidence()).isEqualTo(observed.getEvidence());
+        assertThat(evidence.findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(
+                        kept.getWorkspaceId(), List.of(kept.getId())))
+                .extracting(Evidence::getQuote)
+                .containsExactly("verified quote");
     }
 
     @Test
@@ -1530,31 +1546,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private Result saveResult(UUID jobId, boolean admitted, @Nullable UUID copy) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
-            UUID id = UUID.randomUUID();
             var workItem = privateItems
                     .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
                     .orElseThrow();
-            var row = Result.builder()
-                    .id(id)
-                    .workspaceId(job.getWorkspaceId())
-                    .reviewId(job.getReviewId())
-                    .practiceId(practice.getId())
-                    .practiceVersionId(practice.getCurrentVersion().getId())
-                    .itemId(job.getInput().itemId())
-                    .itemKind(workItem.getKind().value())
-                    .itemVersion("fixture:one")
-                    .developerId(null)
-                    .outcome(ResultOutcome.MET)
-                    .summary("Stored result")
-                    .explanation("The recorded quote supports it.")
-                    .evidenceCopyId(copy)
-                    .evidence(AdmittedResultFixtures.evidence("scm.pull-request.core"))
-                    .facts(
-                            objectMapper.readTree(
-                                    "{\"source\":\"host\",\"complete\":true,\"reads\":1,\"truncatedReads\":0,\"failedReads\":0,\"receipts\":[]}"))
-                    .recordedAt(Instant.now())
-                    .build();
-            practiceResultRepository.saveAndFlush(row);
+            var answer = new ResultCandidate(
+                    practice.getId(),
+                    requireNonNull(practice.getCurrentVersion().getId()),
+                    job.getInput().itemId(),
+                    "fixture:one",
+                    About.WORK,
+                    ResultOutcome.MET,
+                    "Stored result",
+                    "The recorded quote supports it.",
+                    new ResultEvidence(
+                            List.of(AdmittedResultFixtures.citation("scm.pull-request.core")), null, null, List.of()),
+                    null,
+                    WorkflowFacts.empty(),
+                    List.of());
+            var row = storedResults.store(
+                    job.getWorkspaceId(), job.getReviewId(), workItem.getKind().value(), answer, copy, Instant.now());
             jdbc.update(
                     "UPDATE review_item SET state='JUDGED',job_id=?,evidence_copy_id=? WHERE workspace_id=? AND review_id=?"
                             + " AND practice_id=? AND item_id=?",

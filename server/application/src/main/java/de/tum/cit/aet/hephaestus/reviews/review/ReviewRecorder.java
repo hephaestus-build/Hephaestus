@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Records a planned review in the locked step of its request: the review, its practice assignments with the source
@@ -41,6 +42,7 @@ class ReviewRecorder {
     private final ApplicationEventPublisher events;
     private final ReviewSourceReads sourceReads;
     private final FeedbackSending sending;
+    private final JsonMapper json;
 
     UUID record(
             ReviewRequest request,
@@ -67,6 +69,8 @@ class ReviewRecorder {
         var planned = plan.planned();
         var kinds = sourceReads.readKinds(pinned, plan.queuedDefinitions());
         var queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
+        var cause = request.cause();
+        var question = request.question();
         var review = reviews.save(Review.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(request.workspaceId())
@@ -86,6 +90,11 @@ class ReviewRecorder {
                 .batchId(request.batchId())
                 .savedCaseId(savedCaseId)
                 .requestedById(request.requestedById())
+                .causeSource(cause == null ? null : cause.source())
+                .causeId(cause == null ? null : cause.id())
+                .causeRoot(cause == null ? null : cause.root())
+                .question(question == null ? null : question.words())
+                .questionSources(question == null ? null : json.valueToTree(question.sources()))
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
                 .rolloutRevision(sending.of(request.workspaceId()).pauses())

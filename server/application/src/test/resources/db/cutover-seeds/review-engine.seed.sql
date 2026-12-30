@@ -39,8 +39,8 @@ BEGIN
     SELECT written.* FROM jsonb_populate_record(NULL::result, jsonb_build_object(
         'id', '00000000-0000-4000-8000-000000978621', 'workspace_id', 978600,
         'review_id', '00000000-0000-4000-8000-000000978611', 'practice_id', 978604, 'practice_version_id', 978605,
-        'item_id', 978603, 'item_kind', 'scm.pull_request', 'item_version', 'v1', 'person_account_id', 978601,
-        'outcome', 'MET', 'coverage', '{}'::jsonb, 'evidence_version', 0, 'recorded_at', now())) written;
+        'item_id', 978603, 'item_kind', 'scm.pull_request', 'item_version', 'v1', 'revision', 'v1',
+        'person_account_id', 978601, 'about_account_id', 978601, 'about_role', 'AUTHOR', 'outcome', 'MET', 'coverage', '{}'::jsonb, 'evidence_version', 0, 'recorded_at', now())) written;
     INSERT INTO review_practice
     SELECT written.* FROM generate_series(1, 3) n, jsonb_populate_record(NULL::review_practice, jsonb_build_object(
         'review_id', '00000000-0000-4000-8000-00000097861' || n, 'workspace_id', 978600, 'practice_id', 978604,

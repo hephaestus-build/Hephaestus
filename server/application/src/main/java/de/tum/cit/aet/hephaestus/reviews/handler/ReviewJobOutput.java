@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedQuoteProbe;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
@@ -61,15 +62,18 @@ public class ReviewJobOutput {
             var recorded = applicability.path(assignment.practiceSlug());
             if (!recorded.path("absent").asBoolean(false)) continue;
             var check = mapper.treeToValue(recorded, AppliesWhenCheck.class);
-            List<@Nullable Long> people = new ArrayList<>(assignment.people());
-            if (people.isEmpty()) people.add(null);
-            for (var person : people)
+            // As a run does: a practice about a role gives one result for each holder of that role.
+            var role = assignment.practice().about();
+            var subjects = new ArrayList<About>();
+            if (role != null) for (long person : assignment.people()) subjects.add(About.account(person, role.name()));
+            if (subjects.isEmpty()) subjects.add(About.WORK);
+            for (var about : subjects)
                 admitted.add(new ResultCandidate(
                         assignment.practice().practiceId(),
                         assignment.practice().practiceVersionId(),
                         assignment.item().itemId(),
                         assignment.version().value(),
-                        person,
+                        about,
                         ResultOutcome.DOES_NOT_APPLY,
                         "This practice does not apply",
                         check.otherwise(),

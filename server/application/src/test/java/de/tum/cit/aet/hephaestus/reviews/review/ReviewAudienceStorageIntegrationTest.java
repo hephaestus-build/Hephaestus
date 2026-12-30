@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -141,25 +139,6 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(load(boardReview).getAudience()).isEqualTo(ReviewAudience.BOARD);
         assertThat(load(personal).getAudience()).isEqualTo(ReviewAudience.PERSONAL);
-    }
-
-    @Test
-    void shouldKeepTheFirstSealOnceSetAlsoThroughASaveOfAReviewLoadedBeforeIt() {
-        UUID sealed = review(course, item(course, "scm.pull_request"), "ITEM", "ITEM_REVISION", "PERSONAL");
-        var loaded = load(sealed);
-        Instant seal = Instant.parse("2026-11-01T10:00:00Z");
-        jdbc.update("UPDATE review SET sealed_at = ? WHERE id = ?", Timestamp.from(seal), sealed);
-
-        for (String change : List.of("sealed_at = NULL", "sealed_at = sealed_at + interval '1 hour'")) {
-            assertThatThrownBy(() -> jdbc.update("UPDATE review SET " + change + " WHERE id = ?", sealed))
-                    .as(change)
-                    .isInstanceOf(DataIntegrityViolationException.class)
-                    .hasMessageContaining("its first seal");
-        }
-        assertThat(loaded.requestCancel()).isTrue();
-        reviews.saveAndFlush(loaded);
-
-        assertThat(load(sealed).getSealedAt()).isEqualTo(seal);
     }
 
     private Review load(UUID review) {

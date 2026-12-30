@@ -71,12 +71,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -556,8 +554,11 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var firstResult =
                 results.findByIdAndWorkspaceId(firstResultId, board.workspace()).orElseThrow();
-        assertThat(firstResult.citations())
-                .extracting(citation -> citation.path("quote").asString())
+        assertThat(jdbc.queryForList(
+                        "SELECT quote FROM evidence WHERE workspace_id = ? AND result_id = ? AND use = 'CLAIM' ORDER BY ordinal",
+                        String.class,
+                        board.workspace(),
+                        firstResultId))
                 .containsExactly("Sticky note: Return cups at the counter");
         assertThat(freshness.states(board.workspace(), List.of(firstResult)))
                 .containsEntry(firstResultId, Currentness.CURRENT);
@@ -570,17 +571,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         UUID secondResult = measure(board, request(board, second), second);
 
-        assertThat(results.findByIdAndWorkspaceId(firstResultId, board.workspace())
-                        .orElseThrow()
-                        .getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
-        assertThat(results.findCurrentClaim(board.workspace(), board.practice(), firstResult.getItemId(), null))
-                .map(Result::getId)
-                .contains(secondResult);
+        assertThat(results.findReplacedIds(board.workspace(), new UUID[] {firstResultId, secondResult}))
+                .containsExactly(firstResultId);
     }
 
     @Test
-    void shouldKeepTheNewerBoardVersionCurrentWhenItsEarlierVersionIsReviewedLater() {
+    void shouldLetTheLaterReviewHoldWhenItReviewsAnEarlierBoardVersion() {
         var board = capturedBoard();
         var earlier = send(board, "Return cups at the counter");
         var newer = send(board, "Return cups at the entrance");
@@ -598,12 +594,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(newerReview, earlierReview);
         var earlierResult = results.findByIdAndWorkspaceId(earlierResultId, board.workspace())
                 .orElseThrow();
-        var newerResult =
-                results.findByIdAndWorkspaceId(newerResultId, board.workspace()).orElseThrow();
-        assertThat(earlierResult.getEndReason()).isEqualTo(ResultEndReason.OUTRANKED);
-        assertThat(newerResult.getEndedAt()).isNull();
-        assertThat(freshness.states(board.workspace(), List.of(newerResult)))
-                .containsEntry(newerResultId, Currentness.CURRENT);
+        assertThat(results.findReplacedIds(board.workspace(), new UUID[] {earlierResultId, newerResultId}))
+                .containsExactly(newerResultId);
+        assertThat(freshness.states(board.workspace(), List.of(earlierResult)))
+                .containsEntry(earlierResultId, Currentness.CURRENT);
     }
 
     @Test
@@ -621,14 +615,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(secondReview).isNotEqualTo(firstReview);
         var secondResult = measure(board, secondReview, version);
 
-        assertThat(results.findByIdAndWorkspaceId(firstResult, board.workspace())
-                        .orElseThrow()
-                        .getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
-        assertThat(results.findByIdAndWorkspaceId(secondResult, board.workspace())
-                        .orElseThrow()
-                        .getEndedAt())
-                .isNull();
+        assertThat(results.findReplacedIds(board.workspace(), new UUID[] {firstResult, secondResult}))
+                .containsExactly(firstResult);
     }
 
     @Test
@@ -775,7 +763,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("DONE");
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM result WHERE workspace_id = ? AND review_id = ? AND practice_id = ?"
-                        + " AND item_version = ? AND outcome = 'MET'",
+                        + " AND revision = ? AND outcome = 'MET'",
                 UUID.class,
                 board.workspace(),
                 review,
@@ -818,8 +806,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "SELECT practice_id, item_id, state, reason FROM review_item WHERE review_id = ?"
                         + " ORDER BY practice_id, item_id",
                 reviewId));
-        rows.addAll(jdbc.queryForList(
-                "SELECT id, outcome, ended_at, end_reason FROM result WHERE review_id = ? ORDER BY id", reviewId));
+        rows.addAll(jdbc.queryForList("SELECT id, outcome FROM result WHERE review_id = ? ORDER BY id", reviewId));
         rows.addAll(jdbc.queryForList(
                 "SELECT id, status, admission_attempt, admission_digest FROM review_job WHERE review_id = ?"
                         + " ORDER BY id",
@@ -944,9 +931,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var after = commandResult(work, result);
         var stored = results.findByIdAndWorkspaceId(result, workspaceId).orElseThrow();
         var validity = freshness.sourceValidity(workspaceId, List.of(stored)).get(result);
-        assertThat(List.of(after.path("currentness"), after.path("endReason"), after.path("summary")))
+        assertThat(List.of(after.path("currentness"), after.path("summary")))
                 .as("the developer's result after the answer, source validity %s", validity)
-                .containsExactly(before.path("currentness"), before.path("endReason"), before.path("summary"));
+                .containsExactly(before.path("currentness"), before.path("summary"));
 
         remark(work.pull(), work.developer(), "> " + postedAnswer.replace("\n", "\n> "), "2026-10-01T12:02:00Z");
         assertThat(commandResult(work, result).path("currentness").asString()).isEqualTo("STALE");
@@ -1809,7 +1796,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForList("SELECT status FROM review_practice WHERE review_id = ?", String.class, reviewId))
                 .containsExactly("DONE", "DONE");
         assertThat(jdbc.queryForObject(
-                        "SELECT count(DISTINCT item_version) FROM result WHERE review_id = ?", Integer.class, reviewId))
+                        "SELECT count(DISTINCT revision) FROM result WHERE review_id = ?", Integer.class, reviewId))
                 .isEqualTo(1);
     }
 
@@ -1947,8 +1934,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 work.workspace(), "another-practice", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
         sandbox.prepare(() -> {});
         UUID review = requested(work, first, second);
-        String evidence =
-                "SELECT id, evidence_copy_id, evidence::text AS evidence FROM result WHERE review_id=? AND workspace_id=?";
+        String evidence = """
+                SELECT r.id, r.evidence_copy_id,
+                  (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.ordinal)::text FROM evidence e
+                   WHERE e.workspace_id=r.workspace_id AND e.result_id=r.id) AS evidence
+                FROM result r WHERE r.review_id=? AND r.workspace_id=?
+                """;
         var saved = new AtomicReference<Map<String, @Nullable Object>>();
         sandbox.crashAfterNextStage(run -> {
             saved.set(jdbc.queryForMap(evidence, review, work.workspace().getId()));
@@ -3072,14 +3063,13 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .currentness(
                                 workspace.getId(),
                                 jdbc.query(
-                                        "SELECT id FROM result WHERE review_id = ? AND practice_id = ? AND ended_at IS NULL",
+                                        "SELECT id FROM result WHERE review_id = ? AND practice_id = ?",
                                         (row, index) -> new ResultFreshness.Claim(
                                                 row.getObject("id", UUID.class),
                                                 workspace.getId(),
                                                 reviewId,
                                                 practice.getId(),
-                                                item.itemId(),
-                                                null),
+                                                item.itemId()),
                                         reviewId,
                                         practice.getId()))
                         .values()),
@@ -3117,6 +3107,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Set.of(),
                 Set.of(),
                 commentAnswer,
+                null,
+                null,
                 null,
                 null,
                 null));

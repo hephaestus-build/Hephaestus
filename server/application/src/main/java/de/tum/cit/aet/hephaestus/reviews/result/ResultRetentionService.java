@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -37,6 +39,8 @@ public class ResultRetentionService {
 
     private final ReviewRepository reviews;
     private final ResultRepository results;
+    private final ProblemRepository problems;
+    private final ItemIndexService items;
     private final FeedbackErasure erasure;
     private final PrivateFeedbackCalls privateCalls;
     private final FeedbackRetentionProperties retention;
@@ -77,18 +81,28 @@ public class ResultRetentionService {
                 if (ids.isEmpty()) return 0;
                 // Lock the reviews that recorded the results in ID order before the results.
                 var touched = new TreeSet<UUID>(Comparator.comparing(UUID::toString));
-                for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) touched.add(result.getReviewId());
+                var worked = new TreeSet<Long>();
+                for (var result : results.findByWorkspaceIdAndIdIn(workspaceId, ids)) {
+                    touched.add(result.getReviewId());
+                    worked.add(result.getItemId());
+                }
                 for (var review : touched)
                     if (reviews.lockByIdAndWorkspaceId(review, workspaceId).isEmpty())
                         throw new IllegalStateException("The retained review is missing.");
+                // Then the items, as admission does: a result gives a problem a sighting only under its item's lock,
+                // so a problem that loses its last sighting below gets no new one before commit.
+                for (long item : worked) items.lock(workspaceId, item);
                 // FOR UPDATE, in the id order of every deletion of results: unlike the JPA write lock (FOR NO KEY
                 // UPDATE), it keeps a new feedback citation out until commit, so the set chosen below is the set
                 // deleted.
                 if (results.lockInIdOrder(workspaceId, ids.toArray(UUID[]::new)).size() != ids.size())
                     throw new IllegalStateException("The retained result is missing.");
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
+                var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
                 privateCalls.clearEarlierResults(workspaceId, deleted);
-                return results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
+                int removed = results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
+                problems.deleteWithoutSighting(workspaceId, sighted.toArray(UUID[]::new));
+                return removed;
             });
         } while (erased != null && erased == RESULT_BATCH);
     }
