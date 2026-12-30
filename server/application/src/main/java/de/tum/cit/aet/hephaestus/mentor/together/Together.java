@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,6 +38,7 @@ class Together implements TogetherCalls {
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
+    private final ReadableWork access;
     private final AssessmentPort assessments;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
@@ -110,7 +113,18 @@ class Together implements TogetherCalls {
             inbox.putArray(empty);
         }
         ArrayNode news = inbox.putArray("news");
-        for (SessionItemReadRepository.Followed followed : followed(workspaceId, session)) {
+        List<SessionItemReadRepository.Followed> unreadItems = followed(workspaceId, session);
+        Set<Long> open = open(
+                workspaceId,
+                session,
+                unreadItems.stream()
+                        .map(SessionItemReadRepository.Followed::itemId)
+                        .collect(Collectors.toSet()));
+        for (SessionItemReadRepository.Followed followed : unreadItems) {
+            if (!open.contains(followed.itemId())) {
+                // It stays unread, so it comes when the person can open the item again.
+                continue;
+            }
             List<News> unread = plans.since(workspaceId, followed.itemId(), session, followed.read());
             if (unread.isEmpty()) {
                 continue;
@@ -157,8 +171,9 @@ class Together implements TogetherCalls {
             return picture;
         }
         long itemId = PlanJson.item(matter.required("id"));
-        requireOn(workspaceId, session, itemId);
-        Picture plan = plans.picture(workspaceId, itemId);
+        requireOpen(workspaceId, session, itemId);
+        Long person = personOf(workspaceId, session);
+        Picture plan = plans.picture(workspaceId, itemId).seenBy(person == null ? null : People.person(person));
         ObjectNode item = picture.putObject("item");
         PlanJson.write(item, plan, workspaceId);
         return picture;
@@ -234,6 +249,7 @@ class Together implements TogetherCalls {
 
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {
         long itemId = PlanJson.item(request.required("item"));
+        requireOpen(workspaceId, mentor, itemId);
         List<EntryKey> keys = new ArrayList<>();
         request.required("entries").forEach(entry -> keys.add(EntryKey.parse(entry.asString())));
         Answer<ItemPlans.Taken> taken = plans.take(
@@ -378,6 +394,20 @@ class Together implements TogetherCalls {
         if (!on) {
             throw new SecurityException("denied");
         }
+    }
+
+    /** As {@link #requireOn}, and the person of a Mentor may open the item now. Both refusals are the same. */
+    private void requireOpen(long workspaceId, String session, long itemId) {
+        requireOn(workspaceId, session, itemId);
+        if (!open(workspaceId, session, Set.of(itemId)).contains(itemId)) {
+            throw new SecurityException("denied");
+        }
+    }
+
+    /** Those of the items that the person of a Mentor may open now. Not known is no. A work session has no person. */
+    private Set<Long> open(long workspaceId, String session, Set<Long> items) {
+        Long person = personOf(workspaceId, session);
+        return person == null ? items : access.readableBy(workspaceId, person, items);
     }
 
     private static String own(String session, JsonNode request, String field) {

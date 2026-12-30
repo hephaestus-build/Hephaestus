@@ -178,6 +178,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.Account$Status",
             "de.tum.cit.aet.hephaestus.accounts.people.People",
             "de.tum.cit.aet.hephaestus.accounts.people.People$AccountView",
+            "de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork",
             "de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice",
             "de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems",
             "de.tum.cit.aet.hephaestus.platform.errors.ProblemType",

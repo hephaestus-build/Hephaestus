@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ReadableWork;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @NamedInterface(name = "review", propagate = false)
-public class WorkReadAccess {
+public class WorkReadAccess implements ReadableWork {
     private final ProductItemQuery items;
     private final RepositoryReadAccess repositories;
     private final ItemDescriptorRegistry descriptors;
@@ -53,6 +54,11 @@ public class WorkReadAccess {
     /** Resolve each level in one read. Missing work and broken parent chains cannot prove repository access. */
     public Set<Reviewed> readable(long workspaceId, Set<Reviewed> requested, long accountId) {
         return readable(workspaceId, requested, accountId, true);
+    }
+
+    @Override
+    public Set<Long> readableBy(long workspaceId, long accountId, Set<Long> itemIds) {
+        return readableAttempts(workspaceId, itemIds, accountId);
     }
 
     /** The attempt list names the item and its status without quoting a review's evidence. */
