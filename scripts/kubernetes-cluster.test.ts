@@ -6,12 +6,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { delivered as confirmed, history } from "./lib/mentor-observation.ts";
+import { replayEngine } from "./lib/replay-engine.ts";
 
 import { parseAllDocuments } from "yaml";
 
 import {
 	apiEndpoint,
-	replayEngine,
 	applicationSecret,
 	chartImagesFrom,
 	clusterState,
@@ -958,7 +958,7 @@ await test("a failed Slack reply names each call and the outbox row, never a tex
 		calls,
 		'turn roll: the fake Slack received: [{"at":"2026-01-01T00:00:00.000Z","method":"chat.postMessage","authorized":true,"error":"invalid_blocks"}]',
 	);
-	assert.equal(action, `turn roll: the reply's agent_action: ${stored}`);
+	assert.equal(action, `turn roll: the reply's delivery status: ${stored}`);
 	const [unread, still] = await slackFailureEvidence({
 		calls: async () => {
 			throw new Error("the fake is gone");
@@ -966,7 +966,7 @@ await test("a failed Slack reply names each call and the outbox row, never a tex
 		action: async () => stored,
 	});
 	assert.equal(unread, "turn roll: the fake Slack received: not read: the fake is gone");
-	assert.equal(still, `turn roll: the reply's agent_action: ${stored}`);
+	assert.equal(still, `turn roll: the reply's delivery status: ${stored}`);
 });
 
 await test("the drill's wait returns once the fake accepted the post and the server committed its ts", async () => {
@@ -1130,11 +1130,11 @@ await test("the drill reads the local port that kubectl port-forward reports", (
 await test("only the drill engine sends model calls to replay", () => {
 	const source = readFileSync(new URL("../runtime/engine.capnp", import.meta.url), "utf8");
 	assert.match(
-		replayEngine(source),
+		replayEngine(source, "capacity-bench-turn-roll"),
 		/provider",external=\(address="replay\.capacity-bench-turn-roll\.svc\.cluster\.local:8080/u,
 	);
-	assert.throws(() => replayEngine(""), /one public/u);
-	assert.throws(() => replayEngine(source + source), /one public/u);
+	assert.throws(() => replayEngine("", "capacity-bench-turn-roll"), /one public/u);
+	assert.throws(() => replayEngine(source + source, "capacity-bench-turn-roll"), /one public/u);
 });
 await test("the owner sees only the requested turn and its confirmed delivery", () => {
 	const rows = [
@@ -1150,7 +1150,14 @@ await test("the owner sees only the requested turn and its confirmed delivery", 
 	assert.ok(!confirmed([{ ...activity, state: "pending" }], "request"));
 });
 
-function fakeKubectl(release: string): { calls: () => string; restore: () => void } {
+function fakeKubectl(
+	release: string,
+	ready = ["True"],
+): { calls: () => string; restore: () => void } {
+	const items = ready.map((status, index) => ({
+		metadata: { name: `pod-${index}`, uid: String(index) },
+		status: { phase: "Running", conditions: [{ type: "Ready", status }] },
+	}));
 	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
 	const log = path.join(directory, "calls");
 	const script = path.join(directory, "kubectl.mjs");
@@ -1161,8 +1168,9 @@ function fakeKubectl(release: string): { calls: () => string; restore: () => voi
 const call = process.argv.slice(2).join(" ");
 appendFileSync(${JSON.stringify(log)}, call + "\\n");
 const answers = [
-	[/get (deployment|statefulset|daemonset) -o name$/u, ""],
-[new RegExp(${JSON.stringify(`instance=${release},app.kubernetes.io/component=(server|runtime) -o json$`)}, "u"), '{"items":[{"metadata":{"name":"pod-0","uid":"abc"},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}}]}'],
+ [/component=runtime -o json$/u,${JSON.stringify(JSON.stringify({ items }))}],
+ [/get (deployment|statefulset|daemonset) -o name$/u, ""],
+[new RegExp(${JSON.stringify(`instance=${release},app.kubernetes.io/component=server -o json$`)}, "u"), '{"items":[{"metadata":{"name":"pod-0","uid":"abc"},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}}]}'],
 ];
 const answer = answers.find(([pattern]) => pattern.test(call));
 if (answer === undefined) process.exit(1);
@@ -1194,6 +1202,16 @@ await test("verify queries the release that it is given, and the dev cluster's r
 	}
 });
 
+await test("verify rejects a missing, unready or duplicate runtime", async () => {
+	for (const ready of [[], ["False"], ["True", "True"]]) {
+		const fake = fakeKubectl(RELEASE, ready);
+		try {
+			await assert.rejects(verify(), /Expected one ready runtime Pod/u);
+		} finally {
+			fake.restore();
+		}
+	}
+});
 await test("the removal drill reads the fake's two counts and refuses anything else", () => {
 	assert.deepEqual(seenResult('{"requests":7,"containing":2}'), { requests: 7, containing: 2 });
 	for (const text of [

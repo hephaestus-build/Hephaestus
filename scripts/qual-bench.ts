@@ -144,7 +144,7 @@ function judgeWindow(
 	suffix: string,
 ): void {
 	const id = (name: string) => `${name}${suffix}`;
-	const reviewRuns = data.runs.filter((run) => run.kind === "REVIEW");
+	const reviewRuns = data.runs;
 	const ended = reviewRuns.filter((run) => run.ended_at !== null && run.started_at !== null);
 	const loaded = ended.length > 0;
 	const ttft = [

@@ -45,7 +45,7 @@ node scripts/capacity-fixture.ts --replay tmp/replay.json --out tmp/provider.jso
 
 The provider never forwards a request.
 It records timestamps and synthetic correlation markers, without request bodies or credentials.
-It supports OpenAI chat completions and a bounded synthetic read-tool path.
+It supports OpenAI chat completions and a bounded history search.
 It is not a judge of practices or a complete review/composition fixture.
 Use `--tool-mode none` for a controlled single-call experiment.
 Keep that result separate from the default mixed-read case.
@@ -76,7 +76,7 @@ Export that same address as `BENCH_KUBERNETES_API_CIDR`, and set `HELM_NAMESPACE
 Use that environment variable to select the namespace; do not pass Helm's `-n` or `--namespace` flag.
 Provision this release's credentials and PostgreSQL TLS from the [Kubernetes install procedure](/admin/kubernetes).
 Never use the existing installation's credentials.
-The renderer gives the three bench priority classes values below 1000 and `preemptionPolicy: Never`.
+The renderer gives the two bench priority classes values below 1000 and `preemptionPolicy: Never`.
 If an earlier fixture created different classes, stop all its Pods before you replace those owned classes.
 
 Helm 4 uses a `postrenderer/v1` plugin.
@@ -93,6 +93,8 @@ The fixture seeder creates synthetic sessions through the supported endpoint and
    It refuses a database with non-synthetic workspaces or accounts before it writes anything.
    It creates only the synthetic workspace and loopback identity provider, then links the synthetic memberships and identities.
 3. Run the seeder with `CAPACITY_SEED_MODE=models` to configure the fake model.
+4. Set `HEPHAESTUS_RUNTIME_MODEL_BINDINGS` in the lab Secret to the JSON the seeder prints. Restart the lab runtime.
+   The test renderer mounts a workerd configuration that sends provider requests to the replay Service.
 
 A linked identity is required by the normal person-data write fence.
 The model and its binding must have the same declared privacy tier.
@@ -161,7 +163,7 @@ node scripts/capacity-bench-step.ts --label admission-16-users-40 \
 The sampler stops the driver below 1 GiB plus a 256 MiB eviction reserve.
 An unexpected sampler exit also stops the load.
 Use `scripts/capacity-bench-stop.ts` inside the driver container to cancel its synthetic turns through the owner API.
-The step verifies idle synthetic owners before load, then resets their conversations in the isolated database.
+The step verifies idle synthetic owners before load, then resets their conversations through the owner API.
 After load, it verifies owner cleanup again and saves checksums for every receipt.
 The SSE driver uses snapshot recovery reads when the server drops notifications; it does not poll periodically.
 Export receipts before you stop the server Pod: the driver volume is ephemeral.

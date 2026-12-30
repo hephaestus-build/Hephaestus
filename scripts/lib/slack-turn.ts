@@ -284,12 +284,12 @@ async function evidenceLine(name: string, read: () => Promise<string>): Promise<
 
 /**
  * What the drill prints after a failed Slack reply: every call that the fake received, read again after the failure, and
- * the outbox row of the reply. It lists no text of a message. A read that fails hides neither the other line nor the
+ * the delivery status of the reply. It lists no text of a message. A read that fails hides neither the other line nor the
  * failure itself.
  */
 export async function slackFailureEvidence(read: {
 	calls: () => Promise<ReceivedCall[]>;
-	/** The row of `agent_action` as JSON, without its payload. */
+	/** The owner's delivery status, without the message text. */
 	action: () => Promise<string>;
 }): Promise<string[]> {
 	return Promise.all([
@@ -299,7 +299,7 @@ export async function slackFailureEvidence(read: {
 				calls.map(({ at, method, authorized, error }) => ({ at, method, authorized, error })),
 			);
 		}),
-		evidenceLine("the reply's agent_action", async () => {
+		evidenceLine("the reply's delivery status", async () => {
 			const row = await read.action();
 			return row.trim();
 		}),

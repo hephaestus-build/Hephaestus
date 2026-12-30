@@ -57,7 +57,6 @@ The turn smoke asks one Ask Hephaestus question and passes only when the turn co
      --conversation-url https://<host>/api/workspaces/<slug>/conversation --token-file <file>
    ```
 
-
 ## 3. Run the review smoke
 
 The review smoke starts reviews without a signed-in session.
@@ -103,11 +102,11 @@ Add `--memory-drill --images <release-images.tsv>` to run B8-tier on a disposabl
 
 ## 5. Run the failure drills
 
-1. Start reviews, so that each drill has a run in flight.
+1. Start reviews, so that each drill has a run in flight. Use a token file for a member who can read the review outcomes.
 2. Run the drills:
 
    ```bash
-   node scripts/qual-staging-hold.ts -- node scripts/qual-drills.ts --target staging --drill all --minutes 10
+   node scripts/qual-staging-hold.ts -- node scripts/qual-drills.ts --target staging --drill all --minutes 10 --api-url https://<host>/api --token-file <file>
    ```
 
 D1, D2 and D5 change the cluster. They kill a server Pod, delete the runtime Pod or restart the server.
@@ -134,4 +133,3 @@ For the 1.0 candidate, record the qualification evidence in the [1.0 release che
 | `refusing to measure staging without a promotion freeze` | The command did not run through the staging hold | Run it as step 1 shows |
 | `QUAL_STAGING_EXEC is not set` | The transport to the staging host is missing | Set `QUAL_STAGING_EXEC` |
 | A check is `not-run` with `a cgroup reading of every Pod` | The node script found no cgroup for a Pod | Check that the node runs cgroup v2 |
-| The turn smoke fails with `a context read took … s` | A slow context read delays the holder's lease renewals, so the lease runs out | Find the slow statement in `pg_stat_activity` while the turn runs |

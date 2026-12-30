@@ -54,6 +54,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual, parseArgs, parseEnv } from "node:util";
+import { replayEngine } from "./lib/replay-engine.ts";
 
 import { readInventory } from "./commit-image-lock.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
@@ -1544,7 +1545,7 @@ export async function backupDrill(
 		"--for=delete",
 		"pod",
 		"-l",
-		"app.kubernetes.io/component in (postgresql,server)",
+		"app.kubernetes.io/component in (postgresql,server,runtime)",
 		"--timeout=5m",
 	]);
 	const claim = `data-${RELEASE}-postgresql-0`;
@@ -1929,7 +1930,7 @@ async function sendSlackMessage(base: string, signingSecret: string): Promise<st
 /** The whole wait for the Slack reply, after the event was stored. */
 const SLACK_REPLY_MINUTES = 5;
 
-/** The request id of a Slack direct message: team, channel and message `ts` (`SlackConversationService.requestId`). */
+/** The request id of a Slack direct message: team, channel and message `ts` (`MentorSlack.submit`). */
 function slackRequestId(ts: string): string {
 	return `slack:${FAKE_TEAM.id}:${SLACK_DM}:${ts}`;
 }
@@ -2128,24 +2129,16 @@ async function startSignIn(name: string): Promise<void> {
 	}
 }
 
-/** The private replay binding is confined to disposable turn drills. */
-export function replayEngine(source: string) {
-	const provider = /\(name="provider",network=.*\),/gu;
-	if (source.match(provider)?.length !== 1) {
-		throw new Error("Expected one public workerd provider");
-	}
-	return source.replaceAll(
-		provider,
-		`(name="provider",external=(address="replay.${ROLL_PROVIDER}.svc.cluster.local:8080",http=())),`,
-	);
-}
 async function replayRuntime(model: number | undefined) {
 	const name = "turn-replay";
 	const file = "engine.capnp";
 	const mountPath = "/app/dist/engine.capnp";
 	const metadata = { name, namespace: NAMESPACE };
 	if (model !== undefined) {
-		const engine = replayEngine(await readFile(path.join(ROOT, "runtime", file), "utf8"));
+		const engine = replayEngine(
+			await readFile(path.join(ROOT, "runtime", file), "utf8"),
+			ROLL_PROVIDER,
+		);
 		await kubectl(
 			["apply", "-f", "-"],
 			JSON.stringify({ apiVersion: "v1", kind: "ConfigMap", metadata, data: { [file]: engine } }),

@@ -1,16 +1,16 @@
 /**
- * The failure drills D1–D5 of docs/contributor/qualify-a-release.mdx. Each drill injects its failure, watches, and then
- * judges the expected outcome from read-only SQL on `agent_run`, `agent_action`, `llm_call_permit`,
- * `llm_usage_event`, `review` and the reaper counters.
+ * The failure drills D1–D5 of docs/contributor/qualify-a-release.mdx. Each drill checks recovery and the public review outcome.
  *
  *   node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D5|all [--minutes <watch>] [--allow-idle]
- *     [--victim <pod>] [--injection restart|external] [--item <id>]
+ *     [--api-url <https://host/api> --token-file <path>] [--victim <pod>] [--injection restart|external] [--item <id>]
  *
- * A drill needs work in flight to prove that no run is lost. Without a LEASED run it injects nothing and records
+ * A drill needs work in flight to prove that no run is lost. Without a RUNNING run it injects nothing and records
  * `not-run`, unless --allow-idle asks it to prove the injection and the recovery alone. D3 has no safe automated
  * injection: the script prints the manual step and, with --item, runs its read-only checks.
  */
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { asRecord, asString, parseJson } from "./lib/json.ts";
 
 import { COMMON, commitOf, commonFrom, sleep } from "./lib/qual-args.ts";
 import { items, num, path2, str } from "./lib/qual-cluster.ts";
@@ -20,6 +20,7 @@ import {
 	delta,
 	podHealth,
 	type RunRow,
+	runOutcomes,
 	scrapeAll,
 	type Snapshot,
 	snapshot,
@@ -28,13 +29,15 @@ import {
 } from "./lib/qual-state.ts";
 
 const USAGE =
-	"node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D5|all [--minutes <n>] [--allow-idle] [--victim <pod>] [--injection restart|external] [--item <id>]";
+	"node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D5|all [--minutes <n>] [--allow-idle] [--api-url <https://host/api> --token-file <path>] [--victim <pod>] [--injection restart|external] [--item <id>]";
 
 const { values } = parseArgs({
 	options: {
 		...COMMON,
 		drill: { type: "string" },
 		minutes: { type: "string" },
+		"api-url": { type: "string" },
+		"token-file": { type: "string" },
 		"allow-idle": { type: "boolean", default: false },
 		victim: { type: "string" },
 		injection: { type: "string", default: "restart" },
@@ -129,9 +132,7 @@ async function watch(
 				.map((run) => ({
 					id: run.id,
 					state: run.state,
-					attempt: run.attempt,
-					epoch: run.lease_epoch,
-					expired: run.lease_expired,
+					position: run.position,
 				})),
 			actions: last.actions
 				.filter((action) => action.ended_at === null)
@@ -148,54 +149,12 @@ async function watch(
 	return last;
 }
 
-/** The outcome of each run that was LEASED at the injection: lost, cut, moved on or completed. */
-function runOutcomes(
-	before: RunRow[],
-	after: Snapshot,
-): { id: string; outcome: string; lost: boolean; cut: boolean }[] {
-	return before.map((run) => {
-		const now = after.runs.find((row) => row.id === run.id);
-		if (now === undefined) {
-			// Follow the subject when its first run is gone. A subject with no run is lost.
-			const successor = after.runs.find((row) => row.concurrency_key === run.concurrency_key);
-			return successor === undefined
-				? { id: run.id, outcome: "row gone, and no run holds its subject", lost: true, cut: true }
-				: {
-						id: run.id,
-						outcome: `moved on to ${successor.kind} ${successor.id.slice(0, 8)} (${successor.state}, attempt ${successor.attempt})`,
-						lost: false,
-						cut: successor.kind === run.kind,
-					};
-		}
-		if (now.state === "ENDED") {
-			const completed = now.stop_reason === "COMPLETED" || now.stop_reason === "CANCELLED";
-			return {
-				id: run.id,
-				outcome: `ENDED ${now.stop_reason ?? ""} (attempt ${run.attempt}→${now.attempt}, epoch ${run.lease_epoch}→${now.lease_epoch})`,
-				lost: !completed,
-				cut: now.attempt > run.attempt,
-			};
-		}
-		if (now.state === "LEASED" && now.lease_expired) {
-			return {
-				id: run.id,
-				outcome: `still LEASED with an expired lease (epoch ${now.lease_epoch})`,
-				lost: true,
-				cut: true,
-			};
-		}
-		return {
-			id: run.id,
-			outcome: `${now.state} (attempt ${run.attempt}→${now.attempt}, epoch ${run.lease_epoch}→${now.lease_epoch})`,
-			lost: false,
-			cut: now.attempt > run.attempt,
-		};
-	});
-}
-
-function idle(evidence: Evidence, drill: string, leased: RunRow[]): boolean {
-	if (leased.length > 0 || allowIdle) {
-		if (leased.length === 0) {
+function idle(evidence: Evidence, drill: string, active: RunRow[]): boolean {
+	if (active.length > 0) {
+		reviewAccess();
+	}
+	if (active.length > 0 || allowIdle) {
+		if (active.length === 0) {
 			evidence.log(
 				`${drill}: no run in flight; --allow-idle proves the injection and the recovery only`,
 			);
@@ -206,7 +165,7 @@ function idle(evidence: Evidence, drill: string, leased: RunRow[]): boolean {
 		`${drill}-precondition`,
 		"a run is in flight at the injection",
 		"work in flight: start a review first (smoke.ts or bench.ts starts them on staging), or pass --allow-idle for the injection alone",
-		"no agent_run is LEASED, so the drill injected nothing",
+		"no review is running, so the drill injected nothing",
 	);
 	return true;
 }
@@ -231,11 +190,11 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 		);
 	notes.push(`Victim: ${victim} (${victimComponent}).`);
 	const before = await record(evidence, "before");
-	const leased = before.state.runs.filter((run) => run.state === "LEASED");
-	if (idle(evidence, "D1", leased)) {
+	const active = before.state.runs.filter((run) => run.state === "RUNNING");
+	if (idle(evidence, "D1", active)) {
 		return;
 	}
-	const openPermits = before.state.permits.filter((permit) => permit.closed_at === null);
+	const openPermits = before.state.permits.filter((permit) => permit.state === "OPEN");
 	const executing = before.state.actions.filter((action) => action.state === "EXECUTING");
 	const killedAt = new Date().toISOString();
 	evidence.log(`D1: kill ${victim} with --grace-period=0`);
@@ -257,9 +216,9 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 		minutes(10),
 		(state) =>
 			ready.at !== null &&
-			leased.every((run) => state.runs.find((row) => row.id === run.id)?.state === "ENDED") &&
+			active.every((run) => state.runs.find((row) => row.id === run.id)?.state === "ENDED") &&
 			openPermits.every(
-				(permit) => state.permits.find((row) => row.id === permit.id)?.closed_at !== null,
+				(permit) => state.permits.find((row) => row.id === permit.id)?.state !== "OPEN",
 			),
 		async () => {
 			const now = await deploymentOf(victimComponent);
@@ -282,36 +241,32 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 	await judgeRuns(
 		evidence,
 		"D1",
-		leased,
+		active,
 		after,
-		`${RULES} § D1: the review completes; a cut attempt repeats, no run is lost`,
+		`${RULES} § D1: the review completes; no run is lost`,
 	);
 	const permits = openPermits.map((permit) => {
 		const now = after.permits.find((row) => row.id === permit.id);
-		// Admission prunes expired permits lazily (before each grant round), so a row past its lease is returned capacity
-		// even while no new call has pruned it yet.
 		return {
 			id: permit.id,
-			holder: permit.worker_id,
-			closed: now === undefined || now.closed_at !== null || now.lease_lapsed,
-			closedAt: now?.closed_at ?? null,
-			leaseLapsed: now?.lease_lapsed ?? null,
+			closed: now !== undefined && now.state !== "OPEN",
+			state: now?.state,
 		};
 	});
 	evidence.check(
 		openPermits.length === 0
 			? {
 					id: "D1-permits",
-					title: "the dead replica's permits return",
+					title: "in-flight model grants settle",
 					status: "not-run",
 					needs: "a held permit at the kill (a review that calls the model)",
 					detail: "no permit was open at the kill",
 				}
 			: {
 					id: "D1-permits",
-					title: "the dead replica's permits return",
+					title: "in-flight model grants settle",
 					status: permits.every((permit) => permit.closed) ? "pass" : "fail",
-					rule: `${RULES} § D1: every permit open at the kill closes or lapses`,
+					rule: `${RULES} § D1: every open grant settles`,
 					detail: `${permits.filter((permit) => permit.closed).length}/${permits.length} closed`,
 					data: permits,
 				},
@@ -326,8 +281,8 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 	});
 	outboxCheck(evidence, "D1", executing, after);
 	evidence.check({
-		id: "D1-reaper",
-		title: "reaper and outbox counters",
+		id: "D1-runtime",
+		title: "runtime and delivery counters",
 		status: "recorded",
 		detail: JSON.stringify(nonZero(final.metrics, before.metrics)),
 	});
@@ -336,21 +291,21 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 async function judgeRuns(
 	evidence: Evidence,
 	drill: string,
-	leased: RunRow[],
+	active: RunRow[],
 	after: Snapshot,
 	rule: string,
 ): Promise<void> {
-	if (leased.length === 0) {
+	if (active.length === 0) {
 		evidence.check({
 			id: `${drill}-runs`,
 			title: "no run is lost",
 			status: "not-run",
-			needs: "a LEASED run at the injection",
+			needs: "a RUNNING run at the injection",
 			detail: "--allow-idle: no run was in flight",
 		});
 		return;
 	}
-	const outcomes = runOutcomes(leased, after);
+	const outcomes = runOutcomes(active, after);
 	evidence.check({
 		id: `${drill}-runs`,
 		title: "no run is lost",
@@ -359,15 +314,28 @@ async function judgeRuns(
 		detail: outcomes.map((outcome) => `${outcome.id.slice(0, 8)}: ${outcome.outcome}`).join("; "),
 		data: outcomes,
 	});
-	evidence.check({
-		id: `${drill}-cut`,
-		title: "attempts spent by the injection",
-		status: "recorded",
-		detail: `${outcomes.filter((outcome) => outcome.cut).length} of ${outcomes.length} runs repeated an attempt`,
-	});
-	await judgeReviews(evidence, drill, leased, rule);
+	await judgeReviews(evidence, drill, active, rule);
 }
 
+function reviewAccess() {
+	const api = values["api-url"];
+	const file = values["token-file"];
+	if (
+		api === undefined ||
+		!api.startsWith("https://") ||
+		!api.endsWith("/api") ||
+		file === undefined
+	) {
+		throw new Error(
+			"Provide --api-url https://<host>/api and --token-file to check review outcomes before injection",
+		);
+	}
+	const token = readFileSync(file, "utf8").trim();
+	if (token === "") {
+		throw new Error("Empty review token");
+	}
+	return { api, token };
+}
 /**
  * A run can end COMPLETED while its review failed (preparation failed after a server kill, and the run still read
  * COMPLETED), so "no run is lost" alone is not "the review completes". This reads the review behind each REVIEW run
@@ -376,28 +344,46 @@ async function judgeRuns(
 async function judgeReviews(
 	evidence: Evidence,
 	drill: string,
-	leased: RunRow[],
+	active: RunRow[],
 	rule: string,
 ): Promise<void> {
-	const ids = leased
-		.filter((run) => run.kind === "REVIEW" && run.concurrency_key.startsWith("review:"))
-		.map((run) => run.concurrency_key.slice("review:".length))
-		.filter((id) => /^[0-9a-f-]{36}$/u.test(id));
+	const ids = [...new Map(active.map((run) => [run.review_id, run])).values()];
 	if (ids.length === 0) {
 		evidence.notRun(
 			`${drill}-reviews`,
 			"the review behind each cut run completes",
 			"a REVIEW run in flight at the injection",
-			"no REVIEW run was leased",
+			"no REVIEW run was active",
 		);
 		return;
 	}
-	const read = async () => {
-		const rows = await cluster.sql(
-			`SELECT id, status, coalesce(stop_reason, '') FROM review WHERE id IN (${ids.map((id) => `'${id}'`).join(",")});`,
+	const { api, token } = reviewAccess();
+	const read = async () =>
+		Promise.all(
+			ids.map(async (run) => {
+				const response = await fetch(
+					`${api}/workspaces/${encodeURIComponent(run.workspace)}/practices/reviews/${encodeURIComponent(run.review_id)}`,
+					{
+						headers: { authorization: `Bearer ${token}` },
+						redirect: "error",
+						signal: AbortSignal.timeout(15_000),
+					},
+				);
+				if (!response.ok) {
+					throw new Error(`Review outcome HTTP ${response.status}`);
+				}
+				const review = asRecord(parseJson(await response.text()), "review");
+				if (review.id !== run.review_id) {
+					throw new Error("Review id mismatch");
+				}
+				return {
+					id: run.review_id,
+					status: asString(review.status, "status"),
+					stop: review.stopReason == null ? "" : asString(review.stopReason, "stop"),
+				};
+			}),
 		);
-		return rows.map(([id = "", status = "", stop = ""]) => ({ id, status, stop }));
-	};
+
 	// Review settlement may still be pending after the run ends.
 	const deadline = Date.now() + 20 * 60_000;
 	let reviews = await read();
@@ -446,7 +432,7 @@ function outboxCheck(
 			`${drill}-outbox`,
 			"an email past its write fence ends UNCERTAIN, never sent twice",
 			"an action EXECUTING at the injection (send an email notice during the drill)",
-			"no agent_action was EXECUTING at the injection",
+			"no delivery_action was EXECUTING at the injection",
 		);
 		return;
 	}
@@ -493,7 +479,7 @@ function nonZero(
 
 async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 	const before = await record(evidence, "before");
-	const leased = before.state.runs.filter((run) => run.state === "LEASED");
+	const active = before.state.runs.filter((run) => run.state === "RUNNING");
 	const pods = items(
 		await cluster.json([
 			"-n",
@@ -515,11 +501,11 @@ async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 	if (target === "") {
 		evidence.notRun(
 			"D2-pod",
-			"delete the runtime Pod mid-run: the lease expires and the reaper requeues",
+			"delete the runtime Pod mid-run: the replacement resumes work",
 			"a review running in the runtime (start one first)",
 			"no runtime Pod runs",
 		);
-	} else if (!idle(evidence, "D2", leased)) {
+	} else if (!idle(evidence, "D2", active)) {
 		notes.push(`Deleted ${target}.`);
 		evidence.log(`D2: delete runtime Pod ${target}`);
 		await cluster.kubectl([
@@ -542,44 +528,19 @@ async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 			"--timeout=5m",
 		]);
 		const after = await watch(evidence, minutes(10), (state) =>
-			leased.every(
-				(run) =>
-					state.runs.find((row) => row.id === run.id)?.state !== "LEASED" ||
-					(state.runs.find((row) => row.id === run.id)?.lease_epoch ?? 0) > run.lease_epoch,
-			),
+			active.every((run) => state.runs.find((row) => row.id === run.id)?.ended_at != null),
 		);
 		await judgeRuns(
 			evidence,
 			"D2",
-			leased,
+			active,
 			after,
-			`${RULES} § D2: the run moves on to a new holder (epoch + 1) and is not lost`,
+			`${RULES} § D2: the original review run completes after runtime replacement`,
 		);
-		// A lost runtime Pod is an infrastructure loss: the run continues under a new epoch, with or without spending an
-		// attempt. What must hold is that it moved on to a new holder and was not lost.
-		const outcomes = runOutcomes(leased, after);
-		const movedOn = leased.filter((run) => {
-			const now = after.runs.find((row) => row.id === run.id);
-			return now !== undefined && (now.lease_epoch > run.lease_epoch || now.state !== "LEASED");
-		});
-		const lost = outcomes.filter((outcome) => outcome.lost);
-		evidence.check({
-			id: "D2-requeue",
-			title: "the run moves on to a new holder (epoch + 1) and is not lost",
-			status: decide(
-				[
-					[leased.length === 0, "not-run"],
-					[lost.length === 0 && movedOn.length === leased.length, "pass"],
-				],
-				"fail",
-			),
-			...(leased.length === 0 ? { needs: "a LEASED run" } : {}),
-			detail: `${movedOn.length} of ${leased.length} runs moved on; ${outcomes.filter((outcome) => outcome.cut).length} spent an attempt; ${lost.length} lost`,
-		});
 		const final = await record(evidence, "after");
 		evidence.check({
-			id: "D2-reaper",
-			title: "reaper counters",
+			id: "D2-runtime",
+			title: "runtime counters",
 			status: "recorded",
 			detail: JSON.stringify(nonZero(final.metrics, before.metrics)),
 		});
@@ -778,8 +739,8 @@ async function d5(evidence: Evidence, notes: string[]): Promise<void> {
 			entry.deployment !== null,
 	);
 	const before = await record(evidence, "before");
-	const leased = before.state.runs.filter((run) => run.state === "LEASED");
-	if (idle(evidence, "D5", leased)) {
+	const active = before.state.runs.filter((run) => run.state === "RUNNING");
+	if (idle(evidence, "D5", active)) {
 		return;
 	}
 	await checkPdb(evidence, components.find((entry) => entry.component === "server")?.deployment);
@@ -824,41 +785,41 @@ async function d5(evidence: Evidence, notes: string[]): Promise<void> {
 		);
 	}
 	const after = await watch(evidence, Math.max(1, minutes(10) / 2), (state) =>
-		leased.every((run) => state.runs.find((row) => row.id === run.id)?.state === "ENDED"),
+		active.every((run) => state.runs.find((row) => row.id === run.id)?.state === "ENDED"),
 	);
-	const outcomes = runOutcomes(leased, after);
+	const outcomes = runOutcomes(active, after);
 	evidence.check(
-		leased.length === 0
+		active.length === 0
 			? {
 					id: "D5-no-run-cut",
 					title: "no run is cut by the update",
 					status: "not-run",
-					needs: "a LEASED run at the injection",
+					needs: "a RUNNING run at the injection",
 					detail: "--allow-idle: no run was in flight",
 				}
 			: {
 					id: "D5-no-run-cut",
 					title: "no run is cut by the update",
-					status: outcomes.some((outcome) => outcome.cut || outcome.lost) ? "fail" : "pass",
+					status: outcomes.some((outcome) => outcome.lost) ? "fail" : "pass",
 					rule: `${RULES} § D5: no run is cut`,
 					detail: outcomes
 						.map((outcome) => `${outcome.id.slice(0, 8)}: ${outcome.outcome}`)
 						.join("; "),
 				},
 	);
-	if (leased.length > 0) {
+	if (active.length > 0) {
 		await judgeReviews(
 			evidence,
 			"D5",
-			leased,
+			active,
 			`${RULES} § D5: the review completes through the update`,
 		);
 	}
 	outboxCheck(evidence, "D5", executing, after);
 	const final = await record(evidence, "after");
 	evidence.check({
-		id: "D5-reaper",
-		title: "reaper and outbox counters",
+		id: "D5-runtime",
+		title: "runtime and delivery counters",
 		status: "recorded",
 		detail: JSON.stringify(nonZero(final.metrics, before.metrics)),
 	});

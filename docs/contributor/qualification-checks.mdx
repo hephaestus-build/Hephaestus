@@ -117,7 +117,7 @@ Kills one server replica with no grace period.
 - The killed replica is replaced and Ready.
 - No run is lost, and the review behind each cut run completes.
   A `PARTIAL` review with a withhold, such as `EXECUTION_INCOMPLETE`, completes. A review that ends `EXECUTION_FAILED` or `PREPARATION_FAILED` does not.
-- Every model call permit that was open at the kill closes, or its lease lapses.
+- Every open model grant at the kill settles.
 - No usage row of a cut call is `VERIFIED` with zero tokens.
 - An `EMAIL` action that passed its write fence does not end `DONE` through a second attempt.
 
@@ -125,7 +125,7 @@ Kills one server replica with no grace period.
 
 Deletes the runtime Pod and waits for the Deployment to recover.
 
-- The run moves on to a new holder (epoch + 1), and no run is lost.
+- The same run completes. The review outcome must also pass the D1 check.
 
 ### D3
 

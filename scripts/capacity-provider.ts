@@ -256,19 +256,27 @@ function completion(
 ) {
 	const tools = asArray(body.tools ?? [], "tools").map((tool) => asRecord(tool, "tool"));
 	const useTools = (createHash("sha256").update(requestKey).digest()[0] ?? 0) % 2 === 0;
-	const read = tools.find((tool) => isRecord(tool.function) && tool.function.name === "read");
-	const tool =
-		toolsEnabled && useTools && read && claimReplayTool(toolSent, requestKey)
-			? {
-					index: 0,
-					id: `call_${call}`,
-					type: "function",
-					function: { name: "read", arguments: '{"path":"INDEX.md"}' },
-				}
-			: null;
+	const hasTool = (name: string) =>
+		tools.some((tool) => isRecord(tool.function) && tool.function.name === name);
+	const search =
+		toolsEnabled && useTools && hasTool("history") && claimReplayTool(toolSent, requestKey);
+	const text = " Synthetic benchmark response."
+		.repeat(Math.ceil(sample.outputTokens / 4))
+		.slice(0, 12_000);
+	const action = search
+		? {
+				name: "history",
+				arguments: JSON.stringify({
+					request: JSON.stringify({ op: "search", query: "capacity-bench" }),
+				}),
+			}
+		: { name: "reply", arguments: JSON.stringify({ text }) };
+	const tool = hasTool(action.name)
+		? { index: 0, id: `call_${call}`, type: "function", function: action }
+		: null;
 	return {
 		tool,
-		text: " Synthetic benchmark response.".repeat(Math.ceil(sample.outputTokens / 4)),
+		text: tool ? "" : text,
 		model: typeof body.model === "string" ? body.model : "capacity-replay",
 		usage: usageOf(sample),
 	};

@@ -205,6 +205,7 @@ await writeFile(
 		`sudo -n kubectl exec -i -n capacity-bench-20261030 bench-postgresql-0 -- sh -c 'exec psql -X --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' <<'SQL'\n${resetSql}\nSQL`,
 	),
 );
+await remote(`${driver} node /bench/scripts/capacity-bench-stop.ts --reset`);
 // Setup can take time. Recheck the operator and queue after the fake rollout and fixture reset.
 await queueCheck();
 const encoded = Buffer.from(JSON.stringify(before)).toString("base64");
@@ -426,10 +427,10 @@ const runStart = typeof run.startedAt === "string" ? Date.parse(run.startedAt) :
 const startTimestamp = new Date(
 	Number.isFinite(runStart) ? runStart : Date.parse(before.checkedAt),
 ).toISOString();
-const sql = `SELECT json_build_object('requestId',request_id,'turnId',id,'createdAt',created_at,'startedAt',started_at,'finishedAt',finished_at,'status',status,'calls',(SELECT count(*) FROM llm_usage_event u WHERE u.workspace_id=t.workspace_id AND u.source_type='CONVERSATION_TURN' AND u.source_id=t.id),'attempt',attempt) FROM conversation_turn t WHERE workspace_id=986600 AND created_at >= '${startTimestamp}'::timestamptz ORDER BY created_at;`;
+const sql = `SELECT json_build_object('sourceId',source_id,'startedAt',started_at,'dispatchedAt',dispatched_at,'finishedAt',ended_at,'status',call_state) FROM llm_usage_event WHERE workspace_id=986600 AND job_type='RUNTIME_SESSION' AND runtime_attempt->>'role'='mentor' AND occurred_at >= '${startTimestamp}'::timestamptz ORDER BY occurred_at;`;
 await Promise.all([
 	collect(
-		"turns.jsonl",
+		"calls.jsonl",
 		`sudo -n kubectl exec -i -n capacity-bench-20261030 bench-postgresql-0 -- sh -c 'exec psql -X --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' <<'SQL'\nBEGIN READ ONLY;\n${sql}\nCOMMIT;\nSQL`,
 	),
 	collect(
