@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -103,7 +104,8 @@ class MentorStreams implements SmartLifecycle {
                 quiet = 0;
                 show(emitter, timeline.conversation(changes.required("snapshot")));
                 for (var turn : changes.required("turns")) send(emitter, "turn", timeline.turn(turn));
-                for (var entry : changes.required("entries")) send(emitter, "entry", timeline.entry(entry));
+                var entries = List.copyOf(changes.required("entries").values());
+                for (var entry : timeline.entries(reader.workspaceId(), entries)) send(emitter, "entry", entry);
                 position = next;
             }
         } catch (InterruptedException interrupted) {

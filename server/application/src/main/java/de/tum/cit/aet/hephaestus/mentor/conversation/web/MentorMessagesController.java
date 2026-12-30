@@ -64,6 +64,7 @@ public class MentorMessagesController {
     private final MentorOperations operations;
     private final MentorTimeline timeline;
     private final MentorStreams streams;
+    private final ConversationSubjects subjects;
     private final ConversationAgentProperties properties;
     private final Clock clock;
 
@@ -109,7 +110,7 @@ public class MentorMessagesController {
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = MentorTimeline.DEFAULT_PAGE) int size) {
         var page = timeline.page(workspace.id(), conversation, cursor, size);
-        return scoped(page, timeline.entries(page));
+        return scoped(page, timeline.entries(workspace.id(), page));
     }
 
     @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
@@ -133,15 +134,7 @@ public class MentorMessagesController {
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = MentorTimeline.DEFAULT_PAGE) int size) {
         var thread = timeline.thread(workspace.id(), entryId, cursor, size);
-        return scoped(
-                thread,
-                new ConversationThreadDTO(
-                        timeline.entry(thread.required("parent")),
-                        thread.hasNonNull("conversationId")
-                                ? UUID.fromString(
-                                        thread.required("conversationId").asString())
-                                : null,
-                        timeline.entries(thread.required("replies"))));
+        return scoped(thread, timeline.threaded(workspace.id(), thread));
     }
 
     @PostMapping("/turns")
@@ -149,14 +142,22 @@ public class MentorMessagesController {
     @Operation(
             summary = "Ask Hephaestus",
             description = "Stores the question before anything is shown and queues a turn. A question while Hephaestus "
-                    + "answers waits as a follow-up. Repeating a requestId with the same text and attachments "
-                    + "returns the first submission. The same requestId with other text or attachments is refused.")
+                    + "answers waits as a follow-up. Repeating a requestId with the same text about the same work "
+                    + "returns the first submission. The same requestId with other text or other work is refused.")
     @ApiResponse(responseCode = "200", description = "The stored question and its turn")
     @ApiResponse(
             responseCode = "400",
             description =
                     "The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. "
                             + "A field that breaks a rule is named in errors.",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description =
+                    "The person cannot open the work that the question is about, for any reason. Nothing is stored.",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -188,13 +189,14 @@ public class MentorMessagesController {
                 request.text());
         var message = input.withObject("message");
         if (parent != null) message.put("replyTo", parent.toString());
-        if (request.pageContext() != null) message.put("pageContext", request.pageContext());
+        if (request.about() != null) message.set("about", subjects.asked(workspace.id(), request.about()));
         operations.submit(workspace.id(), account, id, at, input);
         var submission = timeline.find(workspace.id(), "submission", request.requestId());
         var turn = submission.required("turn");
         return scoped(
                 turn,
-                new ConversationSubmissionDTO(timeline.turn(turn), timeline.entry(submission.required("question"))));
+                new ConversationSubmissionDTO(
+                        timeline.turn(turn), timeline.entry(workspace.id(), submission.required("question"))));
     }
 
     @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
@@ -257,7 +259,7 @@ public class MentorMessagesController {
     private ResponseEntity<ConversationEntryDTO> vote(long workspace, UUID entryId, String op) {
         markEntry(workspace, entryId, op);
         var row = timeline.find(workspace, "entry", entryId);
-        return scoped(row, timeline.entry(row));
+        return scoped(row, timeline.entry(workspace, row));
     }
 
     @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)

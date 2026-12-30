@@ -116,6 +116,20 @@ The model finds older messages with `history` and reads work with `read`.
 `history` reads a conversation only if everyone who reads this conversation can also read that one.
 Both kinds read the practices that people of the workspace see with `practices`.
 
+### A question about work [#a-question-about-work]
+
+A question from the app can name what it is about (`Subject` in `runtime/src/contract/session.ts`): the item, a part of it, and the revision that the page showed.
+A part has the address that the page uses, such as `file:src/app.ts:NEW:42` or `comment:<id>`.
+The session stores these addresses and never the words of the part.
+
+- **At the send**, the server asks the tool if the person may open the item. If not, it answers 404 and stores nothing.
+- **At the start of the turn**, the session asks the server again (`about`, `MentorSubjects`).
+  The answer is `open`, `changed` if the item has another revision now, or `unavailable`.
+  For an observation, the answer also has its words, if the person may read them.
+- **At each view**, the server asks again (`ConversationSubjects`). A reader who cannot open the item sees neither its name nor the part.
+
+The model gets the address as data. When the item changed, its instructions say to tell the person, and to use the part only if it is clearly the same one.
+
 ### In a direct message of a tool [#a-direct-message]
 
 Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:

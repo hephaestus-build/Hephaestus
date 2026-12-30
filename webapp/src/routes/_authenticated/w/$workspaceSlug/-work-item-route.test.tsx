@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
@@ -12,7 +13,9 @@ import { pull, issue, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
+import { ConversationFake } from "@/test/conversation-server";
 import { ObserverStub } from "@/test/observers";
+import { openConversationPanel } from "@/test/open-conversation-panel";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
@@ -677,4 +680,58 @@ it("links a staff review to Reviews without requesting the author's personal res
 	});
 	await waitFor(() => expect(screen.queryByRole("link", { name: "Open review" })).toBeNull());
 	expect(screen.queryByText(/Sam Rivera/u)).toBeNull();
+});
+
+it("asks about the open work with the version on the page, and about one comment of it", async () => {
+	const user = userEvent.setup();
+	const acme = new ConversationFake("acme");
+	const comment = {
+		id: "PRRT_1",
+		resolved: false,
+		comments: [{ id: "c1", body: "Keep the retry here.", createdAt: detail.asOf }],
+	};
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({
+				...detail,
+				revision: "abc123",
+				github: { ...detail.github, discussions: { partial: false, threads: [comment] } },
+			}),
+		),
+		http.get("*/workspaces/acme/onboarding/me", () =>
+			HttpResponse.json({
+				...workspaceOnboarding(),
+				aiOptions: [
+					{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: false, models: [] },
+				],
+			}),
+		),
+		...acme.handlers(),
+	);
+	const { router } = renderRouteAtWithRouter(page);
+	await screen.findByText("Keep the retry here.", {}, ROUTE_RENDER_WAIT);
+	const ask = async (text: string) =>
+		user.type(await screen.findByRole("textbox", { name: "Message Hephaestus" }), `${text}{Enter}`);
+
+	await openConversationPanel(user);
+	await screen.findByText(/^About .*Save the last stop/u);
+	await ask("Is this ready?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(1));
+	await user.click(screen.getByRole("button", { name: "Do not ask about this work" }));
+	await ask("Who is on my team?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(2));
+	await user.click(screen.getByRole("button", { name: "Close Ask Hephaestus" }));
+
+	await user.click(screen.getByRole("button", { name: "Ask Hephaestus" }));
+	await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/conversation"));
+	await screen.findByText(/^About a comment on .*Save the last stop/u);
+	await ask("Do I have to change this?");
+	await waitFor(() => expect(acme.submissions).toHaveLength(3));
+	expect(acme.submissions.map(({ about }) => about)).toStrictEqual([
+		{ itemId: request.id, revision: "abc123" },
+		undefined,
+		{ itemId: request.id, part: "comment:PRRT_1", revision: "abc123" },
+	]);
+	// A part goes with one question.
+	expect(screen.queryByText(/^About a comment/u)).toBeNull();
 });

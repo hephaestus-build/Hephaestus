@@ -23,6 +23,8 @@ import type {
 	Profile,
 	ProfileChange,
 	SessionPage,
+	Subject,
+	SubjectNow,
 	Surface,
 } from "./session.ts";
 
@@ -180,6 +182,8 @@ export interface Java {
 			}[];
 		}
 	>;
+	// What the question of a turn is about, as it is when the turn starts.
+	about: Pair<{ owner: Durable; subject: Subject }, SubjectNow>;
 	// The person's own rows. They go with the person to every workspace.
 	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
 	// One operation of the database for sessions that work together, under the key that

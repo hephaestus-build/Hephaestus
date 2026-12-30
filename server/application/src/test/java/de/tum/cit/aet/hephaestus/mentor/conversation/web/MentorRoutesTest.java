@@ -67,11 +67,17 @@ class MentorRoutesTest {
 
     private final JsonMapper json = new JsonMapper();
     private final MentorOperations operations = mock(MentorOperations.class);
-    private final MentorTimeline timeline = new MentorTimeline(operations, json);
+    private final ConversationSubjects subjects = mock(ConversationSubjects.class);
+    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects);
     private final MentorStreams streams = mock(MentorStreams.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
                     new MentorMessagesController(
-                            operations, timeline, streams, new ConversationAgentProperties(100), Clock.systemUTC()),
+                            operations,
+                            timeline,
+                            streams,
+                            subjects,
+                            new ConversationAgentProperties(100),
+                            Clock.systemUTC()),
                     new MentorController(operations, json))
             .setCustomArgumentResolvers(new SignedInWorkspace())
             .build();

@@ -2,38 +2,123 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.work.api.AdmittedWorkService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Clock;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class MentorMessagesControllerTest {
+    private final JsonMapper json = new JsonMapper();
+    private final MentorOperations operations = mock(MentorOperations.class);
+    private final AdmittedWorkService work = mock(AdmittedWorkService.class);
+    private final ConversationAgentProperties properties = mock(ConversationAgentProperties.class);
+    private final WorkspaceContext workspace = mock(WorkspaceContext.class);
+    private final ConversationSubjects subjects = new ConversationSubjects(work);
+    private final MentorMessagesController controller = new MentorMessagesController(
+            operations,
+            new MentorTimeline(operations, json, subjects),
+            mock(MentorStreams.class),
+            subjects,
+            properties,
+            Clock.systemUTC());
+
+    @BeforeEach
+    void signIn() {
+        when(workspace.id()).thenReturn(7L);
+        when(properties.maxPromptChars()).thenReturn(1_000);
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject("5")
+                        .jti(UUID.randomUUID().toString())
+                        .build()));
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private ObjectNode asks() {
+        var input = json.createObjectNode();
+        input.putObject("message").put("text", "Is this safe?");
+        when(operations.input("app")).thenReturn(json.createObjectNode());
+        when(operations.said(anyLong(), any(), any(), any(), any(), any())).thenReturn(input);
+        return input;
+    }
+
+    private static ConversationTurnRequestDTO question(@Nullable ConversationSubjectDTO about) {
+        return new ConversationTurnRequestDTO(UUID.randomUUID(), "Is this safe?", null, about);
+    }
+
+    @Test
+    void shouldStoreNothingWhenThePersonCannotOpenTheWorkOfTheQuestion() {
+        asks();
+        when(work.shown(eq(7L), any(), anyCollection())).thenReturn(Map.of());
+        var request = question(new ConversationSubjectDTO("42", "comment:9", null));
+        assertThatThrownBy(() -> controller.submitConversationTurn(workspace, "main", request))
+                .isInstanceOf(EntityNotFoundException.class);
+        verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldStoreTheAddressOfTheWorkAndShowItWithTheQuestion() {
+        var input = asks();
+        when(work.shown(eq(7L), any(), anyCollection())).thenReturn(Map.of(42L, ConversationSubjectsTest.item(42)));
+        when(operations.inspect(eq(7L), any())).thenReturn(json.readTree("""
+                {"turn":{"id":"19b87ac0-b202-4091-8123-a777fc5eb0ed","conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53",
+                  "createdAt":"2026-01-02T00:00:01Z","requestId":"req","attempt":0,"maxAttempts":1,"scopeEpoch":13,
+                  "position":29,"status":"QUEUED","surface":"APP"},
+                 "question":{"scopeEpoch":13,"position":29,"room":"main","nativeId":"n","id":"26ca21eb-34b3-4668-9816-edc4de0b0dde",
+                  "conversationId":"d5404395-f9e2-40fa-be68-2d318e14ce53","seq":11,"kind":"USER","surface":"APP","text":"Is this safe?",
+                  "createdAt":"2026-01-01T00:00:00Z","deleted":false,"links":[],
+                  "about":{"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}}}
+                """));
+        var response = controller.submitConversationTurn(
+                workspace, "main", question(new ConversationSubjectDTO("42", "comment:9", "r1")));
+        assertThat(input.required("message").required("about")).isEqualTo(json.readTree("""
+                {"item":"42","part":{"kind":"comment","id":"9"},"revision":"r1"}
+                """));
+        var about = Objects.requireNonNull(
+                Objects.requireNonNull(response.getBody()).question().about());
+        assertThat(about.part()).isEqualTo("comment:9");
+        assertThat(about.reference())
+                .isEqualTo(ConversationSubjectsTest.item(42).reference());
+    }
+
     @Test
     void keepsTheScopeHeaderPartialTurnAndSlackReceiptOfAnAdditionalRoom() {
-        var json = new JsonMapper();
-        var operations = mock(MentorOperations.class);
-        var timeline = new MentorTimeline(operations, json);
-        var controller = new MentorMessagesController(
-                operations,
-                timeline,
-                mock(MentorStreams.class),
-                mock(ConversationAgentProperties.class),
-                Clock.systemUTC());
-        var workspace = mock(WorkspaceContext.class);
-        when(workspace.id()).thenReturn(7L);
         String room = "d5404395-f9e2-40fa-be68-2d318e14ce53";
         var snapshot = json.readTree("""
             {"id":"d5404395-f9e2-40fa-be68-2d318e14ce53","scopeEpoch":13,"position":31,"threads":[],"latestSeq":15,
@@ -82,6 +167,7 @@ class MentorMessagesControllerTest {
                 .singleElement()
                 .satisfies(entry -> {
                     assertThat(entry.position()).isEqualTo(27);
+                    assertThat(entry.about()).isNull();
                     assertThat(entry.surface()).isEqualTo(ConversationEntry.Surface.SLACK);
                     assertThat(entry.slackDelivery()).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
                 });

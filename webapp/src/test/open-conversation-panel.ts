@@ -7,6 +7,6 @@ export async function openConversationPanel(user: ReturnType<typeof userEvent.se
 		await screen.findByRole("button", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT),
 	);
 	await user.click(
-		await screen.findByRole("option", { name: "Ask about this page" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("option", { name: "Ask from this page" }, ROUTE_RENDER_WAIT),
 	);
 }

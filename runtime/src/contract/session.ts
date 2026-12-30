@@ -39,6 +39,19 @@ export interface Conversation {
 }
 // Where a person wrote: in the app, or in a direct message of a tool.
 export type Surface = { kind: "app" } | { kind: "tool"; connection: string; channel: string };
+// What a question is about, as the page names it. It holds addresses only, never the words of the part, so
+// nothing of the work is copied with it.
+export interface Subject {
+	item: Id;
+	// `file:<path>:NEW:<line>`, `comment:<id>`, `message:<id>`, `passage:<heading>`, `section:<id>`, `sticky:<id>`
+	// or `result:<id>`.
+	part?: Ref;
+	// The version that the person saw, in the words of the page. Only Java compares it.
+	revision?: string;
+}
+// Java looks when a turn starts. `changed`: the item has another version now, and the one that the person saw
+// cannot be read. `unavailable` is one answer for work that is gone, closed to the person or was never there.
+export type SubjectNow = { state: "open" | "changed"; words?: string } | { state: "unavailable" };
 export interface Said {
 	conversation: Id;
 	surface: Surface;
@@ -47,7 +60,8 @@ export interface Said {
 	revision: string;
 	at: string;
 	replyTo?: string;
-	pageContext?: string;
+	// Only from the app.
+	about?: Subject;
 	// The message had a file, and Hephaestus reads none.
 	unreadFile?: true;
 	text: string;
