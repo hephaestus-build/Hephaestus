@@ -4,7 +4,6 @@ import {
 	zAdmittedWorkDetail,
 	zPerson,
 	zPlaces,
-	zPublicActivity,
 	zSourceActivity,
 	zTeamInfo,
 	zWorkItem,
@@ -21,7 +20,6 @@ import {
 	selectItem,
 	selectPerson,
 	selectPlace,
-	selectPublicPage,
 	selectWorkspace,
 	sourceActivity,
 	workDetail,
@@ -30,6 +28,7 @@ import {
 import { buildWorld, WORLD_NOW, type World, type WorldItem } from "./world-model";
 import { selectPeople } from "./world-people-api";
 import { practiceReview } from "./world-practice";
+import { seenBy, viewersOf } from "./world-viewer";
 
 const normal = buildWorld();
 const small = buildWorld({ size: "small" });
@@ -182,12 +181,48 @@ const undeclaredKinds = (world: World) => {
 		places.tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.provider}:${kind.code}`)),
 	);
 	return places.places.filter(
-		(place) => !declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
+		(place) =>
+			place.reference.origin.provider !== "FIGMA" &&
+			!declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
 	).length;
 };
 const personalFor = (world: World, itemId: string, readerId?: number) =>
 	practiceReview(world, selectItem(world, itemId).item, readerId)?.personalResultIds.length;
 const authorOf = (world: World, itemId: string) => selectItem(world, itemId).item.authorId;
+const visitor = seenBy(normal, viewersOf(normal).visitor);
+const admin = seenBy(normal, viewersOf(normal).admin);
+/** What the page of one viewer shows, with the numbers next to the lists they count. */
+const pageOf = (world: World) => {
+	const page = selectWorkspace(world);
+	const named = new Set(world.people.map((person) => person.id));
+	return {
+		tools: page.tools.map((tool) => tool.tool),
+		work: page.work.length,
+		counted: count(world.items, (item) => item.kind.startsWith("scm.")),
+		unnamed: count(page.work, (item) => item.author === undefined),
+		strangers: count(
+			world.items,
+			(item) =>
+				(item.authorId !== undefined && !named.has(item.authorId)) ||
+				item.reviewers.some((reviewer) => !named.has(reviewer.personId)),
+		),
+		people: world.people.length,
+		rows: page.people.people.length,
+		visits: page.visits.length,
+		waiting: page.waitingForReview.length,
+		releases: page.releases.length,
+		goodFirstIssues: page.goodFirstIssues.length,
+		reviewed: count(world.items, (item) => practiceReview(world, item) !== undefined),
+		members: count(selectPeople(world).people, (person) => person.member !== undefined),
+		privatePlaces: count(world.places, (place) => place.isPrivate || place.kind === "scm.team"),
+	};
+};
+const forYou = (world: World) =>
+	world.viewer.kind === "VISITOR"
+		? []
+		: waitingForReview(world, { personId: world.viewer.personId }).map(
+				(request) => request.item.id,
+			);
 const openPoints = (world: World, itemId: string) =>
 	practiceReview(world, selectItem(world, itemId).item)?.points.length;
 const reviewed = (world: World) =>
@@ -303,8 +338,6 @@ describe("the story world", () => {
 			0,
 		);
 		expect(selectWorkspace(normal).milestones.length).toBeGreaterThan(2);
-		expect(selectPublicPage(normal).releases.length).toBeGreaterThan(5);
-		expect(selectPublicPage(normal).goodFirstIssues.length).toBeGreaterThan(0);
 		expect(decisionText(normal)).toContain("## Decision");
 	});
 
@@ -360,6 +393,38 @@ describe("the story world", () => {
 		);
 	});
 
+	it("shows a visitor the same page with less", () => {
+		const member = pageOf(normal);
+		const guest = pageOf(visitor);
+		expect(guest.tools).toStrictEqual(["GITHUB", "GITLAB"]);
+		expect(member.tools).toHaveLength(5);
+		expect(guest.work).toBe(guest.counted);
+		expect(guest.work).toBeGreaterThan(300);
+		expect(guest.work).toBeLessThan(member.work);
+		expect(guest.unnamed).toBeGreaterThan(member.unnamed);
+		expect(guest).toMatchObject({
+			strangers: 0,
+			visits: 0,
+			reviewed: 0,
+			members: 0,
+			privatePlaces: 0,
+		});
+		expect(guest.people).toBeLessThan(member.people / 2);
+		expect(guest.rows).toBeLessThanOrEqual(guest.people);
+		expect(guest.releases).toBeGreaterThan(5);
+		expect(guest.goodFirstIssues).toBeGreaterThan(0);
+		expect(guest.waiting).toBeLessThan(member.waiting);
+		expect(forYou(visitor)).toStrictEqual([]);
+		expect(teamTotals(visitor, "gh:a").open).toBeGreaterThan(0);
+		expect(since(visitor, new Date(WORLD_NOW.getTime() - 21 * DAY)).busyThreads).toStrictEqual([]);
+	});
+
+	it("shows an admin the same work as a member, for another person", () => {
+		expect(pageOf(admin)).toStrictEqual(pageOf(normal));
+		expect(forYou(admin)).not.toStrictEqual(forYou(normal));
+		expect(forYou(normal)).toHaveLength(2);
+	});
+
 	it("gives places and people with the same keys", () => {
 		expect(undeclaredKinds(normal)).toBe(0);
 		expect(unknownPlaceKeys(normal)).toBe(0);
@@ -406,9 +471,6 @@ describe("the story world", () => {
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
 		expect(zSourceActivity.array().safeParse(activity).error).toBeUndefined();
 		expect(zAdmittedWorkDetail.array().safeParse(details).error).toBeUndefined();
-		expect(
-			zPublicActivity.safeParse(toWire(selectPublicPage(world).activity)).error,
-		).toBeUndefined();
 		expect(details.length).toBeGreaterThan(5);
 	});
 

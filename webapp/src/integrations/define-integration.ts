@@ -8,6 +8,7 @@ import type {
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
+import type { WorkViewer } from "./levels/work-viewer";
 import type { NativeProps } from "./native";
 import type { PeopleAdapter } from "./places/people";
 
@@ -119,7 +120,18 @@ export interface ItemParts extends ItemLinks {
 	open?: ReactElement;
 }
 
+export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+	item: WorkItem;
+	reference: VisibleReference;
+	viewer: WorkViewer;
+	size: "reference" | "row" | "card";
+	link?: ReactElement;
+	hidePlace?: boolean;
+	aside?: ReactNode;
+}
+
 export interface Artwork {
+	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,

@@ -153,6 +153,7 @@ export function buildWorld(options: WorldOptions = {}): World {
 			busyReviewer,
 			outsider,
 		}),
+		viewer: { kind: "MEMBER", personId: mondayReader.id },
 		picks: { ...picks, ...journeys },
 	};
 }

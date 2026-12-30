@@ -1,11 +1,8 @@
 import { cn } from "cn";
 import type { VisibleReference, WorkDiscussion } from "@/api/types.gen";
-import { useNow } from "@/hooks/use-now";
 import type { ItemParts } from "@/integrations/define-integration";
-import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { messageState } from "@/integrations/slack/components/states";
-import { Timestamp } from "@/integrations/slack/components/Timestamp";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -22,14 +19,13 @@ export interface ThreadPageProps extends ItemParts {
 }
 
 /**
- * A thread as Slack opens it: "Thread" and its channel above, the first message, the reply
- * count, then the replies. The facts stand beside it from 1024 px on a page, and below it in a drawer.
+ * A thread as Slack opens it: "Thread" and its channel as the title, the first message, the reply
+ * count, then the replies. A thread has no title of its own. The facts stand beside it from 1024 px on a page, and below it in a drawer.
  */
 export function ThreadPage({
 	reference,
 	level,
 	density,
-	asOf,
 	review,
 	links,
 	history,
@@ -39,40 +35,34 @@ export function ThreadPage({
 	actors,
 	channel,
 }: ThreadPageProps) {
-	const now = useNow();
 	const Heading = level === 2 ? "h1" : "h2";
 	const replies = thread.messages.filter((message) => message.reply).length;
 	const place = isAvailableReference(reference.place) ? reference.place : undefined;
 	return (
 		<article className="grid min-w-0 gap-6">
-			<header className={cn(s.root, "grid min-w-0 gap-2")}>
-				<div className={s.row}>
+			<header className={cn(s.root, "grid min-w-0 gap-1")}>
+				<Heading
+					className={cn(s.row, "font-black wrap-anywhere", level === 2 ? "text-xl" : "text-lg")}
+				>
 					<span className={s.row}>
 						<Thread size={icon.heading} />
-						<b>{messageState.thread.label}</b>
+						{messageState.thread.label}
 					</span>
 					{channel && (
-						<ProviderLink href={place?.url}>
-							<ChannelName channel={channel} register="compact" />
-						</ProviderLink>
+						<>
+							<span aria-hidden>·</span>
+							<ProviderLink href={place?.url}>
+								<ChannelName channel={channel} register="compact" />
+							</ProviderLink>
+						</>
 					)}
-				</div>
-				<Heading
-					className={cn(
-						"font-black text-balance wrap-anywhere",
-						level === 2 ? "text-2xl" : "text-xl",
-					)}
-					dir="auto"
-				>
-					{describeRef(reference, "named", emptyScope).label}
 				</Heading>
-				<div className={s.meta}>
-					{!thread.partial && <span>{replyCount(replies)}</span>}
-					<span>
-						As of <Timestamp time={asOf} now={now} />
-					</span>
-					{open}
-				</div>
+				{(!thread.partial || open) && (
+					<div className={s.meta}>
+						{!thread.partial && <span>{replyCount(replies)}</span>}
+						{open}
+					</div>
+				)}
 			</header>
 			<div
 				className={cn(
