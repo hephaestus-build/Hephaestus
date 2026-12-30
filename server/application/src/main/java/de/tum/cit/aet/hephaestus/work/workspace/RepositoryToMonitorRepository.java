@@ -23,7 +23,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             "Bounded by the monitored repositories: one row with the proof of each, for the instance-wide operator gauges,"
                     + " which expose only counts and the longest wait")
     @NativeQuery("""
-            SELECT m.workspace_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
+            SELECT m.workspace_id, m.connection_id, m.name_with_owner, proof.visibility_class, proof.proof_state,
                 proof.proof_reason, proof.proof_changed_at, proof.readers_synced_at
             FROM repository_to_monitor m
             JOIN repository_proof proof ON proof.monitor_id = m.id
@@ -61,9 +61,10 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     @Query(value = """
             SELECT m.* FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
-            WHERE m.workspace_id=:workspaceId
+            WHERE m.workspace_id=:workspaceId AND m.connection_id=:connectionId
             """, nativeQuery = true)
-    List<RepositoryToMonitor> findActiveMonitors(@Param("workspaceId") long workspaceId);
+    List<RepositoryToMonitor> findActiveMonitors(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     // Lock before dirtying any row. Hibernate flushes in primary key order, which can oppose the
     // native id order of connection changes, reader removal and manual rechecks.

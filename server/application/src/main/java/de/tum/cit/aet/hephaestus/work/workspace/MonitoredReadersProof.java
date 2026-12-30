@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record MonitoredReadersProof(
         long workspaceId,
+        long connectionId,
         String nameWithOwner,
         String visibilityClass,
         String proofState,
