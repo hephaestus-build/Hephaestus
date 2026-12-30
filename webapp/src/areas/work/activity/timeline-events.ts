@@ -10,7 +10,7 @@ export interface TimelineEvent {
 	at: Date;
 	decisive: boolean;
 	label: string;
-	actor?: UserInfo;
+	actor?: Pick<UserInfo, "reference"> & { id?: number };
 	icon: Glyph;
 	ink?: string;
 	reviewId?: string;

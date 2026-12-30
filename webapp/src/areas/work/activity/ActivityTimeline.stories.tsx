@@ -3,6 +3,8 @@ import { expect, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityWork } from "@/api/types.gen";
 import { ItemGroup } from "@/components/ui/item";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { useWorkGlyph } from "@/integrations/registry";
 import {
 	ada,
 	bob,
@@ -14,10 +16,11 @@ import {
 	gitLabMergeRequest,
 } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { useActivityGrammar } from "./activity-grammar";
 import { timelineAxis } from "./activity-timeline";
-import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
+import { ActivityTimeline, ActivityTimelineRow, ActivityTimelineFrame } from "./ActivityTimeline";
 import { activityEvent, reviewEvent, timelineRow } from "./timeline-events";
 
 const stamp = (day: number, hour = 0, minute = 0) => new Date(2026, 8, day, hour, minute);
@@ -204,5 +207,60 @@ export const PersonalTotals = meta.story({
 		await expect(last).toBeVisible();
 		await expect(last).toHaveStyle({ writingMode: "horizontal-tb" });
 		await expectNoPageOverflow();
+	},
+});
+
+const guide = exampleReference({
+	provider: "OUTLINE",
+	kind: "docs.document",
+	id: "backup-recovery",
+	title: "Recover a daily backup",
+	url: "https://docs.example.com/doc/backup-recovery",
+});
+const editor = exampleReference({
+	provider: "OUTLINE",
+	kind: "person",
+	id: "sara",
+	title: "Sara Gomez",
+});
+
+function DocumentHistory() {
+	const icon = useWorkGlyph(guide.kind, guide.origin.provider);
+	const edited = stamp(25, 11);
+	return (
+		<ActivityTimeline columns={columns}>
+			<ItemGroup variant="outline" render={<ol />}>
+				<ActivityTimelineFrame
+					title={<ItemReference to={guide} level="named" />}
+					name="Recover a daily backup"
+					columns={columns}
+					today={today}
+					workspaceSlug="atlas"
+					lastOccurredAt={edited}
+					omitted={0}
+					events={[
+						{ at: edited, icon, actor: { reference: editor }, label: "Edited", decisive: false },
+						{ at: stamp(23, 9), icon, label: "Published", decisive: true },
+					]}
+				/>
+			</ItemGroup>
+		</ActivityTimeline>
+	);
+}
+
+/** A document has no visible collection or author. Only the edit identifies a person. */
+export const WithoutPlace = meta.story({
+	render: () => <DocumentHistory />,
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("link", { name: /Recover a daily backup/u })).toBeVisible();
+		const expand = canvas.getByRole("button", {
+			name: /Events for Recover a daily backup.*Edited.*Sara Gomez/u,
+		});
+		await userEvent.click(expand);
+		await expect(await canvas.findByText("Published")).toBeVisible();
+		await expect(canvas.queryByText("Period totals")).toBeNull();
+		await expect(canvas.queryByText("by")).toBeNull();
+		await userEvent.click(expand);
+		await expect(expand).toHaveAttribute("aria-expanded", "false");
 	},
 });

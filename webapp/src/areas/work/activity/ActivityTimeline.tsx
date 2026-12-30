@@ -23,11 +23,22 @@ import { cellEvents, type TimelineColumn } from "./activity-timeline";
 import { WorkRowContent } from "./WorkRowContent";
 
 interface TimelineProps {
-	row: TimelineRow;
 	columns: TimelineColumn[];
 	today: Date;
 	workspaceSlug: string;
 	subjectId?: number;
+}
+
+export interface ActivityTimelineFrameProps extends TimelineProps {
+	title: ReactNode;
+	/** Text for the disclosure, independent of any links in the title cell. */
+	name: string;
+	lastOccurredAt: Date;
+	/** Newest first. A review is separate from the provider's limit. */
+	events: readonly TimelineEvent[];
+	omitted: number;
+	cutoff?: Date;
+	totals?: ReactNode;
 }
 
 const grid =
@@ -93,7 +104,7 @@ function Marks({
 	primary,
 	limit,
 }: {
-	events: TimelineEvent[];
+	events: readonly TimelineEvent[];
 	primary: TimelineEvent;
 	limit: number;
 }) {
@@ -119,10 +130,11 @@ function Marks({
 }
 
 function EventStrip({
-	row: { events, cutoff },
+	events,
+	cutoff,
 	columns,
 	today,
-}: Pick<TimelineProps, "columns" | "today"> & { row: TimelineRow }) {
+}: Pick<ActivityTimelineFrameProps, "columns" | "today" | "events" | "cutoff">) {
 	return (
 		<span aria-hidden className={cn(cells, "self-stretch")}>
 			{columns.map((column) => {
@@ -189,7 +201,7 @@ function EventText({
 		<span
 			className={cn(
 				"inline-flex min-w-0 flex-wrap items-center gap-x-1.5 wrap-anywhere",
-				actor && actor.id === subjectId && "font-semibold",
+				subjectId !== undefined && actor?.id === subjectId && "font-semibold",
 			)}
 		>
 			{label}
@@ -234,15 +246,20 @@ function PeriodTotals({ item }: { item: TimelineRow["item"] }) {
 }
 
 function History({
-	row: { item, events, omitted },
+	events,
+	totals,
+	cutoff,
 	today,
 	workspaceSlug,
 	subjectId,
-}: Pick<TimelineProps, "today" | "workspaceSlug" | "subjectId"> & { row: TimelineRow }) {
+}: Pick<
+	ActivityTimelineFrameProps,
+	"today" | "workspaceSlug" | "subjectId" | "events" | "totals" | "cutoff"
+>) {
 	return (
 		<div className="space-y-3 border-t bg-muted/50 px-4 py-3 text-sm">
-			<PeriodTotals item={item} />
-			{omitted > 0 && <p>Stripes mark dates with incomplete history.</p>}
+			{totals}
+			{cutoff && <p>Stripes mark dates with incomplete history.</p>}
 			<ol className="space-y-2">
 				{[...events].reverse().map((event, index) => (
 					<li key={index} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -260,41 +277,66 @@ function History({
 	);
 }
 
-export function ActivityTimelineRow({
-	row,
-	columns,
-	subjectId,
-	today,
-	workspaceSlug,
-}: TimelineProps) {
-	const { item, omitted, events } = row;
-	const [latest] = events;
+export function ActivityTimelineRow({ row, ...props }: TimelineProps & { row: TimelineRow }) {
+	const { item, events, omitted, cutoff } = row;
 	const { work } = item;
-	const visible = isVisibleReference(work?.reference);
-	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
-	const name = work ? refText(work.reference, "named") : "unavailable work";
+	return (
+		<ActivityTimelineFrame
+			{...props}
+			lastOccurredAt={item.lastOccurredAt}
+			name={work ? refText(work.reference, "named") : "unavailable work"}
+			events={events}
+			omitted={omitted}
+			cutoff={cutoff}
+			totals={<PeriodTotals item={item} />}
+			title={
+				<div className="flex min-w-0 items-start">
+					<ItemContent>
+						{work && (
+							<WorkRowContent
+								inPlace
+								reference={work.reference}
+								author={work.author}
+								captions={[]}
+							/>
+						)}
+					</ItemContent>
+					<LinkedWorkAction item={item} />
+				</div>
+			}
+		/>
+	);
+}
+
+/** A row uses the same columns and disclosure for every source, even without a place or author. */
+export function ActivityTimelineFrame({
+	title,
+	name,
+	lastOccurredAt,
+	events,
+	omitted,
+	cutoff,
+	totals,
+	columns,
+	today,
+	subjectId,
+	workspaceSlug,
+}: ActivityTimelineFrameProps) {
+	const [latest] = events;
+	const shown = events.filter((event) => event.reviewId === undefined).length;
 	return (
 		<li>
 			<Collapsible>
 				<div className={cn(grid, "gap-y-1 py-2 text-sm")}>
-					<div className="flex min-w-0 items-start">
-						<ItemContent>
-							{work && (
-								<WorkRowContent
-									inPlace
-									reference={work.reference}
-									author={work.author}
-									captions={[]}
-								/>
-							)}
-							{latest && omitted > 0 && (
-								<span className="ps-5 text-xs font-medium wrap-anywhere">
-									Latest {formatNumber(total - omitted)} of{" "}
-									{count(total, { one: "event", many: "events" })} · {formatNumber(omitted)} omitted
-								</span>
-							)}
-						</ItemContent>
-						{visible && <LinkedWorkAction item={item} />}
+					<div className="min-w-0">
+						{title}
+						{omitted > 0 && shown > 0 && (
+							<span className="block ps-5 text-xs font-medium wrap-anywhere">
+								Latest {formatNumber(shown)} of{" "}
+								{count(shown + omitted, { one: "event", many: "events" })} · {formatNumber(omitted)}{" "}
+								omitted
+							</span>
+						)}
 					</div>
 					{latest ? (
 						<CollapsibleTrigger
@@ -318,7 +360,7 @@ export function ActivityTimelineRow({
 									<Stamp at={latest.at} today={today} />
 								</span>
 							</span>
-							<EventStrip row={row} columns={columns} today={today} />
+							<EventStrip events={events} cutoff={cutoff} columns={columns} today={today} />
 						</CollapsibleTrigger>
 					) : (
 						<div
@@ -329,9 +371,9 @@ export function ActivityTimelineRow({
 							)}
 						>
 							<div className="flex min-w-0 flex-col gap-1">
-								<PeriodTotals item={item} />
+								{totals}
 								<span className="text-xs text-muted-foreground">
-									Last activity · <Stamp at={item.lastOccurredAt} today={today} />
+									Last activity · <Stamp at={lastOccurredAt} today={today} />
 								</span>
 							</div>
 							<div aria-hidden className={cells}>
@@ -341,7 +383,7 @@ export function ActivityTimelineRow({
 										title={label}
 										className="flex min-h-6 items-center justify-center border-s last:border-e"
 									>
-										{item.lastOccurredAt >= first && item.lastOccurredAt < after && (
+										{lastOccurredAt >= first && lastOccurredAt < after && (
 											<span className="size-2 rounded-full bg-muted-foreground" />
 										)}
 									</span>
@@ -351,7 +393,14 @@ export function ActivityTimelineRow({
 					)}
 				</div>
 				<CollapsibleContent>
-					<History row={row} today={today} subjectId={subjectId} workspaceSlug={workspaceSlug} />
+					<History
+						events={events}
+						totals={totals}
+						cutoff={cutoff}
+						today={today}
+						subjectId={subjectId}
+						workspaceSlug={workspaceSlug}
+					/>
 				</CollapsibleContent>
 			</Collapsible>
 		</li>
