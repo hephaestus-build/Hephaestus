@@ -116,13 +116,13 @@ export const PartOfThread = meta.story({
 
 /** One message alone, for a link to that part. An unknown address gives nothing. */
 export const OneMessage = meta.story({
-	render: () => {
+	render: (args) => {
 		const detail = adapter.workDetail(threadWork);
 		const ts = threadWork.discussion.messages[2]?.ts ?? "";
 		return (
 			<Suspense>
-				{detail?.renderPart(`message:${ts}`)}
-				{detail?.renderPart("message:0") ?? <p>No such message</p>}
+				{detail?.renderPart(`message:${ts}`, args)}
+				{detail?.renderPart("message:0", args) ?? <p>No such message</p>}
 			</Suspense>
 		);
 	},

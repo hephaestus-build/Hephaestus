@@ -386,14 +386,20 @@ const conversation = {
 	),
 } satisfies WorkItemState;
 
+const partLink = (anchor: string) => <a href={`#${anchor}`} />;
 export const ThreadLink = meta.story({
-	args: { state: conversation },
+	args: { state: conversation, partLink },
 	play: async ({ canvas }) => {
 		await expect(
 			await canvas.findByRole("link", { name: /Open in Slack/u }, { timeout: 5000 }),
 		).toHaveAttribute("href", conversation.reference.url);
 		await expect(
 			await canvas.findByRole("link", { name: "View message" }, { timeout: 5000 }),
+		).toHaveAttribute("href", `#message:${reply.ts}`);
+		await expect(
+			canvas
+				.getByRole("region", { name: "Thread messages" })
+				.querySelector(`a[href="#message:${reply.ts}"]`),
 		).toBeVisible();
 		await expect(canvas.getByText(/I would keep the stop/u)).toAppearBefore(
 			canvas.getByText(messageFinding),
@@ -406,7 +412,11 @@ export const OneMessage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/I would keep the stop/u)).toBeVisible();
 		await expect(canvas.queryByText(/I drew the closed state/u)).toBeNull();
-		await expect(canvas.queryByText(messageFinding)).toBeNull();
+		await expect(await canvas.findByText(messageFinding)).toBeVisible();
+		await expect(canvas.queryByText(/Partial thread/u)).toBeNull();
+		await expect(
+			within(canvas.getByRole("region", { name: "Thread messages" })).getByRole("link"),
+		).toHaveAttribute("href", reply.url);
 	},
 });
 const documentPage = outline.workDetail(documentWork, 2);
@@ -441,11 +451,11 @@ const documentState = {
 } satisfies WorkItemState;
 
 export const Document = meta.story({
-	args: { state: documentState },
+	args: { state: documentState, partLink },
 	play: async ({ canvas }) => {
 		await expect(
 			await canvas.findByRole("link", { name: "View passage" }, { timeout: 5000 }),
-		).toBeVisible();
+		).toHaveAttribute("href", "#passage:What the directions do");
 		await expect(canvas.getByText(/The directions skip a closed stop/u)).toAppearBefore(
 			canvas.getByText(passageFinding),
 		);
@@ -458,6 +468,29 @@ export const OnePassage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/The directions skip a closed stop/u)).toBeVisible();
 		await expect(canvas.queryByText(/The stop stays on the map/u)).toBeNull();
+		await expect(await canvas.findByText(passageFinding)).toBeVisible();
+	},
+});
+export const RepeatedPassage = meta.story({
+	args: {
+		state: {
+			...documentState,
+			...outline.workDetail(
+				{
+					...documentWork,
+					outline: {
+						...documentWork.outline,
+						text: `# Other heading\n\n${quote}\n\n# What the directions do\n\n${quote}`,
+					},
+				},
+				2,
+			),
+		},
+		part: "passage:What the directions do",
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(quote)).toBeVisible();
+		await expect(canvas.queryByText(passageFinding)).toBeNull();
 	},
 });
 const submission = "4481";
@@ -492,12 +525,19 @@ const boardState = {
 	),
 } satisfies WorkItemState;
 export const Board = meta.story({
-	args: { state: boardState },
+	args: { state: boardState, partLink },
 	play: async ({ canvas }) => {
 		const results = within(
 			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
 		);
-		await expect(await results.findByRole("link", { name: "What we try next" })).toBeVisible();
+		await expect(await results.findByRole("link", { name: "What we try next" })).toHaveAttribute(
+			"href",
+			"#sticky:12:22",
+		);
+		await expect(canvas.getByRole("link", { name: /Show the reopening date/u })).toHaveAttribute(
+			"href",
+			"#sticky:12:22",
+		);
 		await expect(canvas.getAllByText(boardFinding)).toHaveLength(1);
 		await expect(results.queryByText(boardFinding)).toBeNull();
 		await expect(canvas.queryByText(/^As of /u)).toBeNull();
@@ -508,9 +548,17 @@ export const OneSticky = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Show the reopening date under the name.")).toBeVisible();
 		await expect(canvas.queryByText("Keep the stop. Mark it closed.")).toBeNull();
+		await expect(await canvas.findByText(boardFinding)).toBeVisible();
 	},
 });
 
+export const OtherSticky = meta.story({
+	args: { state: boardState, part: "sticky:12:21" },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Keep the stop. Mark it closed.")).toBeVisible();
+		await expect(canvas.queryByText(boardFinding)).toBeNull();
+	},
+});
 export const StaffReview = meta.story({
 	args: {
 		state: {

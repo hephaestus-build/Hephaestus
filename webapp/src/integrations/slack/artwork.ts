@@ -118,16 +118,16 @@ export const adapter = {
 			renderItem: (parts: ItemParts) =>
 				createElement(ThreadPage, { ...parts, thread: discussion, actors, channel }),
 			// `message:<ts>` is one message of the thread.
-			renderPart(anchor: string) {
+			renderPart(anchor: string, { review }: ItemParts) {
 				const message = anchor.startsWith("message:")
 					? discussion.messages.find(({ ts }) => ts === anchor.slice("message:".length))
 					: undefined;
 				return (
 					message &&
 					createElement(ThreadMessages, {
-						discussion: { ...discussion, partial: true, messages: [message] },
+						discussion: { ...discussion, partial: false, messages: [message] },
 						actors,
-						targets: false,
+						review,
 					})
 				);
 			},

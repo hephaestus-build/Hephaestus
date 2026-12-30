@@ -1,4 +1,4 @@
-import { Fragment, use, useState } from "react";
+import { Fragment, use, useState, type ReactElement } from "react";
 import type {
 	OutlineDetail,
 	OutlineComment,
@@ -30,7 +30,7 @@ import {
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Avatar } from "./Avatar";
-import { contents, sections, type Section } from "./passages";
+import { contents, sections, headingText, type Section } from "./passages";
 import { Surface } from "./Surface";
 import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
@@ -121,40 +121,69 @@ export function Face({
 function Passages({
 	blocks,
 	level,
-	targets = false,
+	heading,
+	documentText,
 }: {
 	blocks: readonly string[];
 	level: 2 | 3;
-	targets?: boolean;
+	heading?: string;
+	documentText?: string;
 }) {
 	return blocks.map((passage, index) => (
 		<Fragment key={index}>
 			<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{passage}</UntrustedMarkdown>
-			{targets && <FindingTarget passage={passage} />}
+			<FindingTarget passage={passage} heading={heading} documentText={documentText} />
 		</Fragment>
 	));
 }
 
 /** The whole text. A link to a heading arrives at the heading with the text under it. */
-function Sections({ parts, level }: { parts: readonly (string | Section)[]; level: 2 | 3 }) {
+function Sections({
+	parts,
+	level,
+	heading,
+}: {
+	parts: readonly (string | Section)[];
+	level: 2 | 3;
+	heading?: string;
+}) {
 	return parts.map((part, index) =>
 		typeof part === "string" ? (
-			<Passages key={index} blocks={[part]} level={level} targets />
+			<Passages key={index} blocks={[part]} level={level} heading={heading} />
 		) : (
 			<ArrivalTarget key={index} part="PASSAGE" id={part.slug}>
-				<Sections parts={part.parts} level={level} />
+				<Sections
+					parts={part.parts}
+					level={level}
+					heading={
+						part.slug !== "" && typeof part.parts[0] === "string"
+							? headingText(part.parts[0])
+							: undefined
+					}
+				/>
 			</ArrivalTarget>
 		),
 	);
 }
 
 /** One heading of the document with the text under it, for a link to that part alone. */
-export function DocumentPassage({ blocks, level }: { blocks: readonly string[]; level: 2 | 3 }) {
+export function DocumentPassage({
+	blocks,
+	level,
+	documentText,
+	review,
+}: {
+	blocks: readonly string[];
+	level: 2 | 3;
+	documentText: string;
+	review?: ReactElement;
+}) {
 	return (
 		<Surface register="native">
 			<div data-agent-hidden className={styles.paper}>
 				<div className={styles.document} dir="auto">
-					<Passages blocks={blocks} level={level} />
+					{review && <div hidden>{review}</div>}
+					<Passages blocks={blocks} level={level} documentText={documentText} />
 				</div>
 			</div>
 		</Surface>

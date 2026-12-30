@@ -8,10 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ReviewedItem, FindingLink } from "@/integrations/citations/EvidenceFrame";
+import { ReviewedItem, PartOnly } from "@/integrations/citations/EvidenceFrame";
 import { FindingTargets } from "@/integrations/citations/FindingTarget";
 import type { ItemParts, ItemLinks } from "@/integrations/define-integration";
-import { ItemArrival, type Arrival } from "@/integrations/items/ArrivalTarget";
+import { ItemArrival, ItemPartLink, type Arrival } from "@/integrations/items/ArrivalTarget";
 import { ItemReview, type ItemReviewData } from "@/integrations/items/ItemReview";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
@@ -170,11 +170,13 @@ export function WorkItemDetails({
 									part === undefined ? (
 										feedback
 									) : (
-										<ReviewedItem value={reference}>
-											{review?.results?.map(({ resultId, evidence }) => (
-												<Fragment key={resultId}>{evidence}</Fragment>
-											))}
-										</ReviewedItem>
+										<PartOnly value>
+											<ReviewedItem value={reference}>
+												{review?.results?.map(({ resultId, evidence }) => (
+													<Fragment key={resultId}>{evidence}</Fragment>
+												))}
+											</ReviewedItem>
+										</PartOnly>
 									),
 								open: openInFrame === true ? undefined : open,
 								discussion: messages,
@@ -250,11 +252,11 @@ function NativeItem({
 				</LoadingRegion>
 			}
 		>
-			<FindingLink value={parts.partLink}>
+			<ItemPartLink value={part === undefined ? parts.partLink : undefined}>
 				<FindingTargets revision={parts.revision}>
 					{content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>}
 				</FindingTargets>
-			</FindingLink>
+			</ItemPartLink>
 		</Suspense>
 	);
 	return frame === "panel" ? (

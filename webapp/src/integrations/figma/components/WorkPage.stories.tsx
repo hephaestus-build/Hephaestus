@@ -115,15 +115,15 @@ export const InProject = meta.story({
 
 /** One section, and one sticky note, for a link to that part. An unknown address gives nothing. */
 export const OnePart = meta.story({
-	render: () => {
+	render: (args) => {
 		const detail = adapter.workDetail(boardWork);
 		return (
 			<Suspense>
 				<div className="grid gap-4">
-					{detail?.renderPart("section:12:20")}
-					{detail?.renderPart("sticky:12:9")}
-					{detail?.renderPart("sticky:12:5") ?? <p>No such sticky note</p>}
-					{detail?.renderPart("section:0:0") ?? <p>No such section</p>}
+					{detail?.renderPart("section:12:20", args)}
+					{detail?.renderPart("sticky:12:9", args)}
+					{detail?.renderPart("sticky:12:5", args) ?? <p>No such sticky note</p>}
+					{detail?.renderPart("section:0:0", args) ?? <p>No such section</p>}
 				</div>
 			</Suspense>
 		);

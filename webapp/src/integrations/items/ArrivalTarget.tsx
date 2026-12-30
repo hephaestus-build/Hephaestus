@@ -1,6 +1,8 @@
 import { createContext, use, useEffect, useRef, type ReactElement } from "react";
 import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
+import type { ItemLinks } from "@/integrations/define-integration";
 
+export const ItemPartLink = createContext<ItemLinks["partLink"]>(undefined);
 export interface Arrival {
 	part: "COMMENT" | "DESCRIPTION" | "MESSAGE" | "PASSAGE";
 	id: string;
