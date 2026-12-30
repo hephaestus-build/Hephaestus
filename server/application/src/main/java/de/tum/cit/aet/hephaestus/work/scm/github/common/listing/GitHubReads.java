@@ -286,8 +286,11 @@ public class GitHubReads {
                 refusal);
     }
 
+    /** A deleted issue has no more comments. A missing pull request keeps its discussion partial. */
     private static boolean missingParent(String field, @Nullable String path, Reason reason) {
-        return reason == Failure.NOT_FOUND && path != null && field.equals(path + ".comments");
+        return reason == Failure.NOT_FOUND
+                && "repository.issue".equals(path)
+                && field.equals("repository.issue.comments");
     }
 
     private ClassificationResult invalid(String field, long workspace) {

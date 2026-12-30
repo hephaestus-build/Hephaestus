@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
@@ -182,6 +183,11 @@ public class GitHubPullRequestReviewSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
+                if (isPullRequestRefused(response)) {
+                    return cursor == null
+                            ? SyncResult.abortedError(totalSynced)
+                            : SyncResult.completedWithWarnings(totalSynced);
+                }
                 if (response == null || !response.isValid()) {
                     // Check if this is a NOT_FOUND error (PR deleted from GitHub)
                     if (isNotFoundError(response, "repository.pullRequest")) {
@@ -189,7 +195,7 @@ public class GitHubPullRequestReviewSyncService {
                                 "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                                 safeNameWithOwner,
                                 pullRequest.getNumber());
-                        return SyncResult.completed(totalSynced);
+                        return SyncResult.completedWithWarnings(totalSynced);
                     }
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
                     if (classification != null) {
@@ -246,8 +252,13 @@ public class GitHubPullRequestReviewSyncService {
                     if (commentsConnection != null) {
                         var commentsPageInfo = commentsConnection.getPageInfo();
                         if (commentsPageInfo != null && Boolean.TRUE.equals(commentsPageInfo.getHasNextPage())) {
-                            commentsCut |= !fetchAllRemainingComments(
+                            var read = fetchAllRemainingComments(
                                     client, graphQlReview, commentsPageInfo.getEndCursor(), scopeId);
+                            if (read == SyncResult.Status.ABORTED_RATE_LIMIT) {
+                                rateLimited = true;
+                                break;
+                            }
+                            commentsCut |= read != SyncResult.Status.COMPLETED;
                         }
                     }
                 }
@@ -265,6 +276,7 @@ public class GitHubPullRequestReviewSyncService {
                     break;
                 }
                 totalSynced += pageSynced;
+                if (rateLimited) break;
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -279,7 +291,7 @@ public class GitHubPullRequestReviewSyncService {
                             "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                             safeNameWithOwner,
                             pullRequest.getNumber());
-                    return SyncResult.completed(totalSynced);
+                    return SyncResult.completedWithWarnings(totalSynced);
                 }
                 log.error(
                         "Failed to sync reviews: repoName={}, prNumber={}",
@@ -392,12 +404,12 @@ public class GitHubPullRequestReviewSyncService {
      * @param graphQlReview the review to fetch remaining comments for
      * @param startCursor  the cursor to start fetching from
      */
-    private boolean fetchAllRemainingComments(
+    private SyncResult.Status fetchAllRemainingComments(
             HttpGraphQlClient client, GHPullRequestReview graphQlReview, String startCursor, Long scopeId) {
         String reviewId = graphQlReview.getId();
         GHPullRequestReviewCommentConnection existingComments = graphQlReview.getComments();
         if (existingComments == null || existingComments.getNodes() == null) {
-            return true;
+            return SyncResult.Status.COMPLETED;
         }
 
         // Create a mutable list to collect all comments
@@ -405,6 +417,7 @@ public class GitHubPullRequestReviewSyncService {
 
         String cursor = startCursor;
         boolean hasMore = true;
+        boolean rateLimited = false;
         int fetchedPages = 0;
         int reportedTotalCount = -1;
         int retryAttempt = 0;
@@ -453,6 +466,7 @@ public class GitHubPullRequestReviewSyncService {
                             retryAttempt++;
                             continue;
                         }
+                        rateLimited = classification.category() == Category.RATE_LIMITED;
                         break;
                     }
                     log.warn(
@@ -466,6 +480,7 @@ public class GitHubPullRequestReviewSyncService {
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "review comments fetch", "reviewId", reviewId, log)) {
+                        rateLimited = true;
                         break;
                     }
                 }
@@ -498,6 +513,7 @@ public class GitHubPullRequestReviewSyncService {
                         "reviewId",
                         reviewId,
                         log))) {
+                    rateLimited = classification.category() == Category.RATE_LIMITED;
                     break;
                 }
                 retryAttempt++;
@@ -519,6 +535,6 @@ public class GitHubPullRequestReviewSyncService {
                     fetchedPages,
                     allComments.size());
         }
-        return !hasMore;
+        return SyncResult.ofListRead(hasMore, rateLimited, 0).status();
     }
 }
