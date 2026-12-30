@@ -678,7 +678,7 @@ function assertPublication(
 	);
 }
 
-void test("a job that installs every image runs exactly when its event needs it and the run has put every image there", () => {
+void test("each image consumer runs when selected and has all the images it needs", () => {
 	const reached = new Set<string>();
 	for (const { entry, result } of everyRun()) {
 		assertPublication(entry, result);
@@ -710,8 +710,11 @@ void test("a job that installs every image runs exactly when its event needs it 
 				);
 			}
 			reached.add(`${consumer} on ${entry.event}`);
+			// The offline runtime probe can run even if packaging the server failed.
 			const missing = Object.entries(present)
-				.filter(([, image]) => !image)
+				.filter(
+					([name, image]) => !image && (consumer !== "Runtime-qualification" || name === "runtime"),
+				)
 				.map(([image]) => image);
 			assert.deepEqual(
 				missing,

@@ -1342,6 +1342,7 @@ It builds the images that it changed, for `linux/amd64`, and aliases the others 
 The runtime check uses the build digest when available.
 It resolves an unchanged image by the commit tag.
 The check runs the converter, tests engine authentication and checks that workflow code cannot reach the engine or read bindings.
+
 The release evidence needs each image on both platforms, and only a merge group builds both.
 Thus, the merge group of such a change generates the evidence, and its failure removes the group from the queue.
 
