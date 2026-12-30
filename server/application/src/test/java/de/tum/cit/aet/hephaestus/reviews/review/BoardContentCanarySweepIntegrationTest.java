@@ -239,6 +239,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
             Map.entry(
+                    W + "/my-reviews/{review}/runs/{run}/events",
+                    "These reviews predate the runtime. Neither has a pin for an event read. ReviewRuntimeIntegrationTest covers the owner read."),
+            Map.entry(
+                    W + "/my-reviews/{review}/runs/{run}/steps/{path}",
+                    "Neither review has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
+            Map.entry(
                     W + "/my-reviews/{reviewId}/calls",
                     "The names, states and times of the steps of the person's own review, without contents"
                             + " (ReviewStepsReadIntegrationTest)."),
@@ -278,6 +284,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
             Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
+            Map.entry("/user/mentor-profile", "The account holder sets the development areas and work preferences."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
@@ -851,7 +858,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             String boardKey) {
         /** The ids that the plain member's own review, the twin, fills instead. */
         static final Set<String> TWIN_NAMES =
-                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "callId");
+                Set.of("reviewId", "review", "run", "resultId", "problemId", "feedbackId", "itemId", "callId");
 
         /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
         static final Map<String, String> SAMPLE = sample();
@@ -872,6 +879,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "versionId",
                     "comparisonId")) sample.put(name, uuid);
             sample.put("itemId", "1");
+            sample.put("review", uuid);
+            sample.put("run", uuid);
+            sample.put("path", "a".repeat(64));
             sample.put("url", "https://github.com/owner/standing/pull/1");
             sample.put("id", "1");
             sample.put("id:UUID", uuid);
@@ -968,6 +978,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID twinPage = feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
+                "review", twinReview.toString(),
+                "run", runOf(ws, twinReview).toString(),
                 "resultId", twinResult.toString(),
                 "problemId",
                         Objects.requireNonNull(jdbc.queryForObject(
@@ -1026,6 +1038,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
+        shared.put("review", review.reviewId().toString());
+        shared.put("path", "a".repeat(64));
+        shared.put("run", runOf(ws, review.reviewId()).toString());
         shared.put("resultId", review.resultId().toString());
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
@@ -1049,6 +1064,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 Map.of("feedbackId", twinPage.toString()),
                 Set.of(review.resultId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
+    }
+
+    private UUID runOf(long workspace, UUID review) {
+        UUID run = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                    queued_at,ended_at,last_position)
+                VALUES (?,?,?,'{}','[]',now(),now(),0)
+                """, workspace, review, run);
+        return run;
     }
 
     /** A finished step of the result's review that gave {@code marker} back. */

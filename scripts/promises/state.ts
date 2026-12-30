@@ -505,29 +505,32 @@ export async function finishedWorkReview(
 }
 
 /** A completed run and the source and account links that survive expiry of its evidence object. */
-export async function storedRun(result: string, marker: string): Promise<void> {
+export async function storedRun(result: string, marker: string) {
+	const run = randomUUID();
+	const target = randomUUID();
+	const detail = sha256(run);
 	await query(
 		`WITH subject AS (
 			SELECT id, workspace_id, review_id, practice_version_id, practice_id, item_id, person_account_id
-			FROM result WHERE id = $1 AND person_account_id IS NOT NULL
+			FROM result WHERE id = $1
 		), run AS (
 			INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies,
 				queued_at, ended_at, last_position)
-			SELECT workspace_id, review_id, gen_random_uuid(), $2::jsonb, '[]', now(), now(), 1 FROM subject
+			SELECT workspace_id, review_id, $7, $2::jsonb, '[]', now(), now(), 1 FROM subject
 			RETURNING workspace_id, review_id, run_id
 		), target AS (
 			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id,
 				item_id, person_account_id, role, closed_at, closure_digest, closure, result_id)
-			SELECT gen_random_uuid(), workspace_id, review_id, run_id, practice_version_id, practice_id,
-				item_id, person_account_id, 'AUTHOR', now(), $3, $4::jsonb, id
+			SELECT $8, workspace_id, review_id, run_id, practice_version_id, practice_id,
+				item_id, person_account_id, CASE WHEN person_account_id IS NOT NULL THEN 'AUTHOR' END, now(), $3, $4::jsonb, id
 			FROM subject JOIN run USING (workspace_id, review_id)
 		), event AS (
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
-			SELECT workspace_id, run_id, 1, $3, $4::jsonb FROM run
+			SELECT workspace_id, run_id, 1, $3, $9::jsonb FROM run
 		), copy AS (
 			INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, erased_at)
 			SELECT workspace_id, gen_random_uuid(), review_id, $5, 'expired', now() - interval '1 day', now(), now()
-			FROM subject RETURNING workspace_id, id, review_id
+			FROM subject WHERE person_account_id IS NOT NULL RETURNING workspace_id, id, review_id
 		)
 		INSERT INTO artifact_dependency (workspace_id, artifact_id, ordinal, account_id, source_key)
 		SELECT workspace_id, copy.id, -1, person_account_id, NULL FROM copy JOIN subject USING (workspace_id, review_id)
@@ -539,8 +542,16 @@ export async function storedRun(result: string, marker: string): Promise<void> {
 			JSON.stringify({ text: marker }),
 			randomUUID(),
 			marker,
+			run,
+			target,
+			JSON.stringify({
+				kind: "progress",
+				text: marker,
+				progress: { state: "succeeded", detail: { id: detail, digest: sha256(marker) } },
+			}),
 		],
 	);
+	return { run, target, detail };
 }
 
 /** A stored call of a review. A feedback call holds the result that the developer can read. */

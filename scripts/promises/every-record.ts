@@ -18,6 +18,7 @@ import {
 	accountOf,
 	finishedWorkReview,
 	storedCall,
+	storedRun,
 	teamAtProvider,
 	type TeamWorkspace,
 } from "./state.ts";
@@ -177,12 +178,15 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const job = await startSync(owner, workspace);
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
+	const room = await made(`/conversations?requestId=${randomUUID()}`, {}, developer);
 
 	const boardPractice = await boardReviews(base);
 	const editor = await developer.inTheEditor(ids.accountId);
 	const texts = boardTexts();
 	const board = await reviewedBoard(place, editor, boardPractice, texts);
 	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
+	const own = await storedRun(ids.resultId, "Personal review.");
+	const operational = await storedRun(workReview.resultId, "Work review.");
 	const atProvider = await teamAtProvider(workspace, developer);
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
@@ -235,6 +239,12 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		boardReview: board.review,
 		boardVersion: board.version,
 		connection: workspace.connectionId,
+		conversation: idOf(room),
+		workRun: operational.run,
+		runTarget: operational.target,
+		workDetail: operational.detail,
+		personalRun: own.run,
+		personalDetail: own.detail,
 		draft,
 		draftVersion,
 		entry: ids.entryId,
@@ -301,6 +311,9 @@ export async function everyRecordWithClient() {
 
 /** A value of the same shape that nothing has. */
 export function unknownLike(value: string): string {
+	if (/^[0-9a-f]{64}$/u.test(value)) {
+		return randomBytes(32).toString("hex");
+	}
 	if (/^\d+$/u.test(value)) {
 		return String(randomInt(1e12, 1e13));
 	}
