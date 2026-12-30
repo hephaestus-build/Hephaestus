@@ -1,7 +1,10 @@
 import { cn } from "cn";
 import type { FigJamDetail, FigJamElement, FigJamSection, FigJamBounds } from "@/api/types.gen";
 import { PersonAvatar } from "@/components/ui/avatar";
+import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
+import { FindingTarget } from "@/integrations/citations/FindingTarget";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { JamCanvas, JamSection, StickyNote } from "@/integrations/figma/items/board/FigJam";
 import { BoardEntry } from "@/integrations/figma/items/board/Preview";
 import { asDate } from "@/lib/dates";
@@ -22,6 +25,7 @@ function boardSections({ sections }: FigJamDetail) {
 	return sections
 		.map((section) => ({
 			...section,
+			section,
 			title: hasText(section.title?.trim()) ? section.title : undefined,
 			entries: boardEntries(section),
 		}))
@@ -39,12 +43,15 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			<Heading className="sr-only">Board</Heading>
 			<JamCanvas>
 				<div className="grid gap-4">
-					{sections.map(({ id, title, bounds, entries }, index) => (
-						<JamSection key={id === undefined ? index : `section-${id}`} name={title}>
-							{entries.length > 0 ? (
-								<SectionEntries entries={entries} title={title} bounds={bounds} />
-							) : undefined}
-						</JamSection>
+					{sections.map(({ id, title, bounds, entries, section }, index) => (
+						<div key={id === undefined ? index : `section-${id}`} className="grid min-w-0 gap-2">
+							<JamSection name={title}>
+								{entries.length > 0 ? (
+									<SectionEntries entries={entries} title={title} bounds={bounds} />
+								) : undefined}
+							</JamSection>
+							<FindingTarget section={section} />
+						</div>
 					))}
 				</div>
 			</JamCanvas>
@@ -52,16 +59,45 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 	);
 }
 
+/** One section, or one sticky note of it, for a link to that part alone. */
+export function BoardPart({ section, elementId }: { section: FigJamSection; elementId?: string }) {
+	const title = hasText(section.title?.trim()) ? section.title : undefined;
+	const entries = boardEntries(section);
+	const note = entries.filter(({ element }) => element?.id === elementId);
+	return (
+		<div data-agent-hidden className={styles.root}>
+			<JamCanvas>
+				<JamSection name={title}>
+					{elementId === undefined ? (
+						<SectionEntries entries={entries} title={title} bounds={section.bounds} />
+					) : (
+						<Loose entries={note} title={title} />
+					)}
+				</JamSection>
+			</JamCanvas>
+		</div>
+	);
+}
+
 /** What Figma records about a board that someone submitted. */
-export function BoardFacts({ detail }: Pick<WorkContentProps, "detail">) {
+export function BoardFacts({
+	detail,
+	header = false,
+	partLink,
+}: Pick<WorkContentProps, "detail"> &
+	Pick<ItemLinks, "partLink"> & {
+		/** The page header already names who submitted the board and when. */
+		header?: boolean;
+	}) {
 	const now = useNow();
 	const { submittedBy } = detail;
-	const submitter = isAvailableReference(submittedBy)
-		? firstNonBlank(submittedBy.title, submittedBy.nativeLabel)
-		: undefined;
-	const submitted = asDate(detail.submittedAt);
+	const submitter =
+		!header && isAvailableReference(submittedBy)
+			? firstNonBlank(submittedBy.title, submittedBy.nativeLabel)
+			: undefined;
+	const submitted = header ? undefined : asDate(detail.submittedAt);
 	const sections = boardSections(detail);
-	const titles = sections.flatMap(({ title }) => (title === undefined ? [] : [title]));
+	const titles = sections.flatMap(({ title, id }) => (title === undefined ? [] : [{ title, id }]));
 	const entries = sections.flatMap((section) => section.entries);
 	const stickies = entries.filter(({ element }) => !element || element.kind === "sticky").length;
 	const others = entries.length - stickies;
@@ -70,7 +106,11 @@ export function BoardFacts({ detail }: Pick<WorkContentProps, "detail">) {
 		return null;
 	}
 	return (
-		<dl data-agent-hidden aria-label="Board details" className={cn(styles.root, b.facts)}>
+		<dl
+			data-agent-hidden
+			aria-label={header ? undefined : "Board details"}
+			className={cn(styles.root, b.facts)}
+		>
 			{submitter !== undefined && (
 				<div>
 					<dt>Submitted by</dt>
@@ -100,9 +140,15 @@ export function BoardFacts({ detail }: Pick<WorkContentProps, "detail">) {
 					<dt>Sections</dt>
 					<dd>
 						<ul className="grid gap-1">
-							{titles.map((title, index) => (
+							{titles.map(({ title, id }, index) => (
 								<li key={index}>
-									<bdi>{title}</bdi>
+									{partLink && id !== undefined ? (
+										<InlineLink render={partLink(`section:${id}`)} tone="default">
+											<bdi>{title}</bdi>
+										</InlineLink>
+									) : (
+										<bdi>{title}</bdi>
+									)}
 								</li>
 							))}
 						</ul>
@@ -207,7 +253,7 @@ function Loose({ entries, title }: { entries: Entry[]; title?: string }) {
 	return (
 		<ul
 			aria-label={title}
-			className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-3"
+			className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] gap-3"
 		>
 			{entries.map(({ text, element, author }, index) => (
 				<li key={element ? `element-${element.id}` : index} className="min-w-0">

@@ -1,9 +1,10 @@
-import { createElement, Fragment, lazy, Suspense } from "react";
+import { createElement, lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 } from "@/integrations/define-integration";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
@@ -68,13 +69,17 @@ export function channelTraits(
 		external: connect ? true : undefined,
 	};
 }
-const ThreadFacts = lazy(async () => {
-	const facts = await import("./items/thread/ThreadFacts");
-	return { default: facts.ThreadFacts };
+const ThreadMessages = lazy(async () => {
+	const messages = await import("./items/thread/ThreadMessages");
+	return { default: messages.ThreadMessages };
+});
+
+const ThreadPage = lazy(async () => {
+	const page = await import("./items/thread/ThreadPage");
+	return { default: page.ThreadPage };
 });
 
 export const adapter = {
-	// The item page renders the messages. This adds what Slack shows beside them.
 	workDetail({ discussion, item, history }) {
 		const { reference } = item;
 		if (!discussion || discussion.messages.length === 0 || !isAvailableReference(reference)) {
@@ -101,28 +106,27 @@ export const adapter = {
 				? [actor]
 				: [],
 		);
-		const { messages, threadTs, partial } = discussion;
-		// Part of a thread proves no count. Without its channel or first message, nothing is left to show.
-		const facts =
-			channel !== undefined ||
-			!partial ||
-			messages.some((message) => !message.reply && message.ts === threadTs);
 		return {
-			content: createElement(Fragment),
-			sidebar: facts
-				? createElement(
-						Suspense,
-						{ fallback: null },
-						createElement(ThreadFacts, { discussion, actors, channel }),
-					)
-				: undefined,
+			renderItem: (parts: ItemParts) =>
+				createElement(ThreadPage, { ...parts, thread: discussion, actors, channel }),
+			// `message:<ts>` is one message of the thread.
+			renderPart(anchor: string) {
+				const message = anchor.startsWith("message:")
+					? discussion.messages.find(({ ts }) => ts === anchor.slice("message:".length))
+					: undefined;
+				return (
+					message &&
+					createElement(ThreadMessages, {
+						discussion: { ...discussion, partial: true, messages: [message] },
+						actors,
+						targets: false,
+					})
+				);
+			},
 		};
 	},
 	...integration,
-	discussion: lazy(async () => {
-		const { ThreadMessages } = await import("./items/thread/ThreadMessages");
-		return { default: ThreadMessages };
-	}),
+	discussion: ThreadMessages,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 

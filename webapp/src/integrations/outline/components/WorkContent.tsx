@@ -1,4 +1,4 @@
-import { use, useState } from "react";
+import { Fragment, use, useState } from "react";
 import type {
 	OutlineDetail,
 	OutlineComment,
@@ -9,7 +9,10 @@ import { UntrustedMarkdown } from "@/components/patterns/content/UntrustedMarkdo
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
+import { FindingTarget } from "@/integrations/citations/FindingTarget";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { refKey } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { WorkComparison, type ComparisonState } from "@/integrations/items/WorkComparison";
@@ -26,6 +29,7 @@ import {
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Avatar } from "./Avatar";
+import { contents, passages } from "./passages";
 import { Surface } from "./Surface";
 import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
@@ -39,7 +43,10 @@ interface WorkContentProps {
 const faceColors = ["blue", "green", "pink", "violet", "orange"] as const;
 
 /** Every account from this document's own source, by key, with the name and face it has anywhere on the page. */
-function documentPeople({ author, comments, revisions }: OutlineDetail, origin: ProviderOrigin) {
+export function documentPeople(
+	{ author, comments, revisions }: OutlineDetail,
+	origin: ProviderOrigin,
+) {
 	const sameSource = (person?: VisibleReference): person is VisibleReference =>
 		isVisibleReference(person) &&
 		person.origin.sourceKey === origin.sourceKey &&
@@ -67,7 +74,13 @@ function documentPeople({ author, comments, revisions }: OutlineDetail, origin: 
 	};
 }
 
-function Face({ person, fallback }: { person?: VisibleReference; fallback?: VisibleReference }) {
+export function Face({
+	person,
+	fallback,
+}: {
+	person?: VisibleReference;
+	fallback?: VisibleReference;
+}) {
 	const name = firstNonBlank(person?.title, person?.nativeLabel);
 	const photo = address(person?.avatarUrl)?.href;
 	let hash = 0;
@@ -104,6 +117,36 @@ function Face({ person, fallback }: { person?: VisibleReference; fallback?: Visi
 	);
 }
 
+function Passages({
+	blocks,
+	level,
+	targets = false,
+}: {
+	blocks: readonly string[];
+	level: 2 | 3;
+	targets?: boolean;
+}) {
+	return blocks.map((passage, index) => (
+		<Fragment key={index}>
+			<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{passage}</UntrustedMarkdown>
+			{targets && <FindingTarget passage={passage} />}
+		</Fragment>
+	));
+}
+
+/** One heading of the document with the text under it, for a link to that part alone. */
+export function DocumentPassage({ blocks, level }: { blocks: readonly string[]; level: 2 | 3 }) {
+	return (
+		<Surface register="native">
+			<div data-agent-hidden className={styles.paper}>
+				<div className={styles.document} dir="auto">
+					<Passages blocks={blocks} level={level} />
+				</div>
+			</div>
+		</Surface>
+	);
+}
+
 export function WorkContent({ detail, level, origin }: WorkContentProps) {
 	const now = useNow();
 	const { sameSource, known } = documentPeople(detail, origin);
@@ -122,7 +165,14 @@ export function WorkContent({ detail, level, origin }: WorkContentProps) {
 				<div className={styles.paper}>
 					{hasBody && (
 						<div className={styles.document} dir="auto">
-							<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{text}</UntrustedMarkdown>
+							{passages(text).map((passage, index) => (
+								<Fragment key={index}>
+									<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>
+										{passage}
+									</UntrustedMarkdown>
+									<FindingTarget passage={passage} />
+								</Fragment>
+							))}
 						</div>
 					)}
 					{threads.length > 0 && (
@@ -190,15 +240,22 @@ export function DocumentFacts({
 	detail,
 	origin,
 	place,
-}: Omit<WorkContentProps, "level"> & { place?: PlaceReference }) {
+	header = false,
+	partLink,
+}: Omit<WorkContentProps, "level"> &
+	Pick<ItemLinks, "partLink"> & {
+		place?: PlaceReference;
+		/** The page header already names the collection, the author and the publication. */
+		header?: boolean;
+	}) {
 	const now = useNow();
 	const { sameSource, known } = documentPeople(detail, origin);
-	const author = known(detail.author);
+	const author = header ? undefined : known(detail.author);
 	const collection =
-		isAvailableReference(place) && sameSource(place) && place.kind === "docs.collection"
+		!header && isAvailableReference(place) && sameSource(place) && place.kind === "docs.collection"
 			? place
 			: undefined;
-	const published = asDate(detail.publishedAt);
+	const published = header ? undefined : asDate(detail.publishedAt);
 	const revisions = detail.revisions.filter((revision) => sameSource(revision.author));
 	const latest = [...revisions].sort(chronological).at(-1);
 	const editors = [
@@ -213,12 +270,46 @@ export function DocumentFacts({
 	const resolved = threads.filter((thread) => thread.some((entry) => entry.resolvedAt)).length;
 	const comments = threads.reduce((total, thread) => total + thread.length, 0);
 	const revision = hasText(detail.revision?.trim()) ? detail.revision : undefined;
-	if (!collection && !author && !published && !latest && comments === 0 && revision === undefined) {
+	const headings = contents(detail.text ?? "");
+	const top = Math.min(...headings.map(({ rank }) => rank));
+	if (
+		!collection &&
+		!author &&
+		!published &&
+		!latest &&
+		comments === 0 &&
+		revision === undefined &&
+		headings.length === 0
+	) {
 		return null;
 	}
 	return (
-		<Surface register="compact">
-			<dl data-agent-hidden aria-label="Document details" className={styles.facts}>
+		<Surface register="compact" plain>
+			<dl
+				data-agent-hidden
+				aria-label={header ? undefined : "Document details"}
+				className={styles.facts}
+			>
+				{headings.length > 0 && (
+					<div>
+						<dt>Contents</dt>
+						<dd>
+							<ul className={styles.factList}>
+								{headings.map(({ words, rank }) => (
+									<li key={words} className={rank > top ? "ps-3" : undefined}>
+										{partLink ? (
+											<InlineLink render={partLink(`passage:${words}`)} tone="default">
+												<bdi>{words}</bdi>
+											</InlineLink>
+										) : (
+											<bdi>{words}</bdi>
+										)}
+									</li>
+								))}
+							</ul>
+						</dd>
+					</div>
+				)}
 				{collection && (
 					<div>
 						<dt>Collection</dt>

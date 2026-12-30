@@ -2360,14 +2360,8 @@ button.danger:hover:enabled:not([aria-busy="true"]) {
 	line-height: 1.6;
 	overflow-wrap: anywhere;
 }
-.document > * {
+.document :where(p, ul, ol, pre, blockquote, table) {
 	margin-block: 0.5em;
-}
-.document > :first-child {
-	margin-block-start: 0;
-}
-.document > :last-child {
-	margin-block-end: 0;
 }
 /* The shared Markdown renderer gives every heading one level, so one size serves them all. */
 .document :where(h1, h2, h3, h4, h5, h6) {
@@ -2375,6 +2369,10 @@ button.danger:hover:enabled:not([aria-busy="true"]) {
 	font-size: 1.375em;
 	font-weight: 600;
 	line-height: 1.25;
+}
+.document > :first-child,
+.document > :first-child > :first-child {
+	margin-block-start: 0;
 }
 .document :where(ul, ol) {
 	padding-inline-start: 1.5em;
@@ -2471,4 +2469,22 @@ button.danger:hover:enabled:not([aria-busy="true"]) {
 .factList {
 	display: grid;
 	gap: 6px;
+}
+.surface.plain {
+	background-color: transparent;
+}
+.pageHead {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	width: 100%;
+}
+.pageHead .pageTitle {
+	display: block;
+	margin: 0;
+	text-wrap: balance;
+}
+.pageHead .meta {
+	--ol-face: 20px;
+	font-size: var(--ol-button);
 }

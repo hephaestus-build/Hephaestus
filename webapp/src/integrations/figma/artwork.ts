@@ -1,9 +1,10 @@
-import { createElement, lazy, Suspense } from "react";
+import { createElement, lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
@@ -50,29 +51,46 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
-const WorkContent = lazy(async () => {
+const noted = (text: string) => text.trim() !== "";
+
+const BoardPart = lazy(async () => {
 	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+	return { default: content.BoardPart };
 });
 
-const BoardFacts = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.BoardFacts };
+const WorkPage = lazy(async () => {
+	const page = await import("./components/WorkPage");
+	return { default: page.WorkPage };
 });
 
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
-	workDetail({ figma }, level) {
+	workDetail({ figma }) {
 		if (!figma) {
 			return;
 		}
 		return {
-			content: createElement(WorkContent, { detail: figma, level }),
-			sidebar: createElement(
-				Suspense,
-				{ fallback: null },
-				createElement(BoardFacts, { detail: figma }),
-			),
+			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: figma }),
+			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
+			renderPart(anchor: string) {
+				const [kind, ...rest] = anchor.split(":");
+				const id = rest.join(":");
+				if (kind !== "section" && kind !== "sticky") {
+					return;
+				}
+				const section = figma.sections.find((entry) =>
+					kind === "section"
+						? entry.id === id &&
+							(entry.notes.some(noted) || entry.elements.some(({ text }) => noted(text)))
+						: entry.elements.some(
+								(element) => element.id === id && element.kind === "sticky" && noted(element.text),
+							),
+				);
+				return (
+					section &&
+					createElement(BoardPart, { section, elementId: kind === "sticky" ? id : undefined })
+				);
+			},
 		};
 	},
 	...integration,

@@ -1,10 +1,15 @@
+import { cn } from "cn";
+import { Fragment } from "react";
 import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
+import { FindingTarget } from "@/integrations/citations/FindingTarget";
 import { Timestamp } from "@/integrations/slack/components/Timestamp";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
-import { SlackMessage, SlackReactions } from "./Message";
+import { replyCount, SlackMessage, SlackReactions } from "./Message";
 import { threadAuthors } from "./thread-facts";
+import v from "./conversation.module.css";
+import s from "@/integrations/slack/foundations/Colors.module.css";
 
 // Keep the shortcode when a workspace uses a custom emoji.
 const reactions = new Map([
@@ -25,20 +30,27 @@ type Discussion = NonNullable<GetWorkItemResponse["discussion"]>;
 export function ThreadMessages({
 	discussion,
 	actors,
+	targets = true,
 }: {
 	discussion: Discussion;
 	actors?: readonly VisibleReference[];
+	/** Off for one message shown apart from its thread. Only the thread itself takes a finding. */
+	targets?: boolean;
 }) {
 	const now = useNow();
 	const messageAuthor = threadAuthors(actors);
+	const first = discussion.messages.find(
+		(message) => !message.reply && message.ts === discussion.threadTs,
+	);
+	const replies = discussion.messages.filter((message) => message.reply).length;
 	return (
-		<div className="grid min-w-0 grid-cols-1 gap-1">
-			{discussion.partial && (
-				<p className="text-sm text-muted-foreground">This is part of the thread.</p>
-			)}
+		<div
+			className={cn(s.root, s.surface, v.thread, "grid min-w-0 grid-cols-1 rounded-lg border py-2")}
+		>
+			{discussion.partial && <p className={cn(s.meta, v.divider)}>This is part of the thread.</p>}
 			{discussion.messages.map(
 				({ ts, sentAt, reply, edited, author, authorName, text, details, url }) => (
-					<div key={ts} className={reply ? "ms-4 border-s" : undefined}>
+					<Fragment key={ts}>
 						{reply && <span className="sr-only">Reply</span>}
 						<SlackMessage
 							message={{
@@ -77,7 +89,15 @@ export function ThreadMessages({
 								</div>
 							)}
 						</SlackMessage>
-					</div>
+						{targets && <FindingTarget messageTs={ts} text={text} />}
+						{/* Slack counts the replies under the first message. Part of a thread proves no count. */}
+						{ts === first?.ts && !discussion.partial && replies > 0 && (
+							<div className={cn(s.meta, v.divider)}>
+								{replyCount(replies)}
+								<span className={s.rule} />
+							</div>
+						)}
+					</Fragment>
 				),
 			)}
 		</div>
