@@ -68,7 +68,7 @@ function ThreadSummary({
 }
 
 function stateOfOutcome(outcome: TurnOutcome, actions: TimelineActions | undefined): MessageState {
-	if (outcome.status === "STOPPED") {
+	if (outcome.status === "STOPPED" && outcome.error === undefined) {
 		return { kind: "stopped" };
 	}
 	// The line sits under the turn's last message, which is Hephaestus's when it wrote part of an answer

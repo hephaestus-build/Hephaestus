@@ -240,6 +240,7 @@ describe("timelineRows", () => {
 				entry("e2", { kind: "ANSWER", turnId: "t1" }),
 				entry("e3", { kind: "USER", turnId: "t2", turnStatus: "FAILED", turnError: "Too long." }),
 				entry("e4", { kind: "USER", turnId: "t3", turnStatus: "DONE" }),
+				entry("e5", { kind: "USER", turnId: "t4", turnStatus: "STOPPED", turnError: "Paused." }),
 			],
 			pending: [],
 			turns: [],
@@ -250,6 +251,7 @@ describe("timelineRows", () => {
 			"e2 STOPPED",
 			"e3 FAILED Too long.",
 			"e4 grouped",
+			"e5 grouped STOPPED Paused.",
 		]);
 	});
 

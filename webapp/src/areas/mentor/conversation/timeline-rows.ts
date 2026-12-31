@@ -43,7 +43,7 @@ const turnKey = (turnId: string) => `turn:${turnId}`;
 /** A turn that ended without its full answer, as its question carries it. */
 export interface TurnOutcome {
 	status: "STOPPED" | "FAILED";
-	/** Why it failed, in words for the developer. */
+	/** Why it ended, in words for the developer. A turn that the developer stopped has none. */
 	error?: string;
 	/** The question the turn answered, which Try again asks again. */
 	question: ConversationEntry;
@@ -62,11 +62,9 @@ function outcomesOf(entries: ConversationEntry[]): Map<string, TurnOutcome> {
 		if (kind !== "USER" || turnId === undefined) {
 			continue;
 		}
-		if (turnStatus === "STOPPED") {
-			outcomes.set(turnId, { status: "STOPPED", question });
-		} else if (turnStatus === "FAILED") {
+		if (turnStatus === "STOPPED" || turnStatus === "FAILED") {
 			outcomes.set(turnId, {
-				status: "FAILED",
+				status: turnStatus,
 				question,
 				...(hasText(turnError) ? { error: turnError } : {}),
 			});

@@ -1222,6 +1222,30 @@ export const FailedAfterPartOfAnAnswer = meta.story({
 });
 
 /**
+ * An instance admin stopped Hephaestus while it worked on the answer. The line gives the reason, so the
+ * developer does not read it as their own stop.
+ */
+export const StoppedByAnAdmin = meta.story({
+	args: {
+		state: ready({
+			entries: [
+				...BEFORE_FOLLOW_UP,
+				{
+					...FAILED_FOLLOW_UP,
+					turnStatus: "STOPPED",
+					turnError:
+						"Hephaestus is paused on this instance. An instance admin stopped it. Ask again later.",
+				},
+			],
+		}),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/An instance admin stopped it\./u)).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /^Try again \(/u })).toBeVisible();
+	},
+});
+
+/**
  * Hephaestus answered a question asked in Slack, but the answer did not fully reach Slack. The full answer
  * is here, and the line under it says so, so the developer does not wait for the rest in Slack.
  */

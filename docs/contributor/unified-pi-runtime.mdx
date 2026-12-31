@@ -95,8 +95,22 @@ A turn also ends as failed after 40 requests to the model, or one hour after its
 The session stores the count and the start before each request.
 Thus, a new try or a stop of the process does not start them again.
 The turn stores which of the two limits ended it.
-After one hour, or if it decided on an entry of the plan, the next turn goes on after the wait.
-If it used its requests and decided nothing, the session waits for the next wake.
+After one hour, the next turn goes on after the wait.
+If the turn used its requests, the session waits for the next wake.
+The 40 requests also count over all turns that read the same wakes. A request that the provider did not answer for its rate limit does not count there.
+Thus, the same news never costs more than 40 requests. The next wake starts the count again.
+
+A work session can say or leave an entry of the plan and then write only words. That turn ends as decided, unless a serious finding is still open and the model was not told about it.
+
+If the server refuses the operation `model`, each open turn ends as failed. The session asks again after 15 minutes, or when something arrives.
+
+#### Emergency stop
+
+While an admin stops the instance, the server refuses each model call with `paused`.
+The turn that made the call ends as stopped. The app shows the reason and the action **Try again**.
+A Mentor does not repeat the turn, also not after the release. What it did not read waits for its next question or wake.
+A work session keeps its news unread. It looks again after five minutes, or when something arrives.
+The refused calls do not count against the limit.
 
 A person can stop a turn. A stopped turn gets no more tools.
 

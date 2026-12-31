@@ -21,6 +21,10 @@ export interface Call {
 	name: string;
 	arguments: object;
 }
+// The model writes words and calls no tool.
+interface Words {
+	words: string;
+}
 // What the model sees in one request, as the script needs it.
 export interface View {
 	mentor: boolean;
@@ -99,6 +103,8 @@ export class World extends AsyncDisposableStack {
 	// The operations that Java does not have, and those that it refuses.
 	readonly missing = new Set<string>();
 	readonly refuses = new Set<string>();
+	// An admin stopped the instance: Java refuses each model call at this step.
+	paused?: "reserve" | "dispatch";
 	// The size of its context, in tokens.
 	context = 200_000;
 	// What Java says about the retention: by default nothing is old, and nothing is asked again.
@@ -113,7 +119,7 @@ export class World extends AsyncDisposableStack {
 	thinks: Promise<unknown> = Promise.resolve();
 	// How many requests reached the model.
 	asked = 0;
-	script: (view: View, owner: string) => Call | "stop" = noScript;
+	script: (view: View, owner: string) => Call | Words | "stop" = noScript;
 	private readonly dies = new Map<string, (() => void) | undefined>();
 	private waking: { session: Address; key: string }[] = [];
 	private readonly workers = this.use(new Workers());
@@ -268,12 +274,12 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 	}
-	private complete(raw: string): Call | "stop" | { summary: string } {
+	private complete(raw: string): Call | Words | "stop" {
 		const { messages } = z.object({ messages: z.array(wireMessage) }).parse(JSON.parse(raw));
 		const texts = messages.map((message) => ({ role: message.role, text: textOf(message) }));
 		if (texts[0]?.text.startsWith("You are a context summarization assistant") === true) {
 			this.summed.push(texts.at(-1)?.text ?? "");
-			return { summary: `Summary ${String(this.summed.length)}` };
+			return { words: `Summary ${String(this.summed.length)}` };
 		}
 		const last = texts.findLastIndex(
 			({ role, text }) => role === "user" && text.startsWith("Input of this turn."),
@@ -345,8 +351,8 @@ export class World extends AsyncDisposableStack {
 						index: 0,
 						delta: {
 							role: "assistant",
-							...("summary" in call
-								? { content: call.summary }
+							...("words" in call
+								? { content: call.words }
 								: {
 										tool_calls: [
 											{
@@ -358,7 +364,7 @@ export class World extends AsyncDisposableStack {
 										],
 									}),
 						},
-						finish_reason: "summary" in call ? "stop" : "tool_calls",
+						finish_reason: "words" in call ? "stop" : "tool_calls",
 					},
 				],
 				usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },
@@ -377,6 +383,10 @@ export class World extends AsyncDisposableStack {
 		}
 		if (this.refuses.has(name)) {
 			response.end(JSON.stringify({ ok: false, reason: "invalid" }));
+			return;
+		}
+		if (this.paused === name) {
+			response.end(JSON.stringify({ ok: false, reason: "paused" }));
 			return;
 		}
 		let value: unknown;

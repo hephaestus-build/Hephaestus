@@ -3,6 +3,7 @@
 // not offered, or its refusal is an answer.
 
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { accepted, World } from "./session-world.ts";
@@ -184,3 +185,125 @@ console.log("ok a tool that Java does not have is not offered, and a refusal is 
 	assert.equal(answers.at(-1), "Yes.");
 }
 console.log("ok a model that names an item that is not there");
+
+const turns = z.object({
+	content: z.array(
+		z.object({
+			text: z.string(),
+			turnStatus: z.string().optional(),
+			turnError: z.string().optional(),
+		}),
+	),
+});
+// Longer than the alarm of a session that has work, so a call that repeats at once is seen.
+const alarm = 6000;
+const count = (world: World, name: string) => world.calls.filter(({ op }) => op === name).length;
+for (const paused of ["reserve", "dispatch"] as const) {
+	await using world = new World(facts);
+	const mentor = world.mentor("7");
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	await world.open();
+	world.paused = paused;
+	await accepted(world.say("7", "Is this fine?"));
+	await world.settled("the stopped turn", mentor);
+	await delay(alarm);
+	assert.equal(count(world, paused), 1, "the refused call is not repeated");
+	const page = turns.parse(
+		await world.inspect(
+			mentor,
+			{ op: "timeline", section: "page", conversation: "main", size: 10 },
+			"7",
+		),
+	);
+	assert.deepEqual(
+		page.content.map(({ text, turnStatus, turnError }) => [text, turnStatus, turnError]),
+		[
+			[
+				"Is this fine?",
+				"STOPPED",
+				"Hephaestus is paused on this instance. An instance admin stopped it. Ask again later.",
+			],
+		],
+	);
+	world.paused = undefined;
+	await delay(alarm);
+	assert.equal(world.prompts.length, 0, "the question is not asked again after the release");
+	await accepted(world.say("7", "And now?"));
+	await world.settled("the answer to a new question", mentor);
+	assert.deepEqual(await world.answers("7"), ["Yes."]);
+	assert.equal(world.prompts.length, 1);
+}
+console.log("ok an emergency stop ends the turn of a Mentor, and nothing repeats it");
+{
+	await using world = new World(facts);
+	world.script = () => ({ name: "end", arguments: { reason: "Read" } });
+	await world.open();
+	world.paused = "reserve";
+	const news = (text: string) => {
+		world.db.reply("pr1", text, "t9");
+		world.db.wakes.push({ session: work, why: text });
+	};
+	// More news than a turn has requests: the refusals use none of them.
+	for (let n = 1; n <= 45; n += 1) {
+		news(`reply ${String(n)}`);
+		await world.until("the refusal", () => count(world, "reserve") === n);
+	}
+	assert.equal(world.prompts.length, 0);
+	await delay(alarm);
+	assert.equal(count(world, "reserve"), 45, "the refused call is not repeated at once");
+	world.paused = undefined;
+	news("the last reply");
+	await world.until("the news after the release", () => world.prompts.length === 1);
+	await world.settled("the end of the turn", work);
+	assert.match(
+		world.prompts[0]?.raw ?? "",
+		/- 1: reply .*- 45: reply .*- 46: reply /u,
+		"nothing is lost",
+	);
+	assert.deepEqual(world.ends, [`session:${work}|decided`]);
+}
+console.log("ok an emergency stop keeps the news of a work session, and costs it no request");
+{
+	await using world = new World(facts);
+	world.script = ({ results }) =>
+		results.length === 0
+			? { name: "leave", arguments: { entry: "p1|7|work", reason: "It is small." } }
+			: { words: "I left it out." };
+	await world.open();
+	world.db.reviewStarted("pr1", "r1 started");
+	world.db.reviewCompleted("pr1", "r1", "A", [
+		{ problem: "p1", people: ["7"], state: "open", text: "The name is long.", names: ["name"] },
+	]);
+	await world.until("the work session decided", () => world.ends.length > 0);
+	await world.settled("the end of the turn", work);
+	const own = world.prompts.filter(({ owner }) => owner === `session:${work}`);
+	assert.equal(own.length, 2, "a turn that decided and forgot to end is not tried again");
+	assert.ok(world.ends.includes(`session:${work}|decided`));
+}
+console.log("ok a work session that decided and then only wrote words has ended its turn");
+{
+	await using world = new World(facts);
+	const mentor = world.mentor("7");
+	await world.open();
+	world.refuses.add("model");
+	await accepted(world.say("7", "Is this fine?"));
+	await world.until("the failed turn", async () => {
+		const page = turns.parse(
+			await world.inspect(
+				mentor,
+				{ op: "timeline", section: "page", conversation: "main", size: 10 },
+				"7",
+			),
+		);
+		return page.content[0]?.turnError === "Hephaestus cannot answer here now.";
+	});
+	const before = count(world, "model");
+	await delay(alarm);
+	assert.equal(count(world, "model"), before, "the refused call is not repeated at once");
+	world.refuses.clear();
+	world.script = () => ({ name: "reply", arguments: { text: "Yes." } });
+	await accepted(world.say("7", "And now?"));
+	await world.settled("the answer to a new question", mentor);
+	assert.deepEqual(await world.answers("7"), ["Yes."]);
+}
+console.log("ok a session whose model is refused again and again tells the person");

@@ -108,6 +108,50 @@ await test("the limits of a turn hold over its tries and over a stop of the proc
 		mock.timers.reset();
 	}
 });
+await test("the requests of turns that read the same wakes count together", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
+	try {
+		const journal = new Journal(store(), "work:pr1", standing);
+		wake(journal);
+		let asked = 0;
+		let turns = 0;
+		const next = () => {
+			mock.timers.tick(longest);
+			const turn = journal.wake();
+			if (turn) {
+				turns += 1;
+				journal.begin(turn, { messages: [], items: [] });
+			}
+			return turn;
+		};
+		// The provider answers each request, and each turn fails after nine of them.
+		for (let turn = next(); turn; turn = next()) {
+			for (let n = 0; n < 9 && journal.step(turn.position); n += 1) {
+				journal.cost(turn.position);
+				asked += 1;
+			}
+			for (let n = 0; n < 3; n += 1) {
+				if (journal.turn(turn.position)) {
+					fail(journal, turn);
+				}
+			}
+			assert.ok(turns < 10, "it comes to an end");
+		}
+		assert.equal(asked, steps);
+		assert.equal(journal.unread, false);
+		// Something new starts the count again, and the news that no turn decided on is still there.
+		wake(journal);
+		const turn = next();
+		assert.ok(turn && journal.step(turn.position));
+		// An emergency stop costs nothing. The session goes on five minutes later.
+		journal.pause(turn);
+		assert.equal(journal.wake(), undefined);
+		mock.timers.tick(300_000);
+		assert.ok(journal.wake());
+	} finally {
+		mock.timers.reset();
+	}
+});
 await test("a claimed account is the person, and an erasure that arrived first wins", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
