@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -90,7 +90,9 @@ export const ManyThreads = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Question 60 about the route")).toBeVisible();
+		await waitFor(async () =>
+			expect(canvas.getByText("Question 60 about the route")).toBeVisible(),
+		);
 	},
 });
 
@@ -98,7 +100,9 @@ export const ManyThreads = meta.story({
 export const LongTitles = meta.story({
 	args: { state: { status: "ready", threads: [longThreadRow, ...threads], ...paging } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Which entrance should the directions name/u)).toBeVisible();
+		await waitFor(async () =>
+			expect(canvas.getByText(/Which entrance should the directions name/u)).toBeVisible(),
+		);
 		await expectNoPageOverflow();
 	},
 });

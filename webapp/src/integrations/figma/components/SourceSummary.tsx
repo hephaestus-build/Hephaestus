@@ -54,11 +54,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 							"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs",
 						)}
 					>
-						{project !== undefined && (
-							<InlineLink render={links.place} tone="inherit">
-								<bdi>{project}</bdi>
-							</InlineLink>
-						)}
+						{project !== undefined && <bdi>{project}</bdi>}
 						{links.author}
 					</div>
 					{aside != null && <div className={cn(styles.muted, "text-xs")}>{aside}</div>}

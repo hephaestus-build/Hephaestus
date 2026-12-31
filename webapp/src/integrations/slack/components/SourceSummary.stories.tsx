@@ -19,7 +19,6 @@ const listed = {
 	tool: "slack",
 	kind: reference.kind,
 	reference,
-	labels: [],
 	people: [{ role: "author", person: { key: "member.7", name: "Maya Okafor", account: author } }],
 	lastEventAt: minutesBefore(41),
 } satisfies WorkListItem;

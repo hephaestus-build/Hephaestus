@@ -145,7 +145,6 @@ export interface ItemLinks {
 	/** A piece of work by its id, with its type as the tools name it where the row knows it. */
 	itemLink?: (id: string, type?: string) => ReactElement;
 	personLink?: (key: string) => ReactElement;
-	placeLink?: (key: string) => ReactElement;
 }
 
 /** The integration places the review and navigation in the native reading order. */
@@ -164,7 +163,7 @@ export interface ItemParts extends ItemLinks {
 /** Why work waits for its reader: a review is asked of them, or their own work came back or is approved. */
 export type WorkReason = "requests" | "changes" | "failed" | "approved";
 
-export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+export interface NativeWorkProps extends Pick<ItemLinks, "personLink"> {
 	item: WorkListItem;
 	reference: VisibleReference;
 	size: "reference" | "row";

@@ -63,5 +63,5 @@ export async function connectSlack(owner: Person, place: string) {
 		});
 		assert.equal(status, 202, "the server refused a message from Slack");
 	};
-	return { channel, write };
+	return { team, channel, write };
 }

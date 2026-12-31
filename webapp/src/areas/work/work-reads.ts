@@ -3,7 +3,7 @@ import type { WorkListItem } from "@/integrations/items/work-list-item";
 
 export type WorkItem = WorkListItem & { reason?: WorkReason };
 
-export type { WorkLabel, WorkPerson, PersonRef } from "@/integrations/items/work-list-item";
+export type { WorkPerson, PersonRef } from "@/integrations/items/work-list-item";
 
 export interface WorkQuery {
 	place?: string;
