@@ -29,7 +29,10 @@ interface ToolRepositoryRemovals {
      */
     boolean claimForDeletion(long repositoryId);
 
-    /** Deletes the stored repository, which the caller claimed in this transaction. */
+    /**
+     * Delete the claimed row in bulk so the database cascades to its work. Ending a review can leave that work
+     * managed. An entity removal would make Hibernate reject its reference to the removed parent before the cascade.
+     */
     void delete(long repositoryId);
 
     /** Removes the monitors of this connection, or of the whole workspace for null. */

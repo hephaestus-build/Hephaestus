@@ -158,8 +158,7 @@ public class ConnectedProjects implements ToolRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void delete(long repositoryId) {
-        projects.findById(repositoryId).ifPresent(projects::delete);
-        projects.flush();
+        projects.deleteClaimed(repositoryId);
     }
 
     @Override
