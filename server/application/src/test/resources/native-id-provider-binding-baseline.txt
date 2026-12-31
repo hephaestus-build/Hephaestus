@@ -35,3 +35,7 @@ src/main/resources/db/changelog/next/20261222210100-refactor-connection-names.xm
 # src/main/java/de/tum/cit/aet/hephaestus/mentoring/together/ClaimedPersonRepository.java:76 subject = :before
 # The subject is the name of an account in a feedback plan. No provider gives it.
 src/main/java/de/tum/cit/aet/hephaestus/mentoring/together/ClaimedPersonRepository.java | subject = | 8e89c4eb953fff20e962ce19e5daedaecb6468558b4a8f71fe8f6817824ce3c8
+
+# src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
+# The organization id is the key of our own row. That row has one provider, and (organization_id, native_id) is unique.
+src/main/java/de/tum/cit/aet/hephaestus/work/integrations/github/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
