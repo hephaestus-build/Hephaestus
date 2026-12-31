@@ -108,8 +108,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, open, reader);
         listed(workspace, closed);
         String shown = pull(workspace, open, reader, 7, "Restore the route");
-        pull(workspace, closed, reader, 8, "Rotate the key");
+        String hidden = pull(workspace, closed, reader, 8, "Rotate the key");
 
+        get(workspace, "/items/" + shown)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.item.id")
+                .isEqualTo(shown)
+                .jsonPath("$.github")
+                .exists();
+        get(workspace, "/items/" + hidden).expectStatus().isNotFound();
+        get(other, "/items/" + shown).expectStatus().isNotFound();
         get(workspace, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()
@@ -539,11 +549,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             work.setHeadRefOid("a".repeat(40));
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
-        long account = accountId(reader);
-        // An account from an import opens nothing until its person signs in.
-        var signedIn = accountRepository.findById(account).orElseThrow();
-        signedIn.claim();
-        accountRepository.saveAndFlush(signedIn);
+        long account = signedIn(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
@@ -880,7 +886,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connectActivitySource(other, provider);
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(other, reader, WorkspaceRole.MEMBER);
-        long account = accountId(reader);
+        long account = signedIn(reader);
         Repository app = repository();
         Repository library = repository();
         for (Workspace target : List.of(workspace, other))
@@ -1024,7 +1030,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "group-reader", provider));
         Workspace workspace = createWorkspace("work-groups", "Work groups", "work-groups", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
-        long account = accountId(reader);
+        long account = signedIn(reader);
         Repository project = repository();
         Repository elsewhere = repository();
         String day = "2026-12-22T09:00:00Z";
@@ -1364,6 +1370,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 as(workspace, account, "/items?type=gitlab.merge_request").get("content"));
         assertThat(content).hasSize(1);
         return asMap(content.getFirst());
+    }
+
+    /** An account from an import opens nothing until its person signs in. */
+    private long signedIn(User user) {
+        var account = accountRepository.findById(accountId(user)).orElseThrow();
+        account.claim();
+        return Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
     }
 
     private Map<String, Object> as(Workspace workspace, long account, String path) {

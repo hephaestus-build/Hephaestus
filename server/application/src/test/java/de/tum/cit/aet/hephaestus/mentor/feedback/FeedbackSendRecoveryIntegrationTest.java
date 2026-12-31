@@ -464,7 +464,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .queryForObject("""
                 WITH added AS (
                     INSERT INTO item(workspace_id,source_tool,kind,source_id,created_at)
-                    VALUES (?,'GITHUB','scm.pull_request',42,now()) RETURNING id,workspace_id,source_tool)
+                    VALUES (?,'GITHUB','scm.pull_request',43,now()) RETURNING id,workspace_id,source_tool)
                 INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
                 SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
                 """, Long.class, workspaceId, ended.connectionId())));
