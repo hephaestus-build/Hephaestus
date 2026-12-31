@@ -319,6 +319,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The item before a new review.** The request of an event review locks the item before it inserts the review (`ReviewServiceImpl.request`), because the item lock orders the decisions about its occasions.
   It then locks no review that was there before, and no other transaction can see the new one until the commit.
   So the end of a review can wait for the request at the item, but the request never waits for a review.
+- **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.heldInScope`).
+  A workspace purge takes the two in the same order.
 - **The source of an item, then its parent, then the item.** Three database functions write what lists show of an item: `item_refresh`, `item_end` and `item_restore`.
   A function that lists an item shares the source row first. A deletion, an erasure or a confidential source then waits, and its trigger `item_follows_source` finds the new item.
   It shares the parent next, so work of one repository does not wait for other work of it.
