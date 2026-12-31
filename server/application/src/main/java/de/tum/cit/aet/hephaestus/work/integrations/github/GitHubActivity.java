@@ -92,6 +92,7 @@ public class GitHubActivity {
             int number,
             String title,
             @Nullable String body,
+            @Nullable String author,
             Issue.State state,
             @Nullable Instant openedAt,
             @Nullable Instant closedAt,
@@ -224,11 +225,13 @@ public class GitHubActivity {
 
     private static Ticket ticket(Issue issue) {
         var milestone = issue.getMilestone();
+        var author = issue.getAuthor();
         return new Ticket(
                 issue.getNativeId(),
                 issue.getNumber(),
                 issue.getTitle(),
                 issue.getBody(),
+                author == null ? null : author.getLogin(),
                 issue.getState(),
                 issue.getCreatedAt(),
                 issue.getClosedAt(),

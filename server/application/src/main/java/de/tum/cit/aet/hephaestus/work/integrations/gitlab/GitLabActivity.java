@@ -78,6 +78,9 @@ class GitLabActivity {
      * @param issues null when this purpose may not read linked issues
      */
     record Merge(
+            Issue.State state,
+            @Nullable Instant mergedAt,
+            @Nullable String author,
             ChangeDiscussion.Said said,
             @Nullable HeadCheckRuns checks,
             @Nullable List<PersonIdentity> changeAuthors,

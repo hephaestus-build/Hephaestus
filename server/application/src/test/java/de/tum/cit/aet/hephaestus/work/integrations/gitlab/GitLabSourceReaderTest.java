@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -143,7 +145,9 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        when(pulls.findById(3L)).thenReturn(Optional.of(new PullRequest()));
+        var pull = new PullRequest();
+        pull.setState(Issue.State.OPEN);
+        when(pulls.findById(3L)).thenReturn(Optional.of(pull));
         when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
                 .thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
@@ -239,6 +243,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(rows.work(ITEM.kind(), 3)).thenReturn(Optional.of(facts));
         var pull = new PullRequest();
         pull.setHeadRefOid(head);
+        pull.setState(Issue.State.MERGED);
+        pull.setMergedAt(NOW);
+        var author = new User();
+        author.setLogin("sam");
+        pull.setAuthor(author);
         pull.observeHeadChecks(head, CheckState.PENDING, true, NOW);
         pull.setHeadPipelineDetails(new HeadPipelineDetails(
                 head,
@@ -301,6 +310,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .orElseThrow();
         assertThat(sections.apply("discussion").entries().getFirst().text()).contains("Please add a test.");
         assertThat(sections.apply("discussion").entries().getFirst().writers()).containsExactly(writer);
+        var merge =
+                mapper.readTree(sections.apply("record").entries().getFirst().text());
+        assertThat(merge.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merge.path("mergedAt").asString()).isEqualTo(NOW.toString());
+        assertThat(merge.path("author").asString()).isEqualTo("sam");
         assertThat(sections.apply("record").entries().getFirst().writers())
                 .containsExactly(new PersonIdentity(8, "55", null));
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
