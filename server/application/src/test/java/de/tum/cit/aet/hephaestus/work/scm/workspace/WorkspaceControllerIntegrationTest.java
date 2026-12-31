@@ -438,6 +438,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         String path = "two-hosts/kept-project";
         connectedProjects.saveAndFlush(ConnectedProjectFixtures.connected(id, second, path, 7101L));
 
+        includeNewProjects(workspace, second, true);
         includeNewProjects(workspace, false);
         webTestClient
                 .get()
@@ -649,12 +650,17 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private WebTestClient.BodyContentSpec includeNewProjects(Workspace workspace, boolean newProjects) {
+        return includeNewProjects(workspace, WorkspaceTestFixtures.sourceId(workspace.getId()), newProjects);
+    }
+
+    private WebTestClient.BodyContentSpec includeNewProjects(
+            Workspace workspace, long connectionId, boolean newProjects) {
         return webTestClient
                 .patch()
                 .uri(
                         "/workspaces/{workspaceSlug}/connections/{connectionId}/projects",
                         workspace.getWorkspaceSlug(),
-                        WorkspaceTestFixtures.sourceId(workspace.getId()))
+                        connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("newProjects", newProjects))
