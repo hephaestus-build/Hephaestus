@@ -67,7 +67,6 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         var kind = merge ? PullRequestContentSource.CORE : IssueContentSource.CORE;
         String key = ScmVersion.ofContentDigest("gitlab", item.toString(), origin.toString())
                 .value();
-        var merged = admitted.merge();
         var record = mapper.createObjectNode();
         record.put("title", current.getTitle());
         record.put("body", current.getBody());
@@ -83,11 +82,6 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             record.put("headBranch", current.getHeadRefName());
             record.put("base", parsed.base());
             record.put("commit_sha", parsed.head());
-            if (merged != null) {
-                record.put("state", merged.state().name());
-                if (merged.mergedAt() != null)
-                    record.put("mergedAt", merged.mergedAt().toString());
-            }
         }
         List<Entry> entries = new ArrayList<>();
         var writers = List.of(admitted.author());
@@ -119,6 +113,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                     writers));
         var result = new ArrayList<Section>();
         result.add(new Section("record", "complete", entries, List.of()));
+        var merged = admitted.merge();
         String head = current.getHeadRefOid();
         if (merged == null || head == null) return result;
         var place = new ChangeSections.Place(key, admitted.grant(), pinned.version());
