@@ -446,14 +446,15 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
             assertThat(refusal(other, again))
                     .isEqualTo(refusal(other, unknown + "/targets/" + UUID.randomUUID() + "/again"));
         }
-        assertThat(reviews.findById(review).orElseThrow())
+        assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .satisfies(kept -> assertThat(kept.getStatus()).isEqualTo(ReviewStatus.RUNNING))
                 .satisfies(kept -> assertThat(kept.isCancelRequested()).isFalse());
-        assertThat(reviews.count()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
+                .isEqualTo(1);
 
         post(author, again).expectStatus().isOk();
         post(author, stop).expectStatus().is2xxSuccessful();
-        assertThat(reviews.findById(review).orElseThrow())
+        assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .matches(stopped -> stopped.isCancelRequested() || stopped.getStatus() == ReviewStatus.CANCELLED);
     }
 
