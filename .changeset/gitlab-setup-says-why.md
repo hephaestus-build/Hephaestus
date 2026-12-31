@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-When you create a GitLab workspace, the page now says why a token check did not succeed.
+When you connect a GitLab group, the page now says why a token check did not succeed.
 GitLab does not accept the token, the token has too few rights, GitLab limits requests, or GitLab does not answer.
 For a limit, the page says when to try again.
 

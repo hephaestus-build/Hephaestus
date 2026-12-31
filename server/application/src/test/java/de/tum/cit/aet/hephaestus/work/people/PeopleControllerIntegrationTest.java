@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -491,6 +492,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request");
+        assertThat(keys(tools, "$[*].updatedAt")).isEmpty();
+        assertThat(keys(tools, "$[*].importing")).isEmpty();
+        assertThat(keys(tools, "$[*].late")).isEmpty();
         assertThat(elevations(instanceAdmin)).isOne();
 
         jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
@@ -635,6 +639,51 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
                 .containsExactly("GITHUB");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldTellTheLastUpdateOfAToolFromItsOwnConnectionsOnly() {
+        long connection = connectionOf(workspace);
+        // The fixture can have asked for a first sync. It ends here without a result.
+        jdbc.update(
+                "UPDATE sync_job SET status = 'CANCELLED', finished_at = now() WHERE connection_id = ?", connection);
+        var elsewhere =
+                createWorkspace("elsewhere", "Elsewhere", "elsewhere", AccountType.ORG, persistUser("elsewhere-owner"));
+        connectActivitySource(elsewhere, ensureGitHubProvider());
+        long foreign = connectionOf(elsewhere);
+        jdbc.update("UPDATE sync_job SET status = 'CANCELLED', finished_at = now() WHERE connection_id = ?", foreign);
+        syncJob(elsewhere, foreign, "SUCCEEDED", Instant.parse("2026-01-01T00:00:00Z"));
+        syncJob(elsewhere, foreign, "RUNNING", null);
+
+        assertThat(github("updatedAt")).isEmpty();
+        assertThat(github("importing")).containsExactly(false);
+
+        // The newest update that reached its end counts, not a later one that failed.
+        syncJob(workspace, connection, "SUCCEEDED", Instant.parse("2026-02-01T00:00:00Z"));
+        syncJob(workspace, connection, "SUCCEEDED", Instant.parse("2026-03-01T00:00:00Z"));
+        syncJob(workspace, connection, "FAILED", Instant.parse("2026-04-01T00:00:00Z"));
+        syncJob(workspace, connection, "PENDING", null);
+
+        assertThat(github("updatedAt")).containsExactly("2026-03-01T00:00:00Z");
+        assertThat(github("importing")).containsExactly(true);
+        assertThat(github("late")).hasSize(1);
+    }
+
+    private List<Object> github(String field) {
+        return JsonPath.read(read("/tools", as(reader)), "$[?(@.key=='GITHUB')]." + field);
+    }
+
+    private long connectionOf(Workspace target) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM connection WHERE workspace_id = ? AND kind = 'GITHUB'", Long.class, target.getId()));
+    }
+
+    private void syncJob(Workspace target, long connection, String status, @Nullable Instant finishedAt) {
+        jdbc.update("""
+                INSERT INTO sync_job (workspace_id, connection_id, kind, type, trigger_source, status, finished_at)
+                VALUES (?, ?, 'GITHUB', 'RECONCILIATION', 'SCHEDULED', ?, ?)
+                """, target.getId(), connection, status, finishedAt == null ? null : Timestamp.from(finishedAt));
     }
 
     @Test

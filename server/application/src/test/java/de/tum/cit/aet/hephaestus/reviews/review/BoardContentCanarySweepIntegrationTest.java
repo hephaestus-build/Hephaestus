@@ -309,13 +309,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
             Map.entry("/user/mentor-profile", "The account holder writes their goals, preferences and note."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
+            Map.entry("/tools", "InstanceToolsDTO: the addresses of the code hosts and the creation policy."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
-            Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
@@ -381,7 +381,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
-            Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),

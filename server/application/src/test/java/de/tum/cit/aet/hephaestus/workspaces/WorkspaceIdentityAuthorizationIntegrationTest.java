@@ -11,9 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -70,66 +68,6 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private RepositoryToMonitorRepository monitoredRepositories;
-
-    @Test
-    void shouldRejectAnUnlinkedCreatorInsteadOfUsingTheirNamesake() {
-        var account = accounts.saveAndFlush(new Account("Unlinked creator"));
-        var accountId = Objects.requireNonNull(account.getId());
-        persistUser("account-" + accountId);
-        var request = new CreateWorkspaceRequestDTO(
-                "unlinked-creation",
-                "Unlinked",
-                "unlinked",
-                null,
-                IntegrationKind.GITHUB,
-                "test-token",
-                null,
-                null,
-                null);
-
-        client.post()
-                .uri("/workspaces")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + accountId))
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-
-        assertThat(workspaces.findByWorkspaceSlug("unlinked-creation")).isEmpty();
-    }
-
-    @Test
-    void shouldOwnAGitHubWorkspaceThroughTheGitHubActorWhenTheAccountLinkedGitLabFirst() {
-        var account = accounts.saveAndFlush(new Account("Linked twice"));
-        var gitLabActor =
-                userRepository.saveAndFlush(TestUserFactory.createUser(990L, "linked-twice", ensureGitLabProvider()));
-        var gitHubActor = persistUser("linked-twice");
-        for (var actor : List.of(gitLabActor, gitHubActor)) {
-            var link = new Identity();
-            link.setAccount(account);
-            link.setProviderId(actor.getProviderId());
-            link.setProviderUserKey(actor.getNativeId().toString());
-            identities.saveAndFlush(link);
-        }
-        var request = new CreateWorkspaceRequestDTO(
-                "github-owner", "GitHub owner", "github-owner", null, IntegrationKind.GITHUB, "t", null, null, null);
-
-        client.post()
-                .uri("/workspaces")
-                .headers(headers -> headers.setBearerAuth("mock-jwt-sub-" + account.getId()))
-                .bodyValue(request)
-                .exchange()
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
-
-        var workspace = workspaces.findByWorkspaceSlug("github-owner").orElseThrow();
-        assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
-                .singleElement()
-                .satisfies(membership ->
-                        assertThat(membership.getId().getAccountId()).isEqualTo(accountId(gitHubActor)));
-    }
 
     @Test
     void shouldHideAnActiveLinkedProfileInAWorkspaceWithoutItsSource() {

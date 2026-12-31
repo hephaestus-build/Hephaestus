@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,7 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.InstanceToolsDTO.InstanceToolDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Request;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
@@ -67,9 +68,9 @@ class WorkspaceTokensTest extends BaseUnitTest {
                                 tool(IntegrationKind.GITHUB, installation))
                         .available())
                 .containsExactly(
-                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITHUB, installation),
-                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, SERVER),
-                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, "https://gitlab.example.org"));
+                        new InstanceToolDTO(IntegrationKind.GITHUB, installation),
+                        new InstanceToolDTO(IntegrationKind.GITLAB, SERVER),
+                        new InstanceToolDTO(IntegrationKind.GITLAB, "https://gitlab.example.org"));
         assertThat(sourceOf(tool(IntegrationKind.GITLAB, " "), tool(IntegrationKind.GITHUB))
                         .available())
                 .isEmpty();
@@ -101,7 +102,7 @@ class WorkspaceTokensTest extends BaseUnitTest {
 
     private Confirmed confirmed(Question question, List<TokenCheck.Repository> chosen, Request request) {
         when(check.check(question)).thenReturn(new Answer.Confirmed(GROUP, ACCOUNT, chosen));
-        return source.confirm(request);
+        return source.confirmAdditional(request);
     }
 
     /** The account is stored under the name that the tool reports now, not under the one of the request. */
@@ -146,21 +147,6 @@ class WorkspaceTokensTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAddTheConfirmedGroupWithoutStartingAnotherWorkspace() {
-        readsFrom(true);
-        when(check.check(question("42", Set.of()))).thenReturn(new Answer.Confirmed(GROUP, ACCOUNT, List.of()));
-        var confirmed = source.confirmAdditional(request(42L, null));
-        verify(rules).requireLinkedPerson(null);
-        TransactionSynchronizationManager.setActualTransactionActive(true);
-        try {
-            confirmed.attach(11L);
-        } finally {
-            TransactionSynchronizationManager.setActualTransactionActive(false);
-        }
-        verify(connect).addSource(eq(11L), eq(GROUP), eq("renamed-group"), eq("glpat-test"), startsWith("add-source-"));
-    }
-
-    @Test
     void shouldConnectWhatTheToolConfirmedInTheTransactionOfTheCaller() {
         readsFrom(true);
         var confirmed = confirmed(question(null, Set.of()), List.of(), request(null, null));
@@ -174,20 +160,20 @@ class WorkspaceTokensTest extends BaseUnitTest {
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
-        verify(connect).withToken(11L, GROUP, "renamed-group", "glpat-test", "create-workspace-11");
+        verify(connect).addSource(eq(11L), eq(GROUP), eq("renamed-group"), eq("glpat-test"), startsWith("add-source-"));
         assertThat(confirmed.toString()).doesNotContain("glpat-test");
     }
 
     @Test
-    void shouldSayThatNoWorkspaceWasCreatedWhenTheToolDoesNotAnswer() {
+    void shouldSayThatNothingWasConnectedWhenTheToolDoesNotAnswer() {
         when(rules.serverUrl(null)).thenReturn(SERVER);
         when(check.check(any())).thenReturn(new Answer.Unanswered("GitLab did not confirm this token"));
 
-        assertThatThrownBy(() -> source.confirm(request(null, null)))
+        assertThatThrownBy(() -> source.confirmAdditional(request(null, null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
                     assertThat(refused.getReason())
-                            .isEqualTo("GitLab did not confirm this token, so Hephaestus created no workspace."
+                            .isEqualTo("GitLab did not confirm this token, so Hephaestus connected nothing."
                                     + " Try again in a moment.");
                 });
     }
@@ -196,26 +182,30 @@ class WorkspaceTokensTest extends BaseUnitTest {
     void shouldSendTheTokenNowhereWhenTheRulesRefuseTheServer() {
         when(rules.serverUrl(null)).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
 
-        assertThatThrownBy(() -> source.confirm(request(null, null))).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> source.confirmAdditional(request(null, null)))
+                .isInstanceOf(ResponseStatusException.class);
 
         verify(check, never()).check(any());
     }
 
     @Test
-    void shouldRefuseAToolThatCannotStartAWorkspace() {
-        assertThatThrownBy(() -> source.requireLinkedPerson(IntegrationKind.SLACK, null))
+    void shouldAskNothingForAPersonWithoutALinkOrAToolWithoutTokens() {
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(rules).requireLinkedPerson(SERVER);
+
+        assertThatThrownBy(() -> source.confirmAdditional(
+                        new Request(IntegrationKind.GITLAB, "my-group", null, SERVER, "glpat-test", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> source.confirmAdditional(
+                        new Request(IntegrationKind.SLACK, "my-group", null, null, "glpat-test", null)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("SLACK cannot start a workspace");
-        verify(rules, never()).requireLinkedPerson(any());
+                .hasMessage("SLACK connects no account by its token");
 
-        source.requireLinkedPerson(IntegrationKind.GITLAB, SERVER);
-        verify(rules).requireLinkedPerson(SERVER);
+        verify(check, never()).check(any());
+    }
 
-        when(rules.findsAccountById()).thenReturn(true);
-        assertThat(source.findsAccountById(IntegrationKind.GITLAB)).isTrue();
-        when(rules.choosesRepositories()).thenReturn(true);
-        assertThat(source.choosesRepositories(IntegrationKind.GITLAB)).isTrue();
-        assertThat(source.canStartWorkspace(IntegrationKind.GITLAB)).isTrue();
-        assertThat(source.canStartWorkspace(IntegrationKind.SLACK)).isFalse();
+    /** The request can reach a log line or an exception. */
+    @Test
+    void shouldNotPrintTheToken() {
+        assertThat(request(null, null)).asString().contains("my-group").doesNotContain("glpat-test");
     }
 }

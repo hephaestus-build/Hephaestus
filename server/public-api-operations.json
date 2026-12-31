@@ -590,7 +590,7 @@
 		]
 	},
 	{
-		"operation": "GET /workspaces/providers",
+		"operation": "GET /tools",
 		"access": "internal"
 	},
 	{
@@ -1295,10 +1295,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/sync/progress",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},
@@ -1842,10 +1838,6 @@
 	},
 	{
 		"operation": "POST /workspaces/gitlab/projects",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/providers/without-source",
 		"access": "internal"
 	},
 	{

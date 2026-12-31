@@ -577,12 +577,12 @@ async function assertCoreReads(api: string, session: Session): Promise<void> {
 	}
 }
 
-/** The previous release names the token field `personalAccessToken`, and the candidate names it `accessToken`. */
+/** The previous release starts a workspace with a token. The candidate starts it empty and refuses a token. */
 async function seedWorkspace(
 	api: string,
 	session: Session,
 	workspaceSlug: string,
-	tokenField: "accessToken" | "personalAccessToken",
+	start: "empty" | "with-token",
 ): Promise<void> {
 	const response = await fetchWithTimeout(`${api}/workspaces`, {
 		method: "POST",
@@ -594,11 +594,12 @@ async function seedWorkspace(
 		body: JSON.stringify({
 			workspaceSlug,
 			displayName: "Upgrade Fixture",
-			accountLogin: workspaceSlug,
-			// The release before the upgrade requires it.
-			accountType: "ORG",
-			kind: "GITHUB",
-			[tokenField]: "upgrade-fixture-token",
+			...(start === "with-token" && {
+				accountLogin: workspaceSlug,
+				accountType: "ORG",
+				kind: "GITHUB",
+				personalAccessToken: "upgrade-fixture-token",
+			}),
 		}),
 	});
 	if (response.status !== 201) {
@@ -885,7 +886,7 @@ async function assertPreviousReleaseRuns(database: string, schema: string): Prom
 		const session = await login(api, "alice");
 		await completeTransparencyNotice(api, session);
 		await assertCoreReads(api, session);
-		await seedWorkspace(api, session, PREVIOUS_RELEASE_WORKSPACE_SLUG, "personalAccessToken");
+		await seedWorkspace(api, session, PREVIOUS_RELEASE_WORKSPACE_SLUG, "with-token");
 		await bindReviewModel(api, session);
 	} catch (error) {
 		printLogs(name);
@@ -1124,7 +1125,7 @@ try {
 	await completeTransparencyNotice(api, previousSession);
 	await login(api, "root");
 	linkWorkspaceIdentity();
-	await seedWorkspace(api, previousSession, WORKSPACE_SLUG, "personalAccessToken");
+	await seedWorkspace(api, previousSession, WORKSPACE_SLUG, "with-token");
 	await assertCoreReads(api, previousSession);
 	await releaseStops(application);
 	docker("stop", "--time", "30", application);
@@ -1180,7 +1181,7 @@ try {
 	await assertCoreReads(api, candidateSession);
 	await assertCandidateReachesRecorder(api, candidateSession);
 
-	await seedWorkspace(api, candidateSession, ADOPTION_WORKSPACE_SLUG, "accessToken");
+	await seedWorkspace(api, candidateSession, ADOPTION_WORKSPACE_SLUG, "empty");
 	await assertInstalledCatalog(api, candidateSession);
 	const installedPractices = workspacePracticeCount(ADOPTION_WORKSPACE_SLUG);
 	await releaseStops(application);

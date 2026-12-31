@@ -42,7 +42,10 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -768,5 +771,102 @@ class SyncStatusServiceTest extends BaseUnitTest {
         job.setId(JOB_ID);
         job.setCreatedAt(Instant.now());
         return job;
+    }
+
+    @Nested
+    class Freshness {
+        private static final Duration HOUR = Duration.ofHours(1);
+        private final Instant now = Instant.now();
+
+        @Test
+        void shouldTakeTheOldestLastUpdateWhenAToolHasSeveralConnections() {
+            when(githubProvider.syncInterval()).thenReturn(HOUR);
+            updated(Map.of(CONNECTION_ID, now.minusSeconds(60), OTHER_CONNECTION_ID, now.minusSeconds(600)));
+
+            assertThat(fresh(CONNECTION_ID, OTHER_CONNECTION_ID))
+                    .isEqualTo(new SyncStatusService.Freshness(now.minusSeconds(600), false, false));
+            // The connection that the reader cannot read is not asked about.
+            assertThat(fresh(CONNECTION_ID).updatedAt()).isEqualTo(now.minusSeconds(60));
+        }
+
+        @Test
+        void shouldTellNoLastUpdateWhileOneConnectionHasNone() {
+            when(githubProvider.syncInterval()).thenReturn(HOUR);
+            updated(Map.of(CONNECTION_ID, now.minusSeconds(60)));
+            var running = mock(SyncJob.class);
+            when(running.getConnectionId()).thenReturn(OTHER_CONNECTION_ID);
+            when(syncJobRepository.findByWorkspaceIdAndStatusIn(WORKSPACE_ID, SyncJobStatus.ACTIVE))
+                    .thenReturn(List.of(running));
+
+            assertThat(fresh(CONNECTION_ID, OTHER_CONNECTION_ID))
+                    .isEqualTo(new SyncStatusService.Freshness(null, true, false));
+            assertThat(fresh(CONNECTION_ID).importing()).isFalse();
+        }
+
+        @Test
+        void shouldBeLateOnlyAfterTwoIntervalsWithoutAnUpdate() {
+            when(githubProvider.syncInterval()).thenReturn(HOUR);
+            updated(Map.of(CONNECTION_ID, now.minus(HOUR.multipliedBy(2)).plusSeconds(60)));
+            assertThat(fresh(CONNECTION_ID).late()).isFalse();
+
+            updated(Map.of(CONNECTION_ID, now.minus(HOUR.multipliedBy(2)).minusSeconds(60)));
+            assertThat(fresh(CONNECTION_ID).late()).isTrue();
+            // One late connection is enough.
+            updated(Map.of(CONNECTION_ID, now.minus(HOUR.multipliedBy(3)), OTHER_CONNECTION_ID, now.minusSeconds(60)));
+            assertThat(fresh(CONNECTION_ID, OTHER_CONNECTION_ID).late()).isTrue();
+        }
+
+        @Test
+        void shouldCountFromTheFirstRequestWhenNoUpdateReachedItsEnd() {
+            when(githubProvider.syncInterval()).thenReturn(HOUR);
+            updated(Map.of());
+            assertThat(fresh(CONNECTION_ID)).isEqualTo(new SyncStatusService.Freshness(null, false, false));
+
+            asked(now.minusSeconds(60));
+            assertThat(fresh(CONNECTION_ID).late()).isFalse();
+            asked(now.minus(HOUR.multipliedBy(3)));
+            assertThat(fresh(CONNECTION_ID)).isEqualTo(new SyncStatusService.Freshness(null, false, true));
+        }
+
+        @Test
+        void shouldNeverBeLateWhenTheToolHasNoRegularSchedule() {
+            when(githubProvider.syncInterval()).thenReturn(null);
+            updated(Map.of(CONNECTION_ID, now.minus(Duration.ofDays(400))));
+
+            assertThat(fresh(CONNECTION_ID).late()).isFalse();
+        }
+
+        @Test
+        void shouldReadNothingWhenTheReaderHasNoConnection() {
+            assertThat(service.freshness(WORKSPACE_ID, Map.of(IntegrationKind.GITHUB, Set.of())))
+                    .isEmpty();
+            verifyNoInteractions(syncJobRepository);
+        }
+
+        private SyncStatusService.Freshness fresh(Long... connections) {
+            return Objects.requireNonNull(
+                    service.freshness(WORKSPACE_ID, Map.of(IntegrationKind.GITHUB, Set.of(connections)))
+                            .get(IntegrationKind.GITHUB));
+        }
+
+        private void updated(Map<Long, Instant> finished) {
+            var rows = finished.entrySet().stream()
+                    .map(entry -> {
+                        var row = mock(SyncJobRepository.LastFinished.class);
+                        when(row.getConnectionId()).thenReturn(entry.getKey());
+                        when(row.getFinishedAt()).thenReturn(entry.getValue());
+                        return row;
+                    })
+                    .toList();
+            when(syncJobRepository.findLastFinished(WORKSPACE_ID, SyncJobStatus.SUCCESSFUL))
+                    .thenReturn(rows);
+        }
+
+        private void asked(Instant at) {
+            var row = mock(SyncJobRepository.FirstAsked.class);
+            when(row.getConnectionId()).thenReturn(CONNECTION_ID);
+            when(row.getCreatedAt()).thenReturn(at);
+            when(syncJobRepository.findFirstAsked(WORKSPACE_ID)).thenReturn(List.of(row));
+        }
     }
 }

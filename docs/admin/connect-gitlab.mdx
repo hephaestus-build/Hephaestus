@@ -122,7 +122,7 @@ The next check then asks GitLab only whether it accepts the stored token:
 A rotation ends the old token at once, for everyone who uses it.
 Thus one GitLab token belongs to one connection, also if one workspace connects several groups.
 Hephaestus refuses a token that another active connection to the same GitLab uses.
-This applies when a person creates a workspace, adds a group, reconnects GitLab, or replaces a token.
+This applies when a person adds a group, reconnects GitLab, or replaces a token.
 The answer does not name the other connection.
 
 If two workspaces already use one token when you upgrade, both continue to sync.
