@@ -11,7 +11,7 @@ import { accountOf, teamWorkspace } from "./state.ts";
 const HERE = "/workspaces/{workspaceSlug}";
 
 /**
- * What a member may change in a workspace: their own conversation, answers and settings, and the work of their team.
+ * What a member may change in a workspace: their own conversation, reviews, answers and settings, and the work of their team.
  * Only the author of the work may say whether a comment is posted. The requests here name no work, so the server test
  * `FeedbackPlanControllerIntegrationTest` proves the refusal of another member.
  */
@@ -28,6 +28,8 @@ const MEMBER_MAY = [
 	`PATCH ${HERE}/slack/me/preferences`,
 	`POST ${HERE}/conversation/turns`,
 	`POST ${HERE}/conversations`,
+	`POST ${HERE}/my-reviews/{review}/runs/{run}/stop`,
+	`POST ${HERE}/my-reviews/{review}/runs/{run}/targets/{target}/again`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,

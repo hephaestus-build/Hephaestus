@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Two connections of one workspace reach one repository, and exactly one of them reviews and writes there. */
@@ -35,6 +37,16 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemIndexService items;
+
+    /** The database as the server reaches it, not as its owner. */
+    @Autowired
+    private JdbcTemplate server;
+
+    @Autowired
+    private OwnerScope owners;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private final JdbcTemplate jdbc = PostgreSQLTestContainer.ownerJdbc();
     private Workspace workspace;
@@ -149,6 +161,44 @@ class SharedRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> repositories.choose(other.getId(), repository, second, owner))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(repositories.list(id)).containsExactly(shared(first, false));
+    }
+
+    @Test
+    void shouldLetTheServerEndAnItemOnlyThroughTheFunctionsAndOnlyInItsWorkspace() {
+        for (String write : List.of(
+                "INSERT INTO item(workspace_id,source_tool,kind,source_id,removed_at) VALUES (" + id
+                        + ",'GITHUB','scm.repository',1,now())",
+                "UPDATE item SET removed_at=now() WHERE id=" + issueItem))
+            assertThatThrownBy(() -> server.update(write))
+                    .as(write)
+                    .hasMessageContaining("permission denied for table item");
+
+        String slug = "other-" + UUID.randomUUID().toString().substring(0, 8);
+        long other = workspaces
+                .save(Workspace.create(slug, "Other", slug, AccountType.ORG))
+                .getId();
+        String end = "SELECT item_end(" + id + "," + issueItem + ",now())";
+        String restore = "SELECT item_restore(" + id + "," + issueItem + ")";
+        assertRefused(other, end);
+        assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
+        assertThat(bound(id, end)).isTrue();
+        assertRefused(other, restore);
+        assertThat(items.find(id, issueItem).orElseThrow().removed()).isTrue();
+        assertThat(bound(id, restore)).isTrue();
+        assertThat(items.find(id, issueItem).orElseThrow().removed()).isFalse();
+    }
+
+    private void assertRefused(long workspaceId, String call) {
+        assertThatThrownBy(() -> bound(workspaceId, call))
+                .as(call)
+                .hasMessageContaining("a transaction of one workspace ends only its own items");
+    }
+
+    private @Nullable Boolean bound(long workspaceId, String call) {
+        return transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspaceId);
+            return server.queryForObject(call, Boolean.class);
+        });
     }
 
     private SharedRepository shared(long connection, boolean chosen) {

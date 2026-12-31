@@ -56,7 +56,7 @@ public class OwnItemTraceQueryService {
         var id = developer.currentDeveloperId().flatMap(account -> results.latestOwnTraceId(ws, itemId, account));
         if (id.isEmpty()) return null;
         try {
-            return own(ws, itemId, id.get());
+            return ownTrace(ws, itemId, id.get());
         } catch (EntityNotFoundException gone) {
             // The review is no longer one the reader may see.
             return null;
@@ -65,6 +65,10 @@ public class OwnItemTraceQueryService {
 
     @Transactional(readOnly = true)
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
+        return ownTrace(ws, itemId, reviewId);
+    }
+
+    private OwnItemTraceDTO ownTrace(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
         var review = reviewQuery.require(ws, reviewId);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", reviewId.toString());

@@ -61,7 +61,16 @@ class RunReaders {
         if (!opens(reader, run)) throw missing();
     }
 
+    /** The review of a run that this reader may open. Each refusal reads like a run that does not exist. */
     Review require(RunHistory.Reader reader, UUID run) {
+        try {
+            return readable(reader, run);
+        } catch (EntityNotFoundException _) {
+            throw missing();
+        }
+    }
+
+    private Review readable(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
         long account = reader.account();
         var review = find(ws, run).orElseThrow(RunReaders::missing);
