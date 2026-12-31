@@ -7,11 +7,11 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Objects;
@@ -232,7 +232,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
 
     private long collaboratorRows(long repositoryId, long userId) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM repository_collaborator WHERE repository_id=? AND user_id=?",
+                "SELECT count(*) FROM github.repository_collaborator WHERE repository_id=? AND user_id=?",
                 Long.class,
                 repositoryId,
                 userId));
@@ -334,7 +334,7 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
     private long insertRepository() {
         String name = "erased-writes-" + UUID.randomUUID();
         return Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
                 """, Long.class, nativeId(), provider, "erased/" + name));

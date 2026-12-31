@@ -8,21 +8,22 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewComment;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.PullRequestReviewCommentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredLineComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -30,18 +31,17 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+/** The capture of a pull request, on the tables of GitHub. */
 class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -119,26 +119,19 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         persistComment(pr, thread, reviewer, ask, "done in 3f2a1", at("11:00"));
         persistComment(pr, thread, reviewer, null, "Add a test.\n<!-- hephaestus-diff-note -->", at("12:00"));
 
-        List<PullRequestReviewComment> rows = reviewCommentRepository.findRecentWithContextByPullRequestId(
-                pr.getId(), provider.getType().name(), PageRequest.of(0, 50));
+        var rows = storedWork.lineComments(pr.getId(), 50);
 
         assertThat(rows)
-                .extracting(PullRequestReviewComment::getBody)
+                .extracting(StoredLineComment::body)
                 .containsExactly("Add a test.\n<!-- hephaestus-diff-note -->", "done in 3f2a1", "guard this");
-        PullRequestReviewComment reply = rows.get(1);
-        PullRequestReviewComment parent = reply.getInReplyTo();
-        assertThat(parent).isNotNull();
-        assertThat(parent.getId()).isEqualTo(ask.getId());
-        PullRequestReviewThread replyThread = reply.getThread();
-        assertThat(replyThread).isNotNull();
-        assertThat(replyThread.getId()).isEqualTo(thread.getId());
-        User author = reply.getAuthor();
-        assertThat(author).isNotNull();
-        assertThat(author.getLogin()).isEqualTo("reviewer-a");
+        var reply = rows.get(1);
+        assertThat(Objects.requireNonNull(reply.parent()).id()).isEqualTo(ask.getId());
+        assertThat(Objects.requireNonNull(reply.thread()).id()).isEqualTo(thread.getId());
+        assertThat(Objects.requireNonNull(reply.author()).getLogin()).isEqualTo("reviewer-a");
     }
 
     @Test
-    void shouldRecordTheCurrentWorkWithoutReadingItsPullRequestAgain() {
+    void shouldRecordTheCurrentWorkWithOneReadOfItsPullRequest() {
         PullRequest pr = persistPullRequest(22);
         User merger = persistUser("maintainer");
         User assignee = persistUser("contributor");
@@ -173,12 +166,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         var context =
                 ScmCaptureFixtures.context(mapper.createObjectNode().put("pull_request_id", pr.getId()), 1L, false);
 
-        var read = reads.measure(() -> {
-            // The item source looks its work up in the snapshot of the capture.
-            assertThat(pullRequestRepository.findByIdWithAuthorAndRepository(pr.getId()))
-                    .isPresent();
-            return source.capture(context, Set.of(PullRequestContentSource.CORE));
-        });
+        var read = reads.measure(() -> source.capture(context, Set.of(PullRequestContentSource.CORE)));
 
         var metadata =
                 mapper.readTree(Objects.requireNonNull(read.value().files().get("context/metadata.json")));
@@ -188,7 +176,9 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("contributor");
         assertThat(metadata.path("milestone").asString()).isEqualTo("v1.2");
         assertThat(metadata.path("merged_by").asString()).isEqualTo("maintainer");
-        assertThat(read.sql()).filteredOn(sql -> sql.contains(" from issue ")).hasSize(1);
+        assertThat(read.sql())
+                .filteredOn(sql -> sql.contains(" from github.pull_request "))
+                .hasSize(1);
     }
 
     private static Instant at(String hourMinute) {
