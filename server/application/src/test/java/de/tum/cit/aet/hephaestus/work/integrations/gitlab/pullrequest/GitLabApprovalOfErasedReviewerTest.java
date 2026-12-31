@@ -137,11 +137,15 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         when(data.headPipeline()).thenReturn(GitLabHeadPipeline.NOT_CAPTURED);
         when(data.syncReviewers()).thenReturn(List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, null)));
         when(data.syncApprovers()).thenReturn(List.of(gone));
+        when(data.approved()).thenReturn(true);
 
         var result = processor.processFromSync(data, ProcessingContext.forSync(1L, project));
 
         assertThat(result.item()).isSameAs(pr);
         assertThat(pr.getTitle()).isEqualTo("Add tests");
+        assertThat(pr.getApproved())
+                .as("GitLab counts the approval, and Hephaestus names nobody")
+                .isTrue();
         verify(pullRequests, atLeastOnce()).saveAndFlush(pr);
         verify(users, never()).findOrCreateUser(gone, PROVIDER_ID);
         verify(reviewers, never()).save(any());

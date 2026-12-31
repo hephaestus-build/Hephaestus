@@ -801,7 +801,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         boolean headMoved = headCaptured && previousHead != null && !previousHead.equals(mergeRequest.getHeadSha());
         boolean reviewsCurrent = headCaptured && mergeRequest.takesReviewSnapshotAt(context.observedAt());
         if (reviewsCurrent) {
-            recordReviewSnapshot(mergeRequest, settling ? null : data.approved(), data.detailedMergeStatus());
+            recordReviewSnapshot(
+                    mergeRequest, settling ? null : data.approved(), data.syncApprovers(), data.detailedMergeStatus());
             // Only the accepted read may store its pair of base and head. An older page cannot replace it.
             // The writer clears the base when the head or the target changes.
             String head = mergeRequest.getHeadSha();

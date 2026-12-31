@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.integrations.outline.client;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineComment;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.client.model.OutlineDocumentModel;
@@ -88,6 +89,8 @@ class GrantedOutlineContent implements OutlineContent {
                     .orElse(Absent.INSTANCE);
         } catch (EntityNotFoundException ended) {
             return Absent.INSTANCE;
+        } catch (ProviderReply.ThrottleException limited) {
+            return new Failed("Outline limits our calls", true);
         } catch (OutlineApiException failure) {
             var failed = failed(failure);
             return failed.temporary() ? failed : Absent.INSTANCE;

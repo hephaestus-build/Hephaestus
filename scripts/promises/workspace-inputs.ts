@@ -311,7 +311,6 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
 	"No workspace here has a workflow package, so no saved case has a test.":
 		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
-	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":

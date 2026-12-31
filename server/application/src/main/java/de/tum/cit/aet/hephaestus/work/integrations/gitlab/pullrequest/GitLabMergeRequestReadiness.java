@@ -115,7 +115,8 @@ public class GitLabMergeRequestReadiness {
             mergeRequest.setBaseSha(pair.base());
         }
         updateSyncReviewers(facts.reviewers(), mergeRequest, read);
-        recordReviewSnapshot(mergeRequest, settling ? null : facts.approved(), facts.detailedMergeStatus());
+        recordReviewSnapshot(
+                mergeRequest, settling ? null : facts.approved(), facts.approvers(), facts.detailedMergeStatus());
         if (!settling) reconcileApprovals(facts.approvers(), mergeRequest, read, facts.approvalRows());
         if (basePaired) {
             // The change lets occasions recorded at this head pin their version.
@@ -132,14 +133,13 @@ public class GitLabMergeRequestReadiness {
         if (facts.projectNativeId() != project.getNativeId()) return;
         mergeRequests
                 .lock(project.getId(), iid)
-                .filter(mergeRequest -> fillMissingDiffBase(
+                .ifPresent(mergeRequest -> fillMissingDiffBase(
                         mergeRequest,
                         facts.mergeRequestNativeId(),
                         facts.state(),
                         facts.updatedAt(),
                         facts.diffRefs(),
-                        context))
-                .ifPresent(this::refresh);
+                        context));
     }
 
     /**
@@ -347,12 +347,20 @@ public class GitLabMergeRequestReadiness {
      * Records one read's answer on the approvals with the merge status that GitLab computed from the same approvals.
      * The caller has accepted the read as the newest about the reviews ({@link MergeRequest#takesReviewSnapshotAt}).
      *
+     * <p>GitLab says {@code approved} also of a project that requires no approval, when nobody gave one. So its list of
+     * approvers decides too. The stored approvals cannot: they leave out an erased person, whose approval still counts.
+     *
      * @param approved GitLab's answer, or null where it did not say or still works it out
+     * @param approvers GitLab's list, or null where it was not read whole
      * @param detailedMergeStatus GitLab's word, in any case
      * @return whether anything changed
      */
     static boolean recordReviewSnapshot(
-            MergeRequest mergeRequest, @Nullable Boolean approved, @Nullable String detailedMergeStatus) {
+            MergeRequest mergeRequest,
+            @Nullable Boolean approved,
+            @Nullable List<GitLabUserLookup> approvers,
+            @Nullable String detailedMergeStatus) {
+        if (Boolean.TRUE.equals(approved)) approved = approvers == null ? null : !approvers.isEmpty();
         String status = detailedMergeStatus == null ? null : detailedMergeStatus.toLowerCase(Locale.ROOT);
         boolean changed = !Objects.equals(mergeRequest.getApproved(), approved)
                 || !Objects.equals(mergeRequest.getDetailedMergeStatus(), status);

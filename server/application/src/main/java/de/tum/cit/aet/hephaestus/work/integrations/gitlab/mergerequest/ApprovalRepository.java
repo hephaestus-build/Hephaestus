@@ -15,8 +15,6 @@ public interface ApprovalRepository extends JpaRepository<Approval, Long> {
     @EntityGraph(attributePaths = "user")
     List<Approval> findByMergeRequest_Id(long mergeRequestId);
 
-    boolean existsByMergeRequest_IdAndWithdrawnAtIsNull(long mergeRequestId);
-
     @Query("""
             SELECT a FROM Approval a JOIN FETCH a.user JOIN FETCH a.mergeRequest m LEFT JOIN FETCH m.author
             WHERE a.id IN :ids

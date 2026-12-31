@@ -1285,7 +1285,7 @@ CREATE VIEW gitlab.item_facts AS
         CASE WHEN w.state = 'merged' THEN 'merged' WHEN w.state = 'closed' THEN 'closed' WHEN w.state IS NULL THEN NULL WHEN w.draft THEN 'draft'
              WHEN w.detailed_merge_status = 'requested_changes' OR EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND q.state = 'REQUESTED_CHANGES') THEN 'changes'
              WHEN EXISTS (SELECT FROM gitlab.reviewer q WHERE q.merge_request_id = w.id AND (q.state IS NULL OR q.state IN ('UNREVIEWED', 'REVIEW_STARTED'))) THEN 'review'
-             WHEN w.approved AND EXISTS (SELECT FROM gitlab.approval a WHERE a.merge_request_id = w.id AND a.withdrawn_at IS NULL) THEN 'merge' ELSE 'open' END,
+             WHEN w.approved THEN 'merge' ELSE 'open' END,
         CASE WHEN w.head_pipeline_sha = w.head_sha THEN CASE w.head_pipeline_status WHEN 'success' THEN 'SUCCESS' WHEN 'failed' THEN 'FAILURE' WHEN 'canceled' THEN 'CANCELLED'
              WHEN 'skipped' THEN 'SKIPPED' ELSE CASE WHEN w.head_pipeline_status IS NULL THEN 'NO_PIPELINE' ELSE 'PENDING' END END END,
         w.created_at, CASE w.state WHEN 'merged' THEN w.merged_at WHEN 'closed' THEN w.closed_at END, coalesce(w.updated_at, w.created_at)
