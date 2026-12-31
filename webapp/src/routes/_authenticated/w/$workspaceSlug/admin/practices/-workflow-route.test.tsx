@@ -389,10 +389,14 @@ it("replaces a stopped script with a workflow", async () => {
 	await screen.findByRole("button", { name: "Test workflow" });
 	screen.getByRole("button", { name: "Publish without testing" });
 	// The admin replaces their own draft, so the next save names it and nobody asks again.
+	// The panel shows the saved version with "Change" closed.
+	fireEvent.click(screen.getByRole("button", { name: "Change" }));
 	fireEvent.change(screen.getByLabelText("Practice folder"), {
 		target: { files: Object.entries(files).map(([path, text]) => folderFile(path, text)) },
 	});
-	fireEvent.click(await screen.findByRole("button", { name: "Save draft from files" }));
+	const again = await screen.findByRole("button", { name: "Save draft from files" });
+	await waitFor(() => expect(again.hasAttribute("disabled")).toBe(false));
+	fireEvent.click(again);
 	await waitFor(() => expect(writes).toHaveLength(2));
 	expect(writes[1]).toMatchObject({ workflowBase: { ...base, expectedVersion: "61" } });
 });
