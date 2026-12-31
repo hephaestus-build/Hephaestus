@@ -207,7 +207,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(reader.authorize(calibration, ITEM, version.value())).isEmpty();
         assertThat(reader.standing(calibration, ITEM)).contains(standing);
         var files = mock(SourceOperations.Files.class);
-        when(items.savedFiles(ITEM, new ItemVersion(version.value(), null))).thenReturn(files);
+        when(items.savedFiles(ITEM, "b".repeat(40))).thenReturn(files);
         assertThat(reader.files(
                         calibration, ITEM, version.value(), new Tree(RepositoryTreeContentSource.KIND, "b".repeat(40))))
                 .contains(files);

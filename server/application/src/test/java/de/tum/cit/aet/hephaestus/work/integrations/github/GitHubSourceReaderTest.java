@@ -95,7 +95,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 ScmVersion.pullRequest("a".repeat(40), head, "Title", null).value(), null);
         var tree = new SourceOperations.Tree(RepositoryTreeContentSource.KIND, head);
         SourceOperations.Files saved = mock();
-        when(items.savedFiles(item, version)).thenReturn(saved);
+        when(items.savedFiles(item, head)).thenReturn(saved);
 
         assertThat(reader.files(
                         new SourceOperations.Access(1, 7, "calibration", "1", 1, "OPERATIONAL"),

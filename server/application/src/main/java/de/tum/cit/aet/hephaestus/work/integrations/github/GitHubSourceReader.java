@@ -146,12 +146,11 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             SourceOperations.Access access, ItemRef item, String revision, SourceOperations.Tree tree) {
         if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
             return Optional.empty();
-        var version = new ItemVersion(revision, null);
-        if (!ScmVersion.reviewedHead(version).equals(tree.revision())) return Optional.empty();
+        if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
         return Optional.of(
                 access.ownerKind().equals("calibration")
-                        ? items.savedFiles(item, version)
-                        : items.reviewedFiles(items.pin(item, version)));
+                        ? items.savedFiles(item, tree.revision())
+                        : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {

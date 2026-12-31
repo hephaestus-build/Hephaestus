@@ -503,13 +503,13 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     }
 
     /**
-     * The files at the commit that a saved case was made with, also after its work got newer commits. The caller has
-     * checked the access to the case. It fetches nothing: a commit that the mirror no longer holds cannot be read.
+     * The files at {@code commit}, which a saved case was made with, also after its work got newer commits. The caller
+     * has checked the access to the case. It fetches nothing: a commit that the mirror no longer holds cannot be read.
      */
-    public SourceOperations.Files savedFiles(ItemRef item, ItemVersion saved) {
+    public SourceOperations.Files savedFiles(ItemRef item, String commit) {
         var key = transactions.read(
                 () -> workCapture.reviewedRepository(pinItem(item, null), null).key());
-        return tree.files(key, ScmVersion.reviewedHead(saved));
+        return tree.files(key, commit);
     }
 
     /** Reads only the current pinned diff that this server's mirror already holds. */
