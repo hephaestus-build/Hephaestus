@@ -37,13 +37,15 @@ How to write on the item
 ${writing}`;
 
 // The notes of a comment, by the names of the action's input. Without a line, a note is about the file.
-const note = z.strictObject({
-	path: z.string().min(1),
-	line: z.int().positive().optional(),
-	start: z.int().positive().optional(),
-	side: z.enum(["OLD", "NEW"]).default("NEW"),
-	text: z.string().min(1).max(2000),
-});
+const note = z
+	.strictObject({
+		path: z.string().min(1),
+		line: z.int().positive().optional(),
+		start: z.int().positive().optional(),
+		side: z.enum(["OLD", "NEW"]).optional(),
+		text: z.string().min(1).max(2000),
+	})
+	.transform(({ side = "NEW", ...one }) => (one.line === undefined ? one : { ...one, side }));
 const inputs = z.looseObject({
 	text: z.string().optional(),
 	notes: z.array(note).max(30).optional(),
@@ -52,13 +54,24 @@ const looked = z.union([
 	z.strictObject({ review: z.string().min(1) }),
 	z.strictObject({ refused: z.string().min(1) }),
 ]);
-function readInput(raw: string) {
+// The input of an action as the model wrote it, and as Java takes it: each value as text, and no empty list.
+export function readInput(raw: string) {
+	let given;
 	try {
-		const given = inputs.safeParse(JSON.parse(raw));
-		return given.success ? given : { success: false as const, why: z.prettifyError(given.error) };
+		given = inputs.safeParse(JSON.parse(raw));
 	} catch {
 		return { success: false as const, why: "The input is not a JSON object." };
 	}
+	if (!given.success) {
+		return { success: false as const, why: z.prettifyError(given.error) };
+	}
+	const { text = "", notes = [] } = given.data;
+	const input = Object.fromEntries(
+		Object.entries(given.data)
+			.filter(([, value]) => value !== undefined && !(Array.isArray(value) && value.length === 0))
+			.map(([name, value]) => [name, typeof value === "string" ? value : JSON.stringify(value)]),
+	);
+	return { success: true as const, text, notes, input };
 }
 export function tools(desk: Desk) {
 	const { java } = desk;
@@ -103,15 +116,7 @@ export function tools(desk: Desk) {
 				if (!given.success) {
 					return report(`Not sent. ${given.why}`);
 				}
-				const { text = "", notes = [] } = given.data;
-				const input = Object.fromEntries(
-					Object.entries(given.data)
-						.filter(([, value]) => value !== undefined)
-						.map(([name, value]) => [
-							name,
-							typeof value === "string" ? value : JSON.stringify(value),
-						]),
-				);
+				const { text, notes, input } = given;
 				const back = returned(desk, turn, [text, ...notes.map((one) => one.text)].join("\n"));
 				if (back) {
 					return back;

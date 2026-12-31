@@ -341,6 +341,19 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldHoldAnUnprovenSendWhoseTryARestoreOfTheDatabaseForgot() {
+        review("review-1", "A", open(P1, maya));
+        sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
+
+        assertThat(wokenBy(() -> sends.uncertain(ws, item, "w1"))).containsExactly(work);
+
+        assertThat(sends.find(ws, "w1").orElseThrow().intent().state()).isEqualTo(Intent.State.UNCERTAIN);
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::held, Entry::unsure)
+                .containsExactly(Entry.State.SAYING, "w1", true);
+    }
+
+    @Test
     void shouldSayAnUnprovenSendWhenAPersonSawItOrItsReceiptArrives() {
         review("review-1", "A", open(P1, maya), open(P2, maya));
         sends.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)));
