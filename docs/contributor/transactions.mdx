@@ -91,7 +91,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
 - `database_transaction_http_requests_total` counts the HTTP requests that start in a transaction, by boundary.
   It shows which boundaries still break this rule.
 - The database ends a pooled session that sits idle in a transaction for 60 seconds, with SQLState `25P03`.
-  The same `options` that set the lock bound (§ 6) set this limit, so Liquibase and the `LISTEN` listeners have no limit.
+  The same `options` that set the lock bound (§ 6) set this limit, so Liquibase has no limit.
   PostgreSQL rolls the transaction back when it ends the session.
   `EndedSessionTransactionManager` therefore does not roll back on the closed connection, so the caller sees the `25P03` failure, not "Connection is closed".
   A transaction left idle for a minute is a defect to fix, not an outage, so `TransientFailures` does not treat `25P03` as transient.
@@ -215,7 +215,7 @@ Deletion of a capture clears `review.saved_case_id` on each trial.
 For an owner deletion and for retention, lock the workspace and the linked trials in ID order before the capture.
 The workspace lock excludes a new trial until the deletion commits.
 Person erasure holds the exclusive copy fence. It locks trials across all workspaces of the selection in one query.
-Only `EvidenceFolderPersonDataCatalog.CaseCaptures.erase` calls `calibration_reviews`.
+Only `CasePersonDataCatalog.CaseCaptures.erase` calls `calibration_reviews`.
 The function returns only workspace and review IDs. The eraser reads the links again after it locks the trials.
 If a new trial appeared, the erasure must retry in a new transaction.
 For source removal, the first query of `PracticesPrivacyRepository.lockReviews` includes all reviews of the item, including trials.
@@ -305,9 +305,7 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
-- **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Storing feedback and ending a review lock the review before taking the fence.
-  A feedback send (`FeedbackSendTransactions.admit`) also takes the fence after its row locks.
+- **The write fence after a later lock.** Storing feedback and ending a review lock the review before taking the fence.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
@@ -322,12 +320,16 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The captured version before the review.** A callback of a run holds the submitted version `FOR SHARE` after the memberships and before it locks the review (`RunAuthority.heldInScope`).
   A workspace purge takes the two in the same order.
 - **The source of an item, then its parent, then the item.** Three database functions write what lists show of an item: `item_refresh`, `item_end` and `item_restore`.
-  A function that lists an item shares the source row first. A deletion, an erasure or a confidential source then waits, and its trigger `item_follows_source` finds the new item.
+  A function that lists an item shares the source row first. A deletion, an erasure or a confidential source then waits, and its own refresh finds the new item.
   It shares the parent next, so work of one repository does not wait for other work of it.
   The end of a repository takes the repository item alone. It waits for each refresh that runs, and a later refresh sees the end.
-  Write the source first, then refresh its item, and then lock the item or add work under it. Do not write the source after the refresh:
-  two transactions that share a source row and then write it wait for each other.
-  An event handler refreshes before the commit and before it locks an item (`ScmItemEventRecorder`), and a withdrawal ends the repository before the work under it (`ScmRepositoryItemLifecycle`).
+  `item_restore` locks nothing if the item did not end. Each recorded event calls it for the repository, so it must not lock the other work there.
+  For an item that ended, it locks the item and the work under it, and then checks again that the item ended.
+  No writer of a stored source reports its write. A trigger on each table that `item_refresh` reads notes the source (`item_stale`).
+  The commit then refreshes all noted sources in one call, in this order and sorted, so two transactions never take two items in opposite order.
+  Until its commit, a transaction reads the item as the last commit left it.
+  A transaction that locks an item itself refreshes it first: the refresh at the commit would otherwise ask for the parent after the item, and the end of a repository asks for them in the other order.
+  Thus, an event handler refreshes before it locks an item (`ScmItemEventRecorder`), and a withdrawal ends the repository before the work under it (`ScmRepositoryItemLifecycle`).
   A source removal locks the item first and then deletes the source row, so it can meet another writer in the opposite order.
   PostgreSQL then rolls back one of the two, and the next pass of the erasure, the removal or the sync tries again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
@@ -532,7 +534,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   More than one server runs, and an in-memory lock serializes only one of them.
   `ClusterLock` holds a session lock on a dedicated connection and has no transaction.
 - Some connections are database sessions, not transactions.
-  Each `LISTEN` listener opens a session of its own, outside the pool.
+  No class opens a session outside the pool, except the migration.
   `ClusterLock` and the person-data copy fence hold a pooled connection for a session lock.
   A thread that holds the copy fence never waits for it again on another connection.
   PostgreSQL queues that second request behind a waiting erasure, and the erasure waits for the first hold, so both wait forever.
@@ -541,11 +543,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A lease inside it takes its own lock without waiting, and may then outlive the transaction.
   While an erasure waits for that transaction, the lease's statements run in the transaction itself, so only while it holds the lock.
   Such a lease answers only on its own thread, and only until the transaction starts to complete.
-  The migration takes its own connections outside the pool.
 - Other code uses only transaction locks (`pg_advisory_xact_lock`).
   It changes a setting only with `SET LOCAL` or `set_config(…, true)`.
   The pool sets its session bounds once, when it connects, and the JDBC driver keeps server-side prepared statements for the session.
-  `DatabaseSessionArchitectureTest` keeps these holders and the chart's count of `LISTEN` sessions in step with the code.
+  `DatabaseSessionArchitectureTest` keeps these holders and the chart's free slots in step with the code.
 - A pooled session waits for a lock only for a bounded time.
   The `options` of `spring.datasource.hikari.data-source-properties` in `application.yml` set the bound.
   A lock cycle then fails with SQLState `55P03` instead of hanging.
@@ -553,7 +554,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   These callers retry it: the provider event inbox, and the outbox before its write fence.
   A person-data erasure step leaves its request to a later pass (`person_data.erasure.deferred`) and does not fail.
   Other HTTP routes answer `409` through `GlobalControllerAdvice`.
-  Liquibase (`MigrationDataSourceConfiguration`) and the `LISTEN` listeners connect without the bound.
+  Liquibase (`MigrationDataSourceConfiguration`) connects without the bound.
   The person-data copy fence lifts it only for its own lock waits and session leases.
   Keep each lock wait far below it.
 - A queue claims rows with `FOR UPDATE SKIP LOCKED` and a lease.

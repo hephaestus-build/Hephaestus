@@ -3,15 +3,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -69,12 +64,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ActivityEventRepository activityEventRepository;
-
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationTurnService conversationTurns;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -137,18 +126,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var result = modelFixtures.result(work, accountId(overlapUser), "Result in " + ws.getWorkspaceSlug());
         var feedback = modelFixtures.feedback(
                 result, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Advice in " + ws.getWorkspaceSlug());
-        Conversation main = conversations.findOrCreateMain(ws.getId(), accountId(overlapUser));
-        ConversationTurnService.Submission question = conversationTurns.submit(
-                ws.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP,
-                        "Question in " + ws.getWorkspaceSlug(),
-                        UUID.randomUUID().toString(),
-                        null,
-                        null));
-        return new TenantData(
-                slug, result.getId(), feedback.getId(), question.turn().getId());
+        return new TenantData(slug, result.getId(), feedback.getId(), UUID.randomUUID());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
@@ -224,22 +202,22 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             var workB = modelFixtures.work(workspaceB, "steps-b", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
             UUID reviewA = workA.review().getId();
             UUID reviewB = workB.review().getId();
-            UUID stepA = step(workA);
-            UUID stepB = step(workB);
-            String steps = "/practices/reviews/{key}/calls";
+            UUID callA = call(workA);
+            UUID callB = call(workB);
+            String calls = "/practices/reviews/{key}/calls";
             String foreign = "/practices/reviews/" + reviewB + "/calls/{key}";
             String own = "/practices/reviews/" + reviewA + "/calls/{key}";
 
-            expectDetailStatus(steps, reviewA).isOk().expectBody(Void.class);
-            expectDetailStatus(own, stepA).isOk().expectBody(Void.class);
-            expectDetailStatus(steps, reviewB).isNotFound().expectBody(Void.class);
-            expectDetailStatus(foreign, stepB).isNotFound().expectBody(Void.class);
-            expectDetailStatus(own, stepB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(calls, reviewA).isOk().expectBody(Void.class);
+            expectDetailStatus(own, callA).isOk().expectBody(Void.class);
+            expectDetailStatus(calls, reviewB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(foreign, callB).isNotFound().expectBody(Void.class);
+            expectDetailStatus(own, callB).isNotFound().expectBody(Void.class);
         }
 
-        private UUID step(PracticeModelTestFixtures.Work work) {
-            return ReviewStepFixtures.store(
-                    work.job().getWorkspaceId(), work.job().getId(), "read", ReviewStepView.State.SUCCEEDED, null);
+        private UUID call(PracticeModelTestFixtures.Work work) {
+            return RunCallFixtures.answered(
+                    work.review().getWorkspaceId(), work.review().getId(), "judge");
         }
     }
 
@@ -569,7 +547,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         @WithMentorUser
-        void memberRosterExposesOnlyOwnWorkspaceTeams() {
+        void shouldNameOnlyTheTeamsOfTheWorkspaceAmongTheMembershipsOfAPerson() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
             Team ownTeam = seedTeam("own-team", 900_400L, own);
@@ -579,18 +557,14 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/users", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/work/github/memberships?person=me", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.login=='mentor')].teams[?(@.id == %d && @.reference.title=='own-team')]"
-                            .formatted(ownTeam.getId()))
-                    .exists()
-                    .jsonPath("$..teams[?(@.id == %d || @.reference.title=='foreign-team')]"
-                            .formatted(foreignTeam.getId()))
-                    .doesNotExist();
+                    .jsonPath("$[*].teams[*].id")
+                    .isEqualTo(ownTeam.getId().toString());
         }
 
         @Test

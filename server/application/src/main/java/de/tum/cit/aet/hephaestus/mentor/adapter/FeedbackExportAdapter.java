@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository;
@@ -10,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -25,10 +23,6 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Feedback that another person's active erasure froze keeps its dates and the account's responses, and leaves out its
  * text and pieces (#5622). The erasure found that the text derives from the erased person's data and deletes it, and the
  * practice page no longer shows it. The account's own responses stay its data until the erasure deletes them.
- *
- * <p>A posted conversation piece reads its words from its answer. When a remaining step of an active erasure will redact
- * that answer, the piece keeps its place and date and leaves out its words, as the conversation export leaves out the
- * answer (#5668).
  */
 @Component
 @ConditionalOnServerRole
@@ -36,7 +30,6 @@ import tools.jackson.databind.ObjectMapper;
 public class FeedbackExportAdapter implements MentorContent {
     private final FeedbackExportRepository feedback;
     private final Removals removals;
-    private final PendingAnswerRedactions pendingAnswers;
 
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
@@ -61,27 +54,17 @@ public class FeedbackExportAdapter implements MentorContent {
         var posted = shown.isEmpty()
                 ? List.<FeedbackExportRepository.Piece>of()
                 : feedback.findPostedPieces(accountId, shown);
-        var pendingPieces = pendingAnswers.pendingAmong(
-                accountId,
-                posted.stream()
-                        .map(FeedbackExportRepository.Piece::getEntryId)
-                        .filter(Objects::nonNull)
-                        .toList());
         var pieces = posted.stream()
                 .collect(Collectors.groupingBy(
                         FeedbackExportRepository.Piece::getFeedbackId,
                         Collectors.mapping(
-                                p -> {
-                                    UUID entry = p.getEntryId();
-                                    boolean pending = entry != null && pendingPieces.contains(entry);
-                                    return new Piece(
-                                            p.getKind(),
-                                            p.getPath(),
-                                            p.getStartLine(),
-                                            p.getEndLine(),
-                                            pending ? null : p.getBody(),
-                                            p.getPostedAt());
-                                },
+                                p -> new Piece(
+                                        p.getKind(),
+                                        p.getPath(),
+                                        p.getStartLine(),
+                                        p.getEndLine(),
+                                        p.getBody(),
+                                        p.getPostedAt()),
                                 Collectors.toList())));
         return received.stream()
                 .map(row -> {

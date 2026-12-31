@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
@@ -68,7 +67,6 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(RecordedScmWork.class));
         var store = new ExternalFeedbackPersonDataStore(
                 custody,
-                mock(PersonFeedbackAnswerRedaction.class),
                 mock(FeedbackCopyLocations.class),
                 mock(ConversationContextLocks.class),
                 new FeedbackCopyLocationPersonDataStore(jdbc, mapper, bindings),

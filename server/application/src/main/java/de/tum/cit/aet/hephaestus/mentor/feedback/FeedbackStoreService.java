@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -12,7 +11,6 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +22,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -60,6 +57,10 @@ public class FeedbackStoreService {
         responses.respond(workspaceId, feedbackId, developerId, resolution, usefulness, comment);
     }
 
+    /**
+     * Tries to take comments back again: those of withdrawn feedback, or those that rest on a result marked as
+     * incorrect. Feedback that was never posted is not sent again.
+     */
     public void retry(long workspaceId, UUID feedbackId, long actorId) {
         if (actorId <= 0) throw new IllegalArgumentException("A retry requires an authenticated account.");
         var row = lock(workspaceId, feedbackId);
@@ -78,26 +79,7 @@ public class FeedbackStoreService {
             if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
             return;
         }
-        if (row.getDestination() != FeedbackDestination.ON_WORK
-                || row.getComposition().hasNonNull("editOf")
-                || row.getComposition().path("adopted").asBoolean(false)
-                || (row.getState() != FeedbackState.FAILED && row.getState() != FeedbackState.DELIVERED)
-                || send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()
-                || children.stream()
-                        .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
-                                || (c.getState() == FeedbackCopyState.FAILED
-                                        && c.getWriteStartedAt() != null
-                                        && c.getReadback() != FeedbackCopyReadback.ABSENT))) throw notRetryable();
-        var check = check(row);
-        if (!check.allowed() || stoppedSinceReview(row)) throw notRetryable();
-        if (copies.retryNotWritten(workspaceId, feedbackId) == 0) throw notRetryable();
-        boolean exposed = row.getDeliveredAt() != null;
-        outcomes.update(
-                row,
-                exposed ? FeedbackState.UNCONFIRMED : FeedbackState.READY,
-                exposed ? FeedbackStopReason.DELIVERY_UNCONFIRMED : null,
-                row.getDeliveredAt());
-        sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+        throw notRetryable();
     }
 
     /** One answer for each reason, because the feedback detail does not show a removal that the developer asked for. */
@@ -123,30 +105,12 @@ public class FeedbackStoreService {
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }
 
-    /**
-     * Holds what decides whether the feedback may reach its developer until the caller's transaction ends, so that the
-     * next {@link #check} still holds at the commit. False when somebody changes it now: ask again later.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hold(Feedback row) {
-        return policy.hold(row);
-    }
-
-    public FeedbackCheck check(Feedback row) {
-        return policy.check(row, FeedbackCheckStage.EGRESS);
-    }
-
-    /** Whether a copy of the feedback that was never posted stays unsent, see {@link FeedbackGate#stoppedSinceReview}. */
-    public boolean stoppedSinceReview(Feedback row) {
-        return policy.stoppedSinceReview(row);
-    }
-
     /** Records the developer's first read of ready practice-page feedback, which delivers it. */
     public boolean recordFirstRead(Feedback row, long developerId, Instant readAt) {
         return outcomes.firstRead(row, developerId, readAt);
     }
 
-    /** {@link #check} for the pieces of one workspace, keyed by feedback id. */
+    /** Whether each piece of one workspace may be shown now, keyed by feedback id. */
     public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows) {
         return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS);
     }

@@ -30,8 +30,6 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             "ResultQueriesImpl#placesOnWork",
             // The board reviews that one member asked for on one captured version, and a trial is never one.
             "ReviewRepository#countRetriableOfBoard",
-            // The upgrade counts the jobs that it moves to the history, and the jobs of a trial move too.
-            "StoppedReviewHistory#inspectSource",
             // The progress of exactly the reviews that the caller read and may see. A trial shows its own progress too.
             "ReviewItemRepository#progress",
             // The counts of exactly the reviews on the page that the caller read and may see, as for the progress.

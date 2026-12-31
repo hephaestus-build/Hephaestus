@@ -10,7 +10,7 @@ import {
 	listWorkspaceNoticesOptions,
 	updateStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
+import { WorkspaceNotices } from "@/areas/actions/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
@@ -21,6 +21,7 @@ import {
 } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
+import { useAutomationAccounts } from "@/areas/workspaces/hooks/use-automation-accounts";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
 import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
@@ -151,6 +152,7 @@ function ActiveSettings() {
 	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
 	const hiddenPeople = useHiddenContributors(workspaceSlug);
+	const automationAccounts = useAutomationAccounts(workspaceSlug);
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && error === undefined) {
 		return <NoWorkspaceContainer />;
@@ -202,6 +204,7 @@ function ActiveSettings() {
 						}),
 				}))}
 				hiddenPeople={hiddenPeople}
+				automationAccounts={automationAccounts}
 				dangerZone={dangerZone}
 			/>
 		);

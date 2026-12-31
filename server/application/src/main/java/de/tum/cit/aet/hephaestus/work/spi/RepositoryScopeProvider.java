@@ -4,7 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-/** Finds the scopes whose credential reads a repository on its own provider. */
+/** Finds the scopes whose credential reads a repository on its own provider. Each tool has one bean. */
 public interface RepositoryScopeProvider {
     record Scope(long workspaceId, long connectionId) {}
 

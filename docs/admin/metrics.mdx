@@ -193,7 +193,7 @@ Before the first sample or after a read failure, the attempts gauge gives `NaN`.
 The readback threshold comes from the same constant that delivery uses.
 Each send is one action in the outbox, and the threshold is its maximum number of attempts.
 A crash before settlement leaves the send to the outbox, which takes it again when its lease ends. Each reclaim increases its attempts.
-A manual retry is a new send that starts at zero attempts.
+**Check delivery** and **Retry removal** start a new send at zero attempts.
 
 `HephaestusFeedbackSendRetrying` fires at half the threshold for one minute.
 `HephaestusFeedbackSendMetricsUnavailable` reports a missing gauge or a failed read.

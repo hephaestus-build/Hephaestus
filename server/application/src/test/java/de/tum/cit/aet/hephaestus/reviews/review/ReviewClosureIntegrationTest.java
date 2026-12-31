@@ -8,12 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -385,7 +383,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         jdbc.update(
                 "UPDATE review_item SET job_id=NULL WHERE review_id=?",
                 pending.review().getId());
-        jdbc.update("DELETE FROM review_job WHERE id=?", pending.jobId());
         jdbc.update(
                 "UPDATE review_practice SET status='QUEUED' WHERE review_id=?",
                 pending.review().getId());
@@ -462,31 +459,24 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     }
 
     @ParameterizedTest
-    @CsvSource({"WORK,NO_FEEDBACK,NOT_WRITTEN", "PAGE,NOT_WRITTEN,NO_FEEDBACK"})
-    void shouldRecordFeedbackFailureForTheDestinationThatFailed(String place, String personal, String work) {
+    @CsvSource({"true,NOT_WRITTEN", "false,NO_FEEDBACK"})
+    void shouldRecordThatFeedbackOnTheWorkWasNotWrittenOnlyWhenThatFailed(boolean workFailed, String work) {
         var scenario = data.scenario();
-        long person = known(scenario.account());
+        known(scenario.account());
         var now = Instant.now();
         var result = data.result(scenario, ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
         long workspace = result.getWorkspaceId();
         var reviewId = result.getReviewId();
         nameTheAuthorOfThePractice(workspace, reviewId);
-        var job = data.job(workspace, new ReviewAssignmentId(reviewId, result.getPracticeId(), result.getItemId()));
-        jdbc.update("""
-                UPDATE review_job SET capture=jsonb_build_object('feedbackOutcomes',
-                  jsonb_build_object('reader',jsonb_build_object('person',CAST(? AS bigint),
-                    'place',CAST(? AS text),'outcome','FAILED')))
-                WHERE workspace_id=? AND id=?
-                """, person, place, workspace, job);
         jdbc.update("""
                 UPDATE review SET feedback_writing='FAILED',
                   checks=jsonb_set(checks,'{workFeedbackFailed}',to_jsonb(CAST(? AS boolean)))
                 WHERE workspace_id=? AND id=?
-                """, "WORK".equals(place), workspace, reviewId);
+                """, workFailed, workspace, reviewId);
 
         reviews.complete(workspace, reviewId, new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now, true));
 
-        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT " + personal, "WORK SILENT " + work);
+        assertThat(recorded(reviewId)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT " + work);
     }
 
     private void nameTheAuthorOfThePractice(long workspace, UUID reviewId) {
@@ -507,10 +497,6 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId(),
                 known(data.member(review.getWorkspaceId())),
                 AboutRole.ASSIGNEE);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
-                pending.jobId());
         var now = Instant.now();
 
         reviews.complete(

@@ -24,8 +24,6 @@ import tools.jackson.databind.JsonNode;
  * @param copiedIdentities the people whose words its results copied, and those in the piece's own copy record
  * @param copiesRecorded whether the piece has its own copy record. Without one, its composition can have read the words
  *     of people whom {@code copiedIdentities} does not name.
- * @param shownByTurnAt when the turn began whose answer shows {@code body}. Null for a piece that no answer shows, and
- *     for a receipt from 0.x, whose turn is not known.
  */
 public record FeedbackHistoryEntry(
         UUID feedbackId,
@@ -45,12 +43,10 @@ public record FeedbackHistoryEntry(
         List<UUID> sourceJobIds,
         List<PersonCopyIdentity> copiedIdentities,
         List<Long> repositoryIds,
-        @Nullable UUID threadId,
         boolean copyAuthorityComplete,
         @Nullable JsonNode publicHistory,
         boolean wordsAllowed,
-        boolean copiesRecorded,
-        @Nullable Instant shownByTurnAt) {
+        boolean copiesRecorded) {
     public FeedbackHistoryEntry {
         resultIds = List.copyOf(resultIds);
         problemIds = List.copyOf(problemIds);

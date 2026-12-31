@@ -1,27 +1,8 @@
 # debt: shrink-only
 # Provider names in mentor and conversation types, fields and columns. Keep provider details in adapters.
 field de.tum.cit.aet.hephaestus.mentor.basis.SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
-field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackChannelId | The existing conversation locator includes the Slack channel.
-field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackTeamId | The existing conversation locator includes the Slack workspace.
-field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackUserId | The existing conversation locator includes the Slack user.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis#outlineDocuments | The recorded basis identifies which Outline documents supplied context.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry#slackPostChannelId | The delivery locator needs the channel for a posted reply.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry#slackPostTeamId | The delivery locator needs the workspace for a posted reply.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry#slackTs | The timestamp identifies a message for reply lookup.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry$Surface#SLACK | Stored conversation entries distinguish the Slack surface.
+field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO$Surface#SLACK | The response says that a message was written in Slack.
 field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO#slackDelivery | The response contract carries the delivery state of a Slack reply.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft#slackTs | The draft carries the original message timestamp into the entry.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService#slackReplies | The entry service delegates reply handling to the Slack reply owner.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn#outlineContext | The recorded turn keeps its Outline context separate.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn$Surface#SLACK | Stored turns distinguish the Slack surface.
-field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService$Question#slackTs | The question carries its message timestamp into the turn.
-field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#OUTLINE_SOURCES | The copy inventory identifies tool results from Outline.
-field de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore#outline | The copy store resolves Outline data for erasure.
+field de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO$Surface#SLACK | The response says that a turn was asked in Slack.
 field de.tum.cit.aet.hephaestus.mentor.spi.Transport#SLACK | The shared transport code preserves the existing delivery contract.
-type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry$SlackDelivery | The response describes the delivery state of a Slack reply.
-type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages | The existing message reader resolves Slack conversation history.
-type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages$SlackTurn | The reader returns the recorded Slack turn.
-type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies | The reply owner coordinates replies for the Slack surface.
-type de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime | The converter reads the time that a Slack message timestamp holds.
-type de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationSlackReplyLocators | The adapter keeps message coordinates for reply lookup.
-type de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates | This port resolves the current state of source documents.
+type de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO$SlackDelivery | The response describes the delivery state of a Slack reply.

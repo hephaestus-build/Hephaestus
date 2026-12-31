@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -21,8 +21,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * #5248: a Slack channel erasure against a turn's handoff, in both orders ({@link ConversationErasureInterleavings}).
- * The erasure holds the workspace's context fence from before it selects what turns copied until it commits.
+ * #5248: a Slack channel erasure against a writer that shares the context fence, in both orders ({@link ConversationErasureInterleavings}).
+ * The erasure holds the workspace's context fence from before it selects what they copied until it commits.
  */
 class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -38,7 +38,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ConversationAccess conversations;
+    private ConversationContextFence contextFence;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -66,7 +66,7 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                     hold.run();
                 }),
                 hold -> transactions.executeWithoutResult(status -> {
-                    boolean shared = conversations.tryShareContext(workspaceId);
+                    boolean shared = contextFence.tryShare(workspaceId);
                     handedOff.set(shared);
                     if (!shared) return;
                     handoffXid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));
@@ -91,12 +91,12 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
     /**
      * A workspace purge locks the workspace row, then runs the Slack workspace erasure, which takes the context fence. A
-     * turn that already shares the fence inserts an entry, whose foreign key takes {@code FOR KEY SHARE} on the same row.
-     * The purge's lock ({@code PESSIMISTIC_WRITE}) must not conflict with it, or the turn waits on the purge while the
-     * purge waits on the fence. In both orders, both sides end.
+     * writer that already shares the fence, such as a new review, inserts a row whose foreign key takes {@code FOR KEY
+     * SHARE} on the same row. The purge's lock ({@code PESSIMISTIC_WRITE}) must not conflict with it, or the writer waits
+     * on the purge while the purge waits on the fence. In both orders, both sides end.
      */
     @Test
-    void shouldLetATurnInsertItsEntryWhileAWorkspacePurgeWaitsForTheContextFence() {
+    void shouldLetAWriterInsertItsRowWhileAWorkspacePurgeWaitsForTheContextFence() {
         long workspaceId = Objects.requireNonNull(workspaces
                 .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                         "slack-purge-" + UUID.randomUUID().toString().substring(0, 8)))
@@ -112,11 +112,11 @@ class SlackChannelErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                     hold.run();
                 }),
                 hold -> transactions.executeWithoutResult(status -> {
-                    boolean shared = conversations.tryShareContext(workspaceId);
+                    boolean shared = contextFence.tryShare(workspaceId);
                     handedOff.set(shared);
                     if (!shared) return;
                     hold.run();
-                    // The foreign-key check of an entry insert.
+                    // The foreign-key check of the insert.
                     jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId);
                 }),
                 order -> {

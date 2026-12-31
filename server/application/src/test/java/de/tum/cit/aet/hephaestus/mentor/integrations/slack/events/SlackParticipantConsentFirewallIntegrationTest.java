@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSuppor
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRep
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -100,6 +102,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private SlackThreadRepository threadRepository;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -209,10 +214,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         storedEvents,
                         threadRepository,
+                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messages,
+                        mock(SlackChannelMembers.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -461,7 +468,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         mock(SlackChannelConsentEventRepository.class),
                         mock(ToolDisconnects.class)),
                 removals,
-                subjects);
+                subjects,
+                mock(SlackChannelMembers.class));
     }
 
     /** The opt-out takes the events before the messages, as the handler of an edit does. */

@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -28,18 +25,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
-        implements PersonConversationRedactionSeeds {
+final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore {
     private final NamedParameterJdbcTemplate jdbc;
     private final FeedbackCopyCleanupCustody custody;
-    private final PersonFeedbackAnswerRedaction answers;
     private final FeedbackCopyLocations locations;
     private final ConversationContextLocks context;
     private final FeedbackCopyLocationPersonDataStore keptPlaces;
 
     ExternalFeedbackPersonDataStore(
             FeedbackCopyCleanupCustody custody,
-            PersonFeedbackAnswerRedaction answers,
             FeedbackCopyLocations locations,
             ConversationContextLocks context,
             FeedbackCopyLocationPersonDataStore keptPlaces,
@@ -54,19 +48,15 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         super(jdbc, mapper, bindings, store, table, feedbackId, personsFeedback, columns);
         this.jdbc = jdbc;
         this.custody = custody;
-        this.answers = answers;
         this.locations = locations;
         this.context = context;
         this.keptPlaces = keptPlaces;
     }
 
     /**
-     * Redacts the answers that each copy names, then deletes the copies, in one transaction. A copy names its answer
-     * by the receipt's entry and by the turn that claimed it, also when no receipt bound an entry (#5150). It holds the
-     * context fence of the copies' workspaces before it reads the answers, as a channel erasure does before it reads
-     * the copies, so the two never lock the trees and the copies in opposite orders. Before the redaction it keeps where
-     * the copies are for the other people whose words they can hold, because their own erasure finds no copy any more
-     * (#5584).
+     * Deletes the copies in one transaction. It holds the context fence of the copies' workspaces first, as a channel
+     * erasure does before it reads the copies. Before the delete it keeps where the copies are for the other people whose
+     * words they can hold, because their own erasure finds no copy any more (#5584).
      */
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
@@ -80,36 +70,9 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
             // Only the places kept here: another delete kept the place of a copy that is gone, and no one listed it.
             keptPlaces.forgetPerson(locations.keep(workspace, copies), frozenScope);
         });
-        var claimed = claimedAnswers(selection, null);
-        if (!claimed.isEmpty()) answers.redact(claimed);
         return copyIds(selection).entrySet().stream()
                 .mapToLong(e -> custody.eraseSelected(e.getKey(), e.getValue()))
                 .sum();
-    }
-
-    /** The answers in the owner's conversations that {@link #erase} will redact (#5668). */
-    @Override
-    public ConversationRedactionSeed pendingConversationRedaction(
-            PersonDataSelection selection, PersonScope frozenScope, long ownerAccountId) {
-        return claimedAnswers(selection, ownerAccountId);
-    }
-
-    private ConversationRedactionSeed claimedAnswers(PersonDataSelection selection, @Nullable Long ownerAccountId) {
-        var turns = new LinkedHashMap<Long, Set<UUID>>();
-        var entries = new LinkedHashSet<UUID>();
-        for (var row : querySelected(
-                "jsonb_build_object('workspaceId',t.workspace_id,'turn',t.conversation_turn_id,"
-                        + "'entry',t.conversation_entry_id)::text",
-                "feedback_copy t",
-                selection)) {
-            if (row.path("turn").isString())
-                turns.computeIfAbsent(row.path("workspaceId").longValue(), workspace -> new LinkedHashSet<>())
-                        .add(UUID.fromString(row.path("turn").asString()));
-            if (row.path("entry").isString())
-                entries.add(UUID.fromString(row.path("entry").asString()));
-        }
-        if (turns.isEmpty() && entries.isEmpty()) return ConversationRedactionSeed.NONE;
-        return answers.claimedAnswers(turns, entries, ownerAccountId);
     }
 
     @Override
@@ -121,7 +84,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     @Override
     List<JsonNode> exportOwn(PersonDataSelection selection, PersonScope scope) {
         return querySelected(
-                        "jsonb_build_object('id',t.id,'workspace_id',t.workspace_id,'feedback_id',t.feedback_id,'kind',t.kind,'position',t.position,'body',t.body,'path',t.path,'start_line',t.start_line,'end_line',t.end_line,'side',t.side,'stop_reason',coalesce(cp.stop_reason,t.stop_reason),'last_error',coalesce(cp.last_error,t.chat_last_error),'state',coalesce(cp.state,t.chat_state),'write_started_at',coalesce(cp.write_started_at,t.chat_write_started_at),'write_sent_at',cp.write_sent_at,'write_key',coalesce(cp.write_key,t.chat_write_key),'write_marker',cp.write_marker,'external_ref',cp.external_ref,'thread_ref',cp.thread_ref,'external_url',cp.external_url,'edited_ref',cp.edited_ref,'edited_url',cp.edited_url,'removal_asked_at',t.removal_asked_at,'conversation_turn_id',t.conversation_turn_id,'conversation_entry_id',t.conversation_entry_id,'created_at',t.created_at,'posted_at',coalesce(cp.posted_at,t.chat_posted_at))::text",
+                        "jsonb_build_object('id',t.id,'workspace_id',t.workspace_id,'feedback_id',t.feedback_id,'kind',t.kind,'position',t.position,'body',t.body,'path',t.path,'start_line',t.start_line,'end_line',t.end_line,'side',t.side,'stop_reason',coalesce(cp.stop_reason,t.stop_reason),'last_error',coalesce(cp.last_error,t.chat_last_error),'state',coalesce(cp.state,t.chat_state),'write_started_at',coalesce(cp.write_started_at,t.chat_write_started_at),'write_sent_at',cp.write_sent_at,'write_key',coalesce(cp.write_key,t.chat_write_key),'write_marker',cp.write_marker,'external_ref',cp.external_ref,'thread_ref',cp.thread_ref,'external_url',cp.external_url,'edited_ref',cp.edited_ref,'edited_url',cp.edited_url,'removal_asked_at',t.removal_asked_at,'created_at',t.created_at,'posted_at',coalesce(cp.posted_at,t.chat_posted_at))::text",
                         "feedback_copy t LEFT JOIN LATERAL public.comment_receipts(t.workspace_id,ARRAY[t.id]) cp ON cp.owner_id=t.feedback_id",
                         selection)
                 .stream()
@@ -180,8 +143,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
 
     /**
      * Every copy that may hold the person's words outside Hephaestus, by its locator. A conversation copy that a receipt
-     * delivered or settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its
-     * turn. An edit that no read proved is in the comment that it names, whichever words that comment holds. A copy that a
+     * delivered or settled unconfirmed is outside only in a Slack reply. An edit that no read proved is in the comment that it names, whichever words that comment holds. A copy that a
      * readback could not settle may be on its work, so it is listed with that work for the administrator to look. Any
      * other write that started and never posted refuses, because the readback can still say where its words are. The
      * refusal carries every copy, so the request page lists the unresolved ones beside the others.
@@ -244,7 +206,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 feedback,
                 copy,
                 kind == null ? null : FeedbackCopyKind.valueOf(kind.toString()));
-        // A settled conversation copy gets here only without its turn: the others have a place that says so.
+        // Nothing says where this conversation copy went, so no check can settle it and an administrator must look.
         return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
                         && row.path("lastError").isString()
                 ? new PersonDataCopyUnresolved(

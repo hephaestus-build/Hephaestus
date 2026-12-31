@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
@@ -22,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class RepositoryProofCleanup {
-    private final RepositoryToMonitorRepository monitors;
+    private final List<ToolRepositoryAccess> tools;
 
     @EventListener
     @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -47,6 +49,6 @@ class RepositoryProofCleanup {
     }
 
     private void settle(long workspaceId, long connectionId, IntegrationKind kind) {
-        if (kind.family() == IntegrationFamily.SCM) monitors.settleProofs(workspaceId, connectionId);
+        if (kind.family() == IntegrationFamily.SCM) tools.forEach(tool -> tool.settleProofs(workspaceId, connectionId));
     }
 }

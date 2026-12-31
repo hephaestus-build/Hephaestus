@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
-import de.tum.cit.aet.hephaestus.mentor.conversation.metrics.ConversationMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -74,6 +73,6 @@ class ConversationContextLocksIntegrationTest extends BaseIntegrationTest {
     }
 
     private long holds() {
-        return registry.get(ConversationMetrics.CONTEXT_FENCE_HOLD).timer().count();
+        return registry.get("conversation.context.fence.hold").timer().count();
     }
 }

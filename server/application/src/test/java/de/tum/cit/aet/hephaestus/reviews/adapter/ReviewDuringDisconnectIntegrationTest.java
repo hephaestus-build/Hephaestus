@@ -285,7 +285,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                 data.onOtherWork(base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null),
                 Instant.now(),
                 Objects.requireNonNull(base.account().getId()));
-        admissions.running(pending, 1);
+        admissions.running(pending);
         return pending;
     }
 

@@ -3,13 +3,9 @@
 REVIEWS calibration_file
 REVIEWS calibration_session
 REVIEWS calibration_capture
-REVIEWS person_evidence_copy
-REVIEWS review_attempt_input
-REVIEWS review_step
 REVIEWS review_target
 WORK artifact
 ACCOUNTS event_publication
-MENTOR conversation_entry_feedback_copy
 WORK captured_version
 MENTOR feedback_response
 DELIVERY feedback_thread_resolution_actor
@@ -40,11 +36,7 @@ MENTOR feedback_copy_location
 WORKSPACES host_pairing
 INSTANCE research_disclosure
 INSTANCE research_disclosure_subject
-MENTOR conversation_entry
-MENTOR conversation_turn
-MENTOR conversation
 AI llm_usage_event
-AI review_job
 WORK activity_automation
 MENTOR slack_message
 WORK activity_event
@@ -52,6 +44,7 @@ MENTOR slack_thread
 MENTOR slack_personal_context_grant
 MENTOR slack_channel_consent_event
 MENTOR slack_participant_consent
+MENTOR slack_channel_member
 ACCOUNTS identity_restriction
 WORK organization
 WORK outline_collection
@@ -157,4 +150,3 @@ MENTOR review_item_copied_identity
 ACCOUNTS person_data_request
 CONNECTIONS provider_event
 CONNECTIONS provider_event_replay
-MENTOR conversation_entry_tool_result_copy

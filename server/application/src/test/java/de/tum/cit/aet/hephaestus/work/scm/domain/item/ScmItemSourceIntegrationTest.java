@@ -120,6 +120,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -266,6 +268,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private WorkPeople workPeople;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -1755,20 +1760,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var account = link(fixture, maker, resultData.member(pullRef.workspaceId()));
         var result = resultOn(fixture, pullRef, fixture.author());
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
-        // The receipt of the capture is emptied before the result goes.
-        jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND"
-                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
-                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                resultData.job(result),
-                result.getWorkspaceId(),
-                result.getId());
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) SELECT"
-                        + " gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE"
-                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
-                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
 
@@ -2678,8 +2669,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo("ITEM_NOT_VISIBLE");
 
             long unavailableId = Objects.requireNonNull(jdbc.queryForObject(
-                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)"
-                            + " SELECT workspace_id,'scm.pull_request',?,id,?,connection_id,source_tool FROM item"
+                    "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at,source_tool)"
+                            + " SELECT workspace_id,'scm.pull_request',?,id,?,source_tool FROM item"
                             + " WHERE workspace_id=? AND id=? RETURNING id",
                     Long.class,
                     Long.MAX_VALUE,
@@ -3210,9 +3201,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
 
-        assertThat(contributorQueries.diffContributors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR, Part.COMMITTER))
                 .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
-        assertThat(contributorQueries.diffAuthors(pull))
+        assertThat(workPeople.usersOf(pull, Part.COMMIT_AUTHOR))
                 .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
     }
 

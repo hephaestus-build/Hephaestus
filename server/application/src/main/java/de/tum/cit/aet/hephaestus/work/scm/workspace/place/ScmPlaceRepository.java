@@ -104,33 +104,31 @@ interface ScmPlaceRepository extends Repository<User, Long> {
         WHERE m.account_id = :accountId AND u.type = 'USER' AND""" + CURRENT, nativeQuery = true)
     List<PlaceId> placesOf(long workspaceId, long accountId);
 
-    /** Who acted in these repositories, or stands on their open work. */
+    /**
+     * Who wrote stored work in these repositories, or stands on their open work: the authors of issues, changes, comments
+     * and submitted reviews, and the assignees and requested reviewers of what is open.
+     */
     @Query(value = """
-        WITH open_work AS (
-            SELECT id, author_id FROM issue
-            WHERE state='OPEN' AND deleted_at IS NULL
+        WITH work AS (
+            SELECT id, author_id, state FROM issue
+            WHERE deleted_at IS NULL
               AND ((issue_type='ISSUE' AND repository_id=ANY(CAST(:issues AS bigint[])))
                 OR (issue_type='PULL_REQUEST' AND repository_id=ANY(CAST(:changes AS bigint[]))))
         ), actor AS (
-            SELECT e.actor_id AS id FROM activity_event e
-            LEFT JOIN issue_comment note ON e.target_type='issue_comment' AND note.id=e.target_id
-            LEFT JOIN issue parent ON parent.id=note.issue_id AND parent.repository_id=e.repository_id
-            WHERE e.workspace_id = :workspaceId AND e.connection_id=:connectionId
-              AND ((e.repository_id=ANY(CAST(:issues AS bigint[])) AND (e.target_type='issue' OR parent.issue_type='ISSUE'))
-                OR (e.repository_id=ANY(CAST(:changes AS bigint[])) AND
-                    (e.target_type IN ('pull_request','review','review_comment') OR parent.issue_type='PULL_REQUEST')))
-              AND (e.target_type <> 'review_comment' OR EXISTS (
-                  SELECT 1 FROM pull_request_review_comment c WHERE c.id=e.target_id AND
+            SELECT w.author_id AS id FROM work w
+            UNION SELECT note.author_id FROM work w JOIN issue_comment note ON note.issue_id = w.id
+            UNION SELECT review.author_id FROM work w JOIN pull_request_review review ON review.pull_request_id = w.id
+                WHERE review.state NOT IN ('PENDING','UNKNOWN')
+            UNION SELECT c.author_id FROM work w JOIN pull_request_review_comment c ON c.pull_request_id = w.id WHERE
         """ + PullRequestReviewCommentRepository.SUBMITTED + """
-              ))
-            UNION SELECT w.author_id FROM open_work w
-            UNION SELECT a.user_id FROM open_work w JOIN issue_assignee a ON a.issue_id = w.id
-            UNION SELECT q.user_id FROM open_work w JOIN pull_request_requested_reviewers q ON q.pull_request_id = w.id
+            UNION SELECT a.user_id FROM work w JOIN issue_assignee a ON a.issue_id = w.id WHERE w.state='OPEN'
+            UNION SELECT q.user_id FROM work w JOIN pull_request_requested_reviewers q ON q.pull_request_id = w.id
+                WHERE w.state='OPEN'
         )
         SELECT""" + " " + ACCOUNT + """
         FROM actor JOIN "user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
-    List<Account> actors(long workspaceId, long connectionId, Long[] issues, Long[] changes);
+    List<Account> actors(long workspaceId, Long[] issues, Long[] changes);
 
     /** These stored accounts. An account whose person was erased is left out. */
     @Query(value = "SELECT" + " " + ACCOUNT + """

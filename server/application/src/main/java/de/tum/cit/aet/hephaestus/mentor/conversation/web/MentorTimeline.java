@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationShownSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationThreadDTO;
@@ -101,7 +100,7 @@ class MentorTimeline {
         row.set("links", json.valueToTree(links.shown(workspace, row.path("links"))));
         var about = row.remove("about");
         if (about != null) row.set("about", json.valueToTree(subject.apply(about)));
-        row.remove(List.of("imported", "nativeId", "scopeEpoch"));
+        row.remove(List.of("nativeId", "scopeEpoch"));
         var delivery = row.remove("delivery");
         if (delivery != null) row.set("slackDelivery", delivery);
         return json.treeToValue(row, ConversationEntryDTO.class);
@@ -133,7 +132,7 @@ class MentorTimeline {
         row.remove("room");
         return row.put(
                 "surface",
-                ConversationEntry.Surface.ofSession(row.required("surface").asString())
+                ConversationEntryDTO.Surface.ofSession(row.required("surface").asString())
                         .name());
     }
 }

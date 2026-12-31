@@ -29,6 +29,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAcc
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
+import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -156,9 +158,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
-                    // @Param.
-                    "AnswerSourceRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",
@@ -432,8 +431,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void objectProviderUsageIsLimited() {
             Set<String> knownCycleBreakers = Set.of(
-                    "EvidenceFolderPersonDataCatalog", // The executor is worker-only; resolving lifecycle/handlers
-                    // eagerly would recurse through evidence preparation into this mounted-store hook.
                     "FairRetryPostProcessor", // A static BeanPostProcessor must not initialize JDBC/serializer beans
                     // early.
                     "AccountPurger", // PersonDataService's registry includes CoreAccountPersonDataCatalog, which
@@ -539,25 +536,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The transfer of the review history of an earlier release. It runs in the migrate mode, on the one JDBC session that
-         * holds the migration lock, before a repository, a tenant or the entity manager exists. A new class here needs
-         * that same reason.
-         */
-        private static final DescribedPredicate<JavaClass> STOPPED_UPGRADE = DescribedPredicate.describe(
-                "the transfer of the stopped review history",
-                javaClass -> Set.of(
-                                "connections.connection.StoppedConnections",
-                                "reviews.adapter.StoppedReviewEvidence",
-                                "reviews.runtime.StoppedReviewHistory",
-                                "reviews.runtime.StoppedTraceCheck",
-                                "work.evidence.pin.LegacyEvidence",
-                                "work.evidence.pin.StoppedEvidenceImport")
-                        .contains(javaClass
-                                .getName()
-                                .substring(BASE_PACKAGE.length() + 1)
-                                .replaceFirst("\\$.*", "")));
-
-        /*
          * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
          * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
          * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
@@ -568,6 +546,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
                         || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(ToolWorkPeople.class)
+                        || javaClass.isAssignableTo(ToolPersonRows.class)
                         || javaClass.isAssignableTo(PersonalReviews.class)
                         || javaClass.isAssignableTo(ReportDrafts.class)
                         || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
@@ -581,7 +561,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
          * repository query rules can see. Configuration hands them to libraries. platform.persistence
          * and the two named classes hold the schema infrastructure that has to run outside a
-         * repository's transaction, and the person-data boundary has its own guard. STOPPED_UPGRADE names the rest.
+         * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
         void rawSqlLivesInRepositories() {
@@ -596,7 +576,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))
                     .and(DescribedPredicate.not(PERSON_DATA_BOUNDARY))
-                    .and(DescribedPredicate.not(STOPPED_UPGRADE))
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("org.springframework.jdbc.core..")

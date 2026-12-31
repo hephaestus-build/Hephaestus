@@ -165,11 +165,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork$Item",
             "de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork$Outside",
             "org.springframework.web.client.RestClientException",
-            // What the attempt that wrote an answer read. It writes to no log, meter or span.
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",
-            "de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport",
             "de.tum.cit.aet.hephaestus.platform.persistence.StorableText",
             "de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic",
             "de.tum.cit.aet.hephaestus.actions.action.ActionKind",

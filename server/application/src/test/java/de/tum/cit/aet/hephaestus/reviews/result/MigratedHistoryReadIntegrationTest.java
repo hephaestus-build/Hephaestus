@@ -828,28 +828,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 feedbackId,
                 result.getId(),
                 scenario.account().getId());
-        var conversation = UUID.randomUUID();
-        var message = UUID.randomUUID();
         if (destination == FeedbackDestination.CONVERSATION) {
             jdbc.update(
-                    "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",
-                    conversation,
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_posted_at) VALUES (gen_random_uuid(),?,?,'CHAT_TURN',0,'POSTED',now())",
                     scenario.workspace().getId(),
-                    scenario.account().getId());
-            jdbc.update(
-                    "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,created_at) VALUES (?,?,?,?,1,'ANSWER','APP',?,now())",
-                    message,
-                    scenario.workspace().getId(),
-                    conversation,
-                    scenario.account().getId(),
-                    body);
-        }
-        if (destination == FeedbackDestination.CONVERSATION) {
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_posted_at,conversation_entry_id) VALUES (gen_random_uuid(),?,?,'CHAT_TURN',0,'POSTED',now(),?)",
-                    scenario.workspace().getId(),
-                    feedbackId,
-                    message);
+                    feedbackId);
         } else {
             PostgreSQLTestContainer.ownerJdbc()
                     .update(

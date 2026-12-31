@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackPostTestSupport;
@@ -1481,7 +1480,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private static String postKey(Asked asked) {
-        return ConversationSlackReplies.replyKey(asked.question());
+        return "slack_reply:" + asked.question();
     }
 
     /** The line for the unconfirmed answers in {@link #CHANNEL}, from the first of their questions. */

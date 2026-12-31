@@ -11,12 +11,9 @@ Connections RecordedConnection
 Connections RecordedConnections
 Connections SyncConnections
 Mentor ConversationContextFence
-Mentor ConversationEntryService
-Mentor ConversationService
 Mentor SlackChannelMessageHandler
 Mentor SlackIngestService
 Mentor SlackMessageService
-Mentor SlackMessageTime
 Mentor SlackParticipantConsentGate
 Mentor SlackPersonalContextGrantRepository
 Mentor SlackSendException

@@ -20,11 +20,11 @@ import { Erasable, forget } from "#src/erasable.ts";
 import {
 	append,
 	interrupt,
+	receiptKey,
 	transferPage,
 	type Incoming,
 	type Receipt,
 } from "#src/mentor/absorb.ts";
-import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/import.ts";
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
@@ -172,12 +172,7 @@ function permitted(
 	workspace: string,
 	address: Address,
 	body: z.infer<
-		| typeof envelope
-		| typeof inspect
-		| typeof stream
-		| typeof control
-		| typeof transfer
-		| typeof absorption
+		typeof envelope | typeof inspect | typeof stream | typeof control | typeof absorption
 	>,
 ) {
 	const principal = headers.get("x-runtime-principal");
@@ -206,7 +201,7 @@ function permitted(
 			(input.kind !== "said" || input.message.sender === person)
 		);
 	}
-	if ("op" in body && ["erase", "import", "absorb"].includes(body.op)) {
+	if ("op" in body && ["erase", "absorb"].includes(body.op)) {
 		return principal === "system";
 	}
 	return own || principal === "system";
@@ -223,7 +218,7 @@ export async function receiveSession(
 		event: envelope,
 		inspect,
 		stream,
-		control: z.union([control, transfer, absorption]),
+		control: z.union([control, absorption]),
 	}[op].safeParse(raw);
 	if (!parsed.success) {
 		return Response.json(refused("invalid"));
@@ -257,11 +252,6 @@ export async function receiveSession(
 				await forget(() => env.SESSION.getByName(merged));
 			}
 			return Response.json(answer);
-		}
-		if (body.op === "import") {
-			return Response.json(
-				person === undefined ? refused("denied") : await session.restore(at, body),
-			);
 		}
 		const answer = await session.control(at, body.op, body.cursor);
 		if (body.op === "erase" && answer.ok) {
@@ -380,16 +370,11 @@ export class Session extends Erasable<Env> {
 			if (this.revoked()) {
 				return refused("gone");
 			}
-			if (this.fenced || kv.get<{ closed: boolean }>("import")?.closed === false) {
+			if (this.fenced) {
 				return refused("conflict");
 			}
 			const previous = kv.get<Receipt>(index);
 			if (previous) {
-				if ("importedTurn" in previous) {
-					return repeatedQuestion(this.journal, previous.importedTurn, entry)
-						? success({ position: previous.position })
-						: refused("conflict");
-				}
 				let expected = digest;
 				if (previous.person !== undefined) {
 					// The input was accepted by the Mentor of an account that this one absorbed.
@@ -550,8 +535,7 @@ export class Session extends Erasable<Env> {
 		if (
 			this.merging ||
 			kv.get("incoming") !== undefined ||
-			(outgoing !== undefined && outgoing !== target) ||
-			kv.get<{ closed: boolean }>("import")?.closed === false
+			(outgoing !== undefined && outgoing !== target)
 		) {
 			throw new Error("Owner busy");
 		}
@@ -591,8 +575,7 @@ export class Session extends Erasable<Env> {
 			target === undefined ||
 			this.merging ||
 			kv.get("outgoing") !== undefined ||
-			(incoming && incoming.source !== source) ||
-			kv.get<{ closed: boolean }>("import")?.closed === false
+			(incoming && incoming.source !== source)
 		) {
 			return refused("conflict");
 		}
@@ -651,22 +634,6 @@ export class Session extends Erasable<Env> {
 		} finally {
 			this.merging = false;
 		}
-	}
-	async restore(at: Identity, body: z.infer<typeof transfer>) {
-		this.bind(at);
-		return this.ctx.blockConcurrencyWhile(async () => {
-			const { storage } = this.ctx;
-			if (this.fenced || this.revoked()) {
-				return refused("conflict");
-			}
-			const value = await restore(storage, this.journal, at.workspace, body);
-			if (body.row === null) {
-				// What came in can be past its retention already.
-				storage.kv.delete("expires");
-				await storage.setAlarm(Date.now() + 1);
-			}
-			return success(value);
-		});
 	}
 	private desk(java: Java) {
 		return { storage: this.ctx.storage, journal: this.journal, java };
@@ -1021,7 +988,7 @@ export class Session extends Erasable<Env> {
 		await run;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
-	// Erases by age, whether the session is open, closed or a converted history. Nothing else
+	// Erases by age, whether the session is open or closed. Nothing else
 	// does it: PostgreSQL holds no copy of these messages.
 	private async expire(java: Java) {
 		const { storage } = this.ctx;

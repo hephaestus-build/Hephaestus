@@ -34,7 +34,7 @@ import tools.jackson.databind.JsonNode;
  * rows of their own hold one job attempt, practice script model kind or turn attempt each, have no run, and keep
  * their {@code totalCalls}.
  *
- * <p>{@code sourceId} is a soft reference (no FK) to the originating {@code review_job.id}, {@code conversation_turn.id} or
+ * <p>{@code sourceId} is a soft reference (no FK) to the originating review, conversation turn or
  * personal attempt,
  * and the practice ids to the practices whose review session made the call: accounting must survive their deletion. The run
  * reference is cleared when the run is deleted, for the same reason.

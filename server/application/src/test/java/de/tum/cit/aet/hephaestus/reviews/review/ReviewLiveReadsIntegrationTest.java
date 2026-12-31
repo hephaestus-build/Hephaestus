@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -21,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -213,27 +211,11 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveEachPersonOnlyTheirOwnFeedbackOutcome() {
-        var job = data.job(
-                ws,
-                new ReviewAssignmentId(
-                        review.getId(), practiceOfFirst, scenario.item().getId()));
-        var capture = json.createObjectNode();
-        capture.putObject("feedbackOutcomes")
-                .putObject(UUID.randomUUID().toString())
-                .put("person", first)
-                .put("place", "PAGE")
-                .put("outcome", "FAILED");
-        jdbc.update(
-                "UPDATE review_job SET capture=CAST(? AS jsonb) WHERE workspace_id=? AND id=?",
-                json.writeValueAsString(capture),
-                ws,
-                job);
+    void shouldShowTheStateOfTheWholeWritingToStaffButNotToOnePerson() {
         jdbc.update("UPDATE review SET feedback_writing='WRITTEN' WHERE workspace_id=? AND id=?", ws, review.getId());
 
-        assertThat(readLive(ownPath(), first).path("feedbackWriting").asString())
-                .isEqualTo("FAILED");
-        assertThat(readLive(ownPath(), second).has("feedbackWriting")).isFalse();
+        for (long person : List.of(first, second))
+            assertThat(readLive(ownPath(), person).has("feedbackWriting")).isFalse();
         assertThat(readLive(staffPath(), admin).path("feedbackWriting").asString())
                 .isEqualTo("WRITTEN");
     }

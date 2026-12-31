@@ -78,7 +78,6 @@ public class PersonRemovals implements Removals {
         if (ids.isEmpty()) return Set.of();
         // The column that holds the row's id in each store that a request selects it from.
         Map<String, String> stores = switch (kind) {
-            case REVIEW_JOB -> Map.of("review_job", "id", "person_evidence_copy", "job_id");
             case RESULT -> Map.of("result", "id", "migrated_result_text", "id");
             case FEEDBACK -> Map.of("feedback", "id");
             case TRIAL -> Map.of("trial", "id");

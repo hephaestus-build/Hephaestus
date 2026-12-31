@@ -18,6 +18,4 @@ mentor.review.DeliveredWorkFeedbackService
 mentor.scm
 mentor.spi.FeedbackCompositionTrace
 mentor.spi.FeedbackLocation
-mentor.spi.PracticePageCards
-mentor.spi.PracticePageSupport
 mentor.usage

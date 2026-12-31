@@ -10,7 +10,6 @@ Mentor ReviewCommand
 Mentor ReviewFeedbackCountsDTO
 Mentor ReviewFeedbackTabCount
 Mentor SealedFeedbackMode
-Mentor conversation_turn database-reads
 Mentor feedback reads
 Mentor text_source reads
 Mentor feedback_decision reads

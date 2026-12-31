@@ -7,7 +7,6 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -75,16 +74,14 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
     private final Duration timeout;
     private final boolean migrateRunMode;
     private final String migrationGuide;
-    private final DatabaseMigration.@Nullable Transfer transfer;
     private final Map<String, Migration> held = new ConcurrentHashMap<>();
 
     /** A running migration: the session that holds the barrier, and the data source that Liquibase had before. */
     private record Migration(SpringLiquibase liquibase, DataSource configured, Connection session) {}
 
     /** Reads the environment rather than {@code @Value}: the run mode's context has no placeholder configurer. */
-    public MigrationLock(Environment environment, Optional<DatabaseMigration.Transfer> transfer) {
+    public MigrationLock(Environment environment) {
         this.environment = environment;
-        this.transfer = transfer.orElse(null);
         this.timeout = environment.getRequiredProperty("hephaestus.database.migration-wait", Duration.class);
         this.migrateRunMode = environment.acceptsProfiles(Profiles.of(DatabaseMigration.PROFILE));
         this.migrationGuide =
@@ -126,10 +123,6 @@ public class MigrationLock implements BeanPostProcessor, DisposableBean {
                 RowSweepAdmissionKey.install(
                         migration.session(),
                         Binder.get(environment).bindOrCreate("hephaestus.security", SecurityProperties.class));
-                if (migrateRunMode && transfer != null) {
-                    resetTransaction(migration.session());
-                    transfer.run(migration.session(), environment);
-                }
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not finish the database migration", e);
             } finally {

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelEr
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -106,10 +108,12 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
                         threadRepository,
+                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
                         messageRepository,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -135,10 +139,12 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
                         threadRepository,
+                        mock(SlackThreadRemoval.class),
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
                         messageRepository,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
                         event -> {},

@@ -30,7 +30,7 @@ async function hasOwnWork(queryClient: QueryClient, workspaceSlug: string, searc
 	const own = { person: ["me"], tool: search.tool };
 	const days = periodUtcDays(periodFromSearch(search), new Date());
 	const questions: NonNullable<ListWorkItemsData["query"]>[] = [
-		...(days === undefined ? [] : [{ ...own, ...days, of: "activity" as const }]),
+		{ ...own, ...days, of: "activity" },
 		{ ...own, status: ["draft", "changes", "failed", "review", "merge", "open"] },
 	];
 	for (const question of questions) {

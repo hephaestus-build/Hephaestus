@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
@@ -58,7 +57,6 @@ class ResultStepLockOrderTest {
                         jdbc,
                         JsonMapper.builder().build(),
                         mock(FeedbackCopyCleanupCustody.class),
-                        mock(PersonFeedbackAnswerRedaction.class),
                         mock(FeedbackCopyLocations.class),
                         new PersonBindings(
                                 mock(PersonIdentityResolver.class),

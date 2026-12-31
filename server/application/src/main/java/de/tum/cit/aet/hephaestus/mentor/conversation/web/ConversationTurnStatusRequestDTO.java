@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import org.jspecify.annotations.NonNull;
@@ -11,4 +11,4 @@ public record ConversationTurnStatusRequestDTO(
         @Schema(
                 description = "STOPPED stops a queued or running turn. Hephaestus keeps what it already wrote.",
                 allowableValues = {"STOPPED"})
-        ConversationTurn.@NonNull Status status) {}
+        ConversationTurnDTO.@NonNull Status status) {}

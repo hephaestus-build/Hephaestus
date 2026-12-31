@@ -2,11 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
-import {
-	toolChoiceTestState,
-	warnUntestedToolChoice,
-} from "@/areas/ai-models/lib/llm-tool-choice-test";
-import { reportConnectionError } from "@/areas/ai-models/lib/report-connection-error";
+import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
+import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
@@ -42,26 +39,26 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
-import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
+import { currentMonthUtc } from "@/areas/ai/admin/usage/usage-utils";
 import {
 	ModelAssignmentsPage,
 	type BindingTarget,
 	type BindingWrite,
 	bindingTargetKey,
-} from "@/areas/ai-models/admin/workspace-llm/ModelAssignmentsPage";
-import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
-import { WorkspaceLlmModelFormDialog } from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmModelFormDialog";
+} from "@/areas/ai/admin/workspace-llm/ModelAssignmentsPage";
+import { WorkspaceLlmConnectionFormDialog } from "@/areas/ai/admin/workspace-llm/WorkspaceLlmConnectionFormDialog";
+import { WorkspaceLlmModelFormDialog } from "@/areas/ai/admin/workspace-llm/WorkspaceLlmModelFormDialog";
 import {
 	type ProviderPanelState,
 	type ProviderTestResult,
 	WorkspaceLlmProviderPanel,
-} from "@/areas/ai-models/admin/workspace-llm/WorkspaceLlmProviderPanel";
+} from "@/areas/ai/admin/workspace-llm/WorkspaceLlmProviderPanel";
 import {
 	UNKNOWN_MODEL_PURPOSE_DEF,
 	MODEL_PURPOSE_DEFS,
 	MODEL_PURPOSES,
 	isModelPurpose,
-} from "@/areas/ai-models/vocabulary/model-purpose-defs";
+} from "@/areas/ai/vocabulary/model-purpose-defs";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,

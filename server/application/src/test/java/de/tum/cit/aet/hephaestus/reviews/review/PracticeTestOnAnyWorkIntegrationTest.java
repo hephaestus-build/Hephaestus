@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.CasePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -258,7 +258,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Test
     void shouldExportAndEraseTheAnswerWithItsOwner(
-            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+            @Autowired CasePersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
         var tried = tried(Kind.DOCUMENT);
         var id = save(tried).caseRef();
         setExpected(tried, id, ResultOutcome.NOT_MET);

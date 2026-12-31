@@ -49,7 +49,7 @@ class FeedbackThreadResolutionService implements MessageOwner.Threads {
         var plan = steps.plan(workspaceId, id, generation, check);
         if (plan == null) return MessageOwner.Missing.OBSOLETE;
         try {
-            var target = targets.resolveExisting(plan.feedback());
+            var target = targets.resolve(plan.feedback());
             var location = target.place();
             var connection = target.integration();
             if (location == null

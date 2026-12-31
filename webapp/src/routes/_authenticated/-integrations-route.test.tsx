@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
-import { listOptions } from "@/api/@tanstack/react-query.gen";
+import { listConnectionsOptions } from "@/api/@tanstack/react-query.gen";
 import type { ConnectionSyncStatus, IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
@@ -170,7 +170,7 @@ describe("integration connection outcome", () => {
 	it("announces the connection when the menu has read the connections before the page opens", async () => {
 		mockIntegrationPage(CONNECTED_SLACK);
 		const queryClient = testQueryClient({ staleTime: 60_000 });
-		await queryClient.query(listOptions({ path: { workspaceSlug: "intro-course" } }));
+		await queryClient.query(listConnectionsOptions({ path: { workspaceSlug: "intro-course" } }));
 
 		const { router } = renderRouteAtWithRouter(
 			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -71,9 +70,7 @@ public enum FeedbackStopReason {
      * {@link #READ_AS_NOT_SENT_AGAIN}.
      */
     NOT_SENT_AGAIN,
-    /**
-     * The review's seal sent the copy on its own, and its first write had not started by {@link OnWorkCopyDeadline}.
-     */
+    /** An earlier release queued the copy, and its first write never started. */
     DEADLINE_PASSED,
     /** A restore check held the copy past its deadline. */
     RESTORE_HELD,

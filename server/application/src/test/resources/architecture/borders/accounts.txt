@@ -1,7 +1,4 @@
 # debt: shrink-only
-Mentor conversation database-reads
-Mentor conversation_entry database-reads
-Mentor conversation_turn database-reads
 Mentor feedback database-reads
 Mentor feedback_copy database-reads
 Work user key

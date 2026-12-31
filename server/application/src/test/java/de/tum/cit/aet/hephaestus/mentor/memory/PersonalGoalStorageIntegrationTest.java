@@ -5,12 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -28,12 +23,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private IdentityRepository identities;
-
-    @Autowired
-    private IdentityProviderRepository providers;
-
-    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -44,9 +33,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountPurger purger;
-
-    @Autowired
-    private ConversationService conversations;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -94,13 +80,6 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheGoalWithoutItsWorkspaceWhenTheWorkspaceIsPurged() {
         Account account = accounts.save(new Account("Goal owner"));
         long owner = Objects.requireNonNull(account.getId());
-        // The person-data write fence admits a conversation only for an account with an identity.
-        var identity = new Identity();
-        identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId()));
-        identity.setProviderUserKey(UUID.randomUUID().toString());
-        identities.save(identity);
         String words = "Give specific review feedback.";
         var tx = new TransactionTemplate(transactions);
         var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
@@ -115,12 +94,10 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
                     words,
                     purged);
         });
-        var conversation = conversations.findOrCreateMain(Objects.requireNonNull(workspace.getId()), owner);
 
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
 
-        assertThat(jdbc.queryForList("SELECT id FROM conversation WHERE id = ?", UUID.class, conversation.getId()))
-                .isEmpty();
+        assertThat(workspaces.findById(purged)).isEmpty();
         var kept = tx.execute(status -> {
             owners.ofJob(owner);
             return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);

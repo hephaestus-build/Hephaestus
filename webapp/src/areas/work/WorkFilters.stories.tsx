@@ -1,6 +1,7 @@
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
@@ -120,6 +121,32 @@ export const NobodyChosen = meta.story({
 	args: { hasPerson: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("combobox", { name: "Role" })).toBeNull();
+	},
+});
+
+/** The filters of the one chosen tool stand between those of the type and the person, in the words of the tool. */
+export const OfOneTool = meta.story({
+	args: {
+		search: { tool: ["github"], type: ["github.pull_request"] },
+		children: (
+			<FacetMultiSelect
+				title="Repository"
+				size="sm"
+				options={[{ value: "19", label: "web", description: "atlas/web" }]}
+				selected={["19", "20"]}
+				onChange={fn()}
+				unknownLabel="Unknown repository"
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("combobox").map((filter) => filter.getAttribute("aria-label")),
+		).toStrictEqual(["Type", "Status", "Repository", "Role"]);
+		// A repository that the reader cannot open stays, so they can remove it.
+		await expect(canvas.getByRole("combobox", { name: "Repository" })).toHaveTextContent(
+			"Unknown repository",
+		);
 	},
 });
 

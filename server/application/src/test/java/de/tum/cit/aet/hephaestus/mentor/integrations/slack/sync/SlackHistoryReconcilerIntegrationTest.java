@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelC
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService.SlackChannelActivatedEvent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.status.SlackIntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -126,6 +128,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackThreadRepository threads;
+
+    @Autowired
+    private SlackThreadRemoval threadRemoval;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -239,10 +244,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                         new SlackChannelLocks(workspaceLocks, channels),
                         mock(StoredEvents.class),
                         threads,
+                        threadRemoval,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messages,
+                        mock(SlackChannelMembers.class),
                         contextFence,
                         mock(ToolDisconnects.class),
                         event -> {},
@@ -271,7 +278,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var sync = new SlackChannelHistorySyncService(
                 writes, channels, threads, slack, store, storedMessages, reconciler, properties, Clock.systemUTC());
         runner = new SlackIntegrationSyncRunner(
-                sync, mock(SlackChannelMetadataRefresher.class), teams, channels, properties);
+                sync,
+                mock(SlackChannelMetadataRefresher.class),
+                mock(SlackChannelMemberSync.class),
+                teams,
+                channels,
+                properties);
         when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()
@@ -452,7 +464,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var properties = new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 5, true, 10);
         var metadata = new SlackChannelMetadataRefresher(writes, channels, slack, consentService);
         var historySync = mock(SlackChannelHistorySyncService.class);
-        runner = new SlackIntegrationSyncRunner(historySync, metadata, teams, channels, properties);
+        runner = new SlackIntegrationSyncRunner(
+                historySync, metadata, mock(SlackChannelMemberSync.class), teams, channels, properties);
         when(slack.lookupConversationDetailed(workspaceId, CHANNEL)).thenAnswer(call -> {
             var old = connectionRows.findById(connection.connectionId()).orElseThrow();
             ConnectionFixtures.reachState(old, ConnectionState.DISCONNECTED);

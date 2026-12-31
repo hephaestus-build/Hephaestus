@@ -4,9 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -65,36 +62,6 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
                 null);
         assertThat(response.resolution()).isEqualTo(FeedbackResolution.ADDRESSED);
         assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-    }
-
-    @Test
-    void shouldSettleWithdrawalAtTheFenceWithoutInventingAnApprovalRefusal() {
-        prepare(false);
-        var owner = owner(feedbackId);
-        assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
-        withdraw();
-        assertThat(transactions.fence(
-                        workspace.getId(),
-                        feedbackId,
-                        owner,
-                        List.of(children().getFirst().getId()),
-                        List.of()))
-                .isFalse();
-        finishSend(feedbackId, owner, false);
-        var send = sends.findById(feedbackId).orElseThrow();
-        assertThat(send.getState()).isEqualTo(FeedbackSendState.DONE);
-        assertThat(children()).allSatisfy(copy -> {
-            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
-            assertThat(copy.getWriteStartedAt()).isNull();
-            assertThat(copy.getExternalRef()).isNull();
-        });
-        assertThat(decisions
-                        .findLatestVisibility(workspace.getId(), feedbackId)
-                        .orElseThrow()
-                        .getAction())
-                .isEqualTo(FeedbackDecisionAction.WITHDRAW);
-        assertThat(current().getStopReason()).isNull();
-        assertThat(provider.physical).isEmpty();
     }
 
     @Test

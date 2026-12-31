@@ -132,7 +132,6 @@ The `test` profile starts no background work: no scheduled task, provider-event 
 `hephaestus.background-work.enabled` is false there, as in the `specs` and `cds-training` profiles.
 Thus no background write races a test or the cleanup of its tables.
 
-A `LISTEN` connection that wakes the waits and streams of requests still runs, since the tests of those requests need it.
 Each cached test context keeps its own connections, and one of them can hold a table for a write when the cleanup starts.
 Thus the cleanup takes every table lock without waiting, or starts again.
 Then it cannot deadlock with a writer. A reader does not stop it.

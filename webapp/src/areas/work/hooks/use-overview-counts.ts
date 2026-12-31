@@ -150,21 +150,19 @@ export function useYears(
 	{ own, today }: { own: boolean; today: Date },
 ) {
 	const days = periodUtcDays({ kind: "preset", preset: "1y" }, today);
-	const scope = days && { days, own };
+	const scope = { days, own };
 	const path = { workspaceSlug };
 	const weeks = useQuery({
 		...getWorkCountsOptions({
 			path,
-			query:
-				scope &&
-				yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
+			query: yearWeeksQuery([...new Set(types.map(({ provider }) => toolKey(provider)))], scope),
 		}),
-		enabled: scope !== undefined && types.length > 0,
+		enabled: types.length > 0,
 	});
 	const active = weeks.data === undefined ? [] : yearTypesOf(types, weeks.data);
 	const reads = useQueries({
 		queries: active.map(({ type }) =>
-			getWorkCountsOptions({ path, query: scope && yearDaysQuery(type.key, scope) }),
+			getWorkCountsOptions({ path, query: yearDaysQuery(type.key, scope) }),
 		),
 	});
 	return {

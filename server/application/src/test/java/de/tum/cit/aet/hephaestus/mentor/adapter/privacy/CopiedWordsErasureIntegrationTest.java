@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -101,9 +100,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopiedIdentities copies;
 
     @Autowired
-    private HistoryCustodyQuery receipts;
-
-    @Autowired
     private ResultSourceAuthorization authorization;
 
     @Autowired
@@ -137,13 +133,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-words.example"));
         scenario = data.scenario(DefinitionTestFixtures.definition());
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
-        job = data.job(result);
+        job = UUID.randomUUID();
     }
 
     @Test
     void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        receipt("COMPLETE", SUBJECT);
 
         erase(person(job));
 
@@ -236,9 +231,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 "{\"custody\":{\"complete\":false,\"refused\":true,\"repositoryIds\":[],\"sourceJobIds\":[]}}"
             })
     void shouldDeleteAResultWithoutACompleteRecordWhoseOwnRowsNameThePerson(String detail) {
-        detail(result, job, detail);
+        detail(result, null, detail);
         copied(SUBJECT);
-        jdbc.update("DELETE FROM review_job WHERE id=?", job);
 
         erase(person());
 
@@ -254,16 +248,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         erase(person(job, source));
 
         assertThat(resultIsKept()).isTrue();
-    }
-
-    /** A job vouches for its results only when its receipt names everyone whose words it copied. */
-    @ParameterizedTest
-    @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldLetOnlyAJobWithACompleteReceiptVouchForItsResults(String dependencies) {
-        receipt(dependencies, SUBJECT);
-
-        assertThat(receipts.find(result.getWorkspaceId(), List.of(job)).complete())
-                .isEqualTo(dependencies.equals("COMPLETE"));
     }
 
     @Test
@@ -386,7 +370,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, null, List.of(result.getId()));
         fileNote(feedback, "Ask the maintainer before you merge.");
-        shownIn(answer(UUID.randomUUID()), feedback);
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(feedback)).get(feedback))
                 .containsExactly(identity().named());
         var person = mirrored(login.apply(result, feedback), "Erika Muster");
@@ -484,25 +467,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         "composition",
                         "{readback}",
                         "[{\"status\":\"FOUND\",\"body\":\"Ask\\nErika Muster.\"}]"),
-                new Words("feedback_copy", "body", null, "Ask Erika Muster before you merge."),
-                new Words("conversation_entry", "text", null, "Ask Erika Muster before you merge."),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,1,arguments,text}",
-                        "\"The change is\\nmerger-logins work.\""),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,1,arguments,feedbackId}",
-                        "\"the one for merger-login\""),
-                new Words("conversation_entry", "payload", "{message,content,1,id}", "\"merger-login:0\""),
-                new Words("conversation_entry", "payload", "{message,responseId}", "\"merger-login-1\""),
-                new Words(
-                        "conversation_entry",
-                        "payload",
-                        "{message,content,0,thinkingSignature}",
-                        "\"[{\\\"type\\\":\\\"reasoning.summary\\\",\\\"summary\\\":\\\"Ask merger-login.\\\"}]\""));
+                new Words("feedback_copy", "body", null, "Ask Erika Muster before you merge."));
     }
 
     @ParameterizedTest
@@ -513,8 +478,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID feedback = feedback();
         record(feedback, List.of(identity().named()), List.of(result.getId()));
         fileNote(feedback, "Ask the maintainer before you merge.");
-        UUID answer = answer(UUID.randomUUID());
-        shownIn(answer, feedback);
         boolean ofResult = Set.of("result", "problem", "sighting", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
@@ -533,7 +496,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         words.value(),
                         switch (words.table()) {
                             case "result", "problem", "sighting", "evidence" -> result.getId();
-                            case "conversation_entry" -> answer;
                             default -> feedback;
                         }))
                 .isOne());
@@ -631,7 +593,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAResultReplacedWhenTheErasureDeletesTheNewerOne() {
         recorded(COMPLETE);
         var newer = data.result(scenario, ResultOutcome.MET, Instant.now());
-        record(newer, data.job(newer), COMPLETE);
+        record(newer, UUID.randomUUID(), COMPLETE);
         copied(newer, SUBJECT);
         String replaced = "SELECT count(*) FROM result r WHERE r.id=? AND " + ResultRepository.REPLACED;
         assertThat(count(replaced, result.getId())).isOne();
@@ -901,74 +863,21 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(other)).isTrue();
     }
 
-    /** A note keeps its words in the copy alone, and a card in a conversation keeps them in the answer. */
+    /** A note keeps its words in the copy alone. */
     @Test
-    void shouldDeleteFeedbackWhoseNoteOrConversationAnswerRepeatsTheName() {
+    void shouldDeleteFeedbackWhoseNoteRepeatsTheName() {
         recorded(COMPLETE);
         UUID note = feedback();
-        UUID card = feedback();
-        UUID unconfirmed = feedback();
         UUID other = feedback();
-        for (UUID each : List.of(note, card, unconfirmed, other))
-            record(each, List.of(identity().named()), List.of(result.getId()));
+        for (UUID each : List.of(note, other)) record(each, List.of(identity().named()), List.of(result.getId()));
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
-        UUID turn = UUID.randomUUID();
-        UUID answer = answer(turn);
-        shownIn(answer, card);
-        asOwnerOfHistory(() -> {
-            jdbc.update(
-                    "UPDATE conversation_entry SET payload=jsonb_set(payload,'{message,content,1,arguments,text}',"
-                            + "to_jsonb(CAST('Ask' || chr(10) || 'Erika Muster.' AS text))) WHERE id=?",
-                    answer);
-            jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_turn_id,"
-                            + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
-                    UUID.randomUUID(),
-                    result.getWorkspaceId(),
-                    unconfirmed,
-                    turn);
-        });
 
         erase(mirrored("merger-login", "Erika Muster"));
 
         assertThat(feedbackIsKept(note)).isFalse();
-        assertThat(feedbackIsKept(card)).isFalse();
-        assertThat(feedbackIsKept(unconfirmed)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
         assertThat(resultIsKept()).isTrue();
-    }
-
-    /** An answer of the turn that thinks and calls a link tool, as Pi stores it. The model can write an id in capitals. */
-    private UUID answer(UUID turn) {
-        UUID id = UUID.randomUUID();
-        asOwnerOfHistory(() -> jdbc.update(
-                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
-                        + "text,payload,created_at) VALUES(?,?,?,?,?,1,'ANSWER','APP','Here it is.',CAST(? AS jsonb),now())",
-                id,
-                result.getWorkspaceId(),
-                UUID.randomUUID(),
-                result.getAboutAccountId(),
-                turn,
-                """
-                {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
-                 "role":"assistant","api":"openai-completions","provider":"gateway","model":"served-model",
-                 "thinkingLevel":"medium","providerThinkingLevel":"high","stopReason":"toolUse","content":[
-                  {"type":"thinking","thinking":"I look at it first.","thinkingSignature":"reasoning_content"},
-                  {"type":"toolCall","id":"call_1","name":"show_feedback",
-                  "arguments":{"feedbackId":"0F8FAD5B-D9CD-469F-A165-70867728950E","text":"Look at this."}}]}}
-                """));
-        return id;
-    }
-
-    private void shownIn(UUID answer, UUID feedback) {
-        asOwnerOfHistory(() -> jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,conversation_entry_id,"
-                        + "created_at) VALUES(?,?,?,'CHAT_TURN',1,'FAILED',?,now())",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                feedback,
-                answer));
     }
 
     private void fileNote(UUID feedback, String body) {
@@ -1347,7 +1256,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var developer =
                 new Scenario(work.workspace(), data.member(result.getWorkspaceId()), work.practice(), work.item());
         var other = data.result(developer, ResultOutcome.NOT_MET, Instant.now());
-        record(other, data.job(other), COMPLETE);
+        record(other, UUID.randomUUID(), COMPLETE);
         return other;
     }
 
@@ -1380,7 +1289,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return count("SELECT count(*) FROM result WHERE id=?", result.getId()) == 1;
     }
 
-    /** The person as the resolver finds them: their GitLab identity and the jobs whose receipts name them. */
+    /** The person as the resolver finds them: their GitLab identity and the earlier jobs that copied their words. */
     private PersonScope person(UUID... jobsNamingThem) {
         return new PersonScope(
                 null,
@@ -1514,22 +1423,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 detail,
                 of.getWorkspaceId(),
                 of.getId()));
-    }
-
-    /** A ready receipt of the job that names these people. */
-    private void receipt(String dependencies, String... subjects) {
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                job,
-                "{\"dependencies\":\"" + dependencies + "\",\"identities\":["
-                        + Arrays.stream(subjects)
-                                .map(subject -> "{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
-                                        + provider.getServerUrl() + "\",\"subject\":\"" + subject + "\"}")
-                                .collect(Collectors.joining(","))
-                        + "]}");
     }
 
     private void copied(String subject) {

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -37,6 +38,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
+    private final SlackThreadRemoval threadRemoval;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
     private final ConversationContextFence contextFence;
     private final AgentActions actions;
@@ -96,7 +98,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private void eraseRows(long workspaceId) {
         events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK);
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
-        slackThreadRepository.deleteByWorkspaceId(workspaceId);
+        threadRemoval.remove(workspaceId, slackThreadRepository.findIdsByWorkspaceId(workspaceId));
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
         // A person's choice about their channel messages stays until the workspace is purged: after a reconnect, a
         // channel's history is read again.

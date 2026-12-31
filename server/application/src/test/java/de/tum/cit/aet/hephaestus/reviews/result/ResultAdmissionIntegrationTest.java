@@ -42,7 +42,6 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
@@ -82,7 +81,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -93,7 +91,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -252,15 +249,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
-        when(custody.find(anyLong(), anyList()))
-                .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
-        when(custody.findDuringCapture(anyLong(), any(), any()))
-                .thenAnswer(call ->
-                        new HistoryCustody(false, true, List.of(), List.of(), List.of(call.<UUID>getArgument(1))));
     }
 
-    void running(ReviewAdmissionData.Pending p, int attempt) {
-        admissions.running(p, attempt);
+    void running(ReviewAdmissionData.Pending p) {
+        admissions.running(p);
         when(runtime.activeJobIds(p.review().getWorkspaceId(), p.review().getId()))
                 .thenReturn(Set.of(p.jobId()));
     }
@@ -292,20 +284,19 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldExportOnlyOnePersonsResultsAndEraseTheirSharedJournalAndCopyWithoutDeletingOtherAuthors() {
+    void shouldExportOnlyOnePersonsResultsAndEraseThemWithoutDeletingOtherAuthors() {
         long ws = scenario.workspace().getId();
         long bob = Objects.requireNonNull(data.member(ws).getId());
         long clara = Objects.requireNonNull(data.member(ws).getId());
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         for (long person : List.of(bob, clara)) data.freeze(pending.review(), person, scenario.practice());
-        running(pending, 1);
+        running(pending);
         var answers = List.of(scenarioAccountId, bob, clara).stream()
                 .map(person -> admissions.candidate(
                         new ReviewAdmissionData.Pending(scenario, pending.review(), pending.jobId(), person),
                         ResultOutcome.MET))
                 .toArray(ResultCandidate[]::new);
         var review = pending.review().getId();
-        var job = pending.jobId();
         admissions.admit(pending, answers);
         var bobsResult = results
                 .ofAssignment(
@@ -315,17 +306,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .findFirst()
                 .orElseThrow();
         assertThat(bobsResult.getFacts()).isNotNull();
-        var copy = UUID.randomUUID();
-        ReviewStepFixtures.store(ws, job, copy);
-        assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
         var scope = new PersonScope(bob, List.of(), List.of());
         var stores = TestDataOwner.contributors(catalogs).stream()
-                .filter(s -> Set.of("review_person", "result", "review_item", "review_step", "review_job")
-                        .contains(s.store()))
+                .filter(s -> Set.of("review_person", "result", "review_item").contains(s.store()))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
-                .containsExactlyInAnyOrder("review_person", "result", "review_item", "review_step", "review_job");
+                .containsExactlyInAnyOrder("review_person", "result", "review_item");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
@@ -346,11 +333,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                             row.path("about_account_id").asLong())
                                     .isEqualTo(bob));
                 }
-                assertThat(rows.toString()).doesNotContain("a quote");
                 contributor.erase(selection, scope);
             }
         });
-        assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(results.ofAssignment(
@@ -374,7 +359,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var second = practices.findById(other.getId()).orElseThrow();
         admissions.assigned(pending, second);
         data.freeze(pending.review(), bob, thread.practice());
-        running(pending, 1);
+        running(pending);
         for (var practice : List.of(thread.practice(), second)) {
             var subject =
                     new ReviewIntegrationData.Scenario(thread.workspace(), thread.account(), practice, thread.item());
@@ -389,7 +374,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     .extracting(Result::getAboutAccountId)
                     .containsExactlyInAnyOrder(alice, bob);
         }
-        assertThat(memberRows.multiplePeople(ws, review)).isTrue();
+        assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(alice, bob);
         var enabled = new Long[] {thread.practice().getId(), second.getId()};
         for (long reader : List.of(alice, bob)) {
             assertThat(results.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))
@@ -400,7 +385,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     List<UUID> admit(ReviewAdmissionData.Pending p, ResultOutcome outcome) {
-        running(p, 1);
+        running(p);
         return admissions.admit(p, admissions.candidate(p, outcome));
     }
 
@@ -499,7 +484,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 scenarioAccountId,
                 version,
                 ReviewOrigin.REQUEST);
-        running(pending, 1);
+        running(pending);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return admissions.admit(pending, probe, candidate).getFirst();
     }
@@ -1066,7 +1051,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         boolean board = end == TrialEnd.POLICY;
         if (board) boardReview(pending);
-        running(pending, 1);
+        running(pending);
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
                 pending.review().getId(),
@@ -1815,7 +1800,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     @Test
     void shouldNotPublishCompletionWhenNoResultWasAdmitted() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        running(pending, 1);
+        running(pending);
         settle(pending);
         service.complete(
                 scenario.workspace().getId(),
@@ -2454,14 +2439,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     private void settle(ReviewAdmissionData.Pending pending) {
-        assertThat(RuntimeJobTestData.updateJobs(
-                        jdbcTemplate,
-                        "UPDATE review_job SET status=?,processing_status='DONE',completed_at=now()"
-                                + " WHERE workspace_id=? AND id=?",
-                        ReviewJobStatus.COMPLETED.name(),
-                        scenario.workspace().getId(),
-                        pending.jobId()))
-                .hasSize(1);
         when(runtime.activeJobIds(scenario.workspace().getId(), pending.review().getId()))
                 .thenReturn(Set.of());
     }

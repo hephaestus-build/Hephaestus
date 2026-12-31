@@ -350,22 +350,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("id") UUID id,
             @Param("checks") Map<FeedbackCheckStage, FeedbackChecks> checks);
 
-    @Modifying(flushAutomatically = true)
-    @Query("UPDATE Feedback f SET f.replacesId = :previous WHERE f.id = :id AND f.workspaceId =" + " :workspaceId")
-    int recordReplacement(
-            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("previous") UUID previous);
-
-    @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.item_id=:itemId AND f.person_account_id=:developerId
-         AND f.destination='ON_WORK' AND EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.feedback_id=f.id AND c.workspace_id=f.workspace_id
-           AND c.kind='SUMMARY' AND cp.state='POSTED' AND cp.posted_at IS NOT NULL)
-         ORDER BY f.delivered_at DESC NULLS LAST,f.created_at DESC,f.id::text DESC LIMIT 1
-        """, nativeQuery = true)
-    Optional<Feedback> findLastConfirmedSummary(
-            @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("developerId") long developerId);
-
     /** Whether another feedback of the review already has a posted copy, on the work or in a conversation. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM feedback WHERE workspace_id=:workspaceId AND review_id=:reviewId AND id<>:id

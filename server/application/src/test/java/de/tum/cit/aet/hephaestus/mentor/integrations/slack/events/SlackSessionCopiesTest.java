@@ -16,10 +16,12 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelL
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.thread.SlackThreadRemoval;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
@@ -50,6 +52,9 @@ class SlackSessionCopiesTest extends BaseUnitTest {
     private SlackThreadRepository threads;
 
     @Mock
+    private SlackThreadRemoval threadRemoval;
+
+    @Mock
     private SlackMonitoredChannelRepository channels;
 
     @Mock
@@ -57,6 +62,9 @@ class SlackSessionCopiesTest extends BaseUnitTest {
 
     @Mock
     private SlackMessageRepository messages;
+
+    @Mock
+    private SlackChannelMembers members;
 
     @Mock
     private ConversationContextFence fence;
@@ -83,10 +91,12 @@ class SlackSessionCopiesTest extends BaseUnitTest {
                 locks,
                 storedEvents,
                 threads,
+                threadRemoval,
                 channels,
                 consentEvents,
                 List.of(),
                 messages,
+                members,
                 fence,
                 mentors,
                 event -> {},
