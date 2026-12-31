@@ -7,19 +7,20 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.EarlierConnect
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -30,7 +31,6 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = {"hephaestus.runtime.url", "hephaestus.integration.slack.enabled"})
 @RequiredArgsConstructor
-@Slf4j
 public class MentorSlack implements SessionReplies {
     /** Everything that a person says to their Mentor in Slack belongs to the one standing conversation. */
     private static final String CONVERSATION = "main";
@@ -40,6 +40,8 @@ public class MentorSlack implements SessionReplies {
     private final SlackConversationIdentityResolver identities;
     private final SlackNoticeActions delivery;
     private final MentorOperations operations;
+    private final ToolDisconnects sources;
+    private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -142,7 +144,9 @@ public class MentorSlack implements SessionReplies {
             account =
                     delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
             if (account == null) {
-                log.warn("Slack deletion reached no Mentor: workspace={} reason=sender_unknown", workspace);
+                // Nobody knows whose message it was, so each Mentor of the workspace hears of it.
+                transactions.executeWithoutResult(status ->
+                        sources.forgetMessage(workspace, said.team(), said.channel(), said.ts(), clock.instant()));
                 return;
             }
         } else {
@@ -163,12 +167,15 @@ public class MentorSlack implements SessionReplies {
             delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
     }
 
-    /** Whether the answer may still go out: to the same connection, the same person and their direct message. */
+    /**
+     * Whether the answer may still go out: to the same connection, the same person and their direct message. While Slack
+     * refuses the token, the answer waits, so the refusal does not end it here.
+     */
     public boolean current(long workspace, SlackNotice notice) {
         var scope = notice.mentor();
         if (scope == null) return true;
-        var team = teams.findUse(workspace)
-                .allowed()
+        var use = teams.findUse(workspace);
+        var team = (use.tokenRefused() ? teams.findActive(workspace) : use.allowed())
                 .filter(t -> t.teamId().equals(scope.team()))
                 .orElse(null);
         return team != null

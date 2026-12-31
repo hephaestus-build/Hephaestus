@@ -1226,7 +1226,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAnEarlierDeletionFromErasingTheReplacementAfterRecovery() {
         var queued = grant();
         long first = saveBody(connectionId, COLLECTION_ID, "restored body").getId();
-        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId))
+        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId, Instant.now()))
                 .isTrue();
         assertThat(documentRepository.existsById(first)).isFalse();
 
@@ -2240,7 +2240,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     void shouldPurgeARestoredWorkspaceAfterItsOutlineWasDisconnectedAgain() {
         saveBody(connectionId, COLLECTION_ID, "restored body");
 
-        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId))
+        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId, Instant.now()))
                 .isTrue();
         assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
 

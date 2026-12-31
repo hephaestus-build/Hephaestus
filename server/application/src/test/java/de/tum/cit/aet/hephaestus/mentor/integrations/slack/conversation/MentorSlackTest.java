@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -39,10 +40,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -65,6 +69,7 @@ class MentorSlackTest {
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
     private final ConversationSlackReplies replies = mock(ConversationSlackReplies.class);
     private final MentorOperations operations = mock(MentorOperations.class);
+    private final ToolDisconnects sources = mock(ToolDisconnects.class);
     private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
     private final List<Object> published = new ArrayList<>();
     private final MentorSlack slack = new MentorSlack(
@@ -73,6 +78,8 @@ class MentorSlackTest {
             identities,
             new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers, replies, published::add),
             operations,
+            sources,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(ApplicationEventPublisher.class),
             Clock.fixed(DELETED_AT, ZoneOffset.UTC));
 
@@ -140,6 +147,30 @@ class MentorSlackTest {
                         new ConversationSlackReplies.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
     }
 
+    /** Slack can show the answer later, so the removal is asked for although nobody knows where the answer is. */
+    @ParameterizedTest
+    @EnumSource(names = {"EXECUTING", "UNCERTAIN"})
+    void shouldAskForTheRemovalOfAnAnswerThatSlackDidNotConfirm(ActionState state) {
+        var row = mock(LaneAction.class);
+        when(row.id()).thenReturn(ANSWER);
+        when(row.state()).thenReturn(state);
+        when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
+        when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.of(7L));
+        when(actions.payload(11, ANSWER))
+                .thenReturn(Optional.of(json.writeValueAsString(
+                        new SlackNotice("D", "1699999999.000001", TS, "Text", false, null, null))));
+
+        slack.revise(11, SAID, "U", null, null);
+
+        verify(replies, times(2))
+                .removeMentorAnswer(
+                        11,
+                        7,
+                        ANSWER,
+                        new ConversationSlackReplies.Removal("T", "D", "1699999999.000001", TS, null, DELETED_AT));
+        assertThat(published).isEmpty();
+    }
+
     /** The withdrawal ends the waiting answer without an attempt, so only this tells the session about the end. */
     @ParameterizedTest
     @CsvSource({"CANCELLED,failed", "UNCERTAIN,uncertain"})
@@ -157,13 +188,15 @@ class MentorSlackTest {
     }
 
     @Test
-    void shouldFindTheMentorOfAnUnansweredMessageByTheDirectMessageWhenADeletionNamesNoSender() {
+    void shouldTellEachMentorOfADeletionOnlyWhenNothingNamesTheSender() {
         slack.revise(11, SAID, "", null, null);
+        verify(sources).forgetMessage(11, "T", "D", TS, DELETED_AT);
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
         when(actions.newestSubjectInLane(11, "slack_dm:11:D")).thenReturn(Optional.of(7L));
         slack.revise(11, SAID, "", null, null);
         verify(operations).submit(eq(11L), eq(7L), any(), any(), any());
+        verifyNoMoreInteractions(sources);
     }
 
     /** The first delivery reached the session, and the repeated one carries the words of a later edit. */
@@ -229,6 +262,13 @@ class MentorSlackTest {
         var waiting =
                 new SlackNotice("D", null, TS, "Text", false, null, new SlackNotice.MentorSource("T", "U", 7, KEY));
         assertThat(slack.current(11, waiting)).isTrue();
+        // A refused token does not take the answer from the person. The outbox lets it wait.
+        when(teams.findUse(11)).thenReturn(new MessageUse(null, true));
+        when(teams.findActive(11)).thenReturn(Optional.of(new MessageTeam(11, "T", "B", token, null)));
+        assertThat(slack.current(11, waiting)).isTrue();
+        when(teams.findActive(11)).thenReturn(Optional.empty());
+        assertThat(slack.current(11, waiting)).isFalse();
+        when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(9L));
         assertThat(slack.current(11, waiting)).isFalse();
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(7L));

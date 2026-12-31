@@ -75,6 +75,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final SlackReplyRemoval removals;
     private final SlackChannelActivation activation;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
+    private static final Duration TOKEN_REFUSED = Duration.ofMinutes(5);
 
     /** The recorded address of the first attempt, even if the person has moved to another DM. */
     private record Destination(String channelId, @Nullable String threadTs, String oldestTs) {}
@@ -242,6 +243,9 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);
         var refusal = notices.refusal(attempt, notice);
         if (refusal != null) return new Finished(unavailable(attempt, refusal));
+        // A later answer of Slack can allow the token again. The expiry of the action ends the wait.
+        if (!attempt.writeStarted() && notices.waitsForToken(attempt, notice))
+            return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
         // Only an earlier notice can be older than the edit that asks for this one.
         String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
 

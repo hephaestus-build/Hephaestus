@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -61,7 +62,7 @@ public class SlackNoticeActions {
     }
 
     /**
-     * The person deleted a message to their Mentor: an answer that waits is not sent, and one that Slack confirmed is
+     * The person deleted a message to their Mentor: an answer that waits is not sent, and one that Slack can have is
      * taken out of the direct message.
      *
      * @param linked the account that is linked to the sender now, or null when Slack named no sender or none is linked
@@ -81,17 +82,55 @@ public class SlackNoticeActions {
         var subject = mentorSubject(workspaceId, answer.id());
         if (subject == null) return null;
         actions.withdrawWithKeyPrefix(workspaceId, prefix);
-        if (live(answer.state()))
-            actions.newestWithKeyPrefix(workspaceId, prefix).ifPresent(ended -> tellWithdrawn(workspaceId, ended));
-        if (answer.receipt() != null) {
-            var posted = SlackMessageContent.Receipt.from(mapper, answer.receipt());
+        if (live(answer.state())) {
+            answer = actions.newestWithKeyPrefix(workspaceId, prefix).orElse(answer);
+            tellWithdrawn(workspaceId, answer);
+        }
+        if (canBeInSlack(answer)) {
+            var notice = actions.payload(workspaceId, answer.id())
+                    .map(sent -> mapper.readValue(sent, SlackNotice.class))
+                    .orElse(null);
             replies.removeMentorAnswer(
                     workspaceId,
                     subject,
                     answer.id(),
-                    new ConversationSlackReplies.Removal(team, posted.channelId(), null, ts, posted.ts(), deletedAt));
+                    new ConversationSlackReplies.Removal(
+                            team, channel, notice == null ? null : notice.threadTs(), ts, postedAt(answer), deletedAt));
         }
         return subject;
+    }
+
+    /** One that still runs can be sending. Its removal waits for the end. */
+    private static boolean canBeInSlack(LaneAction answer) {
+        return live(answer.state()) || answer.state() == ActionState.UNCERTAIN || answer.receipt() != null;
+    }
+
+    private @Nullable String postedAt(LaneAction answer) {
+        return answer.receipt() == null
+                ? null
+                : SlackMessageContent.Receipt.from(mapper, answer.receipt()).ts();
+    }
+
+    /**
+     * The Mentor's answer to a deleted message, as its removal needs it.
+     *
+     * @param ts when Slack posted it, or null when Slack did not confirm it
+     * @param deliveryKey what its metadata in Slack carries
+     */
+    public record DeletedAnswer(ActionState state, @Nullable String ts, String deliveryKey) {
+        boolean running() {
+            return live(state);
+        }
+    }
+
+    /** Empty when the removal is not for an answer of a Mentor, or the outbox no longer has the answer. */
+    @Transactional
+    public Optional<DeletedAnswer> deletedAnswer(long workspaceId, UUID id, ConversationSlackReplies.Removal removal) {
+        return actions.newestWithKeyPrefix(
+                        workspaceId, mentorPrefix(workspaceId, removal.team(), removal.channel(), removal.after()))
+                .filter(answer -> answer.id().equals(id))
+                .flatMap(answer -> actions.deliveryKey(workspaceId, id)
+                        .map(key -> new DeletedAnswer(answer.state(), postedAt(answer), key)));
     }
 
     /**
