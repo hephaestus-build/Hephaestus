@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -55,6 +56,14 @@ public class ReviewTimingFactsQueryService implements ReviewTimingFactsQuery {
             if (rows.size() < ReviewTimingRepository.WINDOW_PAGE) return List.copyOf(output);
             after = rows.getLast();
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Measured measured(long workspaceId, Instant from, Instant to) {
+        var timelines = window(workspaceId, from, to);
+        var reviewIds = timelines.stream().map(ReviewTimingFact::reviewId).toList();
+        return new Measured(timelines, facts(workspaceId, reviewIds, from, to));
     }
 
     @Override
