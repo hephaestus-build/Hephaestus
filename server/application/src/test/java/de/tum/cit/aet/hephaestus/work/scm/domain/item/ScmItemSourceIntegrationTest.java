@@ -450,6 +450,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "UPDATE gitlab.connected_project SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?";
         jdbc.update(unavailable, workspaceId, first);
         assertThat(references.references(workspaceId, 73L, asked)).containsOnlyKeys(item.itemId());
+        jdbc.update(
+                "DELETE FROM gitlab.connected_project WHERE workspace_id=? AND connection_id=?", workspaceId, first);
+        var left = (ProviderReference.Visible) Objects.requireNonNull(
+                references.references(workspaceId, 73L, asked).get(item.itemId()));
+        assertThat(left.origin().sourceKey())
+                .as("the older connection stopped reading the project")
+                .isEqualTo(String.valueOf(second));
         jdbc.update(unavailable, workspaceId, second);
         assertThat(references.references(workspaceId, 73L, asked)).isEmpty();
     }
