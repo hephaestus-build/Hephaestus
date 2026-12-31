@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -208,6 +209,18 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 null,
                 proof -> fence && proof.getAsBoolean(),
                 new PersonIdentity(7L, "U1", "T1"));
+    }
+
+    @Test
+    void shouldLetAnAnswerOfAMentorWaitWhileSlackRefusesTheToken() {
+        connected();
+        when(connections.findUse(WORKSPACE)).thenReturn(new MessageUse(null, true));
+        var answer = new SlackNotice(
+                CHANNEL, null, "100.1", "Answer", false, null, new SlackNotice.MentorSource("T1", "U1", 17, "key"));
+
+        assertThat(adapter.execute(attempt(false, false, true, answer)))
+                .isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        verifyNoInteractions(client);
     }
 
     @Test

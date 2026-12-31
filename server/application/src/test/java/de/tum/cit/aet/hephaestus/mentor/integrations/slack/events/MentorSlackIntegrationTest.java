@@ -32,6 +32,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -139,6 +141,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionProblemRecorder problems;
 
     @Autowired
     private ReplaceToken tokens;
@@ -359,26 +364,55 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldNeverSendAnAnswerTwiceWhenSlackDoesNotSayWhatHappened(boolean found) throws Exception {
-        doAnswer(admittedPost(call -> {
-                    posts.add(call.getArgument(1));
-                    throw new SlackSendException(workspace, DM, "transport_failure");
-                }))
-                .when(slack)
-                .postAdmitted(eq(workspace), any(), any());
-        when(slack.readWorkspaceMessages(eq(workspace), eq(DM), any(), anyString(), any(), anyInt()))
-                .thenReturn(new SlackMessageService.Matches(found ? List.of("1798549999.000100") : List.of(), false));
         String ts = ask(QUESTION);
-        answer(ts);
-        deliver();
+        answerWithoutConfirmation(ts, found ? List.of("1798549999.000100") : List.of());
         assertThat(session.receipts).isEmpty();
 
-        ActionTestSupport.due(jdbc, "slack_dm:" + workspace + ":" + DM);
-        ActionTestSupport.runLane(outbox, jdbc, "slack_dm:" + workspace + ":" + DM);
+        readBack();
         answer(ts);
         deliver();
 
         assertThat(posts).hasSize(1);
         assertThat(session.receipts).containsExactly(found ? "confirmed" : "uncertain");
+    }
+
+    /** The person deletes the question before anybody knows whether the answer is in Slack. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTakeAnAnswerOutOfSlackThatSlackConfirmsLateOrNever(boolean found) throws Exception {
+        String posted = SlackTs.ofInstant(Instant.now());
+        when(slack.readOwnMessages(any(), eq(ConnectionPurpose.PERSON_ERASURE), any()))
+                .thenReturn(new SlackMessageService.Matches(List.of(posted), false));
+        String ts = ask(QUESTION);
+        answerWithoutConfirmation(ts, found ? List.of(posted) : List.of());
+
+        send("EvDeleted", deletion(null, ts));
+        handle();
+        deliver();
+        assertThat(session.messages(owner(account))).isEmpty();
+        verifyNothingDeleted();
+
+        readBack();
+        deliver();
+        assertThat(posts).hasSize(1);
+        verify(slack)
+                .deleteOwnMessage(
+                        eq(workspace), eq(TEAM), eq(DM), eq(posted), eq(ConnectionPurpose.PERSON_ERASURE), any());
+    }
+
+    @Test
+    void shouldLetAnAnswerWaitWhileSlackRefusesTheToken() throws Exception {
+        String ts = ask(QUESTION);
+        refuseToken(true);
+        answer(ts);
+        deliver();
+        assertThat(posts).isEmpty();
+        assertThat(session.receipts).isEmpty();
+
+        refuseToken(false);
+        deliver();
+        assertThat(posts).hasSize(1);
+        assertThat(session.receipts).containsExactly("confirmed");
     }
 
     @Test
@@ -453,6 +487,34 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var reply = new SessionReplies.Reply("answer-" + ts.replace('.', '-'), TEAM, DM, ts, null, ANSWER);
         var state = transactions.execute(status -> mentor.reply(workspace, account, reply));
         assertThat(Objects.requireNonNull(state).path("state").asString()).isEqualTo("pending");
+    }
+
+    /** The connection to Slack breaks during the send. {@code shown} is what the direct message holds later. */
+    private void answerWithoutConfirmation(String ts, List<String> shown) {
+        doAnswer(admittedPost(call -> {
+                    posts.add(call.getArgument(1));
+                    throw new SlackSendException(workspace, DM, "transport_failure");
+                }))
+                .when(slack)
+                .postAdmitted(eq(workspace), any(), any());
+        when(slack.readWorkspaceMessages(eq(workspace), eq(DM), any(), anyString(), any(), anyInt()))
+                .thenReturn(new SlackMessageService.Matches(shown, false));
+        answer(ts);
+        deliver();
+    }
+
+    private void readBack() {
+        String lane = "slack_dm:" + workspace + ":" + DM;
+        ActionTestSupport.due(jdbc, lane);
+        ActionTestSupport.runLane(outbox, jdbc, lane);
+    }
+
+    private void refuseToken(boolean refused) {
+        long connection = connections
+                .findActive(workspace, IntegrationKind.SLACK)
+                .orElseThrow()
+                .getId();
+        problems.report(connection, workspace, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
     }
 
     private void handle() {

@@ -243,6 +243,9 @@ Thus, a person erasure also erases the answers after it in the workspaces that i
 A channel removal does this for a note from after the channel was activated.
 A Slack disconnect does it for a note from after the first channel of the workspace was activated.
 
+These erasures cannot tell whether an answer used the erased source.
+Thus, they erase every such answer in the workspace, also an answer about other work.
+
 An erased entry keeps its place in the conversation, as a deleted message does.
 Erasing an entry also erases each summary that covers it.
 Thus, entries become due for the conversation retention once a week, at 03:45 UTC every Sunday.

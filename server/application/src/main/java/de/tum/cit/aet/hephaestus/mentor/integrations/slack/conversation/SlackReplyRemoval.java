@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.actions.action.SlackRefusal;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -41,6 +43,7 @@ class SlackReplyRemoval {
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     private final ObjectProvider<SlackMessageService> slack;
+    private final ObjectProvider<SlackNoticeActions> notices;
     private final MessageTeams teams;
     private final ErasureReplyRecord erasures;
     private final MeterRegistry meters;
@@ -60,13 +63,34 @@ class SlackReplyRemoval {
         var port = deletion.getIfAvailable();
         var client = slack.getIfAvailable();
         if (port == null || client == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        return removal.ts() != null
-                ? delete(attempt, port, removal, removal.ts())
-                : findAndDelete(attempt, port, client, removal);
+        if (removal.ts() != null) return delete(attempt, port, removal, removal.ts());
+        var mentor = notices.stream()
+                .flatMap(answers -> answers
+                        .deletedAnswer(
+                                Objects.requireNonNull(attempt.workspaceId()),
+                                ConversationSlackReplies.entryOf(attempt.idempotencyKey()),
+                                removal)
+                        .stream())
+                .findFirst()
+                .orElse(null);
+        if (mentor == null) return findAndDelete(attempt, port, client, removal, attempt.deliveryKey());
+        // Before its send ends, a look into the direct message can miss it.
+        if (mentor.running()) return new ActionResult.Defer(SlackMessageAdapter.REREAD);
+        if (mentor.ts() != null)
+            return removal.reaches(mentor.ts())
+                    ? delete(attempt, port, removal, mentor.ts())
+                    : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
+        return mentor.state() == ActionState.UNCERTAIN
+                ? findAndDelete(attempt, port, client, removal, mentor.deliveryKey())
+                : new ActionResult.Done(null);
     }
 
     private static ActionResult findAndDelete(
-            ActionAttempt attempt, SlackReplyDeletion port, SlackMessageService client, Removal removal) {
+            ActionAttempt attempt,
+            SlackReplyDeletion port,
+            SlackMessageService client,
+            Removal removal,
+            String deliveryKey) {
         SlackMessageService.Matches found;
         try {
             found = client.readOwnMessages(
@@ -77,7 +101,7 @@ class SlackReplyRemoval {
                             removal.threadTs(),
                             removal.after()),
                     ConnectionPurpose.PERSON_ERASURE,
-                    message -> SlackConversationPosts.isPostOf(message, attempt.deliveryKey()));
+                    message -> SlackConversationPosts.isPostOf(message, deliveryKey));
         } catch (SlackSendException unreadable) {
             if (unreadable.isNotConnected()) return new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE);
             // Under a strict limit no attempt reads the whole history, so here a wait spends an attempt.

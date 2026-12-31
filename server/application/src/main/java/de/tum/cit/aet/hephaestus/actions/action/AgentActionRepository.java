@@ -376,6 +376,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     Optional<String> deliveryKey(long workspaceId, UUID id);
 
+    @Query(
+            value = "SELECT payload::text FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
+            nativeQuery = true)
+    Optional<String> payload(long workspaceId, UUID id);
+
     interface BlockedWorkLanes {
         long getLanes();
 

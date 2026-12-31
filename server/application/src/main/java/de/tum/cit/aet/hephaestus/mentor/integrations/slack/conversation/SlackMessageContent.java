@@ -91,6 +91,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final MessageTeams connections;
     private final SlackChannelActivation activation;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
+    private static final Duration TOKEN_REFUSED = Duration.ofMinutes(5);
 
     /** The recorded address of the first attempt, even if the person has moved to another DM. */
     private record Destination(String channelId, @Nullable String threadTs, String oldestTs) {}
@@ -264,6 +265,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                         .filter(team -> team.teamId().equals(recipient.teamId()))
                         .isEmpty()) return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);
+        // A later answer of Slack can allow the token again. The expiry of the action ends the wait.
+        if (notice.mentor() != null
+                && !attempt.writeStarted()
+                && connections.findUse(workspaceId).tokenRefused())
+            return new Finished(new ActionResult.Defer(TOKEN_REFUSED));
         var links = onboarding.getIfAvailable();
         if (notice.linkAccount() && links == null)
             return new Finished(unavailable(attempt, ActionStopReason.NOT_CONFIGURED));
