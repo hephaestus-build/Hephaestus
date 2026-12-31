@@ -100,14 +100,10 @@ public record ConversationEntryDTO(
     /** Where a message was written. */
     public enum Surface {
         APP,
-        SLACK,
+        /** A direct message in a connected tool. */
+        TOOL,
         /** Written by the server, not by the developer or by Hephaestus on their behalf. */
-        SYSTEM;
-
-        /** The session says only that a connected tool carried it. One tool has a direct message to the Mentor. */
-        public static Surface ofSession(String surface) {
-            return "TOOL".equals(surface) ? SLACK : valueOf(surface);
-        }
+        SYSTEM,
     }
 
     public enum SlackDelivery {

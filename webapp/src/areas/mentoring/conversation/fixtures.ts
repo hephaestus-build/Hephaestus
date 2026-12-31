@@ -53,7 +53,7 @@ export const ANSWER = entry({
 export const SLACK_QUESTION = entry({
 	id: "e1000000-0000-4000-8000-000000000003",
 	kind: "USER",
-	surface: "SLACK",
+	surface: "TOOL",
 	text: "Can you show me what a better description looks like?",
 	turnId: "t1000000-0000-4000-8000-000000000003",
 	createdAt: minutesBefore(70),
@@ -71,7 +71,7 @@ export const SLACK_QUESTION = entry({
 export const SLACK_ANSWER = entry({
 	id: "e1000000-0000-4000-8000-000000000004",
 	kind: "ANSWER",
-	surface: "SLACK",
+	surface: "TOOL",
 	text: [
 		"Here is one way to shape it:",
 		"",

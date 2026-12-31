@@ -115,7 +115,8 @@ public record ConversationTurnDTO(
 
     public enum Surface {
         APP,
-        SLACK,
+        /** A direct message in a connected tool. */
+        TOOL,
         /** Proactive work starts from a real system entry, never a developer's fabricated question. */
         SYSTEM,
     }
