@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -132,16 +131,16 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.findActiveId(anyLong(), eq(FixtureIntegration.KIND)))
-                .thenReturn(connected ? Optional.of(1L) : Optional.empty());
+                .when(connections.hasActive(anyLong(), eq(FixtureIntegration.KIND)))
+                .thenReturn(connected);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionStatus connections = mock(ConnectionStatus.class);
-        when(connections.findActiveId(WORKSPACE_ID, FixtureIntegration.KIND)).thenReturn(Optional.of(1L));
-        when(connections.findActiveId(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
+        when(connections.hasActive(WORKSPACE_ID, FixtureIntegration.KIND)).thenReturn(true);
+        when(connections.hasActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(false);
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(

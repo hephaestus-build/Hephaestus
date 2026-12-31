@@ -595,14 +595,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             """)
     List<ConnectionView> findViewsWithData(long workspaceId, IntegrationKind kind);
 
-    /** The active connection of the kind, without its settings. */
     @Query("""
-            SELECT c.id FROM Connection c
+            SELECT COUNT(c) > 0 FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-            LIMIT 2
             """)
-    List<Long> findActiveIds(long workspaceId, IntegrationKind kind);
+    boolean hasActive(long workspaceId, IntegrationKind kind);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections$EndedConnection(
