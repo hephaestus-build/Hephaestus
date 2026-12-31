@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -533,19 +534,30 @@ public class ItemPlans {
         return locks.unread(workspaceId, itemId, by, seen);
     }
 
+    /** The plan as it is now. It takes no lock: a step that decides reads the plan again under {@link PlanLock}. */
     @Transactional(readOnly = true)
     public Picture picture(long workspaceId, long itemId) {
         locks.bind(workspaceId);
-        ItemNumber head = numbers.find(workspaceId, itemId).orElse(null);
+        var head = numbers.read(workspaceId, itemId).orElse(null);
         return new Picture(
-                head == null ? 0 : head.getN(),
-                head == null ? "" : head.getRevision(),
-                problemRows.of(workspaceId, itemId).stream()
-                        .map(PlanProblem::problem)
+                head == null ? 0 : head.n(),
+                head == null ? "" : head.revision(),
+                problemRows.read(workspaceId, itemId).stream()
+                        .map(ItemPlans::problem)
                         .toList(),
-                entryRows.of(workspaceId, itemId).stream().map(PlanEntry::entry).toList(),
-                adviceRows.of(workspaceId, itemId).stream()
-                        .map(PlanAdvice::advice)
-                        .toList());
+                entryRows.read(workspaceId, itemId),
+                adviceRows.read(workspaceId, itemId));
+    }
+
+    private static Problem problem(PlanProblemRepository.Values row) {
+        return new Problem(
+                row.getId(),
+                row.getState(),
+                row.getVersion(),
+                row.getRevision(),
+                row.isPersonal(),
+                row.isSerious(),
+                Stream.of(row.getPlaces()).map(Where::parse).toList(),
+                List.of(row.getNames()));
     }
 }
