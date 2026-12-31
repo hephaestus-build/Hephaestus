@@ -17,7 +17,7 @@
 - [ADR 0134](0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) (the check before each paid call)
 
 > 2026-12-28. The tests now list each use by module and type or table. A second class of the same module needs no new line. The list of published types and `PublishedTypesArchTest` are gone.
-
+>
 > 2026-12-31. Each module and its package have the same name now. Three modules below have another name today: Delivery is Actions, the Mentor is Mentoring, and Instance is Operations. AI is one package, `ai`. Calibration is the package `reviews.calibration`.
 
 ## Context
