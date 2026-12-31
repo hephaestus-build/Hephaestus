@@ -85,6 +85,10 @@ CREATE SCHEMA IF NOT EXISTS diagnosis AUTHORIZATION hephaestus_owner;
 ALTER SCHEMA diagnosis OWNER TO hephaestus_owner;
 REVOKE ALL ON SCHEMA diagnosis FROM PUBLIC;
 GRANT USAGE ON SCHEMA diagnosis TO hephaestus_reader;
+-- The file of an earlier release created these functions. Two of them read the table review_job.
+DROP FUNCTION IF EXISTS diagnosis.review_job_runner_timing(timestamptz);
+DROP FUNCTION IF EXISTS diagnosis.review_job_limits(timestamptz);
+DROP FUNCTION IF EXISTS diagnosis.numbers(jsonb);
 
 -- Each function names the schema of every table and function it uses, and searches pg_temp last: an object that a
 -- caller creates cannot stand in for one. Only hephaestus_reader may execute the functions that read rows.
