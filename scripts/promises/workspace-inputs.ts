@@ -86,7 +86,6 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			runs: "workRun",
 		},
 	],
-	[/^\/practice-drafts\//u, { practices: "practice" }],
 	[
 		/^\/runs(?:\/|$)/u,
 		{ run: "workRun", id: "runTarget", path: "workDetail", reviewId: "workReview" },
@@ -287,6 +286,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 			"POST /calibration/workflow version",
 			"GET /calibration/tests version",
 			"POST /calibration/tests version",
+			"PUT /practice-drafts/{practiceSlug} practices",
 		],
 	"This suite does not open a calibration session.": ["sessionId"],
 	"The two accounts have no saved notes.": [

@@ -136,14 +136,19 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/work/counts query person": { type: "gitlab.merge_request" },
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases": {
+		itemId: "9999999999",
+		practiceVersionId: "9999999999",
+	},
+	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl": { itemId: undefined },
+	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
+	"POST /workspaces/{workspaceSlug}/calibration/tests": { cases: [randomUUID()] },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl": {
 		"trial.itemId": undefined,
 	},
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
-	"POST /workspaces/{workspaceSlug}/calibration/test-cases": { itemId: "9999999999" },
-	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/review-schedules": schedule,
 	"PUT /workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}": schedule,
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body placement.groupSlug": {
@@ -157,10 +162,6 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": {
 		expectedVersionId: "9999999999",
 		instructions: "None",
-	},
-	// The description of the list does not say that the server needs one case.
-	"POST /workspaces/{workspaceSlug}/calibration/tests": {
-		cases: "00000000-0000-4000-8000-000000000000",
 	},
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
