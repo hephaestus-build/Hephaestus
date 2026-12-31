@@ -60,7 +60,6 @@ work.scm.domain.item.IssueEvidenceVersion#of -> StoredWorkReader#issue | HELD th
 work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> StoredWorkReader#messages | HELD the version is of an item that the source access admitted
 work.scm.domain.item.PullRequestChecksSource#checks -> StoredWorkReader#change | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmItemAccess#work -> StoredWorkReader#revision | HELD the source id comes from an item of the workspace
-work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> StoredWorkReader#repositories | HELD the repositories are the containers of items that the workspace holds
 work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Direct#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> StoredWorkReader#repositories | CHECKED the access authorizes the workspace for the repository of the item's source
@@ -72,6 +71,28 @@ work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#issue | HELD the 
 work.scm.domain.item.ScmWorkLookup#current -> StoredWorkReader#review | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#missingDiscussion -> StoredWorkReader#discussion | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#reviews -> StoredWorkReader#reviews | HELD the source ids come from items of the workspace
+work.integrations.gitlab.GitLabChanges#life -> StoredWorkReader#change | HELD the caller admitted the merge request or the issue
+work.integrations.gitlab.GitLabChanges#life -> StoredWorkReader#issue | HELD the caller admitted the merge request or the issue
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#resolve -> StoredWorkReader#repository | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#lineComments | CHECKED the method reads only after it found the item of the workspace for the pull request
+work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#messages | CHECKED the method reads only after it found the item of the workspace for the pull request
+work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> StoredWorkReader#reviewsOf | CHECKED the method reads only after it found the item of the workspace for the pull request
+work.scm.domain.item.ScmItemEventRecorder#claim -> StoredWorkReader#claimForIndex | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#closing -> StoredWorkReader#closings | NO_REQUEST a provider event names the issue; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#closing -> StoredWorkReader#sources | NO_REQUEST a provider event names the issue; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onIssue -> StoredWorkReader#issue | NO_REQUEST a provider event names the issue; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemRows#atAddress -> StoredWorkReader#numbered | HELD the workspace monitors the repository, and only its own items are returned
+work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#repositories | HELD the ids come from items of the workspace
+work.scm.domain.item.ScmItemRows#join -> StoredWorkReader#sources | HELD the ids come from items of the workspace
+work.scm.domain.item.ScmLinkedWork#closingLinks -> StoredWorkReader#closings | CHECKED each row of a link needs an item of the workspace, and the reader needs a right to it
+work.scm.domain.item.ScmRepositoryItemLifecycle#index -> StoredWorkReader#claimForIndex | CHECKED the method first checks that the workspace monitors the repository
+work.scm.domain.item.ScmRepositoryItemLifecycle#onDeletedInTool -> StoredWorkReader#repositoryId | NO_REQUEST a tool deleted the repository; only the items of the workspace of the event end
+work.scm.domain.item.ScmRepositoryItemLifecycle#stop -> StoredWorkReader#repository | HELD the id is the source of the repository item of the workspace
+work.scm.domain.item.ScmWorkItemIndex#register -> StoredWorkReader#live | HELD the repository is an item of the workspace
+work.scm.privacy.GitRepositoryHistoryPersonDataStore#export -> StoredWorkReader#repositories | NO_REQUEST an export of a person names the repositories of their own commits
+work.scm.workspace.ExcludedRepositoryWithdrawalService#withdrawHoldings -> StoredWorkReader#repositoryId | NO_REQUEST an instance admin excluded the repository from every workspace
+work.scm.workspace.adapter.ItemReadersAdapter#undivided -> StoredWorkReader#repositories | HELD the ids are the sources of repository items of the workspace
+work.scm.workspace.adapter.RepositoryRemovalRecoveryAdapter#removeStoppedProjectAgain -> StoredWorkReader#repository | NO_REQUEST the recovery after a restore names a recorded removal
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
@@ -115,7 +136,6 @@ work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemQueryReposit
 work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
-work.scm.domain.pullrequestreviewthread.ReviewThreadStateListener#changed -> ReviewThreadStateRepository#find | NO_REQUEST a provider event names the thread; each row carries its own workspace
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#desiredRoles -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#grantedUsers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.integrations.github.organization.WorkspaceOrganizationMembershipAdapter#reconcileWorkspaceMembers -> OrganizationMembershipRepository#findByOrganizationId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
