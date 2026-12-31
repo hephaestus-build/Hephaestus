@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
@@ -39,13 +38,11 @@ public final class DeletedIssuesFixture {
     private static final long REPOSITORY = 7L;
     private static final long ISSUE = 20L;
     private static final String TYPE = "Issue";
-    private static final long PULL_REQUEST = 30L;
 
     private final IssueRepository issues = mock(IssueRepository.class);
     private final DeletedItems deletedItems = mock(DeletedItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final Issue issue = new Issue();
-    private final PullRequest pullRequest = new PullRequest();
     private final Map<String, Deque<Answer>> answers = new HashMap<>();
 
     /** The last answer to a question repeats. */
@@ -72,20 +69,11 @@ public final class DeletedIssuesFixture {
                         new StoredIssue(ISSUE - 1, ITEM_NATIVE_ID - 1, NUMBER - 1, AUTHOR_NATIVE_ID, TYPE, null),
                         stored(ISSUE, AUTHOR_NATIVE_ID, TYPE)));
         lenient().when(issues.findAllById(List.of(ISSUE))).thenReturn(List.of(issue));
-        pullRequest.setId(PULL_REQUEST);
-        pullRequest.setNumber(NUMBER);
-        lenient()
-                .when(issues.findPullRequestsToProve(REPOSITORY))
-                .thenReturn(List.of(stored(PULL_REQUEST, AUTHOR_NATIVE_ID, null)));
-        lenient().when(issues.findAllById(List.of(PULL_REQUEST))).thenReturn(List.of(pullRequest));
     }
 
     /** Both missing items have this author, and the missing issue has this type. */
     public void missing(@Nullable Long author, @Nullable String type) {
         lenient().when(issues.findIssuesToProve(REPOSITORY)).thenReturn(List.of(stored(ISSUE, author, type)));
-        lenient()
-                .when(issues.findPullRequestsToProve(REPOSITORY))
-                .thenReturn(List.of(stored(PULL_REQUEST, author, null)));
     }
 
     /** Hephaestus last stored both missing items then. */
@@ -93,10 +81,6 @@ public final class DeletedIssuesFixture {
         lenient()
                 .when(issues.findIssuesToProve(REPOSITORY))
                 .thenReturn(List.of(new StoredIssue(ISSUE, ITEM_NATIVE_ID, NUMBER, AUTHOR_NATIVE_ID, TYPE, writtenAt)));
-        lenient()
-                .when(issues.findPullRequestsToProve(REPOSITORY))
-                .thenReturn(List.of(
-                        new StoredIssue(PULL_REQUEST, ITEM_NATIVE_ID, NUMBER, AUTHOR_NATIVE_ID, null, writtenAt)));
     }
 
     private static StoredIssue stored(long id, @Nullable Long author, @Nullable String type) {
@@ -150,14 +134,6 @@ public final class DeletedIssuesFixture {
         verifyRemembered(DeletedItemKind.ISSUE, erased);
         verify(issues, erased ? times(1) : never()).delete(issue);
         verify(events, erased ? times(1) : never()).publishEvent(any(ScmDomainEvent.IssueDeleted.class));
-        verify(issues, never()).delete(pullRequest);
-    }
-
-    public void verifyPullRequestErased(boolean erased) {
-        verifyRemembered(DeletedItemKind.MERGE_REQUEST, erased);
-        verify(issues, erased ? times(1) : never()).delete(pullRequest);
-        verify(events, erased ? times(1) : never()).publishEvent(any(ScmDomainEvent.PullRequestDeleted.class));
-        verify(issues, never()).delete(issue);
     }
 
     private void verifyRemembered(DeletedItemKind kind, boolean erased) {

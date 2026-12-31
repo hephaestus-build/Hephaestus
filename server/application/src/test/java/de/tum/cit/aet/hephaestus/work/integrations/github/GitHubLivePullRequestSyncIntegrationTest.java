@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
@@ -91,7 +92,7 @@ class GitHubLivePullRequestSyncIntegrationTest extends AbstractGitHubLiveSyncInt
         assertThat(storedPR.getTitle()).isEqualTo(prTitle);
         assertThat(storedPR.getBody()).isEqualTo(prBody);
         assertThat(storedPR.getNumber()).isEqualTo(createdPR.number());
-        assertThat(storedPR.getState()).isEqualTo(PullRequest.State.OPEN);
+        assertThat(storedPR.getState()).isEqualTo(GitHubWork.State.OPEN);
         assertThat(storedPR.getRepository().getId()).isEqualTo(localRepo.getId());
     }
 

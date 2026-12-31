@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
@@ -145,7 +146,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(savedRepository);
         issue.setNumber(1);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setTitle("Stored title");
         issue.setCreatedAt(VERSION);
         issue.setUpdatedAt(VERSION);
@@ -210,7 +211,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         pull.setProviderId(repository.getProviderId());
         pull.setNativeId(repository.getNativeId());
         pull.setNumber(1);
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setTitle("Stored title");
         pull.setCreatedAt(VERSION);
         pull.setUpdatedAt(VERSION);
@@ -311,7 +312,6 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(VERSION);
         repository.setUpdatedAt(VERSION);
-        repository.setPushedAt(VERSION);
         return repository;
     }
 

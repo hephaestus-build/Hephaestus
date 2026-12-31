@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -116,7 +117,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -137,7 +137,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         testPullRequest.setNativeId(prId);
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
-        testPullRequest.setState(PullRequest.State.OPEN);
+        testPullRequest.setState(GitHubWork.State.OPEN);
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());

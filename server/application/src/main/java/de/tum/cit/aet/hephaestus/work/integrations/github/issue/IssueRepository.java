@@ -143,8 +143,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * <p>Returns no entities, because a repository can hold tens of thousands of issues.
      */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(
-            i.number, i.nativeId, i.deletedAt)
+        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(i.number, i.deletedAt)
         FROM Issue i WHERE i.repository.id = :repositoryId
         """)
     List<StoredItem> findStoredIssues(@Param("repositoryId") long repositoryId);
@@ -161,20 +160,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     void deleteClosingLinks(@Param("issueId") long issueId);
 
     /**
-     * Tombstones the given <em>issue</em> numbers of one repository in a single statement.
+     * Hides the issues of one repository that have these numbers. A row that is hidden already keeps its first time.
      *
-     * <p>{@code TYPE(i) = Issue} excludes the {@code PullRequest} subclass rows sharing this table
-     * under single-table inheritance. Not cosmetic: for GitLab, issue and merge-request IIDs occupy
-     * <em>separate</em> per-project namespaces (issue #5 and MR !5 coexist), so a type-blind UPDATE
-     * keyed only on {@code (repository.id, number)} would tombstone a live merge request whenever an
-     * issue of the same number is swept — hiding it from counts, conversation and review until the next
-     * reconciliation upsert revives it.
-     *
-     * <p>{@code deletedAt IS NULL} in the predicate makes this idempotent and preserves the
-     * <em>first</em> observation time: a re-sweep of an already-tombstoned row must not push its
-     * timestamp forward, or a future hard-delete retention window would never elapse.
-     *
-     * @return the number of rows newly tombstoned
+     * @return the number of rows newly hidden
      */
     @WorkspaceAgnostic("Sync and the deletion sweep mark the shared mirror rows of one repository as deleted")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -187,9 +175,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("deletedAt") Instant deletedAt);
 
     /**
-     * Shows issues again that a complete list named. It finds them by the provider's ID, because an instance admin can
-     * give the number of a deleted issue to a new one. An issue that became confidential, or that something hid while the
-     * list was read, stays hidden.
+     * Shows issues again that a complete list named. An issue that something hid while the list was read stays hidden.
      *
      * @return the number of rows shown again
      */
@@ -197,11 +183,10 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query(
-            "UPDATE Issue i SET i.deletedAt = NULL WHERE i.repository.id = :repositoryId AND i.providerId = :providerId AND i.nativeId IN :nativeIds AND i.deletedAt < :before")
+            "UPDATE Issue i SET i.deletedAt = NULL WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.deletedAt < :before")
     int showIssues(
             @Param("repositoryId") Long repositoryId,
-            @Param("providerId") Long providerId,
-            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("numbers") Collection<Integer> numbers,
             @Param("before") Instant before);
 
     /**

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
@@ -187,7 +188,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(pr.getBody()).isEqualTo(FIXTURE_PR_BODY);
 
                 // State fields (Issue + PR-specific)
-                assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+                assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
                 assertThat(pr.isLocked()).isFalse();
                 assertThat(pr.getClosedAt()).isNull();
                 assertThat(pr.isDraft()).isFalse();
@@ -250,7 +251,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.CLOSED);
             assertThat(pr.isMerged()).isFalse(); // closed.json has merged=false
             assertThat(personOf("SELECT closed_by_id FROM issue WHERE closed_by_id IS NOT NULL"))
                     .isEqualTo("FelixTJDietrich");
@@ -274,7 +275,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
         }
     }
 
@@ -707,7 +708,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElse(null);
             assertNotNull(pr);
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
 
             // 2. Add label
             handleIn(workspaceId, handler, loadPayload("pull_request.labeled"));
@@ -723,14 +724,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.OPEN);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.OPEN);
 
             // 4. Close
             handleIn(workspaceId, handler, loadPayload("pull_request.closed"));
             pr = pullRequestRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), PR_26_NUMBER)
                     .orElseThrow();
-            assertThat(pr.getState()).isEqualTo(PullRequest.State.CLOSED);
+            assertThat(pr.getState()).isEqualTo(GitHubWork.State.CLOSED);
 
             // Verify events were published
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, testRepository.getId()))
@@ -888,7 +889,6 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);

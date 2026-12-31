@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -136,7 +137,6 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository = repositoryRepository.save(testRepository);
 
@@ -165,7 +165,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
-        testPullRequest.setState(PullRequest.State.OPEN);
+        testPullRequest.setState(GitHubWork.State.OPEN);
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
@@ -356,7 +356,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         PullRequest stored = storedPullRequest();
         assertThat(stored.isDraft()).isTrue();
         assertThat(stored.getBody()).isEqualTo("Edited after the comment");
-        assertThat(stored.getState()).isEqualTo(PullRequest.State.CLOSED);
+        assertThat(stored.getState()).isEqualTo(GitHubWork.State.CLOSED);
         assertThat(stored.isMerged()).isTrue();
         assertThat(stored.getMergedAt()).isEqualTo("2025-10-28T21:37:00Z");
         assertThat(stored.getClosedAt()).isEqualTo("2025-10-28T21:37:00Z");

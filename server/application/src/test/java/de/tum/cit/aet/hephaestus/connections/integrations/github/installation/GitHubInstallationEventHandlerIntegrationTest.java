@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;

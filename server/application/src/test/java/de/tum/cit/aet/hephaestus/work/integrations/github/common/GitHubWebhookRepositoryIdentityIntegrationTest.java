@@ -152,7 +152,6 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        repository.setPushedAt(Instant.parse("2026-10-01T09:00:00Z"));
         repository.setDefaultBranch("main");
         repository.setVisibility(Repository.Visibility.PUBLIC);
         assertThat(repository.getId()).isNull();

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -370,7 +371,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Retained issue");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setSubIssuesTotal(7);
         return issues.save(issue);
     }

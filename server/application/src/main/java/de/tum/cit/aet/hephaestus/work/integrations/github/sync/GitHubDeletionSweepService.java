@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.math.BigInteger;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -185,24 +184,22 @@ public class GitHubDeletionSweepService {
      * to make silently: callers must read the flag to reach the numbers.
      *
      * @param numbers  the upstream numbers observed; meaningful for deletion ONLY when {@code complete}
-     * @param ids      the provider IDs of the listed items: a hidden item with one of them is shown again
      * @param complete whether the listing is provably the entire upstream set
      * @param reason   why the listing is incomplete; {@code null} when {@code complete}
      */
     record UpstreamListing(
             Set<Integer> numbers,
-            Set<Long> ids,
             boolean complete,
             @Nullable String reason) {
         /** The provider switched the entity's feature off for the repository. */
         static final String FEATURE_DISABLED = "featureDisabled";
 
-        static UpstreamListing complete(Set<Integer> numbers, Set<Long> ids) {
-            return new UpstreamListing(numbers, ids, true, null);
+        static UpstreamListing complete(Set<Integer> numbers) {
+            return new UpstreamListing(numbers, true, null);
         }
 
         static UpstreamListing incomplete(String reason) {
-            return new UpstreamListing(Set.of(), Set.of(), false, reason);
+            return new UpstreamListing(Set.of(), false, reason);
         }
     }
 
@@ -437,16 +434,9 @@ public class GitHubDeletionSweepService {
                                 scopeId);
                 continue;
             }
-            var changes = new ListedItems(listing.numbers(), listing.ids()).changes(storedBeforeListing);
+            var changes = new ListedItems(listing.numbers()).changes(storedBeforeListing);
             int tombstoned = sourceWrites.write(
-                    grant,
-                    () -> apply(
-                            repository.getId(),
-                            repository.getProviderId(),
-                            entity,
-                            changes,
-                            beforeListing,
-                            safeNameWithOwner));
+                    grant, () -> apply(repository.getId(), entity, changes, beforeListing, safeNameWithOwner));
             if (entity == SweptEntity.ISSUE) {
                 issuesTombstoned += tombstoned;
             } else {
@@ -471,7 +461,6 @@ public class GitHubDeletionSweepService {
      */
     private int apply(
             long repositoryId,
-            Long providerId,
             SweptEntity entity,
             ListedItemChanges changes,
             Instant beforeListing,
@@ -480,8 +469,8 @@ public class GitHubDeletionSweepService {
         int shown = 0;
         if (!changes.show().isEmpty()) {
             shown = issues
-                    ? issueRepository.showIssues(repositoryId, providerId, changes.show(), beforeListing)
-                    : pullRequestRepository.showPullRequests(repositoryId, providerId, changes.show(), beforeListing);
+                    ? issueRepository.showIssues(repositoryId, changes.show(), beforeListing)
+                    : pullRequestRepository.showPullRequests(repositoryId, changes.show(), beforeListing);
         }
         int tombstoned = 0;
         if (!changes.hide().isEmpty()) {
@@ -503,7 +492,7 @@ public class GitHubDeletionSweepService {
         return tombstoned;
     }
 
-    /** Lists the numbers and IDs of one entity class. Only a list that reaches GitHub's own count is complete. */
+    /** Lists the numbers of one entity class. Only a list that reaches GitHub's own count is complete. */
     private UpstreamListing listUpstreamNumbers(
             Grant source,
             RepositoryOwnerAndName path,
@@ -511,7 +500,6 @@ public class GitHubDeletionSweepService {
             SweptEntity entity,
             @Nullable SyncExecutionHandle handle) {
         var numbers = new HashSet<Integer>();
-        var ids = new HashSet<Long>();
         var received = new AtomicInteger();
         var featureOff = new AtomicBoolean();
         var stop = reads.pages(
@@ -530,21 +518,17 @@ public class GitHubDeletionSweepService {
                         featureOff.set(true);
                         return Stop.UNREADABLE;
                     }
-                    for (var item : page.items()) {
-                        numbers.add(item.number());
-                        if (item.fullDatabaseId() != null)
-                            ids.add(item.fullDatabaseId().longValueExact());
-                    }
+                    for (var item : page.items()) numbers.add(item.number());
                     received.addAndGet(page.items().size());
                     return stops(handle) ? Stop.CANCELLED : null;
                 });
         if (featureOff.get()) return UpstreamListing.incomplete(UpstreamListing.FEATURE_DISABLED);
         // An item listed twice hides one that was not listed at all.
         if (stop == null && numbers.size() != received.get()) stop = Stop.UNREADABLE;
-        return stop == null ? UpstreamListing.complete(numbers, ids) : UpstreamListing.incomplete(stop.name());
+        return stop == null ? UpstreamListing.complete(numbers) : UpstreamListing.incomplete(stop.name());
     }
 
-    private record ListedItem(int number, @Nullable BigInteger fullDatabaseId) {}
+    private record ListedItem(int number) {}
 
     private static boolean stops(@Nullable SyncExecutionHandle handle) {
         return handle != null && handle.stopsHere();

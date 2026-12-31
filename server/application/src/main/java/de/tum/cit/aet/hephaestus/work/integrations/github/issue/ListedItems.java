@@ -8,19 +8,16 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A complete list of the issues, or of the pull requests, of one repository at its provider. It decides what the mirror
- * shows, by one rule for GitHub and GitLab. An incomplete list never becomes one of these.
+ * A complete list of the issues, or of the pull requests, of one repository at GitHub. It decides what the mirror shows.
+ * An incomplete list never becomes one of these.
  *
- * @param numbers   the number of each listed item
- * @param publicIds the provider ID of each listed item that everybody who reads the repository may read
+ * @param numbers the number of each listed item. GitHub gives a number to one item of a repository only.
  */
-public record ListedItems(Set<Integer> numbers, Set<Long> publicIds) {
+public record ListedItems(Set<Integer> numbers) {
 
     /**
      * Compares the list with the items that were stored before it was read. A later item can be missing in the list
      * without a deletion.
-     *
-     * <p>A hidden item is found by its ID. An item without one stays hidden until GitHub sends the item itself.
      */
     public ListedItemChanges changes(Collection<StoredItem> stored) {
         return new ListedItemChanges(
@@ -29,10 +26,8 @@ public record ListedItems(Set<Integer> numbers, Set<Long> publicIds) {
                         .map(StoredItem::number)
                         .toList(),
                 stored.stream()
-                        .filter(item -> item.deletedAt() != null
-                                && item.nativeId() != null
-                                && publicIds.contains(item.nativeId()))
-                        .map(StoredItem::nativeId)
+                        .filter(item -> item.deletedAt() != null && numbers.contains(item.number()))
+                        .map(StoredItem::number)
                         .toList());
     }
 

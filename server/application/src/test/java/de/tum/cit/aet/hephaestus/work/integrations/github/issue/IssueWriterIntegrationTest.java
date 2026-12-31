@@ -38,80 +38,44 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRequireTheSameTransactionForWritingAndReloading() {
-        var issue = new Fixture(new Repository()).snapshot(101, UPDATED, 7);
-        assertThatThrownBy(() -> writer.writeStableNumber(issue)).isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> writer.writeReusableNumber(issue))
-                .isInstanceOf(IllegalTransactionStateException.class);
+        var issue = new Fixture(new Repository()).snapshot(101L, UPDATED, 7);
+        assertThatThrownBy(() -> writer.write(issue)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test
-    void shouldKeepTheGitLabTombstoneWhenAnotherIssueReusesTheNumber() {
-        var repo = repository(IdentityProviderType.GITLAB);
-        var original = repo.snapshot(101, UPDATED, 7);
-        assertThat(writer.writeReusableNumber(original).applied()).isTrue();
-        assertThat(issues.tombstoneConfidentialIssue(
-                        repo.repository().getId(), 42, repo.repository().getProviderId(), 101, UPDATED, UPDATED))
-                .isOne();
+    void shouldWriteOneRowForANumberAndKeepTheNewerVersion() {
+        var repo = repository();
+        assertThat(writer.write(repo.snapshot(101L, UPDATED, 7)).applied()).isTrue();
 
-        var refused = writer.writeReusableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
-        assertThat(refused.applied()).isFalse();
-        var stored = refused.stored().orElseThrow();
-        assertThat(stored.getNativeId()).isEqualTo(101L);
-        assertThat(stored.getDeletedAt()).isEqualTo(UPDATED);
-
-        assertThat(stored.isHiddenAsConfidential()).isTrue();
-        assertThat(writer.writeReusableNumber(original).applied()).isFalse();
-        var restored = writer.writeReusableNumber(repo.snapshot(101, UPDATED.plusSeconds(1), null));
-        assertThat(restored.applied()).isTrue();
-        var issue = restored.stored().orElseThrow();
-        assertThat(issue.getDeletedAt()).isNull();
-        assertThat(issue.isHiddenAsConfidential()).isFalse();
-        assertThat(issue.getCommentsCount()).isEqualTo(7);
-    }
-
-    @Test
-    void shouldUseTheGitHubNumberButKeepTheNewerVersionWhenPayloadIdsDiffer() {
-        var repo = repository(IdentityProviderType.GITHUB);
-        assertThat(writer.writeStableNumber(repo.snapshot(101, UPDATED, 7)).applied())
-                .isTrue();
-
-        var stale = writer.writeStableNumber(repo.snapshot(102, UPDATED.minusSeconds(1), 3));
+        var stale = writer.write(repo.snapshot(101L, UPDATED.minusSeconds(1), 3));
         assertThat(stale.applied()).isFalse();
         assertThat(stale.stored().orElseThrow().getCommentsCount()).isEqualTo(7);
 
-        var newer = writer.writeStableNumber(repo.snapshot(102, UPDATED.plusSeconds(1), 0));
+        var newer = writer.write(repo.snapshot(101L, UPDATED.plusSeconds(1), 0));
         assertThat(newer.applied()).isTrue();
         var issue = newer.stored().orElseThrow();
-        assertThat(issue.getNativeId()).isEqualTo(101L);
         assertThat(issue.getCommentsCount()).isZero();
         assertThat(issue.getUpdatedAt()).isEqualTo(UPDATED.plusSeconds(1));
         assertThat(issue.getLastSyncAt()).isEqualTo(UPDATED.plusSeconds(2));
+        assertThat(issues.findStoredIssues(repo.repository().getId())).hasSize(1);
     }
 
     @Test
-    void shouldKeepTheObservedCodeOnItsServerWhenAnOlderEventArrives() {
-        var first = repository(IdentityProviderType.GITLAB);
-        var peer = repository(IdentityProviderType.GITLAB);
-        writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
-        var missing = writer.writeReusableNumber(peer.snapshot(101, UPDATED, 0, null))
-                .stored()
-                .orElseThrow();
-        assertThat(missing.getProviderId()).isEqualTo(peer.repository().getProviderId());
-        assertThat(missing.getNativeState()).isNull();
-        assertThat(missing.getNativeStateObservedAt()).isNull();
-        writer.writeReusableNumber(first.snapshot(101, UPDATED.plusSeconds(1), 0, "queued_for_review"));
-        var stale = writer.writeReusableNumber(first.snapshot(101, UPDATED, 0));
-        assertThat(stale.applied()).isFalse();
-        var current = stale.stored().orElseThrow();
-        assertThat(current.getProviderId()).isEqualTo(first.repository().getProviderId());
-        assertThat(current.getNativeState()).isEqualTo("queued_for_review");
-        assertThat(current.getNativeStateObservedAt()).isEqualTo(UPDATED.plusSeconds(2));
-        assertThat(issues.findById(missing.getId()).orElseThrow().getNativeState())
-                .isNull();
+    void shouldKeepTheIdOfGitHubWhenALaterWriteHasNone() {
+        var repo = repository();
+        var first = writer.write(repo.snapshot(null, UPDATED, 0)).stored().orElseThrow();
+        assertThat(first.getNativeId()).isNull();
+
+        writer.write(repo.snapshot(101L, UPDATED.plusSeconds(1), 0));
+        var later = writer.write(repo.snapshot(null, UPDATED.plusSeconds(2), 0));
+
+        assertThat(later.applied()).isTrue();
+        assertThat(later.stored().orElseThrow().getNativeId()).isEqualTo(101L);
     }
 
-    private Fixture repository(IdentityProviderType type) {
-        var provider = providers.save(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.test"));
+    private Fixture repository() {
+        var provider = providers.save(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example.test"));
         var repo = new Repository();
         repo.setProviderId(Objects.requireNonNull(provider.getId()));
         repo.setNativeId(2001L);
@@ -119,25 +83,18 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
         repo.setNameWithOwner("owner/repo");
         repo.setHtmlUrl("https://scm.example/owner/repo");
         repo.setVisibility(Repository.Visibility.PRIVATE);
-        repo.setPushedAt(UPDATED);
         return new Fixture(repositories.save(repo));
     }
 
     private record Fixture(Repository repository) {
-        IssueWriter.Snapshot snapshot(long nativeId, Instant updatedAt, @Nullable Integer comments) {
-            return snapshot(nativeId, updatedAt, comments, "opened");
-        }
-
-        IssueWriter.Snapshot snapshot(
-                long nativeId, Instant updatedAt, @Nullable Integer comments, @Nullable String nativeState) {
+        IssueWriter.Snapshot snapshot(@Nullable Long nativeId, Instant updatedAt, @Nullable Integer comments) {
             return new IssueWriter.Snapshot(
                     nativeId,
                     repository,
                     42,
                     "Issue",
                     null,
-                    Issue.State.OPEN,
-                    nativeState,
+                    GitHubWork.State.OPEN,
                     null,
                     null,
                     null,

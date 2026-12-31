@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
@@ -71,7 +72,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockedIssue.setNativeId(1001L);
         blockedIssue.setNumber(10);
         blockedIssue.setTitle("Feature: Implement something");
-        blockedIssue.setState(Issue.State.OPEN);
+        blockedIssue.setState(GitHubWork.State.OPEN);
         blockedIssue.setRepository(testRepository);
         blockedIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         blockedIssue = issueRepository.save(blockedIssue);
@@ -81,7 +82,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockingIssue.setNativeId(1002L);
         blockingIssue.setNumber(5);
         blockingIssue.setTitle("Bug: Fix prerequisite");
-        blockingIssue.setState(Issue.State.OPEN);
+        blockingIssue.setState(GitHubWork.State.OPEN);
         blockingIssue.setRepository(testRepository);
         blockingIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         blockingIssue = issueRepository.save(blockingIssue);

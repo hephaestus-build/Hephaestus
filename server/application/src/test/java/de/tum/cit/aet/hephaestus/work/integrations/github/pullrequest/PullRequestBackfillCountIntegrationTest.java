@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubBackfillRepair;
@@ -86,8 +85,7 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
                 mock(BackfillRestartProvider.class),
                 mock(ActivityLedgerRepair.class),
                 repositorySources,
-                mock(),
-                mock(GitHubIssueCommentSyncService.class));
+                mock());
         var target = SyncTargetTestBuilder.syncTarget()
                 .nativeId(repository.getNativeId())
                 .id(1L)

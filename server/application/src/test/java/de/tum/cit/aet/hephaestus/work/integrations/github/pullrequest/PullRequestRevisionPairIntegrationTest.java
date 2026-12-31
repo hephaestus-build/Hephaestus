@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -19,9 +19,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Propagation;
@@ -48,46 +45,38 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
-    private record Fixture(Repository repository, long authorId, IdentityProviderType providerType) {}
+    private record Fixture(Repository repository, long authorId) {}
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRejectAWriteOutsideTheCallersTransaction() {
-        var fixture = new Fixture(new Repository(), 2L, IdentityProviderType.GITHUB);
+        var fixture = new Fixture(new Repository(), 2L);
         Instant now = Instant.now();
         var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", "main", "head", "base"));
 
-        assertThatThrownBy(() -> writer.writeStableNumber(change)).isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> writer.writeReusableNumber(change))
-                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> writer.write(change)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
-    @ParameterizedTest
-    @CsvSource({"4001, -1", "4002, 1"})
-    void shouldReturnTheStoredPairWhenTheVersionIsOlderOrTheNumberBelongsToAnotherItem(
-            long nativeId, long secondsNewer) {
-        Fixture fixture = createFixture(IdentityProviderType.GITLAB);
+    @Test
+    void shouldReturnTheStoredPairWhenTheVersionIsOlder() {
+        Fixture fixture = createFixture();
         PullRequest before = read(fixture);
-        Instant version = Objects.requireNonNull(before.getUpdatedAt()).plusSeconds(secondsNewer);
+        Instant version = Objects.requireNonNull(before.getUpdatedAt()).minusSeconds(1);
         var change = change(
-                fixture, nativeId, version, new PullRequestWriter.Revision("feature", "main", "new-head", "new-base"));
+                fixture, 4001L, version, new PullRequestWriter.Revision("feature", "main", "new-head", "new-base"));
 
-        var result = writer.writeReusableNumber(change);
+        var result = writer.write(change);
 
         assertThat(result.applied()).isFalse();
         assertThat(result.stored().getId()).isEqualTo(before.getId());
-        assertThat(result.stored().getNativeId()).isEqualTo(4001L);
         assertThat(result.stored().getHeadRefOid()).isEqualTo("old-head");
         assertThat(result.stored().getBaseRefOid()).isEqualTo("old-base");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldInvalidateThePreviousPairWhenHeadChangesWithoutBase(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldInvalidateThePreviousPairWhenHeadChangesWithoutBase() {
+        Fixture fixture = createFixture();
 
         upsert(fixture, "new-head", null);
 
@@ -96,12 +85,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequest.getBaseRefOid()).isNull();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldPreserveTheKnownPairWhenHeadIsUnchangedOrOmitted(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldPreserveTheKnownPairWhenHeadIsUnchangedOrOmitted() {
+        Fixture fixture = createFixture();
 
         upsert(fixture, "old-head", null);
         assertThat(read(fixture).getBaseRefOid()).isEqualTo("old-base");
@@ -112,12 +98,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequest.getBaseRefOid()).isEqualTo("old-base");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRestoreThePairWhenTheProviderSuppliesItsBase(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldRestoreThePairWhenTheProviderSuppliesItsBase() {
+        Fixture fixture = createFixture();
         upsert(fixture, "new-head", null);
         assertThat(read(fixture).getBaseRefOid()).isNull();
 
@@ -134,12 +117,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     }
 
     // A diff base belongs to its target too: a retargeted pull request at the same head has another range.
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldInvalidateThePreviousPairWhenTheTargetChangesWithoutBase(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldInvalidateThePreviousPairWhenTheTargetChangesWithoutBase() {
+        Fixture fixture = createFixture();
 
         upsert(fixture, "old-head", null, "release");
 
@@ -149,12 +129,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequest.getBaseRefOid()).isNull();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldPreserveThePairWhenTheTargetIsOmittedOrUnchanged(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldPreserveThePairWhenTheTargetIsOmittedOrUnchanged() {
+        Fixture fixture = createFixture();
 
         upsert(fixture, "old-head", null, null);
         assertThat(read(fixture).getBaseRefOid()).isEqualTo("old-base");
@@ -165,12 +142,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequest.getBaseRefOid()).isEqualTo("old-base");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheNewPairWhenTheTargetChangesWithItsBase(IdentityProviderType providerType) {
-        Fixture fixture = createFixture(providerType);
+    @Test
+    void shouldKeepTheNewPairWhenTheTargetChangesWithItsBase() {
+        Fixture fixture = createFixture();
 
         upsert(fixture, "old-head", "release-base", "release");
 
@@ -179,9 +153,9 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         assertThat(pullRequest.getBaseRefOid()).isEqualTo("release-base");
     }
 
-    private Fixture createFixture(IdentityProviderType providerType) {
-        IdentityProvider provider = providers.save(
-                new IdentityProvider(providerType, "https://scm-" + UUID.randomUUID() + ".example.test"));
+    private Fixture createFixture() {
+        IdentityProvider provider = providers.save(new IdentityProvider(
+                IdentityProviderType.GITHUB, "https://scm-" + UUID.randomUUID() + ".example.test"));
         var author = users.save(TestUserFactory.createUser(1001L, "developer", provider));
         Repository repository = new Repository();
         repository.setNativeId(2001L);
@@ -191,7 +165,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         repository.setHtmlUrl("https://scm.example/owner/repo");
         repository.setDefaultBranch("main");
         repository = repositories.save(repository);
-        Fixture fixture = new Fixture(repository, Objects.requireNonNull(author.getId()), providerType);
+        Fixture fixture = new Fixture(repository, Objects.requireNonNull(author.getId()));
         upsert(fixture, "old-head", "old-base");
         return fixture;
     }
@@ -203,9 +177,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     private void upsert(Fixture fixture, @Nullable String head, @Nullable String base, @Nullable String target) {
         Instant now = Instant.now();
         var change = change(fixture, 4001L, now, new PullRequestWriter.Revision("feature", target, head, base));
-        var result = fixture.providerType() == IdentityProviderType.GITLAB
-                ? writer.writeReusableNumber(change)
-                : writer.writeStableNumber(change);
+        var result = writer.write(change);
         assertThat(result.applied()).isTrue();
     }
 
@@ -215,8 +187,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
                 new PullRequestWriter.Identity(fixture.repository(), nativeId, 42),
                 "Pull request",
                 "body",
-                Issue.State.OPEN,
-                "OPEN",
+                GitHubWork.State.OPEN,
                 "https://scm.example/owner/repo/pull/42",
                 false,
                 version,

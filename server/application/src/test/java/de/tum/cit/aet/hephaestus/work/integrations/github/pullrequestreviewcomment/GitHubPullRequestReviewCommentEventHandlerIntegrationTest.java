@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentState;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -133,7 +134,6 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -154,7 +154,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testPullRequest.setNativeId(prId);
         testPullRequest.setNumber(number);
         testPullRequest.setTitle("Test Pull Request");
-        testPullRequest.setState(PullRequest.State.OPEN);
+        testPullRequest.setState(GitHubWork.State.OPEN);
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());

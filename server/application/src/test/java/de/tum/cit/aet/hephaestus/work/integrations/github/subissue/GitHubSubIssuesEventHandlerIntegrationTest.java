@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
@@ -114,7 +115,6 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository = repositoryRepository.save(testRepository);
 
@@ -135,7 +135,7 @@ class GitHubSubIssuesEventHandlerIntegrationTest extends BaseIntegrationTest {
         issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         issue.setNumber(number);
         issue.setTitle(title);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setRepository(testRepository);
         issue.setCreatedAt(Instant.now());
         issue.setUpdatedAt(Instant.now());

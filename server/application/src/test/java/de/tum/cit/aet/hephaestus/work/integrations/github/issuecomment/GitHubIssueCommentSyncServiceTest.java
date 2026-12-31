@@ -193,7 +193,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void shouldStoreTheConversationPrefixBeforeReportingARefusedInstallation(boolean pull) {
-            Issue issue = pull ? new PullRequest() : new Issue();
+            GitHubWork issue = pull ? new PullRequest() : new Issue();
             issue.setId(500L);
             issue.setNumber(NUMBER);
             issue.setRepository(createRepository());

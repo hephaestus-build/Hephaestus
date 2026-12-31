@@ -5,9 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.Map;
-import org.jspecify.annotations.Nullable;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PullRequestReviewRequestsTest extends BaseUnitTest {
@@ -19,13 +17,10 @@ class PullRequestReviewRequestsTest extends BaseUnitTest {
     @Test
     void shouldTreatListsReceivedWithinOneMicrosecondAsReceivedAtTheSameInstant() {
         PullRequest pr = pullRequest();
-        pr.replaceRequestedReviewers(
-                reviewers(user(1L), RequestedReviewer.ReviewState.APPROVED),
-                Instant.parse("2026-01-31T18:05:00.000001900Z"));
+        pr.replaceRequestedReviewers(Set.of(user(1L)), Instant.parse("2026-01-31T18:05:00.000001900Z"));
 
-        boolean changed = pr.replaceRequestedReviewers(
-                reviewers(user(2L), RequestedReviewer.ReviewState.UNREVIEWED),
-                Instant.parse("2026-01-31T18:05:00.000001100Z"));
+        boolean changed =
+                pr.replaceRequestedReviewers(Set.of(user(2L)), Instant.parse("2026-01-31T18:05:00.000001100Z"));
 
         assertThat(changed).isTrue();
         assertThat(pr.getReviewersObservedAt()).isEqualTo(Instant.parse("2026-01-31T18:05:00.000001Z"));
@@ -41,12 +36,5 @@ class PullRequestReviewRequestsTest extends BaseUnitTest {
         User user = new User();
         user.setId(id);
         return user;
-    }
-
-    private static Map<User, RequestedReviewer.@Nullable ReviewState> reviewers(
-            User user, RequestedReviewer.@Nullable ReviewState state) {
-        Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
-        reviewers.put(user, state);
-        return reviewers;
     }
 }

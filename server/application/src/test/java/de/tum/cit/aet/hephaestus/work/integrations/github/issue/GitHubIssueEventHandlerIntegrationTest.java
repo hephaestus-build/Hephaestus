@@ -183,7 +183,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(issue.getBody()).isEqualTo(FIXTURE_ISSUE_BODY);
 
                 // State fields
-                assertThat(issue.getState()).isEqualTo(Issue.State.OPEN);
+                assertThat(issue.getState()).isEqualTo(GitHubWork.State.OPEN);
                 assertThat(issue.isLocked()).isFalse();
                 assertThat(issue.getClosedAt()).isNull();
 
@@ -360,7 +360,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
                     .orElse(null);
             assertNotNull(issue);
-            assertThat(issue.getState()).isEqualTo(Issue.State.CLOSED);
+            assertThat(issue.getState()).isEqualTo(GitHubWork.State.CLOSED);
 
             // Verify Closed event was published
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, testRepository.getId()))
@@ -378,12 +378,11 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             parent.setNativeId(3_578_400_000L);
             parent.setNumber(19);
             parent.setTitle("Epic");
-            parent.setState(Issue.State.OPEN);
+            parent.setState(GitHubWork.State.OPEN);
             parent.setRepository(testRepository);
             parent.setProviderId(child.getProviderId());
             parent.setSubIssuesTotal(3);
             parent.setSubIssuesCompleted(2);
-            parent.setSubIssuesPercentCompleted(66);
             parent = issueRepository.save(parent);
             child.setParentIssue(parent);
             issueRepository.save(child);
@@ -392,8 +391,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue afterClose = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterClose.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterClose.getSubIssuesCompleted()).isNull();
-            assertThat(afterClose.getSubIssuesPercentCompleted()).isNull();
-            var closedChildren = issueRepository.countChildrenByParentIssueId(parent.getId(), Issue.State.CLOSED);
+            var closedChildren = issueRepository.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED);
             assertThat(closedChildren.getTotal()).isEqualTo(1);
             assertThat(closedChildren.getCompleted()).isEqualTo(1);
 
@@ -401,7 +399,8 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue afterReopen = issueRepository.findById(parent.getId()).orElseThrow();
             assertThat(afterReopen.getSubIssuesTotal()).isEqualTo(3);
             assertThat(afterReopen.getSubIssuesCompleted()).isNull();
-            var reopenedChildren = issueRepository.countChildrenByParentIssueId(parent.getId(), Issue.State.CLOSED);
+            var reopenedChildren =
+                    issueRepository.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED);
             assertThat(reopenedChildren.getTotal()).isEqualTo(1);
             assertThat(reopenedChildren.getCompleted()).isZero();
         }
@@ -420,7 +419,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(testRepository.getId(), 20)
                     .orElse(null);
             assertNotNull(issue);
-            assertThat(issue.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(issue.getState()).isEqualTo(GitHubWork.State.OPEN);
         }
 
         @Test
@@ -430,7 +429,7 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             issueToDelete.setNativeId(ISSUE_23_ID);
             issueToDelete.setNumber(23);
             issueToDelete.setTitle("Issue to delete");
-            issueToDelete.setState(Issue.State.OPEN);
+            issueToDelete.setState(GitHubWork.State.OPEN);
             issueToDelete.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/23");
             issueToDelete.setRepository(testRepository);
             issueToDelete.setProviderId(Objects.requireNonNull(gitProvider.getId()));
@@ -858,7 +857,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(repo);

@@ -104,7 +104,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -599,14 +598,14 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldRefreshTheCountsWhenASyncReadBegunAfterTheLastWriteCarriesTheSameVersion() {
+        void shouldTakeASyncReadBegunAfterTheLastWriteThatCarriesTheSameVersion() {
             processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getTitle()).isEqualTo("Renamed");
         }
 
         @Test
@@ -618,15 +617,15 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, finer), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Renamed", "open", 3, finer), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getTitle()).isEqualTo("Renamed");
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneUpdated.class, testRepository.getId()))
                     .hasSize(1);
         }
 
         @Test
-        void shouldRecordTheRealIdFromARefusedWebhookSoThatItsDeleteFindsTheMilestone() {
+        void shouldRecordTheIdOfGitHubFromARefusedWebhookAndDeleteTheMilestoneByItsNumber() {
             GitHubMilestoneDTO synced = new GitHubMilestoneDTO(
                     null,
                     9,
@@ -641,17 +640,18 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     LATER,
                     null);
             processor.process(synced, testRepository, null, createContext());
-            assertThat(stored().getNativeId()).isNegative();
+            assertThat(stored().getNativeId()).isNull();
 
             processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
-            processor.delete(MILESTONE_ID, webhook());
+            assertThat(stored().getNativeId()).isEqualTo(MILESTONE_ID);
+            processor.delete(testRepository.getId(), 9, webhook());
 
             assertThat(milestoneRepository.findByNumberAndRepositoryId(9, testRepository.getId()))
                     .isEmpty();
         }
 
         @Test
-        void shouldRefreshTheCountsOfAMilestoneThatAnIssueWebhookInsertedWhenASyncReadsTheSameVersion() {
+        void shouldTakeASyncReadOfTheSameVersionForAMilestoneThatAnIssueWebhookInserted() {
             milestoneRepository.insertIfAbsent(
                     MILESTONE_ID,
                     providerId(),
@@ -661,8 +661,6 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "OPEN",
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/9",
                     null,
-                    0,
-                    1,
                     testRepository.getId(),
                     EARLIER,
                     LATER,
@@ -670,20 +668,20 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             ProcessingContext readAfterTheWrite =
                     createContext().withObservedAt(Instant.now().plusSeconds(1));
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readAfterTheWrite);
+            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readAfterTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(3);
+            assertThat(stored().getTitle()).isEqualTo("Renamed");
         }
 
         @Test
-        void shouldKeepTheStoredCountsWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
+        void shouldKeepTheStoredMilestoneWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
             ProcessingContext readBeforeTheWrite =
                     createContext().withObservedAt(Instant.now().minusSeconds(60));
             processor.process(snapshot("Release", "open", 1, LATER), testRepository, null, webhook());
 
-            processor.process(snapshot("Release", "open", 3, LATER), testRepository, null, readBeforeTheWrite);
+            processor.process(snapshot("Renamed", "open", 3, LATER), testRepository, null, readBeforeTheWrite);
 
-            assertThat(stored().getClosedIssuesCount()).isEqualTo(1);
+            assertThat(stored().getTitle()).isEqualTo("Release");
         }
     }
 
@@ -708,7 +706,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isPresent();
 
-            processor.delete(milestoneId, createContext());
+            processor.delete(testRepository.getId(), 3, createContext());
 
             assertThat(milestoneRepository.findByNativeIdAndProviderId(milestoneId, providerId()))
                     .isEmpty();
@@ -728,21 +726,11 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleDeletionOfNonExistentMilestone() {
-            Long nonExistentId = 999999999L;
-            assertThat(milestoneRepository.findByNativeIdAndProviderId(nonExistentId, providerId()))
+            assertThat(milestoneRepository.findByNumberAndRepositoryId(999, testRepository.getId()))
                     .isEmpty();
 
-            assertThatCode(() -> processor.delete(nonExistentId, createContext()))
+            assertThatCode(() -> processor.delete(testRepository.getId(), 999, createContext()))
                     .doesNotThrowAnyException();
-
-            // No event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))
-                    .isEmpty();
-        }
-
-        @Test
-        void shouldHandleNullMilestoneId() {
-            assertThatCode(() -> processor.delete(null, createContext())).doesNotThrowAnyException();
 
             // No event published
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))

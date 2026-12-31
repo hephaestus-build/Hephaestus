@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
@@ -544,7 +545,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setNumber(number);
         pull.setTitle("Work");
         pull.setHtmlUrl("https://example.com/repo/pull/" + number);
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setHeadRefName("topic");
         pull.setBaseRefName("main");
         pull.setHeadRefOid("a".repeat(40));
@@ -565,7 +566,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         issue.setNativeId(base);
         issue.setNumber(NUMBER);
         issue.setTitle("Work");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setCreatedAt(AT.toInstant());
         issue.setUpdatedAt(AT.toInstant());
         issue.setHtmlUrl("https://example.com/repo/issues/42");

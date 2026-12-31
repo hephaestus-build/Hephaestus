@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
@@ -122,7 +123,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -534,7 +534,7 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setNativeId(12345L);
             issue.setNumber(1);
             issue.setTitle("Test Issue");
-            issue.setState(Issue.State.OPEN);
+            issue.setState(GitHubWork.State.OPEN);
             issue.setRepository(testRepository);
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());

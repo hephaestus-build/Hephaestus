@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
@@ -103,7 +104,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         parent.setNumber(19);
         parent.setRepository(repository);
         parent.setTitle("Parent");
-        parent.setState(Issue.State.OPEN);
+        parent.setState(GitHubWork.State.OPEN);
         child = new Issue();
         child.setId(CHILD_ROW_ID);
         child.setNativeId(CHILD_GITHUB_ID.longValue());

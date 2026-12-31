@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHSubIssuesSummary;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.math.BigInteger;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -136,8 +136,8 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 10;
         var repository = repository(github, nativeId + 1, "progress-" + UUID.randomUUID() + "/target");
         var parent = issue(repository, nativeId + 2, 7);
-        var closed = childOf(parent, issue(repository, nativeId + 3, 8), Issue.State.CLOSED);
-        var open = childOf(parent, issue(repository, nativeId + 4, 9), Issue.State.OPEN);
+        var closed = childOf(parent, issue(repository, nativeId + 3, 8), GitHubWork.State.CLOSED);
+        var open = childOf(parent, issue(repository, nativeId + 4, 9), GitHubWork.State.OPEN);
         store(parent, 2, 0);
 
         // The hook of the closed child: the stored summary no longer counts right, so the stored children do.
@@ -157,7 +157,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                         assertThat(update.actedAt()).as("GitHub gives no time").isNull());
 
         // A child hook that arrives after the sync already counted it changes nothing.
-        childOf(parent, open, Issue.State.CLOSED);
+        childOf(parent, open, GitHubWork.State.CLOSED);
         service.invalidateParentCompletionOf(open.getId());
         assertThat(progress(parent)).isEqualTo(new IssueProgress(2L, 2L, "provider"));
     }
@@ -169,7 +169,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 1_000_000_000L + Integer.toUnsignedLong(UUID.randomUUID().hashCode()) * 10;
         var repository = repository(github, nativeId + 1, "progress-" + UUID.randomUUID() + "/target");
         var parent = issue(repository, nativeId + 2, 7);
-        childOf(parent, issue(repository, nativeId + 3, 8), Issue.State.CLOSED);
+        childOf(parent, issue(repository, nativeId + 3, 8), GitHubWork.State.CLOSED);
         var unlinked = issue(repository, nativeId + 4, 9);
         store(parent, 2, 1);
         var child = node(unlinked, repository.getNameWithOwner());
@@ -194,7 +194,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         assertThat(progress(alone)).isEqualTo(new IssueProgress(0L, 0L, "provider"));
     }
 
-    private Issue childOf(Issue parent, Issue child, Issue.State state) {
+    private Issue childOf(Issue parent, Issue child, GitHubWork.State state) {
         child.setParentIssue(parent);
         child.setState(state);
         return issues.saveAndFlush(child);
@@ -223,7 +223,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     private IssueProgress progress(Issue parent) {
         return IssueProgress.of(
                 issues.findById(parent.getId()).orElseThrow(),
-                issues.countChildrenByParentIssueId(parent.getId(), Issue.State.CLOSED));
+                issues.countChildrenByParentIssueId(parent.getId(), GitHubWork.State.CLOSED));
     }
 
     private List<ScmDomainEvent.IssueUpdated> updatesOf(Issue parent) {
@@ -248,7 +248,6 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
         created.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        created.setPushedAt(Instant.now());
         created.setVisibility(Repository.Visibility.PRIVATE);
         return repositories.save(created);
     }
@@ -260,7 +259,7 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setRepository(repository);
         created.setNumber(number);
         created.setTitle("Issue " + number);
-        created.setState(Issue.State.OPEN);
+        created.setState(GitHubWork.State.OPEN);
         return issues.save(created);
     }
 

@@ -7,13 +7,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executors;
@@ -138,7 +138,6 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         result.setNameWithOwner(name);
         result.setHtmlUrl(provider.getServerUrl() + "/" + name);
         result.setVisibility(Repository.Visibility.PUBLIC);
-        result.setPushedAt(Instant.parse("2026-10-01T00:00:00Z"));
         return repositories.saveAndFlush(result);
     }
 
@@ -149,7 +148,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         result.setNumber(number);
         result.setRepository(owner);
         result.setTitle("Check event fixture");
-        result.setState(PullRequest.State.OPEN);
+        result.setState(GitHubWork.State.OPEN);
         result.setHeadRefOid(head);
         result.observeHeadChecks(head, CheckState.SUCCESS, true);
         return pullRequests.saveAndFlush(result);

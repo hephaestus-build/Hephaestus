@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.dto.GitHubCheckSuiteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.dto.GitHubStatusEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.CheckState;
@@ -128,7 +129,6 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
         repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         repository = repositoryRepository.save(repository);
@@ -276,7 +276,6 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         sameName.setDefaultBranch("main");
         sameName.setCreatedAt(Instant.now());
         sameName.setUpdatedAt(Instant.now());
-        sameName.setPushedAt(Instant.now());
         sameName.setProviderId(Objects.requireNonNull(enterprise.getId()));
         repositoryRepository.save(sameName);
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
@@ -328,7 +327,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         pr.setNativeId(2_871_001_000L + number);
         pr.setNumber(number);
         pr.setTitle("PR #" + number);
-        pr.setState(PullRequest.State.OPEN);
+        pr.setState(GitHubWork.State.OPEN);
         pr.setRepository(repository);
         pr.setHeadRefOid(headSha);
         pr.setCreatedAt(Instant.now());

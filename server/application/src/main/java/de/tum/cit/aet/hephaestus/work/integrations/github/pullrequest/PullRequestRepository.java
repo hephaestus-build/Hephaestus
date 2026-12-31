@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem;
 import jakarta.persistence.LockModeType;
@@ -377,10 +378,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("mergedById") @Nullable Long mergedById,
             @Param("mergeCommitSha") @Nullable String mergeCommitSha);
 
-    /** The pull or merge requests of one repository. Counterpart to {@link IssueRepository#findStoredIssues}. */
+    /** The pull requests of one repository. Counterpart to {@link IssueRepository#findStoredIssues}. */
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(
-            i.number, i.nativeId, i.deletedAt)
+        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(i.number, i.deletedAt)
         FROM PullRequest i WHERE i.repository.id = :repositoryId
         """)
     List<StoredItem> findStoredPullRequests(@Param("repositoryId") long repositoryId);
@@ -402,17 +402,24 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("numbers") Collection<Integer> numbers,
             @Param("deletedAt") Instant deletedAt);
 
-    /** Counterpart to {@link IssueRepository#showIssues} for pull requests and merge requests. */
+    /** As {@link IssueRepository#showIssues}, for pull requests. */
     @WorkspaceAgnostic("The deletion sweep shows the shared mirror rows of one repository again")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
     @Query(
-            "UPDATE PullRequest i SET i.deletedAt = NULL WHERE i.repository.id = :repositoryId AND i.providerId = :providerId AND i.nativeId IN :nativeIds AND i.deletedAt < :before")
+            "UPDATE PullRequest i SET i.deletedAt = NULL WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.deletedAt < :before")
     int showPullRequests(
             @Param("repositoryId") Long repositoryId,
-            @Param("providerId") Long providerId,
-            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("numbers") Collection<Integer> numbers,
             @Param("before") Instant before);
+
+    /**
+     * The issues that GitHub says the pull request closes, with their labels, in number order. Only issues of the pull
+     * request's own repository count: a review names a candidate by its bare number.
+     */
+    @Query(
+            "SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id AND i.repository = p.repository ORDER BY i.number")
+    List<Issue> findClosingIssuesById(@Param("id") Long id);
 
     /** As {@link IssueRepository#findDiscussionTarget}, for a pull request. */
     @Query("""

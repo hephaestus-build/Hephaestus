@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -58,6 +59,9 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     private CommitRepository commitRepository;
 
     @Mock
+    private PullRequestRepository pullRequests;
+
+    @Mock
     private CommitContributorRepository contributorRepository;
 
     @Mock
@@ -81,6 +85,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     void setUp() {
         service = new CommitMetadataEnrichmentService(
                 commitRepository,
+                pullRequests,
                 contributorRepository,
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
@@ -334,7 +339,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure, times(field.equals("committer") ? 0 : 1)).erasedAddress(1L, "committer@example.com");
             verify(contributorRepository, times(field.equals("committer") ? 0 : 1))
                     .upsertContributorByNativeUserId(71L, null, "COMMITTER", "Committer", "committer@example.com", 0);
-            verify(commitRepository).linkCommitToPullRequests(71L, 1L, List.of(7));
+            verify(pullRequests).linkCommit(71L, 1L, List.of(7));
             verify(commitRepository).recordMetadataState(1L, List.of(sha), expected);
             verifyTextWrites(71L, field.equals("authors") || field.equals("committer") ? 0 : 1, HEADLINE, null);
         }
@@ -663,7 +668,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
             verifyTextWrites(commitId, 0, HEADLINE, null);
-            verify(commitRepository).linkCommitToPullRequests(commitId, 1L, List.of(7));
+            verify(pullRequests).linkCommit(commitId, 1L, List.of(7));
         }
 
         /** A commit whose live first author page has more authors to come, with text that names a later co-author. */

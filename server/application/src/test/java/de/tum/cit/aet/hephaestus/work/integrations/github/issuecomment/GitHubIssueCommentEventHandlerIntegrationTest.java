@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
@@ -130,7 +131,6 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -151,7 +151,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         testIssue.setNativeId(issueId);
         testIssue.setNumber(number);
         testIssue.setTitle("Test Issue");
-        testIssue.setState(Issue.State.OPEN);
+        testIssue.setState(GitHubWork.State.OPEN);
         testIssue.setRepository(testRepository);
         testIssue.setCreatedAt(Instant.now());
         testIssue.setUpdatedAt(Instant.now());
@@ -254,11 +254,17 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         // Load deleted event
         GitHubIssueCommentEventDTO deleteEvent = loadPayload("issue_comment.deleted");
 
+        var author = ScmReviewFixtures.author(context, gitProvider);
+        testIssue.setAuthor(author);
         var shared = ScmReviewFixtures.deliveredToBoth(
                 context,
                 workspaceId,
-                testIssue,
-                gitProvider,
+                new ScmReviewFixtures.Work(
+                        testIssue.getId(),
+                        testIssue.getRepository().getId(),
+                        author,
+                        testIssue.getTitle(),
+                        testIssue.getBody()),
                 Objects.requireNonNull(deleteEvent.comment().nodeId()));
         handleIn(workspaceId, handler, deleteEvent);
         shared.assertSeen("GONE");
@@ -364,7 +370,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         pull.setNativeId(2956850041L);
         pull.setNumber(number);
         pull.setTitle("Test pull request");
-        pull.setState(Issue.State.OPEN);
+        pull.setState(GitHubWork.State.OPEN);
         pull.setRepository(testRepository);
         pull.setCreatedAt(Instant.now());
         pull.setUpdatedAt(Instant.now());

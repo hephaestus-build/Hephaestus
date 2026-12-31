@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -147,6 +148,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private CommitMetadataEnrichmentService service(ErasedCommitActors erasedActors) {
         return new CommitMetadataEnrichmentService(
                 commits,
+                context.getBean(PullRequestRepository.class),
                 context.getBean(CommitContributorRepository.class),
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),

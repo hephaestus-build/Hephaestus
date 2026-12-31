@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusCheckRollup;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatusState;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
@@ -206,7 +207,6 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
         repository = repositories.save(repository);
 
@@ -986,7 +986,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         issue.setNativeId(9_100L + number);
         issue.setNumber(number);
         issue.setTitle("Issue #" + number);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         issue.setRepository(repository);
         issue.setProviderId(Objects.requireNonNull(repository.getProviderId()));
         issues.save(issue);

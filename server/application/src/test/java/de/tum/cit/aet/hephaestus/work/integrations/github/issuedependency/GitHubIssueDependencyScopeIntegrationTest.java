@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
@@ -385,7 +386,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Stored dependency issue");
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitHubWork.State.OPEN);
         assertThat(issue.getId()).isNull();
         var stored = issues.saveAndFlush(issue);
         assertThat(stored.getId()).isPositive().isNotEqualTo(providerNativeId);

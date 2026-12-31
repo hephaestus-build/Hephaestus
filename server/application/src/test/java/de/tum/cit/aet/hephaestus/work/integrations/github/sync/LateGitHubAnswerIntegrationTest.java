@@ -650,7 +650,6 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         stored.setVisibility(Repository.Visibility.PRIVATE);
         stored.setCreatedAt(Instant.now());
         stored.setUpdatedAt(Instant.now());
-        stored.setPushedAt(Instant.now());
         return repositories.saveAndFlush(stored);
     }
 

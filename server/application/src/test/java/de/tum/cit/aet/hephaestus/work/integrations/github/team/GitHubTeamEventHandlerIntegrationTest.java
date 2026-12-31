@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
@@ -172,7 +172,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(testOrganization);
         repositoryRepository.save(repo);
 
@@ -409,7 +408,7 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         asking.setNumber(990);
         asking.setTitle("Asks the team");
-        asking.setState(Issue.State.OPEN);
+        asking.setState(GitHubWork.State.OPEN);
         asking.setHtmlUrl("https://github.com/HephaestusTest/TestRepository/pull/990");
         asking.setRepository(repositoryRepository
                 .findByNameWithOwner("HephaestusTest/TestRepository")
