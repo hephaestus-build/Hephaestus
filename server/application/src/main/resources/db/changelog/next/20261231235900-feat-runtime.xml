@@ -7,9 +7,6 @@ SET LOCAL row_security = off;
 DO $$
 DECLARE
     blocked text;
-    written bigint;
-    changed bigint;
-    unchanged bigint;
 BEGIN
     WITH gone_review AS (
         SELECT id FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file')
@@ -45,19 +42,9 @@ BEGIN
     IF blocked IS NOT NULL THEN
         RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). It deleted nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
     END IF;
-
-    SELECT count(*) FILTER (WHERE p.catalog_slug IS NULL),
-           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS DISTINCT FROM v.definition),
-           count(*) FILTER (WHERE p.catalog_slug IS NOT NULL AND p.catalog_base -> 'definition' IS NOT DISTINCT FROM v.definition)
-      INTO written, changed, unchanged
-    FROM public.practice p LEFT JOIN public.practice_version v ON v.id = p.current_version_id
-    WHERE p.kind IN ('scm.repository', 'scm.file');
-    IF written + changed + unchanged > 0 THEN
-        RAISE WARNING 'The upgrade deletes the practices that review only repositories or files: %. Written by an admin: %. From the catalog and changed later: %. From the catalog and unchanged: %.',
-            written + changed + unchanged, written, changed, unchanged;
-    END IF;
 END $$;
 ]]></sql>
+        <customChange class="de.tum.cit.aet.hephaestus.platform.persistence.RepositoryPracticeRemovalCounts"/>
         <rollback>SELECT 1;</rollback>
     </changeSet>
     <changeSet id="1798604671463-1" author="hephaestus">
