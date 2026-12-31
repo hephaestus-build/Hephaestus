@@ -96,10 +96,6 @@ public class FeedbackCopyRepository {
         return copy;
     }
 
-    public void flush() {
-        rows.flush();
-    }
-
     private List<FeedbackCopy> withReceipts(long workspaceId, List<FeedbackCopy> copies, boolean lock) {
         UUID[] ids = copies.stream()
                 .filter(c -> c.getKind() != FeedbackCopyKind.CHAT_TURN)

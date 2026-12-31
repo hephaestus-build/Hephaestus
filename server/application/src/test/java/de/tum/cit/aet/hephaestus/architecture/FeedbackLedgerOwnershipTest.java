@@ -10,7 +10,6 @@ import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackLedgerRecorder;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
@@ -30,26 +29,13 @@ class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldLetOnlyTheLedgerRecorderWriteProvenance() {
-        noClasses()
-                .that()
-                .doNotBelongToAnyOf(FeedbackLedgerRecorder.class)
-                .should()
-                .accessTargetWhere(callsOrReferences(Feedback.class, "setProvenance"))
-                .orShould()
-                .accessTargetWhere(callsOrReferences(FeedbackCopy.class, "setProvenance"))
-                .because("a provenance record is the signature that the ledger recorder makes over the prepared words")
-                .check(classesWithTests);
-    }
-
-    @Test
     void shouldSetNoProvenanceThroughTheBuilders() {
         noClasses()
                 .should()
                 .accessTargetWhere(callsOrReferences(Feedback.FeedbackBuilder.class, "provenance"))
                 .orShould()
                 .accessTargetWhere(callsOrReferences(FeedbackCopy.FeedbackCopyBuilder.class, "provenance"))
-                .because("a builder that sets provenance would bypass the signature that the ledger recorder makes")
+                .because("a provenance record is the signature that an earlier release made over the prepared words")
                 .check(classesWithTests);
     }
 
@@ -66,7 +52,7 @@ class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
                                 !constructor.getRawParameterTypes().isEmpty()))
                 .should()
                 .bePrivate()
-                .because("a constructor outside the entity would take a provenance past the ledger recorder")
+                .because("a constructor outside the entity would take a provenance that nobody signed")
                 .check(classes);
     }
 

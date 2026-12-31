@@ -137,18 +137,17 @@ class FeedbackOutcomesTest {
 
     @Test
     void shouldLogSettledFeedbackOnceWithItsDestinationAndReason() {
+        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
         var withheld = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
                 .reviewId(UUID.randomUUID())
                 .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.VOLUME_CAPPED)
+                .state(FeedbackState.READY)
                 .build();
 
         try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-            outcomes.created(withheld);
-            outcomes.created(row(FeedbackState.READY, null));
+            outcomes.update(withheld, FeedbackState.WITHHELD, FeedbackStopReason.VOLUME_CAPPED, null);
 
             assertThat(logs.events("feedback.copy.settled")).singleElement().satisfies(fields -> {
                 assertThat(fields).containsEntry("feedback.id", withheld.getId().toString());
@@ -170,17 +169,10 @@ class FeedbackOutcomesTest {
                 FeedbackStopReason.REACTED_DISAGREE,
                 FeedbackStopReason.REACTED_NOT_APPLICABLE,
                 FeedbackStopReason.COMPOSER_WITHHELD);
+        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
         try (var logs = new LogCapture(FeedbackOutcomes.class)) {
-            for (var reason : reasons) {
-                outcomes.created(Feedback.builder()
-                        .id(UUID.randomUUID())
-                        .workspaceId(1)
-                        .reviewId(UUID.randomUUID())
-                        .destination(FeedbackDestination.ON_WORK)
-                        .state(FeedbackState.WITHHELD)
-                        .stopReason(reason)
-                        .build());
-            }
+            for (var reason : reasons)
+                outcomes.update(row(FeedbackState.READY, null), FeedbackState.WITHHELD, reason, null);
             assertThat(logs.events("feedback.copy.settled"))
                     .hasSize(3)
                     .allSatisfy(fields -> assertThat(fields).containsEntry("feedback.reason", "not_sent_again"));
@@ -189,31 +181,6 @@ class FeedbackOutcomesTest {
         assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED).counters())
                 .extracting(counter -> counter.getId().getTag("reason"))
                 .doesNotContain("reacted_disagree", "reacted_not_applicable", "composer_withheld");
-    }
-
-    @Test
-    void shouldCountFeedbackThatIsWithheldWhenItIsCreatedWithItsReason() {
-        var withheld = Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(1)
-                .reviewId(UUID.randomUUID())
-                .destination(FeedbackDestination.CONVERSATION)
-                .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.VOLUME_CAPPED)
-                .build();
-
-        outcomes.created(withheld);
-        outcomes.created(row(FeedbackState.READY, null));
-
-        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
-                        .tags("destination", "conversation", "state", "withheld", "reason", "volume_capped")
-                        .counter()
-                        .count())
-                .isEqualTo(1);
-        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED).counters().stream()
-                        .mapToDouble(counter -> counter.count())
-                        .sum())
-                .isEqualTo(1);
     }
 
     /** A failed text for one person says that there was something private to say, so only a number remains of it. */

@@ -60,12 +60,10 @@ public class FeedbackCopy {
     private @Nullable String body;
 
     /**
-     * The signed provenance record of a note's own {@link #body}, made when the feedback was prepared. A summary posts
-     * its feedback's body, so it carries {@link Feedback#getProvenance()} instead. Only {@link FeedbackLedgerRecorder}
-     * sets it, as for {@link Feedback#getProvenance()}.
+     * The signed provenance record of a note's own {@link #body}, that an earlier release made when it prepared
+     * the feedback. A summary posts its feedback's body, so it carries {@link Feedback#getProvenance()} instead.
      */
     @Column(name = "provenance", nullable = true, columnDefinition = "TEXT")
-    @Setter(AccessLevel.PACKAGE)
     private @Nullable String provenance;
 
     @Column(name = "path", nullable = true, columnDefinition = "TEXT")

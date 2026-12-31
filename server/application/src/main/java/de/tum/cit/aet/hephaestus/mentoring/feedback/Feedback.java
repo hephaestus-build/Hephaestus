@@ -104,12 +104,10 @@ public class Feedback {
     private @Nullable String body;
 
     /**
-     * The signed provenance record of {@link #body}, a compact JWS made when the feedback was prepared. Only
-     * {@link FeedbackLedgerRecorder} sets it. {@code FeedbackLedgerOwnershipTest} refuses a call to the setter or to the
-     * builder's {@code provenance} method from any other class.
+     * The signed provenance record of {@link #body}, a compact JWS that an earlier release made when it prepared the
+     * feedback. {@code FeedbackLedgerOwnershipTest} refuses a call to the builder's {@code provenance} method.
      */
     @Column(name = "provenance", nullable = true, columnDefinition = "TEXT")
-    @Setter(AccessLevel.PACKAGE)
     private @Nullable String provenance;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -128,12 +126,10 @@ public class Feedback {
 
     /**
      * Whether {@link FeedbackCopiedIdentity} names every person whose words this feedback's composition read. When not,
-     * the people whom it names are everyone whose words the piece may hold. Only {@link FeedbackCopiedIdentities} sets
-     * it.
+     * the people whom it names are everyone whose words the piece may hold. An earlier release set it.
      */
     @ColumnDefault("false")
     @Column(name = "copied_identities_recorded", nullable = false)
-    @Setter(AccessLevel.PACKAGE)
     private boolean copiedIdentitiesRecorded;
 
     @Column(name = "replaces_id", nullable = true, columnDefinition = "UUID")

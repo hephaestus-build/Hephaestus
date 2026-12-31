@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -51,24 +50,52 @@ public final class EarlierFeedback {
 
     public static void write(ApplicationContext context, long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         var rows = context.getBean(FeedbackRepository.class);
-        var ledger = context.getBean(FeedbackLedgerRecorder.class);
         new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(_ -> {
             var reviews = context.getBean(ReviewRepository.class);
             var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-            var origin = ledger.origin(workspaceId, review.getItemId(), drafts);
-            var copied = ledger.copiedPeople(drafts);
+            // A practice page has no item.
+            var origin = drafts.stream().allMatch(draft -> draft.destination() == FeedbackDestination.PRACTICE_PAGE)
+                    ? null
+                    : context.getBean(ItemOrigins.class).origin(workspaceId, review.getItemId());
             var at = context.getBean(Clock.class).instant().truncatedTo(ChronoUnit.MICROS);
-            for (int i = 0; i < drafts.size(); i++) {
-                var draft = drafts.get(i);
+            for (var draft : drafts) {
                 if (rows.findByIdAndWorkspaceId(draft.id(), workspaceId).isPresent()) continue;
                 recordComposition(reviews, review, draft);
                 var row = row(draft, origin, at);
-                ledger.record(row, sources(draft), copies(draft, at), draft.model(), copied.get(i), at);
+                store(context, row, sources(draft), copies(draft, at));
                 var sealedAt = review.getSealedAt();
                 decide(context, row, (sealedAt != null && sealedAt.isBefore(at) ? sealedAt : at).plus(FIRST_WRITE));
             }
-            ledger.recordForReview(workspaceId, reviewId, drafts);
+            recordForReview(context, workspaceId, reviewId, drafts);
         });
+    }
+
+    /** Stores the rows of one feedback. Its copy record is not complete and names nobody. */
+    static void store(ApplicationContext context, Feedback row, List<TextSource> sources, List<FeedbackCopy> planned) {
+        context.getBean(FeedbackRepository.class).saveAndFlush(row);
+        context.getBean(FeedbackBasisRepository.class).saveAllAndFlush(sources);
+        context.getBean(FeedbackCopyRepository.class).saveAll(planned);
+    }
+
+    /** What the review keeps about each audience. Withheld feedback on the work counts only for its person. */
+    private static void recordForReview(
+            ApplicationContext context, long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        var rows = context.getBean(FeedbackRepository.class);
+        var records = context.getBean(ReviewFeedbackRepository.class);
+        String said = ReviewFeedbackState.FEEDBACK.name();
+        drafts.stream()
+                .filter(draft -> draft.destination() != FeedbackDestination.ON_WORK)
+                .map(FeedbackDraft::developerId)
+                .distinct()
+                .sorted()
+                .forEach(person -> records.write(
+                        workspaceId, reviewId, ReviewFeedbackAudience.PERSON.name(), person, said, null, true));
+        if (drafts.stream()
+                .filter(draft -> draft.destination() == FeedbackDestination.ON_WORK)
+                .anyMatch(draft -> rows.findByIdAndWorkspaceId(draft.id(), workspaceId)
+                        .filter(row -> row.getState() != FeedbackState.WITHHELD)
+                        .isPresent()))
+            records.write(workspaceId, reviewId, ReviewFeedbackAudience.WORK.name(), null, said, null, true);
     }
 
     private static void recordComposition(ReviewRepository reviews, Review review, FeedbackDraft draft) {

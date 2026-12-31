@@ -39,7 +39,7 @@ It must also hold for an operator who uses a hosted model API, which offers no c
    - The newest key signs. Every key stays to verify, for the life of the instance.
    - `/.well-known/hephaestus-provenance-keys.json` publishes the public keys without sign-in.
    - The re-seal pass of the system key covers the table (`SystemSecretOwner`).
-3. **When it signs.** Text is signed when Hephaestus stores it in its final form: feedback when it is prepared (`FeedbackLedgerRecorder`), and a text that a session writes for the work when the session proposes it (`WorkDoor`).
+3. **When it signs.** Text is signed when Hephaestus stores it in its final form: a text that a session writes for the work when the session proposes it (`WorkDoor`). Feedback of an earlier release keeps the record that it got when it was prepared.
    The record is stored on the row that holds the text, so tenancy, retention and erasure follow that row.
    For a text of a session that row is the action in the outbox, so a retry sends the same record.
    A session cannot supply a record: the server signs, and no action has an input for one.

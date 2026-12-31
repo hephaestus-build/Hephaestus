@@ -89,7 +89,6 @@ reviews.review.DeliveryTarget	Mentoring
 reviews.review.FeedbackReviews	Mentoring
 reviews.review.FeedbackReviewsService	Mentoring
 reviews.review.ReviewCommandListener	Mentoring
-reviews.review.ReviewCopies	Mentoring
 reviews.review.ReviewFeedbackTabCount	Mentoring
 reviews.review.model.ReviewCommand	Mentoring
 reviews.spi.ConversationFeedbackErasure	Mentoring

@@ -56,17 +56,14 @@ public class ReviewItemCustody {
                 custodies(member.getWorkspaceId(), List.of(member)).get(id(member)));
     }
 
-    /** {@link #custodiesOf} of the members. */
+    /** The stored custody of each member that has one, with its copied identities. */
     public Map<ReviewItem.Id, HistoryCustody> custodies(long workspaceId, Collection<ReviewItem> members) {
         return custodiesOf(
                 workspaceId, members.stream().map(ReviewItemCustody::id).toList());
     }
 
-    /**
-     * The stored custody of each member that has one, with its copied identities. One statement reads both, so an
-     * erasure that runs at the same time is seen whole or not at all.
-     */
-    public Map<ReviewItem.Id, HistoryCustody> custodiesOf(long workspaceId, Collection<ReviewItem.Id> members) {
+    /** One statement reads the custody and the identities, so an erasure at the same time is seen whole or not at all. */
+    private Map<ReviewItem.Id, HistoryCustody> custodiesOf(long workspaceId, Collection<ReviewItem.Id> members) {
         if (members.isEmpty()) return Map.of();
         var keys = members.stream()
                 .map(member -> Map.of(

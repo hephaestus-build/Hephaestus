@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackBasisRead;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackHistoryQueryService;
-import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackLedgerRecorder;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackListReadQuery;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackPublicHistory;
@@ -32,7 +31,6 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackGate.class,
             FeedbackHistoryQueryService.class,
             PracticePageFeedbackBasis.class,
-            FeedbackLedgerRecorder.class,
             FeedbackDeliveryPolicy.class,
             FeedbackMarkListener.class,
             FeedbackPublicHistory.class);

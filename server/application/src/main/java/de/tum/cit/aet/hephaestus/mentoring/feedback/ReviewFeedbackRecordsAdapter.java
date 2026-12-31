@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
-import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentoring.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Entry;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans;
@@ -53,31 +52,6 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     private final ItemPlans plans;
     private final DeclaredActions actions;
     private final ApplicationEventPublisher events;
-
-    /**
-     * The feedback rows of these drafts are stored, each in its own state. The caller holds the review. A person's
-     * withheld feedback counts, because only that person reads this record and the row says why it was withheld.
-     *
-     * @param forTheWork whether feedback on the work was stored that was not withheld at once. A reader of the work
-     *     would learn from a withheld one alone that a practice was not met
-     */
-    public void stored(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts, boolean forTheWork) {
-        // Storing a draft already took the write fence of its person.
-        drafts.stream()
-                .filter(draft -> draft.destination() != FeedbackDestination.ON_WORK)
-                .map(FeedbackDraft::developerId)
-                .distinct()
-                .sorted()
-                .forEach(person -> write(
-                        workspaceId,
-                        reviewId,
-                        ReviewFeedbackAudience.PERSON,
-                        person,
-                        ReviewFeedbackState.FEEDBACK,
-                        null));
-        if (forTheWork)
-            write(workspaceId, reviewId, ReviewFeedbackAudience.WORK, null, ReviewFeedbackState.FEEDBACK, null);
-    }
 
     @Override
     public void stopOpenFeedback(long workspaceId, UUID reviewId) {
@@ -224,8 +198,7 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
     }
 
     /**
-     * Counts feedback that could not be written, once: the same end again changes nothing. The writer that writes while
-     * the review runs stores a failed text as withheld feedback, which is counted there.
+     * Counts feedback that could not be written, once: the same end again changes nothing.
      */
     private void count(
             FeedbackDestination destination,
