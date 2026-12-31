@@ -32,16 +32,10 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
     @Query("""
         SELECT prr FROM PullRequestReview prr LEFT JOIN FETCH prr.author
         WHERE prr.pullRequest.id = :pullRequestId AND prr.state NOT IN :excludedStates
-        ORDER BY CASE WHEN
-            :gitLab = true
-            AND prr.state = de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview$State.APPROVED
-            AND prr.isDismissed = false
-            THEN 0 ELSE 1 END,
-            prr.submittedAt DESC NULLS LAST, prr.id DESC
+        ORDER BY prr.submittedAt DESC NULLS LAST, prr.id DESC
         """)
     List<PullRequestReview> findRecentByPullRequestIdWithAuthor(
             @Param("pullRequestId") Long pullRequestId,
-            @Param("gitLab") boolean gitLab,
             @Param("excludedStates") Collection<PullRequestReview.State> excludedStates,
             Pageable pageable);
 }

@@ -53,9 +53,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubIssueCommentProcessor.class);
 
-    /** The provider's id of the pull request in a review command. Only GitLab reads it, to address its reply. */
-    static final long GITLAB_ONLY = 0;
-
     private final IssueCommentRepository commentRepository;
     private final IssueRepository issueRepository;
     private final PullRequestRepository pullRequestRepository;
@@ -295,7 +292,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             repository.getNativeId(),
                             repository.getNameWithOwner(),
                             issue.getNumber(),
-                            GITLAB_ONLY,
+                            issue.getNativeId(),
                             null,
                             dto.createdAt()));
                 }

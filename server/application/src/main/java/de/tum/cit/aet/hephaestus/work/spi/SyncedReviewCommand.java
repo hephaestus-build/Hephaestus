@@ -19,6 +19,6 @@ public record SyncedReviewCommand(
         long repositoryNativeId,
         @ContentFree String repositoryPath,
         int pullRequestNumber,
-        long pullRequestNativeId,
+        @Nullable Long pullRequestNativeId,
         @ContentFree @Nullable String discussionId,
         @Nullable Instant createdAt) {}

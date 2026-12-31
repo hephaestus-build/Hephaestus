@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.Column;
@@ -15,9 +14,7 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.EnumSet;
 import java.util.Locale;
-import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -80,18 +77,6 @@ public class RepositoryCollaborator {
         MAINTAIN,
         ADMIN,
         UNKNOWN;
-
-        /**
-         * The roles that let a collaborator read a repository's work on {@code provider}. GitLab maps Guest to
-         * {@link #READ}, and a Guest cannot read code or merge requests, so GitLab starts at Reporter ({@link #TRIAGE}).
-         */
-        public static Set<Permission> readingWork(IdentityProviderType provider) {
-            return switch (provider) {
-                case GITHUB -> EnumSet.of(READ, TRIAGE, WRITE, MAINTAIN, ADMIN);
-                case GITLAB -> EnumSet.of(TRIAGE, WRITE, MAINTAIN, ADMIN);
-                default -> EnumSet.noneOf(Permission.class);
-            };
-        }
 
         public static Permission fromGitHubValue(@Nullable String value) {
             if (value == null || value.isBlank()) {

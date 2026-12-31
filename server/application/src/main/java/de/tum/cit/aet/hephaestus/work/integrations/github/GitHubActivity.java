@@ -277,7 +277,7 @@ public class GitHubActivity {
         List<Decision> decisions = new ArrayList<>();
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
             var recent = reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(), false, Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
+                    pull.getId(), Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
             var admitted = admitted(
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
