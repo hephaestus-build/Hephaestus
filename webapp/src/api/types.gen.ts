@@ -719,6 +719,24 @@ export type AuthEventView = {
 };
 
 /**
+ * A collection that an admin can include
+ */
+export type AvailableCollection = {
+	name: string;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+};
+
+/**
+ * The collections that an Outline connection can read and does not include
+ */
+export type AvailableCollections = {
+	collections: Array<AvailableCollection>;
+};
+
+/**
  * A model available for this workspace to bind a Task to
  */
 export type AvailableLlmModel = {
@@ -1141,6 +1159,30 @@ export type CloseResearchDisclosure = {
 	closure: ResearchDisclosureClosure;
 };
 
+/**
+ * What the end of a collection removes and keeps
+ */
+export type CollectionEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
+ * One collection to include
+ */
+export type CollectionToInclude = {
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+};
+
 export type Comparison =
 	| "COMPARABLE"
 	| "FIRST_SCAN"
@@ -1352,6 +1394,53 @@ export type ConnectOutlineRequest = {
  */
 export type ConnectSlackRequest = {
 	kind: "SLACK";
+};
+
+/**
+ * A collection that an Outline connection includes, also one that is paused
+ */
+export type ConnectionCollection = {
+	/**
+	 * What an admin can do with the collection now
+	 */
+	can: Array<OutlineCollectionAction>;
+	/**
+	 * ID of the collection in Hephaestus
+	 */
+	collectionId: string;
+	name: string;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	state: OutlineCollectionReading;
+	/**
+	 * The last time that its documents were read
+	 */
+	updatedAt?: Date;
+	/**
+	 * Send it back to end the collection. It changes when the collection is included again
+	 */
+	version: string;
+};
+
+/**
+ * One collection of an Outline connection, and what its end does
+ */
+export type ConnectionCollectionDetail = {
+	collection: ConnectionCollection;
+	ending: CollectionEnding;
+};
+
+/**
+ * The collections that an Outline connection includes
+ */
+export type ConnectionCollectionList = {
+	collections: Array<ConnectionCollection>;
 };
 
 /**
@@ -4312,6 +4401,38 @@ export type InapplicabilityWarrant = {
 };
 
 /**
+ * The collections to include in what an Outline connection reads
+ */
+export type IncludeCollectionsRequest = {
+	collections: Array<CollectionToInclude>;
+};
+
+/**
+ * One collection of the request, included or refused
+ */
+export type IncludedCollection = {
+	/**
+	 * The included collection; absent if it was refused
+	 */
+	collection?: ConnectionCollection;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+};
+
+/**
+ * What happened to each collection of a request to include some, in the order of the request
+ */
+export type IncludedCollections = {
+	results: Array<IncludedCollection>;
+};
+
+/**
  * The current choice and the selected month's spend on instance model tests and report drafts.
  */
 export type InstallationUsage = {
@@ -5976,106 +6097,9 @@ export type OutlineApiKeyStatus = {
 	name?: string;
 };
 
-/**
- * A mirrored Outline collection with its sync state and live document count
- */
-export type OutlineCollection = {
-	/**
-	 * Outline collection id (UUID; the natural key)
-	 */
-	collectionId: string;
-	/**
-	 * Collection color as configured in Outline
-	 */
-	color: string | null;
-	/**
-	 * When the collection was registered for mirroring
-	 */
-	createdAt: Date;
-	/**
-	 * Collection description as shown in Outline
-	 */
-	description: string | null;
-	/**
-	 * Live (non-tombstoned) mirrored document count
-	 */
-	documentCount: number;
-	/**
-	 * Documents upstream reported for this collection at the last enumeration (coverage denominator)
-	 */
-	documentsUpstream: null | number;
-	/**
-	 * Exports the last pass skipped because the shared budget ran out (0 on a clean pass)
-	 */
-	exportsSkippedForBudget: null | number;
-	/**
-	 * Collection icon as configured in Outline
-	 */
-	icon: string | null;
-	/**
-	 * Internal registry row id
-	 */
-	id: string;
-	/**
-	 * Last sync failure for this collection, cleared on the next clean pass
-	 */
-	lastSyncError: string | null;
-	/**
-	 * When this collection last completed a full reconcile pass, if any
-	 */
-	lastSyncedAt: Date | null;
-	reference: ProviderReference;
-	/**
-	 * Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)
-	 */
-	state: OutlineCollectionMirrorState;
-	/**
-	 * Whether a clean full pass has completed since registration or the last resume
-	 */
-	syncStatus: OutlineCollectionSyncStatus;
-	/**
-	 * Outline url id (the short slug in collection URLs)
-	 */
-	urlId: string | null;
-};
+export type OutlineCollectionAction = "pause" | "resume" | "end";
 
-/**
- * An Outline collection the API key can see, offered in the add-collection picker
- */
-export type OutlineCollectionCandidate = {
-	/**
-	 * Whether this collection is already registered for mirroring
-	 */
-	alreadyMirrored: boolean;
-	/**
-	 * Outline collection id (UUID)
-	 */
-	collectionId: string;
-	/**
-	 * Collection color as configured in Outline
-	 */
-	color?: string;
-	/**
-	 * Collection description as shown in Outline
-	 */
-	description?: string;
-	/**
-	 * Collection icon as configured in Outline
-	 */
-	icon?: string;
-	/**
-	 * Collection name as shown in Outline
-	 */
-	name?: string;
-	/**
-	 * Outline url id (the short slug in collection URLs)
-	 */
-	urlId?: string;
-};
-
-export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
-
-export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
+export type OutlineCollectionReading = "importing" | "reading" | "paused" | "failed" | "not_found";
 
 export type OutlineComment = {
 	anchor?: string;
@@ -7984,16 +8008,6 @@ export type RefusedAnswer = {
 		  };
 	at: number;
 	reason: string;
-};
-
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING)
- */
-export type RegisterOutlineCollectionRequest = {
-	/**
-	 * Outline collection id (UUID)
-	 */
-	collectionId: string;
 };
 
 export type RegisterPasskeyRequest = {
@@ -10993,6 +11007,13 @@ export type UpdateAccountStatusRequest = {
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
 /**
+ * Pause or resume a collection. Its documents stay
+ */
+export type UpdateConnectionCollectionRequest = {
+	paused: boolean;
+};
+
+/**
  * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
  */
 export type UpdateFeedbackSettingsRequest = {
@@ -11199,18 +11220,6 @@ export type UpdateOperatorStatementRequest = {
 	statementUrl: string | null;
 	supportResources: string | null;
 };
-
-/**
- * Transition a mirrored Outline collection to a target mirror state (pause / resume)
- */
-export type UpdateOutlineCollectionStateRequest = {
-	/**
-	 * Target mirror state
-	 */
-	state: UpdateOutlineCollectionStateRequestTarget;
-};
-
-export type UpdateOutlineCollectionStateRequestTarget = "ENABLED" | "PAUSED";
 
 /**
  * Replaces the settings for personal conversations as a whole: null clears a value
@@ -22273,6 +22282,335 @@ export type GetOutlineApiKeyStatusResponses = {
 export type GetOutlineApiKeyStatusResponse =
 	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
 
+export type ListConnectionCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections";
+};
+
+export type ListConnectionCollectionsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionCollectionsError =
+	ListConnectionCollectionsErrors[keyof ListConnectionCollectionsErrors];
+
+export type ListConnectionCollectionsResponses = {
+	/**
+	 * Each included collection, also a paused one
+	 */
+	200: ConnectionCollectionList;
+};
+
+export type ListConnectionCollectionsResponse =
+	ListConnectionCollectionsResponses[keyof ListConnectionCollectionsResponses];
+
+export type IncludeConnectionCollectionsData = {
+	body: IncludeCollectionsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections";
+};
+
+export type IncludeConnectionCollectionsErrors = {
+	/**
+	 * The request names no collection, too many, or one without an ID
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Outline gave no usable answer
+	 */
+	502: ProblemDetail;
+	/**
+	 * Outline limits requests. Retry-After says how many seconds to wait
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionCollectionsError =
+	IncludeConnectionCollectionsErrors[keyof IncludeConnectionCollectionsErrors];
+
+export type IncludeConnectionCollectionsResponses = {
+	/**
+	 * Each collection of the request, included or refused
+	 */
+	200: IncludedCollections;
+};
+
+export type IncludeConnectionCollectionsResponse =
+	IncludeConnectionCollectionsResponses[keyof IncludeConnectionCollectionsResponses];
+
+export type ListAvailableConnectionCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/available";
+};
+
+export type ListAvailableConnectionCollectionsErrors = {
+	/**
+	 * The search is too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Outline gave no usable answer
+	 */
+	502: ProblemDetail;
+	/**
+	 * Outline limits requests. Retry-After says how many seconds to wait
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionCollectionsError =
+	ListAvailableConnectionCollectionsErrors[keyof ListAvailableConnectionCollectionsErrors];
+
+export type ListAvailableConnectionCollectionsResponses = {
+	/**
+	 * The collections. The answer is not cached
+	 */
+	200: AvailableCollections;
+};
+
+export type ListAvailableConnectionCollectionsResponse =
+	ListAvailableConnectionCollectionsResponses[keyof ListAvailableConnectionCollectionsResponses];
+
+export type EndConnectionCollectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type EndConnectionCollectionErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the collection was included again since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionCollectionError =
+	EndConnectionCollectionErrors[keyof EndConnectionCollectionErrors];
+
+export type EndConnectionCollectionResponses = {
+	/**
+	 * The connection does not include the collection anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionCollectionResponse =
+	EndConnectionCollectionResponses[keyof EndConnectionCollectionResponses];
+
+export type GetConnectionCollectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type GetConnectionCollectionErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionCollectionError =
+	GetConnectionCollectionErrors[keyof GetConnectionCollectionErrors];
+
+export type GetConnectionCollectionResponses = {
+	/**
+	 * The collection
+	 */
+	200: ConnectionCollectionDetail;
+};
+
+export type GetConnectionCollectionResponse =
+	GetConnectionCollectionResponses[keyof GetConnectionCollectionResponses];
+
+export type UpdateConnectionCollectionData = {
+	body: UpdateConnectionCollectionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type UpdateConnectionCollectionErrors = {
+	/**
+	 * The choice is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * The collection was deleted in Outline
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionCollectionError =
+	UpdateConnectionCollectionErrors[keyof UpdateConnectionCollectionErrors];
+
+export type UpdateConnectionCollectionResponses = {
+	/**
+	 * The collection after the change
+	 */
+	200: ConnectionCollection;
+};
+
+export type UpdateConnectionCollectionResponse =
+	UpdateConnectionCollectionResponses[keyof UpdateConnectionCollectionResponses];
+
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
 	path: {
@@ -25534,268 +25872,6 @@ export type GetMemberOnboardingLinkOptionsResponses = {
 
 export type GetMemberOnboardingLinkOptionsResponse =
 	GetMemberOnboardingLinkOptionsResponses[keyof GetMemberOnboardingLinkOptionsResponses];
-
-export type ListOutlineCollectionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections";
-};
-
-export type ListOutlineCollectionsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOutlineCollectionsError =
-	ListOutlineCollectionsErrors[keyof ListOutlineCollectionsErrors];
-
-export type ListOutlineCollectionsResponses = {
-	/**
-	 * Mirrored collections returned
-	 */
-	200: Array<OutlineCollection>;
-};
-
-export type ListOutlineCollectionsResponse =
-	ListOutlineCollectionsResponses[keyof ListOutlineCollectionsResponses];
-
-export type RegisterOutlineCollectionData = {
-	body: RegisterOutlineCollectionRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections";
-};
-
-export type RegisterOutlineCollectionErrors = {
-	/**
-	 * The collection ID is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A concurrent registration of the same collection won the race
-	 */
-	409: ProblemDetail;
-	/**
-	 * Outline does not know the requested collection id
-	 */
-	422: ProblemDetail;
-	/**
-	 * The Outline server could not be reached or answered with an error
-	 */
-	502: ProblemDetail;
-	/**
-	 * Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RegisterOutlineCollectionError =
-	RegisterOutlineCollectionErrors[keyof RegisterOutlineCollectionErrors];
-
-export type RegisterOutlineCollectionResponses = {
-	/**
-	 * Collection was already registered (idempotent repeat)
-	 */
-	200: OutlineCollection;
-	/**
-	 * Collection registered; the Location header points at the collection resource
-	 */
-	201: OutlineCollection;
-};
-
-export type RegisterOutlineCollectionResponse =
-	RegisterOutlineCollectionResponses[keyof RegisterOutlineCollectionResponses];
-
-export type ListOutlineCollectionCandidatesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/candidates";
-};
-
-export type ListOutlineCollectionCandidatesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * The Outline server could not be reached or answered with an error
-	 */
-	502: ProblemDetail;
-	/**
-	 * Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOutlineCollectionCandidatesError =
-	ListOutlineCollectionCandidatesErrors[keyof ListOutlineCollectionCandidatesErrors];
-
-export type ListOutlineCollectionCandidatesResponses = {
-	/**
-	 * Candidate collections returned (Cache-Control: no-store)
-	 */
-	200: Array<OutlineCollectionCandidate>;
-};
-
-export type ListOutlineCollectionCandidatesResponse =
-	ListOutlineCollectionCandidatesResponses[keyof ListOutlineCollectionCandidatesResponses];
-
-export type DeleteOutlineCollectionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		collectionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}";
-};
-
-export type DeleteOutlineCollectionErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeleteOutlineCollectionError =
-	DeleteOutlineCollectionErrors[keyof DeleteOutlineCollectionErrors];
-
-export type DeleteOutlineCollectionResponses = {
-	/**
-	 * Collection removed and its mirrored documents erased
-	 */
-	204: void;
-};
-
-export type DeleteOutlineCollectionResponse =
-	DeleteOutlineCollectionResponses[keyof DeleteOutlineCollectionResponses];
-
-export type UpdateOutlineCollectionStateData = {
-	body: UpdateOutlineCollectionStateRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		collectionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}";
-};
-
-export type UpdateOutlineCollectionStateErrors = {
-	/**
-	 * The target state is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * The collection was deleted in Outline
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateOutlineCollectionStateError =
-	UpdateOutlineCollectionStateErrors[keyof UpdateOutlineCollectionStateErrors];
-
-export type UpdateOutlineCollectionStateResponses = {
-	/**
-	 * Collection state after the transition returned
-	 */
-	200: OutlineCollection;
-};
-
-export type UpdateOutlineCollectionStateResponse =
-	UpdateOutlineCollectionStateResponses[keyof UpdateOutlineCollectionStateResponses];
 
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;

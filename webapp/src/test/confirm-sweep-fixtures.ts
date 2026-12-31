@@ -18,7 +18,7 @@ import type {
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
-	OutlineCollection,
+	ConnectionCollection,
 	SlackMonitoredChannel,
 	TeamInfo,
 	FeedbackModeRollup,
@@ -626,50 +626,24 @@ const slackChannels = [
 
 const outlineCollections = [
 	{
-		id: "o1",
-		collectionId: "col-1",
-		urlId: "handbook",
-		reference: exampleWireReference({
-			provider: "OUTLINE",
-			kind: "docs.collection",
-			id: "col-1",
-			title: "Handbook",
-		}),
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 12,
-		documentsUpstream: 12,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "ENABLED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		collectionId: "1",
+		nativeId: "col-1",
+		name: "Handbook",
+		state: "reading",
+		version: "1",
+		can: ["pause", "end"],
+		updatedAt: CREATED,
 	},
 	{
-		id: "o2",
-		collectionId: "col-2",
-		urlId: "archive",
-		reference: exampleWireReference({
-			provider: "OUTLINE",
-			kind: "docs.collection",
-			id: "col-2",
-			title: "Archive",
-		}),
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 3,
-		documentsUpstream: 3,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "PAUSED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		collectionId: "2",
+		nativeId: "col-2",
+		name: "Archive",
+		state: "paused",
+		version: "1",
+		can: ["resume", "end"],
+		updatedAt: CREATED,
 	},
-] satisfies Wire<OutlineCollection>[];
+] satisfies Wire<ConnectionCollection>[];
 
 function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number) {
 	return {
@@ -818,11 +792,17 @@ export function workspaceHandlers() {
 				},
 			]),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections", () =>
-			HttpResponse.json(outlineCollections),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
+			HttpResponse.json({ collections: outlineCollections }),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
-			HttpResponse.json([]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/available", () =>
+			HttpResponse.json({ collections: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/:nativeId", () =>
+			HttpResponse.json({
+				collection: outlineCollections[0],
+				ending: { removes: [], keeps: ["The collection stays in Outline."] },
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),

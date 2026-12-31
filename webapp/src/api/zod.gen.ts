@@ -331,6 +331,21 @@ export const zAuthEventView = z.object({
 });
 
 /**
+ * A collection that an admin can include
+ */
+export const zAvailableCollection = z.object({
+	name: z.string(),
+	nativeId: z.string(),
+});
+
+/**
+ * The collections that an Outline connection can read and does not include
+ */
+export const zAvailableCollections = z.object({
+	collections: z.array(zAvailableCollection),
+});
+
+/**
  * Connection-level backfill rollup
  */
 export const zBackfillSummary = z.object({
@@ -492,6 +507,21 @@ export const zClientTokenRequest = z.object({
 	code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 	codeVerifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
 	redirectUri: z.string().min(0).max(200),
+});
+
+/**
+ * What the end of a collection removes and keeps
+ */
+export const zCollectionEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One collection to include
+ */
+export const zCollectionToInclude = z.object({
+	nativeId: z.string().min(0).max(64),
 });
 
 export const zComparison = z.enum([
@@ -2064,6 +2094,13 @@ export const zInapplicabilityWarrant = z.object({
 	ruledOutBy: z.string().optional(),
 });
 
+/**
+ * The collections to include in what an Outline connection reads
+ */
+export const zIncludeCollectionsRequest = z.object({
+	collections: z.array(zCollectionToInclude).min(1).max(20),
+});
+
 export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 /**
@@ -2930,22 +2967,60 @@ export const zOutlineApiKeyStatus = z.object({
 	name: z.string().optional(),
 });
 
+export const zOutlineCollectionAction = z.enum(["pause", "resume", "end"]);
+
+export const zOutlineCollectionReading = z.enum([
+	"importing",
+	"reading",
+	"paused",
+	"failed",
+	"not_found",
+]);
+
 /**
- * An Outline collection the API key can see, offered in the add-collection picker
+ * A collection that an Outline connection includes, also one that is paused
  */
-export const zOutlineCollectionCandidate = z.object({
-	alreadyMirrored: z.boolean(),
+export const zConnectionCollection = z.object({
+	can: z.array(zOutlineCollectionAction),
 	collectionId: z.string(),
-	color: z.string().optional(),
-	description: z.string().optional(),
-	icon: z.string().optional(),
-	name: z.string().optional(),
-	urlId: z.string().optional(),
+	name: z.string(),
+	nativeId: z.string(),
+	reason: z.string().optional(),
+	state: zOutlineCollectionReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
 });
 
-export const zOutlineCollectionMirrorState = z.enum(["ENABLED", "PAUSED", "DELETED"]);
+/**
+ * One collection of an Outline connection, and what its end does
+ */
+export const zConnectionCollectionDetail = z.object({
+	collection: zConnectionCollection,
+	ending: zCollectionEnding,
+});
 
-export const zOutlineCollectionSyncStatus = z.enum(["PENDING", "COMPLETE"]);
+/**
+ * The collections that an Outline connection includes
+ */
+export const zConnectionCollectionList = z.object({
+	collections: z.array(zConnectionCollection),
+});
+
+/**
+ * One collection of the request, included or refused
+ */
+export const zIncludedCollection = z.object({
+	collection: zConnectionCollection.optional(),
+	nativeId: z.string(),
+	refusal: z.string().optional(),
+});
+
+/**
+ * What happened to each collection of a request to include some, in the order of the request
+ */
+export const zIncludedCollections = z.object({
+	results: z.array(zIncludedCollection),
+});
 
 export const zOutlineComparison = z.object({
 	after: z.string(),
@@ -4223,13 +4298,6 @@ export const zRefusedAnswer = z.object({
 		.nullable(),
 	at: z.int(),
 	reason: z.string(),
-});
-
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING)
- */
-export const zRegisterOutlineCollectionRequest = z.object({
-	collectionId: z.string().min(0).max(64),
 });
 
 export const zRegisterPasskeyRequest = z.object({
@@ -6469,6 +6537,13 @@ export const zUpdateAccountStatusRequest = z.object({
 });
 
 /**
+ * Pause or resume a collection. Its documents stay
+ */
+export const zUpdateConnectionCollectionRequest = z.object({
+	paused: z.boolean(),
+});
+
+/**
  * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
  */
 export const zUpdateFeedbackSettingsRequest = z.object({
@@ -6574,15 +6649,6 @@ export const zUpdateOperatorStatementRequest = z.object({
 	name: z.string().min(0).max(200).nullable(),
 	statementUrl: z.string().min(0).max(2000).nullable(),
 	supportResources: z.string().min(0).max(4000).nullable(),
-});
-
-export const zUpdateOutlineCollectionStateRequestTarget = z.enum(["ENABLED", "PAUSED"]);
-
-/**
- * Transition a mirrored Outline collection to a target mirror state (pause / resume)
- */
-export const zUpdateOutlineCollectionStateRequest = z.object({
-	state: zUpdateOutlineCollectionStateRequestTarget,
 });
 
 /**
@@ -7391,35 +7457,6 @@ export const zOpenQuestion = z.object({
 	citation: zEvidenceCitation.nullable(),
 	openQuestion: z.string(),
 	wouldSettleIt: z.string(),
-});
-
-/**
- * A mirrored Outline collection with its sync state and live document count
- */
-export const zOutlineCollection = z.object({
-	collectionId: z.string(),
-	color: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	description: z.string().nullable(),
-	documentCount: z.int(),
-	documentsUpstream: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	exportsSkippedForBudget: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	icon: z.string().nullable(),
-	id: z.string().regex(/^[1-9][0-9]*$/),
-	lastSyncError: z.string().nullable(),
-	lastSyncedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	reference: zProviderReference,
-	state: zOutlineCollectionMirrorState,
-	syncStatus: zOutlineCollectionSyncStatus,
-	urlId: z.string().nullable(),
 });
 
 /**

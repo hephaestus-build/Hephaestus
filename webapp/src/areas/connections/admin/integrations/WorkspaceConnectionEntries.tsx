@@ -1,0 +1,362 @@
+import {
+	ArchiveIcon,
+	CircleCheckIcon,
+	CircleDashedIcon,
+	CirclePauseIcon,
+	CircleXIcon,
+	DownloadIcon,
+	SearchXIcon,
+} from "lucide-react";
+import { type ReactElement, type ReactNode, useState } from "react";
+
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
+import { SearchInput } from "@/components/ui/input-group";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
+import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { capitalise } from "@/lib/text";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
+
+/** The search shows from this many entries on. A shorter list is read at a glance. */
+const SEARCH_FROM = 8;
+
+const ENTRY_STATE_DEFS = {
+	waiting: {
+		label: "Waiting",
+		icon: CircleDashedIcon,
+		badgeVariant: "outline",
+		description: "Nothing is read yet.",
+	},
+	importing: {
+		label: "Importing",
+		icon: DownloadIcon,
+		badgeVariant: "secondary",
+		description: "Hephaestus reads the older work.",
+	},
+	reading: {
+		label: "Monitored",
+		icon: CircleCheckIcon,
+		badgeVariant: "success",
+		description: "Hephaestus reads new work as it happens.",
+	},
+	paused: {
+		label: "Paused",
+		icon: CirclePauseIcon,
+		badgeVariant: "outline",
+		description: "Hephaestus reads nothing new. The work it has stays.",
+	},
+	failed: {
+		label: "Failed",
+		icon: CircleXIcon,
+		badgeVariant: "destructive",
+		description: "The last read did not finish.",
+	},
+	archived: {
+		label: "Archived",
+		icon: ArchiveIcon,
+		badgeVariant: "outline",
+		description: "It is archived in the tool.",
+	},
+	not_found: {
+		label: "Not found",
+		icon: SearchXIcon,
+		badgeVariant: "warning",
+		description: "The connection no longer sees it.",
+	},
+} satisfies StatusDefs<string>;
+
+/** One repository, project, channel or collection that a connection includes. */
+export interface ConnectionEntry {
+	/** The tool's own id. It stays when the entry is renamed. */
+	nativeId: string;
+	name: string;
+	path?: string;
+	url?: string;
+	state: string;
+	/** One sentence from the server, for a entry that waits, failed or is gone. */
+	reason?: string;
+	updatedAt?: Date;
+	/** Percent of the older work, while it is imported. */
+	progress?: number;
+	can: readonly string[];
+}
+
+/** What the server says before a entry is removed. */
+export interface EntryEnding {
+	/** The kinds of work that go, in the tool's own words: "pull requests", "issues". */
+	removes: readonly string[];
+	keeps: readonly string[];
+	/** How to get the work back, in the tool's own words. Absent where the tool has none. */
+	undo?: string;
+}
+
+type EndingState =
+	| { status: "loading" }
+	| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
+	| ({ status: "ready" } & EntryEnding);
+
+export interface WorkspaceConnectionEntriesProps {
+	/** The tool's own noun: repository, project, channel, collection. */
+	noun: { one: string; many: string };
+	state: RetainedReadState;
+	entries: readonly ConnectionEntry[];
+	/** A tool that chooses the entries itself: its name and where to change the choice. */
+	chosenInTool?: { name: string; manageUrl?: string };
+	/** Present where an admin can change whether new entries are included. */
+	newEntries?: { included: boolean; pending: boolean; onChange: (included: boolean) => void };
+	/** The control that opens the choice of more entries. */
+	add?: ReactElement;
+	/** The entry whose pause, resume or removal is in flight. */
+	pendingId?: string;
+	onPause: (entry: ConnectionEntry) => void;
+	onResume: (entry: ConnectionEntry) => void;
+	/** The entry that the removal dialog is open for, and what the server says about its removal. */
+	ending?: { nativeId: string; state: EndingState };
+	onEndingChange: (entry: ConnectionEntry | undefined) => void;
+	onEnd: (entry: ConnectionEntry) => void;
+}
+
+function EntryRow({
+	entry,
+	pending,
+	onPause,
+	onResume,
+	onRemove,
+}: {
+	entry: ConnectionEntry;
+	pending: boolean;
+	onPause: () => void;
+	onResume: () => void;
+	onRemove: () => void;
+}) {
+	const { name, path, url, state, reason, updatedAt, progress, can } = entry;
+	const label = path ?? name;
+	const of = <span className="sr-only">{label}</span>;
+	return (
+		<Item size="sm" role="listitem">
+			<ItemContent>
+				<ItemTitle>
+					{url === undefined ? label : <InlineLink href={url}>{label}</InlineLink>}
+					<StatusBadge def={definitionFor(ENTRY_STATE_DEFS, state)} />
+				</ItemTitle>
+				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
+				{state === "importing" && progress !== undefined && (
+					<div className="flex items-center gap-2">
+						<Progress value={progress} className="h-1 w-24" aria-label={`Import of ${label}`} />
+						<span className="text-xs text-muted-foreground tabular-nums">{progress}%</span>
+					</div>
+				)}
+				{updatedAt !== undefined && state !== "importing" && (
+					<ItemDescription>
+						Updated <RelativeTime value={updatedAt} />
+					</ItemDescription>
+				)}
+			</ItemContent>
+			<ItemActions>
+				{can.includes("pause") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onPause}>
+						Pause {of}
+					</Button>
+				)}
+				{can.includes("resume") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onResume}>
+						Resume {of}
+					</Button>
+				)}
+				{can.includes("end") && (
+					<Button variant="ghost" size="sm" disabled={pending} onClick={onRemove}>
+						Remove… {of}
+					</Button>
+				)}
+			</ItemActions>
+		</Item>
+	);
+}
+
+function EndingBody({ state }: { state: EndingState }) {
+	if (state.status === "loading") {
+		return <Skeleton className="h-16 w-full" />;
+	}
+	if (state.status === "error") {
+		return <QueryErrorAlert title="Couldn’t load what the removal erases" {...state} />;
+	}
+	return (
+		<div className="flex flex-col gap-2 text-sm">
+			{state.removes.length > 0 && (
+				<>
+					<p>This erases from Hephaestus:</p>
+					<ul className="list-disc ps-5">
+						{state.removes.map((kind) => (
+							<li key={kind}>{capitalise(kind)}</li>
+						))}
+					</ul>
+				</>
+			)}
+			{state.keeps.map((sentence) => (
+				<p key={sentence}>{sentence}</p>
+			))}
+			{state.undo !== undefined && <p>{state.undo}</p>}
+		</div>
+	);
+}
+
+/**
+ * What one connection reads: its repositories, projects, channels or collections, each with its
+ * state and the steps that the server allows for it now.
+ */
+export function WorkspaceConnectionEntries({
+	noun,
+	state,
+	entries,
+	chosenInTool,
+	newEntries,
+	add,
+	pendingId,
+	onPause,
+	onResume,
+	ending,
+	onEndingChange,
+	onEnd,
+}: WorkspaceConnectionEntriesProps) {
+	const [query, setQuery] = useState("");
+	const needle = query.trim().toLowerCase();
+	const shown =
+		needle === ""
+			? entries
+			: entries.filter(({ name, path }) => (path ?? name).toLowerCase().includes(needle));
+	const ended = ending && entries.find(({ nativeId }) => nativeId === ending.nativeId);
+	const endingState = ended && ending.state;
+	const removing = ended !== undefined && pendingId === ended.nativeId;
+
+	let list: ReactNode;
+	if (state.status === "loading") {
+		list = (
+			<div className="flex flex-col gap-2">
+				<Skeleton className="h-10 w-full" />
+				<Skeleton className="h-10 w-full" />
+				<Skeleton className="h-10 w-full" />
+			</div>
+		);
+	} else if (state.status === "error") {
+		list = <QueryErrorAlert title={`Couldn’t load the ${noun.many}`} {...state} />;
+	} else if (entries.length === 0) {
+		list = (
+			<EmptyState
+				title={`No ${noun.many} yet`}
+				description={chosenInTool ? `Choose the ${noun.many} in ${chosenInTool.name}.` : undefined}
+			/>
+		);
+	} else {
+		list = (
+			<>
+				{entries.length >= SEARCH_FROM && (
+					<SearchInput
+						aria-label={`Search ${noun.many}`}
+						placeholder={`Search ${noun.many}`}
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+					/>
+				)}
+				{shown.length === 0 ? (
+					<p className="text-sm text-muted-foreground" role="status">
+						No {noun.one} matches “{query.trim()}”.
+					</p>
+				) : (
+					<ScrollArea viewportClassName="max-h-96">
+						<div role="list" className="divide-y border-t">
+							{shown.map((entry) => (
+								<EntryRow
+									key={entry.nativeId}
+									entry={entry}
+									pending={pendingId === entry.nativeId}
+									onPause={() => onPause(entry)}
+									onResume={() => onResume(entry)}
+									onRemove={() => onEndingChange(entry)}
+								/>
+							))}
+						</div>
+					</ScrollArea>
+				)}
+			</>
+		);
+	}
+
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
+	const manage =
+		chosenInTool?.manageUrl === undefined ? undefined : (
+			<InlineLink href={chosenInTool.manageUrl}>Manage in {chosenInTool.name}</InlineLink>
+		);
+	return (
+		<Section title={capitalise(noun.many)} actions={chosenInTool ? manage : add} level={3}>
+			<div className="flex flex-col gap-4">
+				{refreshFailure !== undefined && (
+					<QueryErrorAlert title={`The ${noun.many} may be out of date`} {...refreshFailure} />
+				)}
+				{newEntries !== undefined && state.status === "ready" && (
+					<Field orientation="horizontal">
+						<FieldContent>
+							<FieldLabel>Include new {noun.many}</FieldLabel>
+						</FieldContent>
+						<Switch
+							checked={newEntries.included}
+							pending={newEntries.pending}
+							onCheckedChange={(included, details) => {
+								details.cancel();
+								newEntries.onChange(included);
+							}}
+						/>
+					</Field>
+				)}
+				{list}
+			</div>
+			<AlertDialog
+				open={ended !== undefined}
+				onOpenChange={(open) => {
+					if (!open && !removing) {
+						onEndingChange(undefined);
+					}
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Remove {ended?.path ?? ended?.name}?</AlertDialogTitle>
+						<AlertDialogDescription render={<div />}>
+							{endingState && <EndingBody state={endingState} />}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							pending={removing}
+							disabled={endingState?.status !== "ready"}
+							onClick={() => ended && onEnd(ended)}
+						>
+							{removing ? "Removing…" : "Remove"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</Section>
+	);
+}

@@ -93,7 +93,7 @@ export const OUTLINE_HEADING_ID = "outline-connection-heading";
  * linked instance and shows the stored key's health plus a guarded disconnect; the connection plane
  * itself — health, freshness, webhook diagnostics, running-job progress and the Sync/Cancel controls —
  * lives in the shared `WorkspaceSyncStatusHeader` above this card, and which collections are mirrored is
- * managed in `OutlineCollectionsSection` below it. Pure presentation.
+ * managed in the list of collections below it. Pure presentation.
  */
 export function OutlineConnectCard({
 	initialServerUrl = "",
