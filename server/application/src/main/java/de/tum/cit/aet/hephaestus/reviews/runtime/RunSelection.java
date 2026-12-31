@@ -60,12 +60,17 @@ class RunSelection {
                 id,
                 review.getItemId(),
                 selected.stream().map(ReviewAssignmentId::practiceId).toList());
+        var published = packages.active(
+                ws,
+                snapshots.values().stream()
+                        .map(snapshot -> snapshot.practice().practiceVersionId())
+                        .toList());
         var grouped = new LinkedHashMap<String, ReviewRun>();
         for (var assignment : selected) {
             var snapshot = snapshots.get(assignment.practiceId());
             if (snapshot == null) throw new IllegalStateException("A selected practice is unavailable.");
             var practice = snapshot.practice();
-            var selection = packages.active(ws, practice.practiceVersionId());
+            var selection = Objects.requireNonNull(published.get(practice.practiceVersionId()));
             var active = selection.version();
             var experiment = review.getChecks().path("experiment");
             if (review.getKind() == ReviewKind.TRIAL && review.isSavedTrial() && experiment.isObject()) {
