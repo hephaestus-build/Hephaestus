@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -44,9 +43,6 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private LlmUsageEventRepository usageRepository;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Test
     @WithAdminUser

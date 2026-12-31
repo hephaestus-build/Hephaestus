@@ -47,6 +47,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
@@ -64,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
@@ -449,6 +452,82 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(state(erased)).isEqualTo(tuple(stopped ? "CANCELLED" : "RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+    }
+
+    /** The steps and the closures of a run can quote the work that it read. */
+    @Test
+    void shouldDeleteTheStepsAndTheClosuresOfTheErasedThreadOnly() {
+        var erased = running("chat.thread");
+        var kept = running("chat.thread");
+        for (var review : List.of(erased, kept)) readAndClosed(review);
+
+        transactions.executeWithoutResult(status -> {
+            context.exclude(List.of(workspace));
+            modules.forEach(module -> module.erase(
+                    workspace, new ItemKind("chat.thread"), List.of(source(erased)), ItemErasure.Reason.REMOVED_HERE));
+        });
+
+        assertThat(copies(erased)).isEqualTo(tuple(0, 0, 0, "deleted"));
+        assertThat(copies(kept)).isEqualTo(tuple(1, 1, 1, "ready"));
+        assertThat(state(erased)).isEqualTo(tuple("CANCELLED", true));
+        assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+    }
+
+    /** Gives the open run of the review a copy of its item, a step and a closed target. */
+    private static void readAndClosed(ReviewAdmissionData.Pending pending) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        var review = pending.review().getId();
+        long ws = pending.review().getWorkspaceId();
+        long item = Objects.requireNonNull(pending.scenario().item().getId());
+        var practice = pending.scenario().practice();
+        var run = owner.queryForObject(
+                "SELECT run_id FROM review_assignment WHERE review_id=? AND ended_at IS NULL", UUID.class, review);
+        // The runtime names the copy that the review reads by the review.
+        owner.update("""
+                INSERT INTO artifact(workspace_id,id,review_id,request_key,state,created_at,expires_at,object_version,
+                    metadata)
+                VALUES (?,?,?,?,'ready',now(),now()+interval '1 day','1','{}')
+                """, ws, review, review, review.toString());
+        owner.update(
+                "INSERT INTO artifact_dependency(workspace_id,artifact_id,ordinal,source_key) VALUES (?,?,1,?)",
+                ws,
+                review,
+                SourceDependencies.item(ws, item));
+        owner.update("UPDATE review SET runtime_pin='{}',runtime_manifest_id=? WHERE id=?", review, review);
+        owner.update("""
+                INSERT INTO run_event(workspace_id,run_id,position,digest,event)
+                VALUES (?,?,1,repeat('a',64),'{"kind":"progress"}')
+                """, ws, run);
+        owner.update(
+                """
+                INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,item_id,
+                    closed_at,closure_digest,closure)
+                VALUES (?,?,?,?,?,?,?,now(),repeat('a',64),'{"kind":"unchecked"}')
+                """,
+                UUID.randomUUID(),
+                ws,
+                review,
+                run,
+                practice.getCurrentVersion().getId(),
+                practice.getId(),
+                item);
+    }
+
+    /** The steps, the closures and the pin of the review, and the state of the copy that it read. */
+    private static Tuple copies(ReviewAdmissionData.Pending pending) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        """
+                        SELECT (SELECT count(*) FROM run_event e JOIN review_assignment a USING (workspace_id,run_id)
+                                WHERE a.review_id=v.id),
+                               (SELECT count(*) FROM review_target t WHERE t.review_id=v.id
+                                    AND (t.closure IS NOT NULL OR t.closure_digest IS NOT NULL)),
+                               num_nonnulls(v.runtime_pin),
+                               (SELECT state FROM artifact c WHERE (c.workspace_id,c.id)=(v.workspace_id,v.id))
+                        FROM review v WHERE v.id=?
+                        """,
+                        (row, number) -> tuple(row.getInt(1), row.getInt(2), row.getInt(3), row.getString(4)),
+                        pending.review().getId()));
     }
 
     private static ErasedWork work(String kind) {
