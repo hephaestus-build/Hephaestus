@@ -2371,16 +2371,16 @@
 	{
 		"operation": "GET /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["webapp", "operator"]
 	},
 	{
 		"operation": "PUT /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["webapp", "operator"]
 	},
 	{
 		"operation": "DELETE /admin/settings/emergency-stop",
 		"access": "public",
-		"callers": ["operator"]
+		"callers": ["webapp", "operator"]
 	}
 ]
