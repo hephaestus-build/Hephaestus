@@ -7,7 +7,6 @@ import type {
 import type { Person } from "@/api/types.gen";
 import type { Glyph, LibraryAdapter } from "@/integrations/define-integration";
 import type { PicturedStructure } from "@/integrations/levels/StructurePicture";
-import { address } from "@/lib/external-address";
 
 export interface StructureMembership {
 	person: string;
@@ -93,33 +92,12 @@ export interface StructureView {
 }
 
 export interface PeopleAdapter {
+	provider: string;
 	structures: ReadonlyMap<string, StructureView>;
 }
 
 export function allStructures(structures: Structure[]): Structure[] {
 	return structures.flatMap((structure) => [structure, ...allStructures(structure.children)]);
-}
-
-/** Children under their parent and the rest as roots, each list by name. */
-export function nest(
-	nodes: ReadonlyMap<string, Structure>,
-	parentOf: (key: string) => string | undefined,
-) {
-	const roots: Structure[] = [];
-	for (const [key, node] of nodes) {
-		const parentKey = parentOf(key);
-		const parent = parentKey === undefined ? undefined : nodes.get(parentKey);
-		(parent?.children ?? roots).push(node);
-	}
-	const byName = (a: Structure, b: Structure) => a.name.localeCompare(b.name);
-	for (const node of nodes.values()) {
-		node.children.sort(byName);
-		node.holds.sort((a, b) => a.name.localeCompare(b.name));
-	}
-	for (const root of roots) {
-		root.mark = root.tool.mark;
-	}
-	return roots.sort(byName);
 }
 
 /** An organization, team or group as its tool lists it. The page nests them. */
@@ -148,40 +126,6 @@ export interface ListedWork {
 export interface StructurePart {
 	structures?: readonly ListedStructure[];
 	work?: readonly ListedWork[];
-}
-
-/** The tree of one tool from the answers of its lists. */
-export function structuresOf(tool: LibraryAdapter, parts: readonly StructurePart[]): Structure[] {
-	const nodes = new Map<string, Structure>();
-	const parents = new Map<string, string>();
-	for (const listed of parts.flatMap((part) => part.structures ?? [])) {
-		const { key, kind, name, parent, server, url, avatarUrl, membersVisible, hidden } = listed;
-		nodes.set(key, {
-			key,
-			kind,
-			tool,
-			name,
-			icon: tool.people?.structures.get(kind)?.icon ?? tool.mark,
-			avatarUrl,
-			// The server answers an unknown host as empty text.
-			host: server === "" || server?.toLowerCase() === tool.publicHost ? undefined : server,
-			href: address(url)?.href,
-			membersVisible,
-			hidden,
-			children: [],
-			members: [],
-			holds: [],
-		});
-		if (parent !== undefined) {
-			parents.set(key, parent);
-		}
-	}
-	for (const { key, name, url, in: holders } of parts.flatMap((part) => part.work ?? [])) {
-		for (const holder of holders) {
-			nodes.get(holder)?.holds.push({ key, name, href: address(url)?.href });
-		}
-	}
-	return nest(nodes, (key) => parents.get(key));
 }
 
 /** One person in the members of an organization, team or group, as every tool answers. */

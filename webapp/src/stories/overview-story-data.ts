@@ -1,7 +1,6 @@
-import type { SourceActivitySummary } from "@/api/types.gen";
-import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
-import { adapters, byProvider, workType } from "@/integrations/registry";
-
+import type { OverviewMeasure, WorkOverviewData } from "@/areas/work/overview/work-overview";
+import { adapters, byProvider } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { capitalise } from "@/lib/text";
 
 import { spanOf } from "./activity-story-data";
@@ -20,55 +19,64 @@ const utcDay = (days: number) => {
 };
 export const CHAT = { provider: "SLACK", sourceKey: "slack:T1", name: "Slack" };
 
+/** One count over the period: how many pieces of work were active on each of these days before today. */
+const countOf = (
+	provider: string,
+	kind: string,
+	[type, event]: readonly [string, string],
+	noun: { one: string; many: string },
+	days: ReadonlyMap<number, number>,
+	{ total, previous }: { total: number; previous: number },
+): OverviewMeasure => ({
+	key: `${type}.${event.toLowerCase()}`,
+	provider,
+	kind,
+	noun,
+	label: capitalise(noun.many),
+	total,
+	previous,
+	bucket: "DAY",
+	buckets: Array.from({ length: 90 }, (_, index) => ({
+		start: utcDay(89 - index).getTime(),
+		count: days.get(89 - index) ?? 0,
+	})),
+	query: `event=${event}&of=activity&type=${type}`,
+});
+
 /** What the chat tool counted, day by day: more in this period than in the one before. */
-export const CHAT_SUMMARY: SourceActivitySummary = {
-	current: {
-		...SPAN,
-		counts: [3, 9, 20, 34, 48, 61, 75].flatMap((day, index) => [
-			{ origin: CHAT, kind: "CREATED", day: utcDay(day), count: 2 + (index % 3) },
-			{ origin: CHAT, kind: "REPLIED", day: utcDay(day), count: 5 + index },
-		]),
-	},
-	previous: {
-		from: daysBefore(180),
-		to: SPAN.from,
-		counts: [
-			{ origin: CHAT, kind: "CREATED", day: utcDay(120), count: 9 },
-			{ origin: CHAT, kind: "REPLIED", day: utcDay(120), count: 31 },
-		],
-	},
-};
+export const CHAT_MEASURES = [
+	countOf(
+		CHAT.provider,
+		ITEM_KIND.thread,
+		["slack.thread", "MESSAGE"],
+		{ one: "thread with a new message", many: "threads with new messages" },
+		new Map([3, 9, 20, 34, 48, 61, 75].map((day, index) => [day, 5 + index])),
+		{ total: 41, previous: 31 },
+	),
+];
 
 export const DOCS = { provider: "OUTLINE", sourceKey: "outline:1", name: "Outline" };
 
-/** Each tool's own words for what it counts. */
-const COUNT_WORDS: Record<string, Record<string, string>> = {
-	[CHAT.provider]: { CREATED: "First messages", REPLIED: "Replies" },
-	[DOCS.provider]: { CREATED: "Documents created", UPDATED: "Documents updated" },
-};
-
 /** A workspace with a chat tool and a document tool, and no tool with code. */
-export const NO_CODE_SUMMARY: SourceActivitySummary = {
-	current: {
-		...SPAN,
-		counts: [
-			...CHAT_SUMMARY.current.counts,
-			...[5, 12, 30, 44, 70].flatMap((day, index) => [
-				{ origin: DOCS, kind: "CREATED", day: utcDay(day), count: 1 + (index % 2) },
-				{ origin: DOCS, kind: "UPDATED", day: utcDay(day), count: 3 + index },
-			]),
-		],
-	},
-	previous: {
-		from: daysBefore(180),
-		to: SPAN.from,
-		counts: [
-			{ origin: CHAT, kind: "CREATED", day: utcDay(120), count: 9 },
-			{ origin: CHAT, kind: "REPLIED", day: utcDay(120), count: 31 },
-			{ origin: DOCS, kind: "UPDATED", day: utcDay(120), count: 12 },
-		],
-	},
-};
+export const NO_CODE_MEASURES = [
+	...CHAT_MEASURES,
+	countOf(
+		DOCS.provider,
+		ITEM_KIND.document,
+		["outline.document", "PUBLISHED"],
+		{ one: "published document", many: "published documents" },
+		new Map([5, 12, 30, 44, 70].map((day, index) => [day, 1 + (index % 2)])),
+		{ total: 7, previous: 0 },
+	),
+	countOf(
+		DOCS.provider,
+		ITEM_KIND.document,
+		["outline.document", "REVISED"],
+		{ one: "revised document", many: "revised documents" },
+		new Map([5, 12, 30, 44, 70].map((day, index) => [day, 3 + index])),
+		{ total: 19, previous: 12 },
+	),
+];
 /** A year of one type: one to `most` pieces of work on every `step`th day. */
 const yearOfDays = (
 	provider: string,
@@ -99,17 +107,10 @@ export const NO_CODE_YEAR = [
 ];
 
 /** The overview as the route makes it from its reads, with each tool's words as the tool gives them. */
-export function overviewOf(reads: {
-	summary?: SourceActivitySummary;
-	years?: OverviewReads["years"];
-	sources?: OverviewReads["sources"];
-}) {
-	return overviewFromReads({
-		period: OVERVIEW_PERIOD,
-		...reads,
-		activityLabel: (provider, kind) => COUNT_WORDS[provider]?.[kind],
-		workType,
-	});
+export function overviewOf(
+	blocks: Pick<WorkOverviewData, "measures" | "gaps" | "years">,
+): WorkOverviewData {
+	return { period: { ...OVERVIEW_PERIOD, span: SPAN }, ...blocks };
 }
 
 /** The names of the tools in the order of the registry. */

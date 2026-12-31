@@ -57,7 +57,7 @@ class OpenItemReviewMigrationTest {
         } else {
             PostgreSQLTestContainer.migrateDatabase(database, "prod");
         }
-        PracticeMigrationFixture.execute(database, seed("seed"));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, seed("seed")));
         PostgreSQLTestContainer.migrateDatabase(database, "prod");
         PracticeMigrationFixture.execute(database, seed("expect"));
     }
@@ -67,7 +67,7 @@ class OpenItemReviewMigrationTest {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         var source = new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password());
         var jdbc = new JdbcTemplate(source);
-        PracticeMigrationFixture.execute(database, seed("seed"));
+        PracticeMigrationFixture.execute(database, PracticeMigrationFixture.withTheToolOfItems(database, seed("seed")));
         var queued = UUID.fromString("00000000-0000-4000-8000-000000978514");
         var trial = UUID.randomUUID();
         var scan = UUID.randomUUID();

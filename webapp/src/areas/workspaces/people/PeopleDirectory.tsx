@@ -32,6 +32,7 @@ import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { allStructures, type Structure } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import type { LoadState } from "@/lib/panel-state";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceRole } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
@@ -204,7 +205,7 @@ export function PeopleDirectory({
 	const structures = allStructures(data.structures);
 	const selected = structures.find((structure) => structure.key === view.structure);
 	const subject = data.people.find((entry) => entry.id === view.person);
-	const definition = selected?.tool.people?.structures.get(selected.kind);
+	const definition = selected && structureView(selected);
 	const choose = (structure?: string) => onChange({ ...view, structure, person: undefined });
 	const back = () => onChange({ ...view, person: undefined });
 	const rows = visiblePeople ?? data.people;
@@ -247,10 +248,7 @@ export function PeopleDirectory({
 					return (
 						<Suspense fallback={<LoadingDrawer nested={at.nested} title="Membership" />}>
 							<StructureDrawer
-								setup={
-									structure?.tool.people?.structures.get(structure.kind)?.hides === true &&
-									setup?.(structure)
-								}
+								setup={structure && structureView(structure)?.hides === true && setup?.(structure)}
 								{...at}
 								structure={structure}
 								onSelect={choose}
@@ -467,7 +465,7 @@ function peopleColumns(
 	rows: DirectoryEntry[],
 	showWorkspaceRole: boolean,
 ) {
-	const view = selected?.tool.people?.structures.get(selected.kind);
+	const view = selected && structureView(selected);
 	const columns =
 		selected && view
 			? view.columns.filter((column) =>

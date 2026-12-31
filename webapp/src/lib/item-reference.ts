@@ -23,3 +23,7 @@ export function isVisibleReference(
 ): value is VisibleReference {
 	return isAvailableReference(value) || isRemovedReference(value);
 }
+
+export function refKey(to: VisibleReference) {
+	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
+}

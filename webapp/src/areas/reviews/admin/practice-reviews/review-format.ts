@@ -1,5 +1,5 @@
 import type { ReviewPerson } from "@/api/types.gen";
-import { writeSentence, sentence, group } from "@/integrations/items/sentence";
+import { writeSentence, sentence, group } from "@/integrations/items/phrasing";
 import { isVisibleReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 

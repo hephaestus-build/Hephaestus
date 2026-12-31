@@ -171,6 +171,7 @@ export const adapter = {
 	},
 	...tool,
 	...nativeViews(async () => import("@/integrations/github/components/Preview")),
+	namesByLogin: true,
 
 	kind(kind: string, traits?: readonly { code: string }[]) {
 		return kind === "scm.pull_request" && traits?.some((t) => t.code === "DRAFT") === true

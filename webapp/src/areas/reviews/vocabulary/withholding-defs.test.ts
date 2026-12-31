@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	feedbackSentence,
+	feedbackSentenceAfterEarlyEnd,
 	nothingPostedSentence,
 	reasonsInFamilies,
 	withholdingFamily,
@@ -86,6 +87,15 @@ describe("feedback after a review", () => {
 		);
 		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_FEEDBACK" }, "personal")).toBe(
 			"Hephaestus has no personal feedback from this review to show here.",
+		);
+	});
+
+	it("gives no empty outcome as the result of a review that ended early", () => {
+		const nothing = { work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" } as const;
+		expect(feedbackSentenceAfterEarlyEnd(nothing, "work")).toBeUndefined();
+		expect(feedbackSentenceAfterEarlyEnd(nothing, "personal")).toBeUndefined();
+		expect(feedbackSentenceAfterEarlyEnd({ work: "FEEDBACK" }, "work")).toBe(
+			"Hephaestus posted feedback on the work.",
 		);
 	});
 

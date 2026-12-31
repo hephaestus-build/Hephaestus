@@ -1,6 +1,9 @@
-import { expect, it } from "vitest";
-import type { GetWorkItemResponse } from "@/api/types.gen";
+import { assert, expect, it } from "vitest";
+import { boardPage } from "@/integrations/figma/components/work-example";
+import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
+import { ownThread } from "@/integrations/slack/items/thread/own-thread";
+import { threadPage } from "@/integrations/slack/items/thread/work-example";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { filePart } from "./file-part";
 import { partLabel } from "./item-part";
@@ -37,35 +40,16 @@ it("resolves the selected side and refuses missing lines and ambiguous file name
 });
 
 it("names only the part that the reader received, including an id with colons", () => {
-	const reference = exampleReference({ provider: "FIGMA", kind: "design.board", id: "board" });
-	const response = {
-		item: { id: "5", kind: reference.kind, reference },
-		asOf: new Date(0),
-		history: [],
-		relations: [],
-		figma: {
-			sections: [
-				{
-					id: "1:8",
-					title: "Rail service",
-					notes: [],
-					elements: [{ kind: "sticky", id: "1:9", text: "Last train" }],
-				},
-			],
-		},
-	} satisfies GetWorkItemResponse;
-	expect(partLabel("sticky:1:9", response)).toBe("Last train");
-	expect(
-		partLabel("sticky:1:9", {
-			...response,
-			figma: {
-				sections: [{ notes: [], elements: [{ kind: "text", id: "1:9", text: "A label" }] }],
-			},
-		}),
-	).toBeNull();
-	expect(partLabel("section:1:8", response)).toBe("Rail service");
-	expect(partLabel("sticky:1:9", { ...response, figma: undefined })).toBeNull();
-	expect(partLabel("passage:Unseen heading", response)).toBeNull();
+	const board = ownBoard(boardPage);
+	expect(partLabel("sticky:12:22", board)).toBe("Show the reopening date under the name.");
+	// A text is not a sticky note.
+	expect(partLabel("sticky:12:5", board)).toBeNull();
+	expect(partLabel("section:12:20", board)).toBe("What we try next");
+	expect(partLabel("passage:Unseen heading", board)).toBeNull();
+	const reply = threadPage.thread.messages[1];
+	assert.isDefined(reply);
+	expect(partLabel(`message:${reply.id}`, ownThread(threadPage))).toMatch(/^Jonas Weber · /u);
+	expect(partLabel("message:0", ownThread(threadPage))).toBeNull();
 });
 
 it("only names Outline headings the passage view can open", () => {

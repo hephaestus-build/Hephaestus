@@ -9,10 +9,9 @@ import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import {
-	countOf,
 	type LineageFeedback,
 	type LineageRecords,
 	type LineageResult,

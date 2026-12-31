@@ -238,7 +238,6 @@
 }
 .row,
 .line,
-.cluster,
 .meta {
 	display: flex;
 	align-items: center;
@@ -254,12 +253,8 @@
 }
 .row > *,
 .line > *,
-.cluster > *,
 .meta > * {
 	min-width: 0;
-}
-.cluster {
-	gap: var(--sl-space-3);
 }
 .stack {
 	display: grid;

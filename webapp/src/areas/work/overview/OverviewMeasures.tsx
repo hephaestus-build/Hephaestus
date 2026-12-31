@@ -24,7 +24,7 @@ export interface OverviewMeasuresProps extends Pick<OverviewLinks, "listLink"> {
 const BARS = 15;
 
 /**
- * What else was counted in the period, one row per measure of one tool in that tool's words,
+ * What each tool counted in the period, one row per count of one tool in that tool's words,
  * with the count of the previous period and its shape over the period. The rows never add up: a
  * message and a closed issue are not the same unit. Each tool's name stands over its rows. A
  * measure with nothing in both periods has no row.
@@ -84,18 +84,15 @@ function Tool({ provider, columns }: { provider: string; columns: number }) {
 	);
 }
 
-/** The buckets of a measure, added up in equal runs until at most {@link BARS} are left. */
-function bars(buckets: OverviewMeasure["buckets"]): (number | null)[] {
+/**
+ * The highest bucket of each equal run, so that at most {@link BARS} are left. Never their sum: a
+ * piece of work that was active on two days counts in both.
+ */
+function bars(buckets: OverviewMeasure["buckets"]): number[] {
 	const run = Math.ceil(buckets.length / BARS);
-	const out: (number | null)[] = [];
+	const out: number[] = [];
 	for (let start = 0; start < buckets.length; start += run) {
-		let sum: number | null = null;
-		for (const bucket of buckets.slice(start, start + run)) {
-			if (bucket.count !== null) {
-				sum = (sum ?? 0) + bucket.count;
-			}
-		}
-		out.push(sum);
+		out.push(Math.max(...buckets.slice(start, start + run).map(({ count }) => count)));
 	}
 	return out;
 }
@@ -120,18 +117,14 @@ function Measure({
 					<span className="font-semibold">
 						<InlineLink
 							tone="inherit"
-							render={
-								measure.total > 0 && measure.query !== undefined
-									? listLink?.(measure.query)
-									: undefined
-							}
+							render={measure.total > 0 ? listLink?.(measure.query) : undefined}
 						>
 							{formatNumber(measure.total)}
 						</InlineLink>
 					</span>
 					<Spark
 						values={values}
-						label={`Over the period, at most ${formatNumber(Math.max(0, ...values.map((value) => value ?? 0)))} at a time`}
+						label={`At most ${formatNumber(Math.max(0, ...values))} in one ${measure.bucket.toLowerCase()}`}
 					/>
 				</span>
 			</TableCell>

@@ -1,15 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import {
-	Sentence,
-	activity,
-	group,
-	mention,
-	sentence,
-	waitingFor,
-	writeSentence,
-} from "./sentence";
+import { activity, group, mention, sentence, waitingFor, writeSentence } from "./phrasing";
+import { Sentence } from "./sentence";
 import {
 	articleRef,
 	pendingCheck,

@@ -5,11 +5,10 @@ import { cn } from "cn";
 import type { ItemRef, ReviewRef } from "@/api/types.gen";
 
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import {
 	branchOutcome,
-	countOf,
 	gapLabel,
 	isSlowGap,
 	type LineageFeedback,

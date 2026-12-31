@@ -9,9 +9,15 @@ import {
 import type { ReactNode } from "react";
 import { z } from "zod";
 
-import type { GetWorkCountsData, WorkCounts, WorkStatus } from "@/api/types.gen";
+import type {
+	GetWorkCountsData,
+	WorkOverview,
+	WorkOverviewOpen,
+	WorkStatus,
+} from "@/api/types.gen";
+import { filterText, type WorkQuery } from "@/areas/work/work-address";
 
-import type { OverviewOpenWork } from "./work-overview";
+import type { Noun, OverviewOpenWork } from "./work-overview";
 
 type Query = NonNullable<GetWorkCountsData["query"]>;
 
@@ -20,6 +26,8 @@ export interface CountedType {
 	key: string;
 	/** The type as its tool names it: "Pull requests", "Merge requests". */
 	label: string;
+	/** The same type in a sentence, for one and for many. */
+	noun: Noun;
 	provider: string;
 	kind: string;
 	/** The statuses of the type in the tool's order, each with the tool's word. */
@@ -54,54 +62,62 @@ const openStatuses = (type: Pick<CountedType, "statuses">) =>
 	type.statuses.filter(({ open }) => open);
 
 /**
- * What the count of the open work of one type asks: every status of the type that is open, by
- * status. A type without such a status has no open work to count, and no question.
+ * The list of all open work of one type: every status of the type that is open. A type without
+ * such a status has no open work, and no list of it.
  */
 export function openWorkQuery(type: Pick<CountedType, "key" | "statuses">) {
 	const status = openStatuses(type).flatMap(({ code }) => {
 		const known = counted.safeParse(code);
 		return known.success ? [known.data] : [];
 	});
-	return status.length === 0
-		? undefined
-		: ({ type: [type.key], status, by: ["status"] } satisfies Query);
+	return status.length === 0 ? undefined : ({ type: [type.key], status } satisfies WorkQuery);
 }
 
 /**
- * The open work of one type from its count by status. The total and each lane are the server's
- * numbers and carry the server's queries. The lanes stand in the tool's order of its statuses,
- * with the tool's words, and never in the order of the counts. A type without a total is work
- * that this reader can read nowhere: it has no entry, and no zero.
+ * The open work of one type as the overview of the server counts it. The total and each lane are
+ * the server's numbers, and each lane has the server's query. The lanes stand in the tool's order
+ * of its statuses, with the tool's words, and never in the order of the counts. A type without a
+ * total is work that this reader can read nowhere: it has no entry, and no zero.
  */
 export function openWorkOf(
 	type: CountedType,
-	counts: Pick<WorkCounts, "total" | "groups">,
+	{ total, statuses }: Pick<WorkOverviewOpen, "total" | "statuses">,
 ): OverviewOpenWork | undefined {
-	const { total, groups } = counts;
-	if (total === undefined) {
+	const query = openWorkQuery(type);
+	if (total === undefined || query === undefined) {
 		return undefined;
 	}
 	return {
 		key: type.key,
 		title: type.label,
+		noun: type.noun,
 		provider: type.provider,
 		axis: "Open for",
-		total: total.count,
-		query: total.query,
+		total,
+		query: filterText(query),
 		lanes: openStatuses(type).flatMap(({ code, label }) => {
-			const group = groups.find(({ by }) => by.status === code);
-			return group?.count === undefined
+			const held = statuses.find(({ status }) => status === code);
+			return held === undefined
 				? []
 				: [
 						{
 							key: code,
 							label,
 							icon: ICONS[code],
-							count: group.count,
-							oldest: group.oldest,
-							query: group.query,
+							count: held.count,
+							oldest: held.oldest,
+							query: held.query,
 						},
 					];
 		}),
 	};
+}
+
+/** The open work of each of these types in the answer of the overview, in the order of the types. */
+export function openWorkOfTypes(types: readonly CountedType[], counts: WorkOverview | undefined) {
+	const open = (counts?.tools ?? []).flatMap((tool) => tool.open);
+	return types.flatMap((type) => {
+		const held = open.find((candidate) => candidate.type === type.key);
+		return (held && openWorkOf(type, held)) ?? [];
+	});
 }

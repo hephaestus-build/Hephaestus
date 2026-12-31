@@ -1,7 +1,7 @@
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import type { ReviewEntry } from "@/areas/reviews/profile/reviews";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
