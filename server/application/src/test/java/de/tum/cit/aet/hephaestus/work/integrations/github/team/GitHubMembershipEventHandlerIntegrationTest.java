@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.team;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryAccessRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
@@ -189,6 +190,21 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         deliveryWorkspace = workspaceRepository.save(workspace).getId();
         WorkspaceTestFixtures.linkOrganization(workspace, testOrganization.getId());
+    }
+
+    /** The id that GitHub gave the repository. */
+    private long repositoryOfTheOrganization() {
+        var repository = new Repository();
+        repository.setNativeId(215_000_001L);
+        repository.setProviderId(required(gitProvider.getId()));
+        repository.setName("source");
+        repository.setNameWithOwner("HephaestusTest/source");
+        repository.setHtmlUrl("https://github.com/HephaestusTest/source");
+        repository.setDefaultBranch("main");
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        return repositories.saveAndFlush(repository).getNativeId();
     }
 
     private void createTestTeam(Long teamId, String name) {
@@ -458,13 +474,14 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         var member =
                 userRepository.findByNativeIdAndProviderId(memberId, providerId).orElseThrow();
         teamMembershipRepository.save(new TeamMembership(testTeam, member, TeamMembership.Role.MEMBER));
+        long repository = repositoryOfTheOrganization();
 
         handle(loadPayload("membership.removed"));
 
         assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(original.getId(), member.getId()))
                 .isFalse();
         assertThat(memberIsStored(added)).isTrue();
-        verify(readers).forgetReader(eq(providerId), any(), eq(memberId));
+        verify(readers).forgetReader(eq(providerId), aryEq(new Long[] {repository}), eq(memberId));
     }
 
     @Test

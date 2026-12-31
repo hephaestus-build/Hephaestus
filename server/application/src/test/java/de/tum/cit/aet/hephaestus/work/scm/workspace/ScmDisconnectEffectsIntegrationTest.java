@@ -263,12 +263,40 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         Objects.requireNonNull(provider.getId()),
                         "reader_native_id",
                         77L));
-        long request =
-                row("github.pull_request", provider, "repository_id", id, "number", 1, "title", WORDS, "state", "OPEN");
-        row("github.issue", provider, "repository_id", id, "number", 2, "title", WORDS, "state", "OPEN");
+        long milestone = row(
+                "github.milestone", provider, "repository_id", id, "number", 1, "state", "OPEN", "description", WORDS);
+        long request = row(
+                "github.pull_request",
+                provider,
+                "repository_id",
+                id,
+                "milestone_id",
+                milestone,
+                "number",
+                1,
+                "title",
+                WORDS,
+                "state",
+                "OPEN");
+        long issue = row(
+                "github.issue",
+                provider,
+                "repository_id",
+                id,
+                "milestone_id",
+                milestone,
+                "number",
+                2,
+                "title",
+                WORDS,
+                "state",
+                "OPEN");
         long label = row("github.label", provider, "repository_id", id);
         insert("github.pull_request_label", Map.of("pull_request_id", request, "label_id", label));
-        row("github.milestone", provider, "repository_id", id, "number", 1, "state", "OPEN", "description", WORDS);
+        insert("github.issue_label", Map.of("issue_id", issue, "label_id", label));
+        insert("github.issue_assignee", Map.of("issue_id", issue, "user_id", contributor));
+        insert("github.pull_request_closing_issue", Map.of("pull_request_id", request, "issue_id", issue));
+        row("github.comment", provider, "issue_id", issue, "author_id", contributor, "body", WORDS);
         insert("github.pull_request_assignee", Map.of("pull_request_id", request, "user_id", contributor));
         insert("github.deleted_item", Map.of("repository_id", id, "kind", "COMMENT", "native_id", nextId++));
         row("github.comment", provider, "pull_request_id", request, "author_id", contributor, "body", WORDS);
@@ -356,7 +384,17 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         insert("gitlab.approval", Map.of("merge_request_id", request, "user_id", contributor));
         insert("gitlab.deleted_item", Map.of("project_id", id, "kind", "NOTE", "native_id", nextId++));
         long discussion = nextId++;
-        insert("gitlab.discussion", Map.of("id", discussion, "merge_request_id", request, "native_id", "effects"));
+        insert(
+                "gitlab.discussion",
+                Map.of(
+                        "id",
+                        discussion,
+                        "provider_id",
+                        Objects.requireNonNull(provider.getId()),
+                        "merge_request_id",
+                        request,
+                        "native_id",
+                        "effects"));
         row(
                 "gitlab.note",
                 provider,

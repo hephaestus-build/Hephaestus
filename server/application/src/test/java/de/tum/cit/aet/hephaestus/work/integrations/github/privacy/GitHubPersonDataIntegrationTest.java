@@ -140,8 +140,8 @@ class GitHubPersonDataIntegrationTest extends BaseIntegrationTest {
         jdbc.update("INSERT INTO github.team_member (team_id, user_id, role) VALUES (?, ?, 'MEMBER')", team, user);
         jdbc.update("""
                 INSERT INTO github.milestone (id, native_id, provider_id, repository_id, number, title, state,
-                    creator_id, open_issues_count, closed_issues_count)
-                VALUES (?, ?, ?, ?, 1, ?, 'OPEN', ?, 0, 0)
+                    creator_id)
+                VALUES (?, ?, ?, ?, 1, ?, 'OPEN', ?)
                 """, milestone, nativeId(), providerId, repository, words, user);
         jdbc.update("""
                 INSERT INTO github.issue (id, native_id, provider_id, repository_id, number, title, body, state,

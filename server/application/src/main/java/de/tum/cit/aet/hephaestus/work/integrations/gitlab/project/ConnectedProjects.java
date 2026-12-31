@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
@@ -22,11 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 /** The projects that workspaces take from GitLab, as other code asks for them. */
 @Component
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class ConnectedProjects implements ToolRepositories {
     private final ConnectedProjectRepository connected;
     private final ProjectRepository projects;
     private final RepositorySourceLocks locks;
     private final IdentityProviderLookup providers;
+    private final OwnerScope owners;
 
     @Override
     public List<RepositoryMonitor> ofWorkspace(long workspaceId) {
@@ -111,7 +114,9 @@ public class ConnectedProjects implements ToolRepositories {
                     project.setPathWithNamespace(path);
                     project.setNativeId(nativeId);
                     var saved = connected.saveAndFlush(project);
-                    connected.readIncompleteWorkFirst(workspaceId, saved.getId());
+                    // A sync or a webhook adds a project too, and its transaction names no owner yet.
+                    owners.inWorkspaceJob(
+                            workspaceId, () -> connected.readIncompleteWorkFirst(workspaceId, saved.getId()));
                     return monitor(saved);
                 });
     }

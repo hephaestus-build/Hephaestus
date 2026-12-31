@@ -30,14 +30,14 @@ CREATE TABLE github.pull_request (
     number integer NOT NULL,
     native_id bigint,  -- GitHub's id of the pull request; empty while only a comment told of it
     title varchar(1024), body text, html_url varchar(255),
-    state varchar(16) CONSTRAINT ck_pull_request_state CHECK (state IN ('OPEN', 'CLOSED', 'MERGED')), is_locked boolean NOT NULL DEFAULT false,
+    state varchar(255) CONSTRAINT ck_pull_request_state CHECK (state IN ('OPEN', 'CLOSED', 'MERGED')), is_locked boolean NOT NULL DEFAULT false,
     author_id bigint, closed_by_id bigint, merged_by_id bigint, milestone_id bigint, comments_count integer,
     draft boolean, merged boolean, merge_commit_sha varchar(40),
     head_ref_name varchar(255), head_sha varchar(40), base_ref_name varchar(255), base_sha varchar(40),
-    additions integer, deletions integer, changed_files integer, commits integer,
+    additions integer NOT NULL DEFAULT 0, deletions integer NOT NULL DEFAULT 0, changed_files integer NOT NULL DEFAULT 0, commits integer NOT NULL DEFAULT 0,
     merge_state_status varchar(255) CONSTRAINT ck_pull_request_merge_state_status CHECK (merge_state_status IN ('BEHIND', 'BLOCKED', 'CLEAN', 'DIRTY', 'HAS_HOOKS', 'UNKNOWN', 'UNSTABLE')),
     mergeable boolean, review_decision varchar(255) CONSTRAINT ck_pull_request_review_decision CHECK (review_decision IN ('APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED')),
-    checks_sha varchar(40), checks_state varchar(16) CONSTRAINT ck_pull_request_checks_state CHECK (checks_state IN ('CANCELLED', 'FAILURE', 'NONE', 'PENDING', 'SKIPPED', 'SUCCESS')),
+    checks_sha varchar(40), checks_state varchar(16) CONSTRAINT ck_pull_request_checks_state CHECK (checks_state IN ('CANCELLED', 'FAILURE', 'NONE', 'NO_PIPELINE', 'PENDING', 'SKIPPED', 'SUCCESS')),
     checks_observed_at timestamptz, checks_runs jsonb CONSTRAINT ck_pull_request_checks_runs CHECK (jsonb_typeof(checks_runs) = 'object'),
     reviewers_observed_at timestamptz, discussions_observed_at timestamptz, discussion_read_whole boolean,
     commits_read_head varchar(40), commits_unlisted_head varchar(40), authored_text_erased boolean NOT NULL DEFAULT false,
@@ -49,7 +49,7 @@ INSERT INTO github.pull_request (id, provider_id, repository_id, number, native_
     merge_state_status, mergeable, review_decision, checks_sha, checks_state, checks_observed_at, checks_runs, reviewers_observed_at, discussions_observed_at,
     discussion_read_whole, commits_read_head, commits_unlisted_head, authored_text_erased, created_at, updated_at, closed_at, merged_at, read_whole_at, last_sync_at, deleted_at)
 SELECT id, provider_id, repository_id, number, CASE WHEN native_id > 0 THEN native_id END, title, body, html_url, state, is_locked, author_id, closed_by_id, merged_by_id,
-    milestone_id, comments_count, is_draft, is_merged, merge_commit_sha, head_ref_name, head_ref_oid, base_ref_name, base_ref_oid, additions, deletions, changed_files, commits,
+    milestone_id, comments_count, is_draft, is_merged, merge_commit_sha, head_ref_name, head_ref_oid, base_ref_name, base_ref_oid, coalesce(additions, 0), coalesce(deletions, 0), coalesce(changed_files, 0), coalesce(commits, 0),
     merge_state_status, mergeable, review_decision, head_check_sha, head_check_state, head_check_observed_at, head_check_runs, reviewers_observed_at, discussions_observed_at,
     discussion_read_whole, commits_read_head, commits_unlisted_head, authored_text_erased, created_at, updated_at, closed_at, merged_at, read_whole_at, last_sync_at, deleted_at
 FROM issue WHERE issue_type = 'PULL_REQUEST';
@@ -147,7 +147,7 @@ ALTER TABLE issue DROP COLUMN issue_type, DROP COLUMN read_whole_at, DROP COLUMN
     DROP COLUMN head_check_state, DROP COLUMN head_check_observed_at, DROP COLUMN head_check_runs, DROP COLUMN reviewers_observed_at, DROP COLUMN commits_read_head,
     DROP COLUMN commits_unlisted_head, DROP COLUMN head_pipeline_details, DROP COLUMN hidden_as_confidential, DROP COLUMN retired, DROP COLUMN discussion_unstored_notes,
     DROP COLUMN native_state, DROP COLUMN native_state_observed_at, ALTER COLUMN is_locked SET DEFAULT false, ALTER COLUMN native_id DROP NOT NULL, ALTER COLUMN repository_id SET NOT NULL;
-ALTER TABLE issue DROP CONSTRAINT ck_issue_state, ADD CONSTRAINT ck_issue_state CHECK (state IN ('OPEN', 'CLOSED')), ADD CONSTRAINT uq_issue UNIQUE (repository_id, number);
+ALTER TABLE issue DROP CONSTRAINT ck_issue_state, ADD CONSTRAINT ck_issue_state CHECK (state IN ('OPEN', 'CLOSED', 'MERGED')), ADD CONSTRAINT uq_issue UNIQUE (repository_id, number);
 UPDATE issue SET native_id = NULL WHERE native_id <= 0;
 CREATE INDEX idx_issue_native ON issue (provider_id, native_id);
 CREATE INDEX idx_issue_live ON issue (repository_id) WHERE deleted_at IS NULL;
@@ -178,8 +178,6 @@ ALTER TABLE team_membership DROP COLUMN expires_at, DROP COLUMN granted_by_group
 ALTER TABLE pull_request_requested_reviewers DROP COLUMN review_state;
 ALTER TABLE deleted_item DROP CONSTRAINT ck_deleted_item_kind, ADD CONSTRAINT ck_deleted_item_kind CHECK (kind IN ('ISSUE', 'COMMENT', 'REVIEW_COMMENT'));
 ALTER TABLE resource_reader RENAME COLUMN repository_to_monitor_id TO connected_repository_id;
-ALTER TABLE resource_reader ADD COLUMN through varchar(16)[]  -- empty: unknown, or older than the column
-    CONSTRAINT ck_repository_access_through CHECK (cardinality(through) > 0 AND through <@ ARRAY['ORGANIZATION', 'TEAM', 'REPOSITORY']::varchar[]);
 
 -- 3 The tables move with their rows, keys, indexes, triggers, rights and policies. Then every name follows the name of its table.
 CREATE TABLE github.renamed AS SELECT * FROM (VALUES
@@ -223,6 +221,16 @@ DO $$ DECLARE k record; to_name text; BEGIN
 END $$;
 DROP TABLE github.renamed;
 DROP FUNCTION github.new_name(text, text, text);
+-- What belongs to a repository goes with it, as at GitLab. Work only loses its milestone.
+DO $$ DECLARE k record; BEGIN
+    FOR k IN SELECT * FROM (VALUES ('issue', 'repository', 'CASCADE'), ('pull_request', 'repository', 'CASCADE'), ('label', 'repository', 'CASCADE'), ('milestone', 'repository', 'CASCADE'),
+            ('repository_collaborator', 'repository', 'CASCADE'), ('team_repository', 'repository', 'CASCADE'), ('issue', 'milestone', 'SET NULL'), ('pull_request', 'milestone', 'SET NULL'),
+            ('issue_label', 'label', 'CASCADE'), ('pull_request_label', 'label', 'CASCADE'), ('issue_label', 'issue', 'CASCADE'), ('issue_assignee', 'issue', 'CASCADE'),
+            ('comment', 'issue', 'CASCADE'), ('pull_request_closing_issue', 'issue', 'CASCADE')) AS f(name, parent, action)
+    LOOP
+        EXECUTE format('ALTER TABLE github.%I DROP CONSTRAINT %I', k.name, 'fk_' || k.name || '_' || k.parent);
+        EXECUTE format('ALTER TABLE github.%I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES github.%I ON DELETE ' || k.action, k.name, 'fk_' || k.name || '_' || k.parent, k.parent || '_id', k.parent);
+    END LOOP; END $$;
 
 -- 4 The access functions keep their rights, triggers and behaviour. Only the names in them change. Each has its twin at GitLab.
 DROP FUNCTION public.narrow_repository_monitors(bigint);  -- nobody calls it, and it knows only github.com

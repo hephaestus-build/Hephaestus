@@ -114,7 +114,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreNoNoteButTheEmptyRowWhenASyncNamesItsErasedAuthor() {
+    void shouldStoreNoNoteWhenASyncNamesItsErasedAuthor() {
         issues.processFromSync(issue(null), context());
         GitLabIssue parent = issueRepository
                 .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), IID)
@@ -138,7 +138,6 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
         assertThat(result).isEqualTo(new GitLabNoteProcessor.Result(GitLabNoteProcessor.Outcome.WITHHELD, null));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.note WHERE issue_id=?", Long.class, parent.getId()))
                 .isZero();
-        assertEmptyAuthorRow();
     }
 
     private void erase() {

@@ -140,98 +140,6 @@ export type ActiveSync = {
 export type ActiveSyncStatus = string;
 
 /**
- * How often one kind of activity happened
- */
-export type ActivityAction = {
-	/**
-	 * How often it was done
-	 */
-	count: number;
-	/**
-	 * What was done
-	 */
-	kind: ActivityKind;
-};
-
-export type ActivityActionBucket = {
-	actions: Array<ActivityAction>;
-	start: Date;
-};
-
-/**
- * Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.
- */
-export type ActivityActionSeries = {
-	days: Array<ActivityActionBucket>;
-	weeks: Array<ActivityActionBucket>;
-};
-
-export type ActivityBreakdown = {
-	approvals: number;
-	changeRequests: number;
-	codeComments: number;
-	commentReviews: number;
-	discussionComments: number;
-	issuesClosed: number;
-	pullRequestsClosed: number;
-};
-
-export type ActivityContributorKind = "PERSON" | "BOT" | "AUTOMATION";
-
-export type ActivityCounts = {
-	activeWeeks: number;
-	comments: number;
-	contributions: number;
-	issuesOpened: number;
-	peopleHelped: number;
-	pullRequestsMerged: number;
-	pullRequestsOpened: number;
-	pullRequestsReviewed: number;
-};
-
-/**
- * Completion comes from backfill checkpoints, not the presence of ledger events.
- */
-export type ActivityCoverage = {
-	completeRepositories: number;
-	since?: Date;
-	totalRepositories: number;
-};
-
-/**
- * Identifiers refer only to the people in the same response.
- */
-export type ActivityHighlights = {
-	firstContributors: Array<number>;
-};
-
-export type ActivityKind =
-	| "PULL_REQUEST_OPENED"
-	| "PULL_REQUEST_MERGED"
-	| "PULL_REQUEST_CLOSED"
-	| "REVIEW_APPROVED"
-	| "REVIEW_CHANGES_REQUESTED"
-	| "REVIEW_COMMENTED"
-	| "COMMENTED"
-	| "CODE_COMMENTED"
-	| "ISSUE_OPENED"
-	| "ISSUE_CLOSED";
-
-/**
- * The latest activity of a person in a time range
- */
-export type ActivityLastWork = {
-	/**
-	 * When it happened
-	 */
-	occurredAt: Date;
-	/**
-	 * The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream
-	 */
-	work?: ActivityWorkReference;
-};
-
-/**
  * Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
  * read, so it can count fewer than the review recorded.
  */
@@ -247,81 +155,6 @@ export type ActivityOutcome = {
 	resultIds: Array<string>;
 	reviewId: string;
 	reviewedPerson?: ReviewedPerson;
-};
-
-export type ActivityPeople = {
-	actionSeries: ActivityActionSeries;
-	automation: Array<ActivityPerson>;
-	coverage: ActivityCoverage;
-	from: Date;
-	highlights: ActivityHighlights;
-	people: Array<ActivityPerson>;
-	repositories: Array<ActivityRepository>;
-	teams: Array<ActivityTeam>;
-	to: Date;
-};
-
-export type ActivityPerson = {
-	counts: ActivityCounts;
-	firstContributionAt?: Date;
-	kind: ActivityContributorKind;
-	/**
-	 * The latest activity in the range; only people have it
-	 */
-	lastWork?: ActivityLastWork;
-	person: UserInfo;
-	weeks: Array<ActivitySparklineWeek>;
-};
-
-export type ActivityPersonDetail = {
-	actionSeries: ActivityActionSeries;
-	breakdown: ActivityBreakdown;
-	counts: ActivityCounts;
-	firstContributionAt?: Date;
-	from: Date;
-	kind: ActivityContributorKind;
-	person: UserInfo;
-	repositories: Array<ActivityRepositoryCounts>;
-	to: Date;
-	weeks: Array<ActivityWeek>;
-};
-
-/**
- * The full provider path avoids collisions between repositories with the same name.
- */
-export type ActivityRepository = {
-	id: number;
-	key: string;
-	reference: ProviderReference;
-};
-
-export type ActivityRepositoryCounts = {
-	breakdown: ActivityBreakdown;
-	counts: ActivityCounts;
-	repository: ActivityRepository;
-};
-
-export type ActivitySourcePeople = {
-	people: ActivityPeople;
-	source: ProviderReference;
-};
-
-export type ActivitySparklineWeek = {
-	contributions: number;
-	start: Date;
-};
-
-export type ActivityTeam = {
-	id: number;
-	key: string;
-	parentId?: number;
-	reference: ProviderReference;
-};
-
-export type ActivityWeek = {
-	breakdown: ActivityBreakdown;
-	counts: ActivityCounts;
-	start: Date;
 };
 
 export type ActivityWord = {
@@ -345,14 +178,6 @@ export type ActivityWord = {
 	 * Activities with the same measure are counted together, and each item once
 	 */
 	measure: string;
-};
-
-export type ActivityWorkReference = {
-	isDraft: boolean;
-	reference: ProviderReference;
-	repository: ActivityRepository;
-	state: IssueState;
-	type: WorkItemType;
 };
 
 export type AddLearningGoal = {
@@ -844,6 +669,24 @@ export type AvailableLlmModel = {
 	 * SHARED (instance catalog) or WORKSPACE (your own provider)
 	 */
 	scope: LlmModelScope;
+};
+
+/**
+ * A project that an admin can include
+ */
+export type AvailableProject = {
+	/**
+	 * Path of the group that holds it
+	 */
+	group: string;
+	/**
+	 * ID of the project in GitLab
+	 */
+	nativeId: string;
+	/**
+	 * Path with its groups
+	 */
+	path: string;
 };
 
 /**
@@ -1770,6 +1613,72 @@ export type ConnectionProgress = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConnectionProgressWork = string;
+
+/**
+ * A project that a GitLab connection includes, also one that is paused
+ */
+export type ConnectionProject = {
+	/**
+	 * Whether Hephaestus reviews work and writes in the project through this connection. Of the connections that read it, exactly one does
+	 */
+	acting: boolean;
+	/**
+	 * IDs of the other active connections of this workspace that read the project; none while it is paused
+	 */
+	alsoReadBy: Array<number>;
+	/**
+	 * What an admin can do with the project now
+	 */
+	can: Array<GitLabProjectAction>;
+	/**
+	 * Path of the group that holds it
+	 */
+	group: string;
+	/**
+	 * ID of the project in GitLab
+	 */
+	nativeId: string;
+	/**
+	 * Path with its groups
+	 */
+	path: string;
+	/**
+	 * ID of the project in Hephaestus; absent until its first import
+	 */
+	projectId?: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	state: GitLabProjectReading;
+	/**
+	 * Its issues and merge requests are read up to this time; absent until both are read once, and while the project is paused
+	 */
+	updatedAt?: Date;
+	/**
+	 * Send it back to end the project. It changes when the project is paused or included again
+	 */
+	version: string;
+};
+
+/**
+ * One project of a GitLab connection, and what its end does
+ */
+export type ConnectionProjectDetail = {
+	ending: ProjectEnding;
+	project: ConnectionProject;
+};
+
+/**
+ * The projects that a GitLab connection includes, also those that are paused
+ */
+export type ConnectionProjectList = {
+	/**
+	 * Whether a project that GitLab adds to the group later is included too. A paused or ended one is not
+	 */
+	newProjects: boolean;
+	projects: Array<ConnectionProject>;
+};
 
 /**
  * A repository that a GitHub connection includes
@@ -2857,6 +2766,17 @@ export type Currentness = string;
  */
 export type CursorPageDtoAuthEventView = {
 	content: Array<AuthEventView>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoAvailableProject = {
+	content: Array<AvailableProject>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -4796,6 +4716,16 @@ export type GitLabProject = {
 	webUrl?: string;
 };
 
+export type GitLabProjectAction = "act" | "pause" | "resume" | "end";
+
+export type GitLabProjectReading =
+	| "importing"
+	| "reading"
+	| "paused"
+	| "archived"
+	| "failed"
+	| "not_found";
+
 /**
  * Whether a GitLab workspace follows every project of its group or only the projects it monitors
  */
@@ -5266,6 +5196,13 @@ export type IncludeCollectionsRequest = {
 };
 
 /**
+ * The projects to include in what a GitLab connection reads
+ */
+export type IncludeProjectsRequest = {
+	projects: Array<ProjectToInclude>;
+};
+
+/**
  * The repositories to include in what a GitHub connection reads
  */
 export type IncludeRepositoriesRequest = {
@@ -5339,6 +5276,31 @@ export type IncludedProgress = {
 	 */
 	stale: number;
 	total: number;
+};
+
+/**
+ * One project of the request, included or refused
+ */
+export type IncludedProject = {
+	/**
+	 * ID of the project in GitLab
+	 */
+	nativeId: string;
+	/**
+	 * The included project; absent if it was refused
+	 */
+	project?: ConnectionProject;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+};
+
+/**
+ * What happened to each project of a request to include some, in the order of the request
+ */
+export type IncludedProjects = {
+	results: Array<IncludedProject>;
 };
 
 /**
@@ -7073,29 +7035,6 @@ export type OpenQuestion = {
 };
 
 /**
- * What is open for one member right now
- */
-export type OpenWork = {
-	/**
-	 * Open issues assigned to this member
-	 */
-	issues: WorkItemList;
-	/**
-	 * Open pull requests this member authored, drafts included
-	 */
-	pullRequests: WorkItemList;
-	/**
-	 * Open pull requests by other people that ask this member for a review; drafts are excluded
-	 */
-	reviewRequests: WorkItemList;
-	/**
-	 * Open pull requests by other people that ask one of this member's teams for a review, and not this member: not asking them directly, and not yet approved or sent back by them. Drafts are excluded. GitHub only; GitLab has no team reviewers, so a GitLab workspace lists none.
-	 */
-	teamReviewRequests: WorkItemList;
-	viewerId: number;
-};
-
-/**
  * What the operator of this server says about itself, for every person who uses it. A null value
  * is one the operator has not set.
  */
@@ -7264,13 +7203,6 @@ export type OutlineRevision = {
 export type OverviewWindow = {
 	since: Date;
 	until: Date;
-};
-
-export type OwnActivitySource = {
-	current: ActivityPersonDetail;
-	openWork: OpenWork;
-	previous?: ActivityPersonDetail;
-	source: ProviderReference;
 };
 
 export type OwnFeedbackCopyRef = {
@@ -8856,6 +8788,34 @@ export type ProfileReviewRef = {
 	progress: ReviewProgress | null;
 	reviewId: string;
 	status: ReviewStatus | null;
+};
+
+/**
+ * What the end of a project removes and keeps
+ */
+export type ProjectEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
+ * One project to include. It is refused if its path now names another project
+ */
+export type ProjectToInclude = {
+	/**
+	 * ID of the project in GitLab
+	 */
+	nativeId: string;
+	/**
+	 * Path with its groups
+	 */
+	path: string;
 };
 
 export type ProviderChangesState = "ALLOWED" | "ADDRESS_CHANGED" | "ADDRESS_UNKNOWN" | "HELD";
@@ -11576,24 +11536,6 @@ export type SlackUserPreferences = {
 
 export type SnapshotBoardEndKind = "ELEMENT" | "FREE" | "OUTSIDE";
 
-export type SourceActivityCount = {
-	count: number;
-	day: Date;
-	kind: string;
-	origin: ProviderOrigin;
-};
-
-export type SourceActivityPeriod = {
-	counts: Array<SourceActivityCount>;
-	from: Date;
-	to: Date;
-};
-
-export type SourceActivitySummary = {
-	current: SourceActivityPeriod;
-	previous?: SourceActivityPeriod;
-};
-
 export type SourceOccurrence = {
 	actor?: VisibleReference;
 	decision?: string;
@@ -12254,6 +12196,27 @@ export type UpdateConnectionCollectionRequest = {
  */
 export type UpdateConnectionMembersRequest = {
 	enabled: boolean;
+};
+
+/**
+ * One change of a project: a pause, a resume, or the choice of the connection that acts
+ */
+export type UpdateConnectionProjectRequest = {
+	/**
+	 * Always true: this connection reviews and writes in the project. To take it back, send it to another connection that reads the project
+	 */
+	acting?: boolean;
+	/**
+	 * Pause or resume the project. Its work stays
+	 */
+	paused?: boolean;
+};
+
+/**
+ * Whether a project that GitLab adds to the group later is included too
+ */
+export type UpdateConnectionProjectsRequest = {
+	newProjects: boolean;
 };
 
 /**
@@ -13344,20 +13307,6 @@ export type WorkItem = {
 };
 
 /**
- * Pull requests or issues, most recently updated first, up to a limit
- */
-export type WorkItemList = {
-	/**
-	 * The work, most recently updated first
-	 */
-	content: Array<WorkItem>;
-	/**
-	 * Whether more work exists than the list holds
-	 */
-	hasMore: boolean;
-};
-
-/**
  * What every tool's item has in common, for one reader
  */
 export type WorkItemPage = {
@@ -13396,7 +13345,7 @@ export type WorkItemRow = {
 	people: Array<WorkPerson>;
 	reference: VisibleReference;
 	/**
-	 * With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise
+	 * With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise. A team that you may not see in this workspace is left out, so the list can be empty
 	 */
 	requestedTeams?: Array<string>;
 	/**
@@ -22244,117 +22193,6 @@ export type ChooseActionSettingResponses = {
 export type ChooseActionSettingResponse =
 	ChooseActionSettingResponses[keyof ChooseActionSettingResponses];
 
-export type GetActivityBySourceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/by-source";
-};
-
-export type GetActivityBySourceErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetActivityBySourceError = GetActivityBySourceErrors[keyof GetActivityBySourceErrors];
-
-export type GetActivityBySourceResponses = {
-	/**
-	 * Contributors counted separately for each source
-	 */
-	200: Array<ActivitySourcePeople>;
-};
-
-export type GetActivityBySourceResponse =
-	GetActivityBySourceResponses[keyof GetActivityBySourceResponses];
-
-export type GetOwnActivityBySourceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		team?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/activity/me/by-source";
-};
-
-export type GetOwnActivityBySourceErrors = {
-	/**
-	 * A request parameter is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller is not a member of the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Workspace, contributor, team or repository not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOwnActivityBySourceError =
-	GetOwnActivityBySourceErrors[keyof GetOwnActivityBySourceErrors];
-
-export type GetOwnActivityBySourceResponses = {
-	/**
-	 * Your activity for each linked source
-	 */
-	200: Array<OwnActivitySource>;
-};
-
-export type GetOwnActivityBySourceResponse =
-	GetOwnActivityBySourceResponses[keyof GetOwnActivityBySourceResponses];
-
 export type ListMentoringPlansData = {
 	body?: never;
 	path: {
@@ -24975,6 +24813,385 @@ export type ListConnectionOptOutsResponses = {
 
 export type ListConnectionOptOutsResponse =
 	ListConnectionOptOutsResponses[keyof ListConnectionOptOutsResponses];
+
+export type ListConnectionProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects";
+};
+
+export type ListConnectionProjectsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionProjectsError =
+	ListConnectionProjectsErrors[keyof ListConnectionProjectsErrors];
+
+export type ListConnectionProjectsResponses = {
+	/**
+	 * Each included project, also one that is paused or that GitLab does not show anymore
+	 */
+	200: ConnectionProjectList;
+};
+
+export type ListConnectionProjectsResponse =
+	ListConnectionProjectsResponses[keyof ListConnectionProjectsResponses];
+
+export type UpdateConnectionProjectsData = {
+	body: UpdateConnectionProjectsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects";
+};
+
+export type UpdateConnectionProjectsErrors = {
+	/**
+	 * The choice is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionProjectsError =
+	UpdateConnectionProjectsErrors[keyof UpdateConnectionProjectsErrors];
+
+export type UpdateConnectionProjectsResponses = {
+	/**
+	 * The list after the change
+	 */
+	200: ConnectionProjectList;
+};
+
+export type UpdateConnectionProjectsResponse =
+	UpdateConnectionProjectsResponses[keyof UpdateConnectionProjectsResponses];
+
+export type IncludeConnectionProjectsData = {
+	body: IncludeProjectsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects";
+};
+
+export type IncludeConnectionProjectsErrors = {
+	/**
+	 * The request names no project, too many, or one without an ID or a path
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionProjectsError =
+	IncludeConnectionProjectsErrors[keyof IncludeConnectionProjectsErrors];
+
+export type IncludeConnectionProjectsResponses = {
+	/**
+	 * Each project of the request, included or refused
+	 */
+	200: IncludedProjects;
+};
+
+export type IncludeConnectionProjectsResponse =
+	IncludeConnectionProjectsResponses[keyof IncludeConnectionProjectsResponses];
+
+export type ListAvailableConnectionProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		q?: string;
+		/**
+		 * ID of a group in Hephaestus; its subgroups are included
+		 */
+		groupId?: number;
+		cursor?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/available";
+};
+
+export type ListAvailableConnectionProjectsErrors = {
+	/**
+	 * The search is too long, or the cursor names no page
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * GitLab refuses the token of the connection, or does not find the group
+	 */
+	422: ProblemDetail;
+	/**
+	 * GitLab did not answer
+	 */
+	502: ProblemDetail;
+	/**
+	 * GitLab limits requests at the moment
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionProjectsError =
+	ListAvailableConnectionProjectsErrors[keyof ListAvailableConnectionProjectsErrors];
+
+export type ListAvailableConnectionProjectsResponses = {
+	/**
+	 * One page of GitLab without the included and paused projects. A page can be empty before the last one. The answer is not cached
+	 */
+	200: CursorPageDtoAvailableProject;
+};
+
+export type ListAvailableConnectionProjectsResponse =
+	ListAvailableConnectionProjectsResponses[keyof ListAvailableConnectionProjectsResponses];
+
+export type EndConnectionProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}";
+};
+
+export type EndConnectionProjectErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the project is not paused or was paused again since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionProjectError =
+	EndConnectionProjectErrors[keyof EndConnectionProjectErrors];
+
+export type EndConnectionProjectResponses = {
+	/**
+	 * The connection does not include the project anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionProjectResponse =
+	EndConnectionProjectResponses[keyof EndConnectionProjectResponses];
+
+export type GetConnectionProjectData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}";
+};
+
+export type GetConnectionProjectErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionProjectError =
+	GetConnectionProjectErrors[keyof GetConnectionProjectErrors];
+
+export type GetConnectionProjectResponses = {
+	/**
+	 * The project
+	 */
+	200: ConnectionProjectDetail;
+};
+
+export type GetConnectionProjectResponse =
+	GetConnectionProjectResponses[keyof GetConnectionProjectResponses];
+
+export type UpdateConnectionProjectData = {
+	body: UpdateConnectionProjectRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}";
+};
+
+export type UpdateConnectionProjectErrors = {
+	/**
+	 * The request names no change, or more than one
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitLab connection with this ID, or it does not include this project
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, GitLab does not show the project to it, or the project changed at the same time
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionProjectError =
+	UpdateConnectionProjectErrors[keyof UpdateConnectionProjectErrors];
+
+export type UpdateConnectionProjectResponses = {
+	/**
+	 * The project after the change
+	 */
+	200: ConnectionProject;
+};
+
+export type UpdateConnectionProjectResponse =
+	UpdateConnectionProjectResponses[keyof UpdateConnectionProjectResponses];
 
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
@@ -27602,6 +27819,9 @@ export type ListMembershipsData = {
 	};
 	query?: {
 		q?: string;
+		/**
+		 * The id of a GitHub team that you can see
+		 */
 		team?: string;
 		/**
 		 * Only current members whose account is active
@@ -34852,52 +35072,6 @@ export type ListToolsResponses = {
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
 
-export type GetSourceActivitySummaryData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: Date;
-		to?: Date;
-		own?: boolean;
-		source?: string;
-		team?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/work/activity/summary";
-};
-
-export type GetSourceActivitySummaryErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetSourceActivitySummaryError =
-	GetSourceActivitySummaryErrors[keyof GetSourceActivitySummaryErrors];
-
-export type GetSourceActivitySummaryResponses = {
-	/**
-	 * OK
-	 */
-	200: SourceActivitySummary;
-};
-
-export type GetSourceActivitySummaryResponse =
-	GetSourceActivitySummaryResponses[keyof GetSourceActivitySummaryResponses];
-
 export type GetWorkCountsData = {
 	body?: never;
 	path: {
@@ -34938,7 +35112,7 @@ export type GetWorkCountsData = {
 		 */
 		team?: Array<string>;
 		/**
-		 * Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
+		 * Ids of GitLab groups, as the list of groups gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
 		 */
 		group?: Array<string>;
 		/**
@@ -35686,7 +35860,7 @@ export type ListWorkItemsData = {
 		 */
 		team?: Array<string>;
 		/**
-		 * Ids of GitLab groups, as the list of teams gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
+		 * Ids of GitLab groups, as the list of groups gives them: the work in the projects of the group and of its subgroups. With `team` too, the work of both
 		 */
 		group?: Array<string>;
 		/**
@@ -36392,37 +36566,3 @@ export type ListSlackThreadMessagesResponses = {
 
 export type ListSlackThreadMessagesResponse =
 	ListSlackThreadMessagesResponses[keyof ListSlackThreadMessagesResponses];
-
-export type GetWorkSourcesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/work/sources";
-};
-
-export type GetWorkSourcesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkSourcesError = GetWorkSourcesErrors[keyof GetWorkSourcesErrors];
-
-export type GetWorkSourcesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<ProviderReference>;
-};
-
-export type GetWorkSourcesResponse = GetWorkSourcesResponses[keyof GetWorkSourcesResponses];

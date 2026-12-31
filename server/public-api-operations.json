@@ -590,14 +590,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/by-source",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/me/by-source",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
 		"access": "internal"
 	},
@@ -928,10 +920,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/activity/summary",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections",
 		"access": "internal"
 	},
@@ -949,10 +937,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/insights",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/sources",
 		"access": "internal"
 	},
 	{
@@ -2290,6 +2274,34 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/projects/available",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/projects",
 		"access": "internal"
 	},
 	{

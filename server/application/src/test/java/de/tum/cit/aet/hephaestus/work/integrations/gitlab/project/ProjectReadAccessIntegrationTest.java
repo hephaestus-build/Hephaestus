@@ -229,7 +229,12 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
         project.setIssuesAccess(ProjectFeatureAccess.ENABLED);
         project.setMergeRequestsAccess(ProjectFeatureAccess.ENABLED);
         project.setRepositoryAccess(ProjectFeatureAccess.ENABLED);
-        return projects.saveAndFlush(project);
+        project = projects.saveAndFlush(project);
+        // Without the time of this read, nobody gets access.
+        jdbc.update(
+                "UPDATE gitlab.project SET feature_access_read_at = statement_timestamp() WHERE id = ?",
+                project.getId());
+        return project;
     }
 
     private void connect(Workspace target, Project project) {
@@ -250,8 +255,11 @@ class ProjectReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     private void confirmedPublic(Project project) {
         jdbc.update(
-                "UPDATE gitlab.connected_project SET repository_visibility_confirmed_at = statement_timestamp(),"
-                        + " public_observation_at = statement_timestamp() WHERE id = ?",
+                "UPDATE gitlab.connected_project c SET repository_visibility_confirmed_at = statement_timestamp(),"
+                        + " public_observation_at = statement_timestamp(), proof_connection_id = s.connection_id,"
+                        + " proof_access_generation = s.repository_access_generation FROM workspace_source_provider s"
+                        + " WHERE s.workspace_id = c.workspace_id AND s.connection_id = c.connection_id"
+                        + " AND s.provider_id = c.provider_id AND c.id = ?",
                 connected(workspace, project).getId());
     }
 

@@ -58,8 +58,11 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
             """)
     List<Long> release(@Param("workspaceId") long workspaceId, @Param("connectionId") @Nullable Long connectionId);
 
-    /** Deletes what the workspace set for a group that lies neither at nor below a group that it holds. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    /**
+     * Deletes what the workspace set for a group that lies neither at nor below a group that it holds. The erasure of
+     * another tool's connection runs it too, so it does not clear the entities that the caller holds.
+     */
+    @Modifying(flushAutomatically = true)
     @Query(value = """
             WITH RECURSIVE reached AS (
                 SELECT held.group_id AS id FROM gitlab.workspace_group held WHERE held.workspace_id = :workspaceId

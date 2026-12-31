@@ -8,6 +8,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,7 +18,13 @@ import org.jspecify.annotations.Nullable;
 
 /** A GitLab group at any depth. The root group of a connection has no stored parent. */
 @Entity
-@Table(schema = "gitlab", name = "\"group\"")
+@Table(
+        schema = "gitlab",
+        name = "\"group\"",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_group",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -30,7 +37,7 @@ public class Group extends BaseGitServiceEntity {
     private @Nullable Group parentGroup;
 
     /** The complete path, with every group above. */
-    @Column(length = 512)
+    @Column(length = 512, nullable = false)
     private String fullPath;
 
     private @Nullable String name;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -103,7 +104,8 @@ public class ConnectionProjectController {
             summary = "Ask GitLab for the projects that the connection can read and does not include")
     @ApiResponse(
             responseCode = "200",
-            description = "One page of GitLab without the included and paused projects. The answer is not cached")
+            description =
+                    "One page of GitLab without the included and paused projects. A page can be empty before the last one. The answer is not cached")
     @ApiResponse(
             responseCode = "400",
             description = "The search is too long, or the cursor names no page",
@@ -124,7 +126,7 @@ public class ConnectionProjectController {
             responseCode = "503",
             description = "GitLab limits requests at the moment",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<AvailableProjectsDTO> listAvailableConnectionProjects(
+    public ResponseEntity<CursorPageDTO<AvailableProjectDTO>> listAvailableConnectionProjects(
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @RequestParam(required = false) @Nullable @Size(max = 200) String q,
@@ -187,6 +189,7 @@ public class ConnectionProjectController {
             description =
                     "The connection is not active, GitLab does not show the project to it, or the project changed at the same time",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    // Records the choice of the acting connection. A pause or a resume is ingestion scope and is not recorded.
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REPOSITORY_CONNECTION")
     public ConnectionProjectDTO updateConnectionProject(
             WorkspaceContext workspace,
@@ -218,6 +221,7 @@ public class ConnectionProjectController {
             responseCode = "409",
             description = "The connection is not active, or the project is not paused or was paused again since",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    // Records the removal of kept work. A project that was never imported has none.
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "STOPPED_PROJECT_WORK")
     public void endConnectionProject(
             WorkspaceContext workspace,

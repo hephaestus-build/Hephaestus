@@ -208,7 +208,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldCreateMilestoneWithGeneratedIdWhenDtoHasNullId() {
+        void shouldCreateMilestoneWithoutGitHubsIdWhenDtoHasNullId() {
             // A GraphQL sync DTO carries no ID.
             GitHubMilestoneDTO dto = new GitHubMilestoneDTO(
                     null, // null ID - simulates GraphQL response
@@ -226,8 +226,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Milestone result = processor.process(dto, testRepository, null, createContext());
 
             assertNotNull(result);
-            assertThat(result.getNativeId()).isNotNull();
-            assertThat(result.getNativeId()).isNegative(); // Generated IDs are negative to avoid collision
+            assertThat(result.getNativeId()).isNull();
             assertThat(result.getNumber()).isEqualTo(1);
             assertThat(result.getTitle()).isEqualTo("GraphQL Synced Milestone");
         }

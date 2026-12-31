@@ -39,6 +39,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -119,12 +120,16 @@ public class PullRequest extends GitHubWork {
     @Column(name = "merged")
     private boolean isMerged;
 
+    @ColumnDefault("0")
     private int commits;
 
+    @ColumnDefault("0")
     private int additions;
 
+    @ColumnDefault("0")
     private int deletions;
 
+    @ColumnDefault("0")
     private int changedFiles;
 
     /**

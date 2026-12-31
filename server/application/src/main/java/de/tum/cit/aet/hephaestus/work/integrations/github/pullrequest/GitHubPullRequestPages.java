@@ -219,12 +219,7 @@ public class GitHubPullRequestPages {
                 entries += read.count();
                 pass.reads.record(open.pullRequestId(), read);
             } catch (RuntimeException failure) {
-                try {
-                    rethrowIfStopped(failure);
-                } catch (InstallationNotFoundException | InstallationRefusedException stop) {
-                    settle(grant, pass);
-                    throw stop;
-                }
+                settleIfStopped(grant, pass, failure);
                 exceptionClassifier.recordFailure(failure);
                 log.warn(
                         "Could not finish a list of a pull request: list={}, repositoryId={}, number={}, error={}",
@@ -237,6 +232,16 @@ public class GitHubPullRequestPages {
         }
         settle(grant, pass);
         return entries;
+    }
+
+    /** Throws a failure that ends the pass. The end of the installation first settles what the pass has read. */
+    private void settleIfStopped(SourceGrant grant, Pass pass, RuntimeException failure) {
+        try {
+            rethrowIfStopped(failure);
+        } catch (InstallationNotFoundException | InstallationRefusedException stop) {
+            settle(grant, pass);
+            throw stop;
+        }
     }
 
     private SyncResult finish(long workspaceId, PullRequest pull, ListToFinish open, Pass pass) {

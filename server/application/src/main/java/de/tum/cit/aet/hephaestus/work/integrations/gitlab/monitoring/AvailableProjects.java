@@ -1,15 +1,15 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGroupProjects;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.AvailableProjectsDTO.AvailableProjectDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 class AvailableProjects {
     private final ActiveConnections active;
     private final GitLabCalls gitlab;
-    private final GitLabTokenValidationService listing;
+    private final GitLabGroupProjects listing;
     private final GroupRepository groups;
     private final WorkspaceGroupRepository workspaceGroups;
 
@@ -31,7 +31,7 @@ class AvailableProjects {
      * @param groupId a group in Hephaestus that is in the group of the connection, or null for all of them
      * @param included the IDs in GitLab of the projects to leave out
      */
-    AvailableProjectsDTO page(
+    CursorPageDTO<AvailableProjectDTO> page(
             long workspaceId,
             long connectionId,
             @Nullable String query,
@@ -45,7 +45,7 @@ class AvailableProjects {
         try {
             var page = listing.listGroupProjects(
                     gitlab.ofWorkspace(workspaceId, source.fencingToken()), group, cursor, query);
-            return new AvailableProjectsDTO(
+            return new CursorPageDTO<>(
                     page.content().stream()
                             .filter(project -> !included.contains(Long.toString(project.id())))
                             .map(project -> new AvailableProjectDTO(
@@ -67,7 +67,7 @@ class AvailableProjects {
         return groups.findById(groupId)
                 .filter(group -> held.isPresent() && held.get().equals(group.getProviderId()))
                 .map(Group::getFullPath)
-                .filter(path -> path.equalsIgnoreCase(root) || GitLabTokenValidationService.isInside(root, path))
+                .filter(path -> path.equalsIgnoreCase(root) || GitLabGroupProjects.isInside(root, path))
                 .orElseThrow(() -> new EntityNotFoundException("GitLab group", groupId));
     }
 }

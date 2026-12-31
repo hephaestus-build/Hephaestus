@@ -107,9 +107,10 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 .isOne();
         assertThat(kept).allMatch(this::isShown);
         assertThat(erased).noneMatch(this::isShown);
-        assertThat(deletedItems.contains(
-                        project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, mergeRequest.getNativeId()))
-                .isTrue();
+        long nativeId = mergeRequest.getNativeId();
+        Boolean remembered = transactions.execute(
+                status -> deletedItems.contains(project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, nativeId));
+        assertThat(remembered).isTrue();
     }
 
     private long otherWorkspace() {
@@ -118,7 +119,7 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                         workspaces,
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
-                        "https://gitlab.example.test",
+                        "https://gitlab.example.org",
                         ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE))
                 .getId());
     }

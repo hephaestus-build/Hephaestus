@@ -56,7 +56,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Test
-    void shouldRemoveTheErasedReviewersLinksAndKeepTheColleaguesApprovalAndRequest() {
+    void shouldRemoveTheErasedReviewersLinksAndKeepTheDecisionsAndTheColleaguesRows() {
         databaseTestUtils.cleanDatabase();
         var provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.review-id.example.test"));
@@ -86,6 +86,8 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
             request.setState(MergeRequest.State.OPENED);
             request.setCreatedAt(Instant.now());
             request.setUpdatedAt(Instant.now());
+            request.setApproved(true);
+            request.setChangesRequested(true);
             entities.persist(request);
             approve(request, reviewer);
             approve(request, colleague);
@@ -135,6 +137,12 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(colleague.getId());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.reviewer", Long.class))
                 .isOne();
+        assertThat(jdbc.queryForMap(
+                        "SELECT approved, changes_requested FROM gitlab.merge_request WHERE native_id=?",
+                        MERGE_REQUEST))
+                .as("what GitLab decided stands, and nothing says who decided it")
+                .containsEntry("approved", true)
+                .containsEntry("changes_requested", true);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM gitlab.note WHERE native_id=6209 AND author_id IS NULL"
                                 + " AND authored_text_erased AND coalesce(body,'')=''",

@@ -39,8 +39,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.CommentAuthorCorrected;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentAuthorCorrected;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewCommentCreated;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewDeleted;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent.ReviewSubmitted;
@@ -172,7 +170,6 @@ class GitLabNoteTest extends BaseUnitTest {
         assertThat(stored(deliver(on, EDITOR, null)).getAuthor()).isSameAs(author);
 
         verify(users, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
-        assertThat(corrections()).isEmpty();
     }
 
     @ParameterizedTest
@@ -195,7 +192,6 @@ class GitLabNoteTest extends BaseUnitTest {
 
         assertThat(stored(deliver(on, EDITOR, AUTHOR)).getAuthor()).isSameAs(author);
 
-        assertThat(corrections()).containsExactly(200L);
         // The review was reported for the editor, so it goes. The next sync reports it for the author.
         assertThat(removedReviews()).hasSize(on == On.CHANGES ? 1 : 0);
         assertThat(reviews()).isEmpty();
@@ -210,8 +206,6 @@ class GitLabNoteTest extends BaseUnitTest {
         when(users.findOrCreateUser(any(GitLabUserLookup.class), anyLong())).thenReturn(author);
 
         assertThat(stored(read(on, parent, true)).getAuthor()).isSameAs(author);
-
-        assertThat(corrections()).containsExactly(200L);
     }
 
     // The words
@@ -772,19 +766,8 @@ class GitLabNoteTest extends BaseUnitTest {
         order.verify(notes).withhold(NOTE_ROW);
         order.verify(entityManager).refresh(stored);
         verify(notes, never()).save(any());
-        assertThat(corrections()).containsExactly((Long) null);
         assertThat(removedReviews()).hasSize(on == On.CHANGES ? 1 : 0);
-        assertThat(events).hasSize(on == On.CHANGES ? 2 : 1);
-    }
-
-    /** The person whom each correction of an author names, or null for nobody. */
-    private List<@Nullable Long> corrections() {
-        var people = new ArrayList<@Nullable Long>();
-        for (Object event : events) {
-            if (event instanceof CommentAuthorCorrected corrected) people.add(corrected.authorId());
-            if (event instanceof ReviewCommentAuthorCorrected corrected) people.add(corrected.authorId());
-        }
-        return people;
+        assertThat(events).hasSize(on == On.CHANGES ? 1 : 0);
     }
 
     private List<ReviewSubmitted> reviews() {

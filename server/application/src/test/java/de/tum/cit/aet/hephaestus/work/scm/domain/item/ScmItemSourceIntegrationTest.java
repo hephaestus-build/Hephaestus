@@ -450,6 +450,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "UPDATE gitlab.connected_project SET unavailable_since=now() WHERE workspace_id=? AND connection_id=?";
         jdbc.update(unavailable, workspaceId, first);
         assertThat(references.references(workspaceId, 73L, asked)).containsOnlyKeys(item.itemId());
+        jdbc.update(
+                "DELETE FROM gitlab.connected_project WHERE workspace_id=? AND connection_id=?", workspaceId, first);
+        var left = (ProviderReference.Visible) Objects.requireNonNull(
+                references.references(workspaceId, 73L, asked).get(item.itemId()));
+        assertThat(left.origin().sourceKey())
+                .as("the older connection stopped reading the project")
+                .isEqualTo(String.valueOf(second));
         jdbc.update(unavailable, workspaceId, second);
         assertThat(references.references(workspaceId, 73L, asked)).isEmpty();
     }
@@ -1684,12 +1691,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         id,
                         change,
                         reviewer);
-        }
 
-        assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
-        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
-                .isTrue();
-        assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
+            assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
+            assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                    .isTrue();
+            assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef)))
+                    .isEmpty();
+            // The tools take the ids of their reviews from one sequence, so only one of them has a review with this id.
+            jdbc.update(
+                    "DELETE FROM " + (other == IdentityProviderType.GITHUB ? "github.review" : "gitlab.approval")
+                            + " WHERE id = ?",
+                    id);
+        }
     }
 
     /** The row of a pull request is shared by workspaces, so its real id must open nothing in another workspace. */
@@ -1754,6 +1767,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var mergedAt = Instant.parse("2026-10-14T10:00:00Z");
         change(jdbc, workOf(pullRef), Map.of("merged_at", Timestamp.from(mergedAt)));
         var pinned = refs.stream().map(ref -> sources.pin(ref, null)).toList();
+        confirmPublic(workspaceId);
+        assertThat(references.preview(workspaceId, 73L, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
         assertThat(sources.labels(workspaceId, refs)).containsOnlyKeys(pullRef.itemId(), issueRef.itemId());
         assertThat(mergeTimes.mergedAt(workspaceId, refs)).isEqualTo(Map.of(pullRef.itemId(), mergedAt));
         assertThat(refs)
@@ -1780,6 +1795,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)));
             assertRowNotRead(ref.sourceId());
         }
+        assertThat(references.preview(workspaceId, 73L, refs)).isEmpty();
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);

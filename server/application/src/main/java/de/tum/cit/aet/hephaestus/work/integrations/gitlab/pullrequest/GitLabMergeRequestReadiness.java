@@ -361,11 +361,12 @@ public class GitLabMergeRequestReadiness {
             @Nullable Boolean approved,
             @Nullable List<GitLabUserLookup> approvers,
             @Nullable String detailedMergeStatus) {
-        if (Boolean.TRUE.equals(approved)) approved = approvers == null ? null : !approvers.isEmpty();
+        Boolean answer = approved;
+        if (Boolean.TRUE.equals(approved)) answer = approvers == null ? null : !approvers.isEmpty();
         String status = detailedMergeStatus == null ? null : detailedMergeStatus.toLowerCase(Locale.ROOT);
-        boolean changed = !Objects.equals(mergeRequest.getApproved(), approved)
+        boolean changed = !Objects.equals(mergeRequest.getApproved(), answer)
                 || !Objects.equals(mergeRequest.getDetailedMergeStatus(), status);
-        mergeRequest.setApproved(approved);
+        mergeRequest.setApproved(answer);
         mergeRequest.setDetailedMergeStatus(status);
         return changed;
     }

@@ -111,6 +111,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.ClientGraphQlRequest;
@@ -155,6 +156,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
     private SyncTargetProvider syncTargets;
 
     @Autowired
+    @Qualifier("connectedProjectScopes")
     private RepositoryScopeProvider repositoryScopes;
 
     @Autowired
@@ -629,7 +631,6 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         Workspace own = workspace("sync-times", persistUser("sync-times-owner"));
         var provider = provider("https://sync-times.example.test");
         var source = connect(own, provider).fencingToken();
-        long providerId = Objects.requireNonNull(provider.getId());
         long id = own.getId();
         Instant teams = Instant.parse("2026-10-22T08:00:00Z");
         Instant issueTypes = teams.plusSeconds(1);
@@ -643,18 +644,10 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(syncStates.times(id, source))
                 .isEqualTo(new WorkspaceSyncStates.Times(issueTypes, issueDependencies, subIssues));
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams.minusMillis(1)))
-                .isFalse();
-        assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams)).isTrue();
         assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))
                 .as("a workspace that stored times and no choice")
                 .isFalse();
 
-        assertThat(syncStates.anyAwaitsTeamSync(
-                        List.of(id),
-                        Objects.requireNonNull(ensureGitHubProvider().getId()),
-                        teams.minusMillis(1)))
-                .isTrue();
         WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.SELECTED);
         syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
         assertThat(syncStates.followsSelectedOnly(id, WorkspaceTestFixtures.sourceId(id)))

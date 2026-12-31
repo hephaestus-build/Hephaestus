@@ -25,6 +25,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
@@ -44,7 +45,13 @@ import org.slf4j.LoggerFactory;
 
 /** A merge request of a project. A row without a title was only named by another item and waits for its first read. */
 @Entity
-@Table(schema = "gitlab", name = "merge_request")
+@Table(
+        schema = "gitlab",
+        name = "merge_request",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_merge_request",
+                        columnNames = {"provider_id", "native_id"}))
 @Getter
 @Setter
 @NoArgsConstructor

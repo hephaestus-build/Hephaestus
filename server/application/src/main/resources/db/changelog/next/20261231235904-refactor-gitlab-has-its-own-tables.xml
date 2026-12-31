@@ -280,7 +280,7 @@ CREATE TABLE gitlab.note (
     issue_id bigint REFERENCES gitlab.issue ON DELETE CASCADE,
     discussion_id bigint REFERENCES gitlab.discussion ON DELETE CASCADE,  -- empty until the sync reads it
     author_id bigint REFERENCES public."user", body text, web_url text,
-    commit_sha varchar(64), old_path text, new_path text, old_line integer, new_line integer, line_range jsonb,
+    commit_sha varchar(64), old_path text, new_path text, old_line integer, new_line integer, line_range jsonb CONSTRAINT ck_note_line_range CHECK (jsonb_typeof(line_range) = 'object'),
     authored_text_erased boolean NOT NULL DEFAULT false,
     created_at timestamptz, updated_at timestamptz,
     CONSTRAINT uq_note UNIQUE (provider_id, native_id),
@@ -942,15 +942,6 @@ CREATE TRIGGER project_proof_generation_changed BEFORE UPDATE OF proof_generatio
     WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation) EXECUTE FUNCTION gitlab.record_project_proof_generation_time();
 CREATE TRIGGER project_proof_identity_changed AFTER UPDATE OF native_id ON gitlab.connected_project FOR EACH ROW
     WHEN (OLD.native_id IS DISTINCT FROM NEW.native_id) EXECUTE FUNCTION gitlab.end_proof_of_replaced_project();
-CREATE FUNCTION gitlab.any_workspace_awaits_group_sync(workspaces bigint[], since timestamptz, provider bigint) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
-    SELECT EXISTS (SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_source_provider src ON src.workspace_id = asked.id AND src.provider_id = provider
-        LEFT JOIN gitlab.workspace_group link ON link.workspace_id = asked.id AND link.connection_id = src.connection_id
-        LEFT JOIN gitlab."group" g ON g.id = link.group_id AND g.provider_id = provider
-        LEFT JOIN public.workspace_sync_state s ON s.workspace_id = asked.id AND s.connection_id = src.connection_id
-        WHERE g.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
-$$;
 
 -- 4 The rows of GitLab, parents first. GL is every server of type GITLAB.
 INSERT INTO gitlab."group" (id, provider_id, native_id, full_path, name, web_url, avatar_url, created_at, updated_at, last_sync_at)
@@ -1156,9 +1147,9 @@ END $$;
 ALTER TABLE review_scope_repository DROP CONSTRAINT sfk_review_scope_repository_monitor, DROP CONSTRAINT review_scope_repository_pkey;
 DROP INDEX idx_review_scope_repository_workspace;
 ALTER TABLE review_scope_repository DROP COLUMN repository_monitor_id, ALTER COLUMN item_id SET NOT NULL,
-    ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (workspace_id, item_id),
+    ADD CONSTRAINT review_scope_repository_pkey PRIMARY KEY (item_id, workspace_id),
     ADD CONSTRAINT sfk_review_scope_repository_item FOREIGN KEY (item_id, workspace_id) REFERENCES public.item (id, workspace_id) ON DELETE CASCADE;
-CREATE INDEX idx_review_scope_repository_item ON review_scope_repository (item_id, workspace_id);
+CREATE INDEX idx_review_scope_repository_workspace ON review_scope_repository (workspace_id, item_id);
 -- As before: a repository that ends loses its choice, so one that comes back is not reviewed until an admin chooses it again.
 -- The end of the item takes the choice with it. So no order of the deletions in a tool's tables can leave a choice behind.
 CREATE OR REPLACE FUNCTION public.item_end(workspace bigint, item bigint, at timestamp with time zone) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
@@ -1514,11 +1505,14 @@ REVOKE INSERT, UPDATE, DELETE ON gitlab.project_proof FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION gitlab.end_listings_of_deleted_project() FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION public.git_repository_gives_its_id(), public.git_repository_goes_with_its_tool() FROM PUBLIC, hephaestus_app;
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
-DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group'] LOOP
     EXECUTE format('CREATE POLICY %1$s_owner ON gitlab.%1$I TO hephaestus_app USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace())', t);
 END LOOP; END $$;
 -- Several workspaces can connect one project, and a read of the project can write the rows of all. Without a bound workspace each statement names the workspaces.
 CREATE POLICY connected_project_owner ON gitlab.connected_project TO hephaestus_app USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+    WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
+-- A member who reads groups binds no workspace either. Without this rule a hidden group would look like a shown one.
+CREATE POLICY workspace_group_settings_owner ON gitlab.workspace_group_settings TO hephaestus_app USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
     WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
 CREATE POLICY workspace_group_reservation ON gitlab.workspace_group FOR SELECT TO hephaestus_app USING (true);
 DO $$ DECLARE t regclass; BEGIN

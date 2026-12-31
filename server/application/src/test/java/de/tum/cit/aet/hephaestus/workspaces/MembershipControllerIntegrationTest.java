@@ -51,7 +51,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -290,10 +289,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(0);
 
         connectActivitySource(workspace, ensureGitLabProvider());
-        assertThat(workspaceMembershipService
-                        .listMembers(workspace.getId(), "SEARCHABLE", team.getId(), true, PageRequest.of(0, 5))
-                        .getContent())
-                .extracting(Membership::getAccountId)
+        assertThat(accountIds(teamMembers(workspace, Objects.requireNonNull(team.getId()), "q=SEARCHABLE&active=true")))
                 .containsExactlyInAnyOrder(accountId(alpha), accountId(beta));
     }
 
@@ -349,6 +345,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldCountAndOrderEveryMemberPageByTheVisibleFields() {
         var owner = persistUser("ordered-members-owner");
         var workspace = createWorkspace("ordered-members", "Members", "ordered-org", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
         var organization = linkOrganization(workspace, owner, "ordered-source");
@@ -385,43 +382,52 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertMemberOrder(
                 workspace,
                 teamId,
-                Sort.by("name"),
+                "name,asc",
                 List.of(equalNames.getFirst(), equalNames.getLast(), unnamed.getFirst(), unnamed.getLast()));
         assertMemberOrder(
                 workspace,
                 teamId,
-                Sort.by("name").descending(),
+                "name,desc",
                 List.of(unnamed.getFirst(), unnamed.getLast(), equalNames.getFirst(), equalNames.getLast()));
-        assertMemberOrder(workspace, teamId, Sort.by("username"), List.of(b, a, unnamed.getFirst(), unnamed.getLast()));
-        assertMemberOrder(
-                workspace,
-                teamId,
-                Sort.by("username").descending(),
-                List.of(unnamed.getFirst(), unnamed.getLast(), a, b));
-        assertMemberOrder(workspace, teamId, Sort.by("joinedAt"), List.of(a, b, c, d));
-        assertMemberOrder(workspace, teamId, Sort.by("joinedAt").descending(), List.of(d, c, b, a));
-        assertThat(workspaceMembershipService
-                        .listMembers(workspace.getId(), "  ", teamId, true, PageRequest.of(0, 5))
-                        .map(member -> Objects.requireNonNull(member.getAccountId()))
-                        .getContent())
+        assertMemberOrder(workspace, teamId, "username,asc", List.of(b, a, unnamed.getFirst(), unnamed.getLast()));
+        assertMemberOrder(workspace, teamId, "username,desc", List.of(unnamed.getFirst(), unnamed.getLast(), a, b));
+        assertMemberOrder(workspace, teamId, "joinedAt,asc", List.of(a, b, c, d));
+        assertMemberOrder(workspace, teamId, "joinedAt,desc", List.of(d, c, b, a));
+        assertThat(accountIds(teamMembers(workspace, teamId, "q=  &active=true")))
                 .containsExactly(a);
         for (String query : List.of("charlie-login", "delta-login", "removed name")) {
-            assertThat(workspaceMembershipService.listMembers(
-                            workspace.getId(), query, teamId, false, PageRequest.of(0, 5)))
-                    .isEmpty();
+            assertThat(teamMembers(workspace, teamId, "q=" + query).content()).isEmpty();
         }
     }
 
-    private void assertMemberOrder(Workspace workspace, long teamId, Sort sort, List<Long> expected) {
+    private void assertMemberOrder(Workspace workspace, long teamId, String sort, List<Long> expected) {
         var actual = new ArrayList<Long>();
         for (int offset = 0; offset < expected.size(); offset += 2) {
-            var page = workspaceMembershipService.listMembers(
-                    workspace.getId(), null, teamId, false, PageRequest.of(offset / 2, 2, sort));
-            assertThat(page.getTotalElements()).as(sort.toString()).isEqualTo(expected.size());
-            actual.addAll(page.map(member -> Objects.requireNonNull(member.getAccountId()))
-                    .getContent());
+            var page = teamMembers(workspace, teamId, "size=2&page=" + offset / 2 + "&sort=" + sort);
+            assertThat(page.totalElements()).as(sort).isEqualTo(expected.size());
+            actual.addAll(accountIds(page));
         }
-        assertThat(actual).as(sort.toString()).containsExactlyElementsOf(expected);
+        assertThat(actual).as(sort).containsExactlyElementsOf(expected);
+    }
+
+    /** Through HTTP, because only a signed-in reader can see a team. */
+    private OffsetPageDTO<WorkspaceMembershipDTO> teamMembers(Workspace workspace, long teamId, String filter) {
+        return Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?team={team}&" + filter, workspace.getWorkspaceSlug(), teamId)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private static List<Long> accountIds(OffsetPageDTO<WorkspaceMembershipDTO> page) {
+        return page.content().stream()
+                .map(member -> Long.valueOf(member.account().id()))
+                .toList();
     }
 
     @Test

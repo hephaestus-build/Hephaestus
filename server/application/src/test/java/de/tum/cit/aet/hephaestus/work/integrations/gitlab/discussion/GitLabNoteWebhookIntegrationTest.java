@@ -191,7 +191,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
         write.get(20, TimeUnit.SECONDS);
 
         assertWithheld();
-        assertThat(events.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, project.getId()))
+        assertThat(events.inRepository(ScmDomainEvent.ReviewDeleted.class, project.getId()))
                 .isEmpty();
     }
 
@@ -560,7 +560,7 @@ class GitLabNoteWebhookIntegrationTest extends GitLabTablesIntegrationTest {
                         admission,
                         mapper,
                         transactions,
-                        "https://gitlab.example.test",
+                        "https://gitlab.example.org",
                         proofs)
                 .handle(
                         workspaces.findById(workspaceId).orElseThrow(),

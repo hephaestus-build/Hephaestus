@@ -857,19 +857,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private static final String LINKED = "SELECT group_id FROM gitlab.workspace_group WHERE workspace_id = ?";
 
         @Test
-        void purgeKeepsTheGitLabGroup() {
+        void purgeKeepsAGitLabGroupThatAnotherWorkspaceHolds() {
             Workspace workspace = createGitLabWorkspaceWithData("org-protect");
             Long workspaceId = workspace.getId();
             var owner = PostgreSQLTestContainer.ownerJdbc();
-            assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).hasSize(1);
+            long group = owner.queryForList(LINKED, Long.class, workspaceId).getFirst();
+            Workspace other = createBareWorkspace("org-protect-other");
+            WorkspaceTestFixtures.linkGroup(other, group);
 
             workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
 
             assertThat(owner.queryForList(LINKED, Long.class, workspaceId)).isEmpty();
-            assertThat(owner.queryForList(
-                            "SELECT id FROM gitlab.\"group\" WHERE full_path = 'org-protect-group'", Long.class))
-                    .as("the group itself stays")
-                    .hasSize(1);
+            assertThat(owner.queryForList(LINKED, Long.class, other.getId())).containsExactly(group);
         }
     }
 

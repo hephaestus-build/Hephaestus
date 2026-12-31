@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,8 +22,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabProjectDTO;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGroupProjects;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGroupProjects.GroupProject;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,12 +31,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroup;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectDTO.GitLabProjectAction;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectDTO.GitLabProjectReading;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService.KeptProject;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.AvailableProjectsDTO.AvailableProjectDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectAction;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectReading;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -74,7 +75,7 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
     private GitLabCalls gitlab;
 
     @Mock
-    private GitLabTokenValidationService listing;
+    private GitLabGroupProjects listing;
 
     @Mock
     private ConnectedProjectRepository connected;
@@ -206,14 +207,10 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
         source();
         when(listing.listGroupProjects(any(), anyString(), any(), any()))
                 .thenReturn(new CursorPageDTO<>(
-                        List.of(
-                                new GitLabProjectDTO(NATIVE, "exercise", PATH, null),
-                                new GitLabProjectDTO(701L, "solution", "ase/course/solution", null)),
-                        "2"));
+                        List.of(new GroupProject(NATIVE, PATH), new GroupProject(701L, "ase/course/solution")), "2"));
         var page = service.available(WORKSPACE, CONNECTION, null, null, null);
-        assertThat(page.projects())
-                .containsExactly(new AvailableProjectDTO("701", "ase/course/solution", "ase/course"));
-        assertThat(page.cursor()).isEqualTo("2");
+        assertThat(page.content()).containsExactly(new AvailableProjectDTO("701", "ase/course/solution", "ase/course"));
+        assertThat(page.nextCursor()).isEqualTo("2");
     }
 
     @Test

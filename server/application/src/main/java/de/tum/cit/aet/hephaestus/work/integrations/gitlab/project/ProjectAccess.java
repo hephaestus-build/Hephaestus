@@ -28,10 +28,10 @@ public class ProjectAccess {
     @Column(updatable = false)
     private long readerNativeId;
 
-    @Column(updatable = false)
+    @Column(nullable = false, updatable = false)
     private long workspaceId;
 
-    @Column(updatable = false)
+    @Column(nullable = false, updatable = false)
     private long providerId;
 
     public record Key(long connectedProjectId, long readerNativeId) implements Serializable {}

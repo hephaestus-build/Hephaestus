@@ -6,6 +6,24 @@
 # NO_REQUEST: a provider event, a provider's answer, a sync, a job, an erasure or an instance admin names the key. No request of a workspace does.
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
+work.integrations.github.GitHubOwnWorkDetails#comments -> GitHubOwnWorkDetailRepository#findChangeComments | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#content -> GitHubOwnWorkDetailRepository#findCommits | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#content -> GitHubOwnWorkDetailRepository#findContent | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#content -> GitHubOwnWorkDetailRepository#findFiles | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#content -> GitHubOwnWorkDetailRepository#findRequestedReviewers | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#reviews -> GitHubOwnWorkDetailRepository#findReviews | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#threadComments -> GitHubOwnWorkDetailRepository#findThreadComments | HELD the query over the workspace and the developer's own work returned the pull request
+work.integrations.github.GitHubOwnWorkDetails#detail -> GitHubOwnWorkDetailRepository#findAssignees | HELD the query over the workspace and the repositories of the reader returned the issue
+work.integrations.github.GitHubOwnWorkDetails#detail -> GitHubOwnWorkDetailRepository#findIssueComments | HELD the query over the workspace and the repositories of the reader returned the issue
+work.integrations.github.GitHubWorkHistory#history -> GitHubWorkRowsRepository#history | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkHistory#replies -> GitHubWorkRowsRepository#replies | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#commitAuthors -> GitHubWorkRowsRepository#commitAuthors | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#labels -> GitHubWorkRowsRepository#changeLabels | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#labels -> GitHubWorkRowsRepository#issueLabels | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#people -> GitHubWorkRowsRepository#people | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#requestedTeams -> GitHubWorkRowsRepository#requestedTeams | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#reviewers -> GitHubWorkRowsRepository#reviewers | HELD the reader has the right to the item of its workspace that names the row
+work.integrations.github.GitHubWorkRows#work -> GitHubWorkRowsRepository#isShown | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubWorkRows#work -> IssueRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubWorkRows#work -> PullRequestRepository#findStored | HELD the reader has the right to the item of its workspace that names the row
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
@@ -122,6 +140,7 @@ work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#ad
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestRepository#findWithClosingIssuesById | HELD the caller pinned an item of its workspace, and the read goes on only if that connection still admits the project
+work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source

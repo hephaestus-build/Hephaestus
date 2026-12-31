@@ -1449,8 +1449,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.issues(repository, mentions.numbers()))
                 .extracting(found -> found.work().id())
                 .containsExactly(issue);
-        assertThat(stored.changesNumbered(repository, mentions.numbers()))
-                .containsOnly(Map.entry(7, pullRef.sourceId()));
+        assertThat(stored.changesNumbered(repository, mentions.numbers())).isEmpty();
 
         var commits = new ArrayList<String>();
         assertThat(sources.readCommits(
@@ -1462,12 +1461,17 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
         assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
                 .isFalse();
-        // A server that stores no repositories holds no range either.
+
         commitsNameTheirAuthor(address);
         mirrorHolds(false);
         assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
+                .as("no clone on this server holds the commits")
                 .isFalse();
         assertThat(commits).hasSize(1);
+        assertThat(sources.issueMentions(pinned, true)).hasValueSatisfying(words -> {
+            assertThat(words.commits()).isFalse();
+            assertThat(words.numbers()).containsExactly(7, 9);
+        });
     }
 
     private CaptureRequest diffRequest() {

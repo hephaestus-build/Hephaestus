@@ -31,6 +31,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             // The sandboxes of an earlier release: no class of the server reads or writes the table.
             "agent_sandbox",
             "auth_rate_limit_bucket",
+            // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
+            "git_repository",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",

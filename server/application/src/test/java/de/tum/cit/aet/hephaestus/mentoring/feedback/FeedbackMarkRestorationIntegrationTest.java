@@ -1299,7 +1299,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "PRIVATE");
         long local =
                 StoredWorkFixtures.work(jdbc, place, true, 31, "Change", null).id();
-        reviewPullRequest(type, local);
+        reviewPullRequest(type, place.id(), local);
         prepare(false);
         sender.send(first, feedbackId);
         UUID firstFeedback = feedbackId;
@@ -1308,7 +1308,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 "also-monitoring", "Also monitoring", "another-org", AccountType.ORG, persistUser("another-owner"));
         long ws = workspace.getId();
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
-        reviewPullRequest(type, local);
+        reviewPullRequest(type, place.id(), local);
         prepare(true);
         var summary = children().getFirst();
         var note = children().getLast();
@@ -1371,12 +1371,21 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .containsExactly("PRESENT");
     }
 
-    private void reviewPullRequest(IdentityProviderType tool, long sourceId) {
+    private void reviewPullRequest(IdentityProviderType tool, long repositoryId, long sourceId) {
         jdbc.update(
-                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request',?,?,now()) ON CONFLICT DO NOTHING",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.repository',?,?,now()) ON CONFLICT DO NOTHING",
                 workspace.getId(),
                 tool.name(),
-                sourceId);
+                repositoryId);
+        jdbc.update(
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,parent_id,created_at)"
+                        + " SELECT workspace_id,'scm.pull_request',source_tool,?,id,now() FROM item"
+                        + " WHERE workspace_id=? AND kind='scm.repository' AND source_tool=? AND source_id=?"
+                        + " ON CONFLICT DO NOTHING",
+                sourceId,
+                workspace.getId(),
+                tool.name(),
+                repositoryId);
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM item WHERE workspace_id=? AND kind='scm.pull_request' AND source_id=?",
                 Long.class,

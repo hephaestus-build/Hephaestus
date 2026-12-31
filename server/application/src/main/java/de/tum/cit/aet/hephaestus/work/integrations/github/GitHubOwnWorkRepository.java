@@ -13,8 +13,8 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRo
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SHOWN;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.SUBMITTED;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.AuthorRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.CommitRow;
-import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubOwnWorkRows.WorkRow;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import java.time.Instant;
 import java.util.List;
@@ -29,8 +29,11 @@ import org.springframework.data.repository.Repository;
 interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
     String LATEST = " ORDER BY coalesce(w.updated_at,w.created_at) DESC NULLS LAST,w.id DESC LIMIT :limit";
 
+    /** The newest {@code limit} rows from {@code since} on. */
+    record Latest(Instant since, int limit) {}
+
     /** The comments {@code c} that the developer wrote. */
-    String WRITTEN = " WHERE c.author_id=ANY(CAST(:users AS bigint[])) AND c.created_at>=:since AND ";
+    String WRITTEN = " WHERE c.author_id=ANY(CAST(:users AS bigint[])) AND c.created_at>=:#{#latest.since()} AND ";
 
     String COMMENT_COLUMNS = ",c.body,c.html_url AS comment_url,c.created_at AS comment_at";
 
@@ -39,8 +42,52 @@ interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
              (w.repository_id=ANY(CAST(:issueRepositories AS bigint[])) OR w.author_id=ANY(CAST(:users AS bigint[]))) AND
             """ + MONITORED;
 
+    /** The columns of {@link GitHubOwnWorkRows#ISSUE_COLUMNS} and {@link GitHubOwnWorkRows#CHANGE_COLUMNS}. */
+    interface WorkRow extends AuthorRow {
+        long getId();
+
+        boolean getChange();
+
+        int getNumber();
+
+        @Nullable
+        String getTitle();
+
+        @Nullable
+        String getHtmlUrl();
+
+        long getRepositoryId();
+
+        @Nullable
+        String getRepository();
+
+        @Nullable
+        String getState();
+
+        @Nullable
+        Boolean getDraft();
+
+        @Nullable
+        Boolean getMerged();
+
+        @Nullable
+        Instant getCreatedAt();
+
+        @Nullable
+        Instant getUpdatedAt();
+
+        @Nullable
+        Instant getClosedAt();
+
+        @Nullable
+        Instant getMergedAt();
+    }
+
     @NativeQuery("SELECT count(*)" + ISSUES + " WHERE w.state='OPEN' AND" + OWN + MONITORED)
     long countOpenIssues(long workspaceId, long provider, Long[] users);
+
+    /** This week ends {@code now}, and the week before it ends {@code weekAgo}. */
+    record Weeks(Instant twoWeeksAgo, Instant weekAgo, Instant now) {}
 
     interface CountsRow {
         long getOpen();
@@ -68,30 +115,23 @@ interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
         """ + READABLE + """
         ) SELECT
             (SELECT count(*) FROM mine WHERE state='OPEN') AS open,
-            (SELECT count(*) FROM mine WHERE merged_at>:weekAgo AND merged_at<=:now) AS merged,
-            (SELECT count(*) FROM mine WHERE merged_at>:twoWeeksAgo AND merged_at<=:weekAgo) AS merged_before,
+            (SELECT count(*) FROM mine WHERE merged_at>:#{#weeks.weekAgo()} AND merged_at<=:#{#weeks.now()}) AS merged,
+            (SELECT count(*) FROM mine WHERE merged_at>:#{#weeks.twoWeeksAgo()} AND merged_at<=:#{#weeks.weekAgo()}) AS merged_before,
             (SELECT count(*) FROM readable w JOIN github.review v ON v.pull_request_id=w.id
-                WHERE v.author_id=ANY(CAST(:users AS bigint[])) AND v.submitted_at>:weekAgo AND v.submitted_at<=:now)
+                WHERE v.author_id=ANY(CAST(:users AS bigint[])) AND v.submitted_at>:#{#weeks.weekAgo()} AND v.submitted_at<=:#{#weeks.now()})
                 AS given,
             (SELECT count(*) FROM readable w JOIN github.review v ON v.pull_request_id=w.id
-                WHERE v.author_id=ANY(CAST(:users AS bigint[])) AND v.submitted_at>:twoWeeksAgo
-                AND v.submitted_at<=:weekAgo) AS given_before,
+                WHERE v.author_id=ANY(CAST(:users AS bigint[])) AND v.submitted_at>:#{#weeks.twoWeeksAgo()}
+                AND v.submitted_at<=:#{#weeks.weekAgo()}) AS given_before,
             (SELECT count(*) FROM mine w JOIN github.review v ON v.pull_request_id=w.id
-                WHERE v.submitted_at>:weekAgo AND v.submitted_at<=:now) AS received,
+                WHERE v.submitted_at>:#{#weeks.weekAgo()} AND v.submitted_at<=:#{#weeks.now()}) AS received,
             (SELECT count(DISTINCT w.id) FROM readable w JOIN github.requested_reviewer q ON q.pull_request_id=w.id
                 WHERE q.user_id=ANY(CAST(:users AS bigint[])) AND w.draft IS FALSE AND w.state='OPEN') AS pending,
             (SELECT count(*) FROM mine w JOIN github.review_thread t ON t.pull_request_id=w.id
                 WHERE w.state='OPEN' AND t.state='UNRESOLVED'
                 AND EXISTS (SELECT 1 FROM github.review_comment c WHERE c.thread_id=t.id)) AS unresolved
         """)
-    CountsRow countChanges(
-            long workspaceId,
-            long provider,
-            Long[] users,
-            Long[] repositories,
-            Instant twoWeeksAgo,
-            Instant weekAgo,
-            Instant now);
+    CountsRow countChanges(long workspaceId, long provider, Long[] users, Long[] repositories, Weeks weeks);
 
     interface AssignedRow extends WorkRow {
         @Nullable
@@ -188,15 +228,14 @@ interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
             + " JOIN github.comment c ON c.pull_request_id=w.id" + WRITTEN + SHOWN + " UNION ALL SELECT"
             + ISSUE_COLUMNS + COMMENT_COLUMNS + ",c.id AS comment_id" + ISSUES
             + " JOIN github.comment c ON c.issue_id=w.id" + WRITTEN + ISSUE_SHOWN
-            + ") found ORDER BY comment_at DESC,comment_id DESC LIMIT :limit")
+            + ") found ORDER BY comment_at DESC,comment_id DESC LIMIT :#{#latest.limit()}")
     List<WrittenCommentRow> findWrittenComments(
             long workspaceId,
             long provider,
             Long[] users,
             Long[] repositories,
             Long[] issueRepositories,
-            Instant since,
-            int limit);
+            Latest latest);
 
     interface CodeCommentRow extends WrittenCommentRow {
         @Nullable
@@ -205,9 +244,9 @@ interface GitHubOwnWorkRepository extends Repository<PullRequest, Long> {
 
     @NativeQuery("SELECT" + CHANGE_COLUMNS + ",c.path" + COMMENT_COLUMNS + CHANGES
             + " JOIN github.review_comment c ON c.pull_request_id=w.id" + WRITTEN + SUBMITTED + " AND" + SHOWN
-            + " ORDER BY c.created_at DESC,c.id DESC LIMIT :limit")
+            + " ORDER BY c.created_at DESC,c.id DESC LIMIT :#{#latest.limit()}")
     List<CodeCommentRow> findCodeComments(
-            long workspaceId, long provider, Long[] users, Long[] repositories, Instant since, int limit);
+            long workspaceId, long provider, Long[] users, Long[] repositories, Latest latest);
 
     @NativeQuery("""
         SELECT r.name_with_owner AS repository,c.sha,c.message,c.html_url,c.authored_at

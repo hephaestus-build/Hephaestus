@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
@@ -107,6 +108,10 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldReadTheMergeAndTheClosedIssueWhenTheWholeListIsStored() {
         var pinned = merged(reviewer);
         gitLabCloses(closedIssue(7));
+        reader.prepare(access, pinned);
+        assertThat(reader.read(access, pinned))
+                .as("the closed issue is part of the revision, and the pinned revision lacks it")
+                .isEmpty();
 
         var read = read(pinned);
 
@@ -122,7 +127,9 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(item.path("how").asString()).isEqualTo("closesOnMerge");
         assertThat(item.path("state").asString()).isEqualTo("CLOSED");
         assertThat(item.path("closedAt").asString()).isEqualTo(MERGED.toString());
-        assertThat(reader.read(access, pinned)).as("the stored rows alone").isEqualTo(read);
+        assertThat(reader.read(access, items.pin(pinned.item(), null)))
+                .as("the stored rows alone")
+                .isEqualTo(read);
     }
 
     @Test
@@ -165,10 +172,10 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
                 UPDATE gitlab.issue SET confidential = FALSE, title = NULL, description = NULL, state = NULL
                 WHERE id = ?
                 """, other.getId());
-        assertThat(section(read(pinned), "issues")).as("only named").isEqualTo(confidential);
+        assertThat(told(section(read(pinned), "issues"))).as("only named").isEqualTo(told(confidential));
 
         jdbc.update("UPDATE gitlab.issue SET deleted_at = now() WHERE id = ?", other.getId());
-        assertThat(section(read(pinned), "issues")).as("deleted").isEqualTo(confidential);
+        assertThat(told(section(read(pinned), "issues"))).as("deleted").isEqualTo(told(confidential));
     }
 
     @Test
@@ -194,7 +201,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldCountAnIssueOfAnotherProjectThatAMergeRequestClosedWithoutAMergeNames() {
         var pinned = merged(null);
         jdbc.update(
-                "UPDATE gitlab.merge_request SET state = 'CLOSED', draft = TRUE, closed_at = merged_at, merged_at = NULL WHERE id = ?",
+                "UPDATE gitlab.merge_request SET state = 'closed', draft = TRUE, closed_at = merged_at, merged_at = NULL WHERE id = ?",
                 source(pinned));
         gitLabLists(List.of(new IssueRef(99, project.getNativeId() + 1, 7)));
 
@@ -215,7 +222,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
     void shouldReadALockedMergeRequestAsOpen() {
         var pinned = merged(null);
         gitLabCloses();
-        jdbc.update("UPDATE gitlab.merge_request SET state = 'LOCKED', merged_at = NULL WHERE id = ?", source(pinned));
+        jdbc.update("UPDATE gitlab.merge_request SET state = 'locked', merged_at = NULL WHERE id = ?", source(pinned));
 
         var record = json(section(read(pinned), "record"));
 
@@ -238,9 +245,18 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         assertThat(read(pinned)).isEmpty();
     }
 
+    /** The preparation can store a closed issue, which makes a new revision. So this pins the item again. */
     private List<Section> read(ItemSnapshot pinned) {
         reader.prepare(access, pinned);
-        return reader.read(access, pinned);
+        return reader.read(access, items.pin(pinned.item(), null));
+    }
+
+    /** What the section says, without the revision that it says it of. */
+    private static List<Object> told(Section section) {
+        return List.of(
+                section.status(),
+                section.omissions(),
+                section.entries().stream().map(Entry::text).toList());
     }
 
     private static Section section(List<Section> read, String scope) {

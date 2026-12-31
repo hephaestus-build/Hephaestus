@@ -36,12 +36,17 @@ public class GitLabReadProgress {
         if (admission.hold(listing)) targets.updateRecentWindow(listing.monitorId(), kind, window);
     }
 
-    /** Move the oldest page to the back even if GitLab cannot answer this time. */
+    /**
+     * Move the oldest page to the back even if GitLab cannot answer this time.
+     *
+     * @param attemptedBefore the start of the run, so that a run gets each number once
+     */
     @Transactional
-    public List<Integer> retryPage(ProjectRead read, SyncCursorKind kind, int pageSize) {
+    public List<Integer> retryPage(ProjectRead read, SyncCursorKind kind, Instant attemptedBefore, int pageSize) {
         long workspaceId = read.connection().workspaceId();
         owners.ofWorkspaceJob(workspaceId);
-        var numbers = retries.oldest(workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind), pageSize);
+        var numbers =
+                retries.oldest(workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind), attemptedBefore, pageSize);
         if (numbers.isEmpty() || !admission.hold(read)) return List.of();
         retries.attempted(
                 workspaceId, read.monitorId(), GitLabItemRetry.Kind.of(kind).name(), numbers);

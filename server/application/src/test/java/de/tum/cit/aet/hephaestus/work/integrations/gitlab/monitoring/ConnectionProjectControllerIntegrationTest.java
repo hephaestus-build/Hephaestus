@@ -1,13 +1,20 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.testconfig.AcrossWorkspaces;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjects;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -22,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -50,6 +58,9 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Workspace workspace;
     private long connectionId;
@@ -87,8 +98,14 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
         end(workspace, paused).expectStatus().isNoContent().expectBody(Void.class);
         end(workspace, paused).expectStatus().isNoContent().expectBody(Void.class);
         expectNoProject();
+        assertThat(ConfigAuditRows.of(jdbc, workspace.getId(), "STOPPED_PROJECT_WORK"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.entityId()).isEqualTo(Long.toString(NATIVE_ID)));
+        // A pause is not recorded, and the second end changed nothing.
+        AuditedRequestCheck.acceptUnchanged(ConnectionProjectController.class, "updateConnectionProject");
+        AuditedRequestCheck.acceptUnchanged(ConnectionProjectController.class, "endConnectionProject");
         assertThat(connected.findAllByWorkspaceId(other.getId())).hasSize(1);
-        assertThat(projects.findAll()).hasSize(1);
+        assertThat(AcrossWorkspaces.all(projects)).hasSize(1);
     }
 
     @Test
@@ -106,6 +123,8 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         end(workspace, version).expectStatus().isNoContent().expectBody(Void.class);
         expectNoProject();
+        // No work was removed, so there is nothing to record.
+        AuditedRequestCheck.acceptUnchanged(ConnectionProjectController.class, "endConnectionProject");
     }
 
     @Test

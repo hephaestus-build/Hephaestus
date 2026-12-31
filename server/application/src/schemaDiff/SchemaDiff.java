@@ -50,9 +50,13 @@ public final class SchemaDiff {
                 var metadata = entities.getMetadata();
                 for (var namespace : metadata.getDatabase().getNamespaces()) {
                     var name = namespace.getName().schema();
-                    if (compared.equals(name == null ? "public" : name.getText())) continue;
-                    // A collection still names its table, and a table with a query is not compared.
-                    namespace.getTables().forEach(table -> table.setSubselect("a table of another schema"));
+                    var schema = name == null ? "public" : name.getText();
+                    // liquibase-hibernate takes a foreign key only from a table that names no schema of its own.
+                    namespace.getTables().forEach(table -> table.setSchema(compared.equals(schema) ? null : schema));
+                    if (compared.equals(schema)) continue;
+                    // liquibase-hibernate also adds the table of each collection.
+                    metadata.getCollectionBindings()
+                            .removeIf(collection -> namespace.getTables().contains(collection.getCollectionTable()));
                     namespace.getTables().clear();
                     ((Collection<?>) namespace.getSequences()).clear();
                 }

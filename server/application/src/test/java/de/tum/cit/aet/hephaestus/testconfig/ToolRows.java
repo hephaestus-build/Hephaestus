@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -26,11 +28,14 @@ public final class ToolRows {
                 provider,
                 nativeId(),
                 login);
-        jdbc.update(
-                "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
                 workspace,
-                connection,
-                id);
+                bound -> bound.update(
+                        "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
+                        workspace,
+                        connection,
+                        id));
         return id;
     }
 
@@ -59,10 +64,10 @@ public final class ToolRows {
     }
 
     public void gitHubHides(long workspace, long team, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO github.workspace_team (workspace_id, team_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, team_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, team, hidden);
+                """, workspace, team, hidden));
     }
 
     /** A private repository. */
@@ -87,11 +92,14 @@ public final class ToolRows {
     /** A group; one without a parent is the group that the workspace connected through {@code connection}. */
     public long gitLabRootGroup(long workspace, long connection, long provider, String path) {
         long id = gitLabGroup(provider, null, path);
-        jdbc.update(
-                "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
-                id,
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
                 workspace,
-                connection);
+                bound -> bound.update(
+                        "INSERT INTO gitlab.workspace_group (group_id, workspace_id, connection_id) VALUES (?, ?, ?)",
+                        id,
+                        workspace,
+                        connection));
         return id;
     }
 
@@ -114,10 +122,10 @@ public final class ToolRows {
     }
 
     public void gitLabHides(long workspace, long group, boolean hidden) {
-        jdbc.update("""
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspace, bound -> bound.update("""
                 INSERT INTO gitlab.workspace_group_settings (workspace_id, group_id, hidden) VALUES (?, ?, ?)
                 ON CONFLICT (workspace_id, group_id) DO UPDATE SET hidden = excluded.hidden
-                """, workspace, group, hidden);
+                """, workspace, group, hidden));
     }
 
     /** A private project whose features only its members can open. */
@@ -156,9 +164,11 @@ public final class ToolRows {
         long connected =
                 insert("""
                 INSERT INTO %1$s (workspace_id, connection_id, provider_id, native_id, %2$s, visibility_class,
-                    proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation)
+                    proof_state, proof_reason, readers_synced_at, proof_connection_id, proof_access_generation,
+                    generated_paths)
                 SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.%2$s, 'RESTRICTED', 'PROVEN',
-                    'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation
+                    'READERS_LISTED', statement_timestamp(), s.connection_id, s.repository_access_generation,
+                    CAST('[]' AS jsonb)
                 FROM %3$s r JOIN workspace_source_provider s ON s.provider_id = r.provider_id
                 WHERE r.id = ? AND s.workspace_id = ? AND s.connection_id = ? RETURNING id
                 """.formatted(tool.connected, tool.path, tool.repository), repository, workspace, connection);
@@ -172,6 +182,41 @@ public final class ToolRows {
                         reader.getProviderId(),
                         reader.getNativeId());
         });
+    }
+
+    /** The tool no longer names {@code reader} to {@code connection}. */
+    public void lose(Tool tool, long workspace, long connection, long repository, User reader) {
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                workspace,
+                bound -> bound.update(
+                        """
+                DELETE FROM %1$s WHERE reader_native_id = ? AND %2$s = (SELECT c.id FROM %3$s c JOIN %4$s r
+                    ON r.provider_id = c.provider_id AND r.native_id = c.native_id
+                    WHERE c.workspace_id = ? AND c.connection_id = ? AND r.id = ?)
+                """.formatted(tool.access, tool.key, tool.connected, tool.repository),
+                        reader.getNativeId(),
+                        workspace,
+                        connection,
+                        repository));
+    }
+
+    /** The tool named the stored readers again to {@code connection}, with the access that it has now. */
+    public void listAgain(Tool tool, long workspace, long connection, long repository) {
+        assertThat(jdbc.update(
+                        """
+                UPDATE %1$s SET proof_state = 'PROVEN', proof_reason = 'READERS_LISTED',
+                    readers_synced_at = statement_timestamp(), %2$s
+                WHERE workspace_id = ? AND connection_id = ?
+                    AND (provider_id, native_id) = (SELECT provider_id, native_id FROM %3$s WHERE id = ?)
+                """.formatted(
+                                        tool.connected,
+                                        WorkspaceTestFixtures.withCurrentAccess(tool.connected),
+                                        tool.repository),
+                        workspace,
+                        connection,
+                        repository))
+                .isOne();
     }
 
     /** The tables with who can open a repository. */

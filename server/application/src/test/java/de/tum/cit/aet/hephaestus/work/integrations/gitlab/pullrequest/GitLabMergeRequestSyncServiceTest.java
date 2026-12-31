@@ -151,7 +151,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldStoreChangedItemsWhenReadingTheRetryPageFails() {
         var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
-        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), any(), anyInt()))
                 .thenReturn(List.of(17));
         when(requestSpec.execute())
                 .thenReturn(Mono.error(new IllegalStateException("Read failed")))
@@ -191,9 +191,10 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                 "mergeRequests",
                                 Map.of("nodes", List.of(), "count", 0, "pageInfo", Map.of("hasNextPage", false)))),
                 List.of()));
-        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), any(), anyInt()))
                 .thenReturn(List.of())
-                .thenReturn(List.of(3));
+                .thenReturn(List.of(3))
+                .thenReturn(List.of());
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenThrow(new IllegalStateException("store failed"))
                 .thenReturn(new GitLabItemWrite.Stored<>(new MergeRequest()));
@@ -212,8 +213,9 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     void shouldReadNewerMergeRequestsEvenWhenTheOlderOneFailsAgain() {
         Project project = repository();
         var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
-        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
-                .thenReturn(List.of(3));
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), any(), anyInt()))
+                .thenReturn(List.of(3))
+                .thenReturn(List.of());
         var failed = nullable(List.of(mergeRequest(3)));
         scriptedResponses.add(GraphQlResponses.of(
                 Map.of(

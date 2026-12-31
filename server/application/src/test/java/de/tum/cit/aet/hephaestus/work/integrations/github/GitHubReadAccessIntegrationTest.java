@@ -269,7 +269,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("COMMENTED", "Note 1");
         assertThat(many.value().earlier()).isTrue();
 
-        assertThatThrownBy(() -> details.read(opened.item(), accountId(reader), opened.reference(), "d".repeat(40)))
+        assertThatThrownBy(() -> details.read(opened.item(), opened.account(), opened.reference(), "d".repeat(40)))
                 .as("a page of an earlier commit")
                 .isInstanceOf(EntityNotFoundException.class);
         removals.removedFromRepository(work.place().providerId(), reader.getNativeId(), repo.getNativeId());
@@ -357,7 +357,7 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(kinds(opened)).doesNotContain("PULL_REQUEST_CLOSED", "PULL_REQUEST_MERGED");
     }
 
-    private record Opened(ItemRef item, ProviderReference.Visible reference) {}
+    private record Opened(ItemRef item, ProviderReference.Visible reference, long account) {}
 
     /** The pull request as the reader opens it from a list. */
     private Opened open(StoredWorkFixtures.Work work) {
@@ -367,14 +367,16 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         space, ScmItemEvents.REPOSITORY, work.place().id(), null),
                 WorkspaceTestFixtures.sourceId(space));
         var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
+        // A measured read is read-only, so it cannot create the account.
+        long account = accountId(reader);
         var preview = Objects.requireNonNull(
-                references.preview(space, accountId(reader), List.of(item)).get(item.itemId()));
+                references.preview(space, account, List.of(item)).get(item.itemId()));
         assertThat(preview.revision()).isEqualTo(HEAD);
-        return new Opened(item, (ProviderReference.Visible) preview.reference());
+        return new Opened(item, (ProviderReference.Visible) preview.reference(), account);
     }
 
     private ScmWorkDetail.Read read(Opened opened) {
-        return details.read(opened.item(), accountId(reader), opened.reference(), HEAD)
+        return details.read(opened.item(), opened.account(), opened.reference(), HEAD)
                 .orElseThrow();
     }
 

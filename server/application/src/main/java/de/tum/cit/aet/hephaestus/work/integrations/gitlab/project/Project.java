@@ -12,6 +12,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -26,7 +27,17 @@ import org.jspecify.annotations.Nullable;
  * name the same row for every tool.
  */
 @Entity
-@Table(schema = "gitlab", name = "project")
+@Table(
+        schema = "gitlab",
+        name = "project",
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uq_project",
+                    columnNames = {"provider_id", "native_id"}),
+            @UniqueConstraint(
+                    name = "uq_project_path",
+                    columnNames = {"provider_id", "path_with_namespace"})
+        })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -39,7 +50,7 @@ public class Project extends BaseGitServiceEntity {
     @ToString.Exclude
     private @Nullable Group group;
 
-    @Column(length = 512)
+    @Column(length = 512, nullable = false)
     private String pathWithNamespace;
 
     private @Nullable String name;

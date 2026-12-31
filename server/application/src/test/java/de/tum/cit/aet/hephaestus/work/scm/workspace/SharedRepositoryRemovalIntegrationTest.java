@@ -541,8 +541,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         issue = issues.saveAndFlush(issue);
 
         long commit = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email)
-            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test') RETURNING id
+            INSERT INTO git_commit(repository_id, sha, message, authored_at, committed_at, author_email,
+                                   additions, deletions, changed_files)
+            VALUES (?, ?, 'Shared commit', now(), now(), 'waiting@example.test', 0, 0, 0) RETURNING id
             """, Long.class, repository.getId(), "a".repeat(40)));
         // Its email waits for a connection that can ask about it.
         jdbc.update("""

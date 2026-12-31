@@ -40,12 +40,13 @@ public class GitLabNoteRemoval {
             long workspaceId,
             Instant at) {
         // The writers of a note hold this row, so none of them stores a note between the steps.
-        boolean held = parent instanceof MergeRequest
-                ? mergeRequests.lockById(parent.getId()).isPresent()
-                : issues.lockById(parent.getId()).isPresent();
-        if (!held) return 0;
+        GitLabWork held = parent instanceof MergeRequest
+                ? mergeRequests.lockById(parent.getId()).orElse(null)
+                : issues.lockById(parent.getId()).orElse(null);
+        if (held == null) return 0;
+        var project = held.getProject();
         deletedItems.add(
-                parent.getProject().getId(),
+                project.getId(),
                 GitLabDeletedItem.Kind.NOTE,
                 stale.stream().map(NoteRepository.Listed::getNativeId).toList());
         int count = stale.isEmpty()
@@ -55,7 +56,7 @@ public class GitLabNoteRemoval {
                         stale.stream().map(NoteRepository.Listed::getId).toList());
         if (!discussions.isEmpty()) this.discussions.deleteEmpty(discussions);
         if (count > 0) {
-            var context = EventContext.forSync(workspaceId, parent.getProject().ref(), IdentityProviderType.GITLAB, at);
+            var context = EventContext.forSync(workspaceId, project.ref(), IdentityProviderType.GITLAB, at);
             for (var note : stale) {
                 String nativeId = Long.toString(note.getNativeId());
                 events.publishEvent(

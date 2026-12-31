@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubChangeEvidenceRepository.Kinds;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.util.List;
@@ -12,21 +13,18 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class GitHubChangeEvidence implements ToolChangeEvidence {
+    private static final Kinds KINDS = new Kinds(
+            ScmItemEvents.PULL_REQUEST_REVIEW.value(),
+            ScmItemEvents.PULL_REQUEST.value(),
+            ScmItemEvents.ISSUE.value(),
+            ScmItemEvents.REPOSITORY.value());
+
     private final GitHubChangeEvidenceRepository rows;
 
     @Override
     public Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header) {
         if (!IntegrationKind.GITHUB.name().equals(tool)) return Optional.empty();
-        return rows.findWork(
-                        workspaceId,
-                        connectionId,
-                        itemId,
-                        tool,
-                        header,
-                        ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                        ScmItemEvents.PULL_REQUEST.value(),
-                        ScmItemEvents.ISSUE.value(),
-                        ScmItemEvents.REPOSITORY.value())
+        return rows.findWork(workspaceId, connectionId, itemId, tool, header, KINDS)
                 .map(row -> new Work(
                         row.getId(),
                         row.getProviderId(),

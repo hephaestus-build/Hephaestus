@@ -156,7 +156,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldStoreChangedItemsWhenReadingTheRetryPageFails() {
         var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
-        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(17));
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
+                .thenReturn(List.of(17));
         when(requestSpec.execute())
                 .thenReturn(Mono.error(new IllegalStateException("Read failed")))
                 .thenReturn(Mono.just(page("GetProjectIssues", false)));
@@ -206,9 +207,10 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                                 "issues",
                                 Map.of("nodes", List.of(), "count", 0, "pageInfo", Map.of("hasNextPage", false)))),
                 List.of()));
-        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt()))
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
                 .thenReturn(List.of())
-                .thenReturn(List.of(3));
+                .thenReturn(List.of(3))
+                .thenReturn(List.of());
         when(issueProcessor.processFromSync(any(), any()))
                 .thenThrow(new IllegalStateException("store failed"))
                 .thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
@@ -221,6 +223,51 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         verify(requestSpec).variable("updatedAfter", since.toString());
         verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(3)));
         assertThat(scriptedResponses).isEmpty();
+    }
+
+    @Test
+    void shouldReadEveryWaitingNumberInOneRun() {
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
+                .thenReturn(List.of(3))
+                .thenReturn(List.of(4))
+                .thenReturn(List.of());
+        scriptedResponses.add(named(3));
+        scriptedResponses.add(named(4));
+        scriptedResponses.add(page("GetProjectIssues", false));
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new GitLabIssue()));
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(3));
+        verify(requestSpec).variable("iids", List.of("3"));
+        verify(requestSpec).variable("iids", List.of("4"));
+        verify(progress).resolved(any(), eq(SyncCursorKind.ISSUE), eq(Set.of(4)));
+        assertThat(scriptedResponses).isEmpty();
+    }
+
+    /** The whole answer for one number. */
+    private static ClientGraphQlResponse named(int iid) {
+        List<Map<String, Object>> nodes = List.of(Map.of(
+                "id",
+                "gid://gitlab/Issue/300" + iid,
+                "iid",
+                Integer.toString(iid),
+                "title",
+                "Issue #" + iid,
+                "state",
+                "closed",
+                "confidential",
+                false,
+                "userNotesCount",
+                0));
+        assertVendorCouldReturn(GITLAB, "GetProjectIssues", "project.issues.nodes", nodes);
+        return GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "issues",
+                                Map.of("nodes", nodes, "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of());
     }
 
     @Test
@@ -239,7 +286,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheRetryWhenThePathNowNamesAnotherProject() {
-        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(3));
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
+                .thenReturn(List.of(3));
         var page = GraphQlResponses.of(
                 Map.of(
                         "project",
@@ -279,7 +327,10 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldForgetOnlyNumbersProvedAbsentByAWholeAnswer() {
         Project project = repository();
-        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), anyInt())).thenReturn(List.of(3));
+        when(progress.retryPage(any(), eq(SyncCursorKind.ISSUE), any(), anyInt()))
+                .thenReturn(List.of(3))
+                .thenReturn(List.of(3))
+                .thenReturn(List.of());
         var empty = GraphQlResponses.of(
                 Map.of(
                         "project",
@@ -432,7 +483,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     void shouldNotCompleteAListLongerThanARunAndResumeItWhereItStopped() {
         Project repository = new Project();
         repository.setId(7L);
-        repository.setNativeId(4100L);
+        repository.setNativeId(7L);
         repository.setPathWithNamespace(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         Instant databaseTime = Instant.now().minusSeconds(120);
@@ -660,7 +711,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     private Project repository() {
         Project repository = new Project();
         repository.setId(7L);
-        repository.setNativeId(4100L);
+        repository.setNativeId(7L);
         repository.setPathWithNamespace(FULL_PATH);
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
