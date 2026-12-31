@@ -1,5 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeastOnce;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import jakarta.persistence.EntityManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -93,6 +104,44 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         pr.setProject(repository);
         pr.setWebUrl("https://gitlab.com/group/project/-/merge_requests/5");
         lenient().when(approvals.findByMergeRequest_Id(pr.getId())).thenReturn(rows);
+    }
+
+    @Test
+    void shouldStoreTheMergeRequestWithoutAnErasedReviewerAndApprover() {
+        var gone = listed(user(8L));
+        erased(8L);
+        when(users.isErased(gone, PROVIDER_ID)).thenReturn(true);
+        var project = pr.getProject();
+        project.setPathWithNamespace("group/project");
+        pr.setTitle(null);
+        when(pullRequests.lock(project.getId(), 5)).thenReturn(Optional.empty(), Optional.of(pr));
+        when(pullRequests.insertIfAbsent(PROVIDER_ID, MR, project.getId(), 5)).thenReturn(1);
+        when(pullRequests.saveAndFlush(pr)).thenReturn(pr);
+        var writer = new MergeRequestWriter(pullRequests);
+        ReflectionTestUtils.setField(writer, "entityManager", mock(EntityManager.class));
+        var processor = new GitLabMergeRequestProcessor(users, mock(UserRepository.class), pullRequests, writer,
+                readiness, mock(GitLabMilestoneProcessor.class), mock(GitLabLabelProcessor.class),
+                mock(GitLabIssueRepository.class), events, mock(GitLabItemIdentity.class),
+                mock(GitLabDeletedItems.class), items);
+        var data = mock(GitLabMergeRequestProcessor.SyncMergeRequestData.class);
+        when(data.globalId()).thenReturn("gid://gitlab/MergeRequest/" + MR);
+        when(data.iid()).thenReturn("5");
+        when(data.title()).thenReturn("Add tests");
+        when(data.state()).thenReturn("opened");
+        when(data.updatedAt()).thenReturn(VERSION.toString());
+        when(data.diffHeadSha()).thenReturn(HEAD);
+        when(data.headPipeline()).thenReturn(GitLabHeadPipeline.NOT_CAPTURED);
+        when(data.syncReviewers()).thenReturn(List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, null)));
+        when(data.syncApprovers()).thenReturn(List.of(gone));
+
+        var result = processor.processFromSync(data, ProcessingContext.forSync(1L, project));
+
+        assertThat(result.item()).isSameAs(pr);
+        assertThat(pr.getTitle()).isEqualTo("Add tests");
+        verify(pullRequests, atLeastOnce()).saveAndFlush(pr);
+        verify(users, never()).findOrCreateUser(gone, PROVIDER_ID);
+        verify(reviewers, never()).save(any());
+        verify(approvals, never()).save(any());
     }
 
     @Test
