@@ -225,6 +225,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public boolean existsDoneInLane(long workspaceId, String laneKey, String keyPart) {
+        return actions.existsDoneInLane(workspaceId, laneKey, keyPart);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
         return actions.leaseEpoch(workspaceId, id);
     }
