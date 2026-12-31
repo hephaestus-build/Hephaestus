@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.events;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
@@ -25,6 +26,32 @@ public final class GitLabPayloads {
                 note.getWork().getProject().getId());
     }
 
+    /** A merge request, in the general words of the events. GitLab's "locked" is a merge request that is still open. */
+    public static ScmEventPayload.PullRequestData pullRequest(MergeRequest mergeRequest) {
+        return new ScmEventPayload.PullRequestData(
+                mergeRequest.getId(),
+                mergeRequest.getIid(),
+                Objects.requireNonNullElse(mergeRequest.getTitle(), ""),
+                mergeRequest.getDescription(),
+                mergeRequest.isMerged()
+                        ? Issue.State.MERGED
+                        : mergeRequest.getState() == MergeRequest.State.CLOSED ? Issue.State.CLOSED : Issue.State.OPEN,
+                mergeRequest.isDraft(),
+                mergeRequest.isMerged(),
+                Objects.requireNonNullElse(mergeRequest.getAdditions(), 0),
+                Objects.requireNonNullElse(mergeRequest.getDeletions(), 0),
+                Objects.requireNonNullElse(mergeRequest.getChangedFiles(), 0),
+                mergeRequest.getWebUrl(),
+                mergeRequest.getProject().ref(),
+                id(mergeRequest.getAuthor()),
+                mergeRequest.getCreatedAt(),
+                mergeRequest.getUpdatedAt(),
+                mergeRequest.getClosedAt(),
+                mergeRequest.getMergedAt(),
+                id(mergeRequest.getMergeUser()),
+                mergeRequest.getHeadSha());
+    }
+
     /** A note on the changes. */
     public static ScmEventPayload.ReviewCommentData lineComment(Note note) {
         Integer line = note.getLine();
@@ -46,6 +73,7 @@ public final class GitLabPayloads {
      * One submission of a review. GitLab stores no review: an approval is one, and so is a discussion that somebody
      * starts on a line of another person's changes.
      *
+     * @param state {@code DISMISSED} for an approval that its author took back
      * @param id the row id of the approval or of the discussion. Both tables take their ids from one sequence.
      */
     public static ScmEventPayload.ReviewData review(
@@ -59,7 +87,7 @@ public final class GitLabPayloads {
                 id,
                 null,
                 state,
-                false,
+                state == PullRequestReview.State.DISMISSED,
                 webUrl,
                 reviewer.getId(),
                 reviewer.getType() == User.Type.USER,

@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -82,50 +81,32 @@ public record GitLabHeadPipeline(
     }
 
     /**
-     * Records this observation as the provider's rollup for {@code pr}, read from GitLab by a request made at
-     * {@code requestedAt}: a reported pipeline under the SHA it ran for, no pipeline under the head it was read for. An
-     * observation stored since the request began stands ({@link PullRequest#observeHeadChecks(String, CheckState,
-     * boolean, Instant)}).
+     * Records this observation on {@code mergeRequest}, read from GitLab by a request made at {@code requestedAt}: a
+     * reported pipeline under the commit that it ran for, no pipeline under the head that it was read for. An
+     * observation stored since the request began stands.
      *
      * @return whether anything changed
      */
-    public boolean observeOn(PullRequest pr, Instant requestedAt) {
-        if (pr.isAuthoredTextErased()
+    public boolean observeOn(MergeRequest mergeRequest, Instant requestedAt) {
+        String head = mergeRequest.getHeadSha();
+        if (mergeRequest.isAuthoredTextErased()
                 || kind == Kind.NOT_CAPTURED
-                || (kind == Kind.NO_PIPELINE && pr.getHeadRefOid() == null)) return false;
-        Instant latest = pr.getHeadCheckObservedAt();
+                || (kind == Kind.NO_PIPELINE && head == null)) return false;
+        Instant latest = mergeRequest.getHeadPipelineObservedAt();
         if (latest != null && requestedAt.truncatedTo(ChronoUnit.MICROS).isBefore(latest)) return false;
-        boolean changed = switch (kind) {
-            case REPORTED ->
-                pr.observeHeadChecks(
-                        Objects.requireNonNull(sha),
-                        mapPipelineStatus(Objects.requireNonNull(status)),
-                        true,
-                        requestedAt);
-            case NO_PIPELINE -> {
-                String head = pr.getHeadRefOid();
-                yield head != null && pr.observeHeadChecks(head, CheckState.NO_PIPELINE, true, requestedAt);
-            }
-            case NOT_CAPTURED -> false;
-        };
-        var current = details != null && details.sha().equals(pr.getHeadRefOid()) ? details : null;
-        if (Objects.equals(pr.getHeadPipelineDetails(), current)) return changed;
-        pr.setHeadPipelineDetails(current);
+        boolean changed = kind == Kind.REPORTED
+                ? mergeRequest.observeHeadPipeline(
+                        Objects.requireNonNull(sha), word(Objects.requireNonNull(status)), requestedAt)
+                : mergeRequest.observeHeadPipeline(Objects.requireNonNull(head), null, requestedAt);
+        var current = details != null && details.sha().equals(head) ? details : null;
+        if (Objects.equals(mergeRequest.getHeadPipeline(), current)) return changed;
+        mergeRequest.setHeadPipeline(current);
         return true;
     }
 
-    /**
-     * The status of a pipeline GitLab reported as one {@link CheckState}: a pipeline that has not finished is pending
-     * whatever stage it is in. A head with no pipeline has no status to map: {@link Kind} tells it apart from a pipeline
-     * that was not read.
-     */
-    public static CheckState mapPipelineStatus(String status) {
-        return switch (status.toUpperCase(Locale.ROOT)) {
-            case "SUCCESS" -> CheckState.SUCCESS;
-            case "FAILED" -> CheckState.FAILURE;
-            case "CANCELED", "CANCELING" -> CheckState.CANCELLED;
-            case "SKIPPED" -> CheckState.SKIPPED;
-            default -> CheckState.PENDING;
-        };
+    /** GitLab's word for the status, in lower case. A pipeline that GitLab still cancels reads as canceled. */
+    static String word(String status) {
+        String word = status.toLowerCase(Locale.ROOT);
+        return "canceling".equals(word) ? "canceled" : word;
     }
 }
