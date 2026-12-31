@@ -2,6 +2,7 @@ import {
 	defineTool,
 	type ToolExecutionApi,
 	type ToolExecutionResult,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
@@ -120,6 +121,39 @@ export async function refusable<T>(desk: Desk, api: ToolExecutionApi, execute: (
 			`${error.message}. Nothing was done. Other words do not change that. Check the ids once, or go on without it.`,
 		);
 	}
+}
+// The same call with the same answer a second time in a turn: the model learns that it is the last one.
+export async function final(
+	desk: Desk,
+	api: ToolExecutionApi,
+	call: unknown,
+	execute: () => Promise<Awaited<ReturnType<ToolRegistration["execute"]>>>,
+) {
+	const { position } = placed(desk, api).turn;
+	const result = await execute();
+	if (!("output" in result) || result.output === undefined) {
+		return result;
+	}
+	const asked = await sha(JSON.stringify(call));
+	const answer = await sha(JSON.stringify(result.output));
+	const { storage, journal } = desk;
+	const heard = storage.transactionSync(
+		() =>
+			journal.turn(position) !== undefined && journal.heard(position, api.callId, asked, answer),
+	);
+	if (!heard) {
+		return result;
+	}
+	return {
+		...result,
+		output: [
+			...result.output,
+			{
+				type: "text" as const,
+				text: "You made this call before in this turn, and the answer is the same. It does not change in this turn. Do not make the call again: go on without it, or end the turn.",
+			},
+		],
+	};
 }
 // The tools that need an operation which not every Java has. A session offers only what works.
 const needs = new Map<string, keyof Together>([
@@ -391,7 +425,11 @@ export function shared(desk: Desk) {
 					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
-				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");
+				return report(
+					data
+						? JSON.stringify(numbered(data))
+						: "This cannot be read. Do not try it again in this turn: go on without it.",
+				);
 			},
 		}),
 	];

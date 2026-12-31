@@ -957,6 +957,7 @@ That person must still permit it at each call, and when the text is stored.
 The session writes one text, or decides that nothing is said.
 The server stores the text only if the board still gives the exact packet that the session read, and if the text passes `BoardFeedbackReply`.
 If the packet changed, the session reads it again and decides again.
+
 A decision to say nothing ends the record as `SILENT` with `LEFT`.
 A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
 

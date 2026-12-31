@@ -479,6 +479,20 @@ public class ItemPlans {
         return step.n();
     }
 
+    /**
+     * The session read the news of the item and decided nothing, and it does not read that news again by itself. Each
+     * point that it could still tell says so. This is no decision, so the points stay open. It wakes nobody.
+     */
+    @Transactional
+    public void unfinished(long workspaceId, long itemId, String by, String reason) {
+        PlanLock.Step step = locks.lock(workspaceId, itemId);
+        for (PlanEntry entry : step.entries.values()) {
+            if (entry.getState() == Entry.State.PLANNED && step.writerOf(entry).equals(by)) {
+                entry.reason("Hephaestus did not finish. " + reason);
+            }
+        }
+    }
+
     /** A session ended or failed for good. What it held is free; what only it could tell is closed with the reason. */
     @Transactional
     public long ended(long workspaceId, long itemId, String session) {

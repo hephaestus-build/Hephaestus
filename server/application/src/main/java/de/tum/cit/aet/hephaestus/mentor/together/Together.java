@@ -137,6 +137,20 @@ class Together implements TogetherCalls {
         appearances.add(workspaceId, session, kept.toArray(String[]::new));
     }
 
+    @Override
+    @Transactional
+    public void unfinished(long workspaceId, String session, String reason, List<String> items) {
+        Long owner = personOf(workspaceId, session);
+        if (owner != null && !removals.holdForAccount(owner, Removals.AccountWrite.RECORD)) {
+            return;
+        }
+        Long own = itemOf(session);
+        // In one order, so two Mentors that end at the same time do not wait for each other.
+        for (long item : own == null ? new TreeSet<>(items.stream().map(Long::valueOf).toList()) : Set.of(own)) {
+            plans.unfinished(workspaceId, item, session, reason);
+        }
+    }
+
     private ObjectNode inbox(long workspaceId, String session) {
         ObjectNode inbox = json.createObjectNode();
         // Messages, tasks, briefings and proposals have no rows yet, so none can wait.
