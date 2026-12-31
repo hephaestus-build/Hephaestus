@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -250,13 +250,17 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         var atomic = new AtomicBoolean();
         ApplicationListener<ApplicationEvent> publication = message -> {
             if (message instanceof PayloadApplicationEvent<?> payload
-                    && payload.getPayload() instanceof ResultAccepted event
+                    && payload.getPayload() instanceof ResultsAdmitted event
                     && event.reviewId().equals(review)) {
-                atomic.set(Boolean.TRUE.equals(
-                        jdbc.queryForObject("""
+                atomic.set(Boolean.TRUE.equals(jdbc.queryForObject(
+                        """
                             SELECT xmin = pg_current_xact_id()::xid FROM result
                             WHERE workspace_id=? AND review_id=? AND id=?
-                            """, Boolean.class, workspace, review, event.resultId())));
+                            """,
+                        Boolean.class,
+                        workspace,
+                        review,
+                        event.results().getFirst().resultId())));
             }
         };
         multicaster.addApplicationListener(publication);
@@ -326,14 +330,19 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                                     .as("the source that the quote was verified in")
                                     .isNotNull();
                         });
-                        if (audience == ReviewAudience.PERSONAL)
-                            assertThat(events.of(ResultAccepted.class, ResultAccepted::reviewId, review))
-                                    .containsExactly(new ResultAccepted(workspace, review, result.getId(), author));
+                        assertThat(events.of(ResultsAdmitted.class, ResultsAdmitted::reviewId, review))
+                                .singleElement()
+                                .satisfies(event -> {
+                                    assertThat(event.runId()).isEqualTo(run);
+                                    assertThat(event.results()).singleElement().satisfies(admitted -> {
+                                        assertThat(admitted.resultId()).isEqualTo(result.getId());
+                                        assertThat(admitted.aboutAccountId()).isEqualTo(author);
+                                    });
+                                });
                     });
-            if (audience == ReviewAudience.PERSONAL)
-                assertThat(atomic)
-                        .as("The transaction that wrote the result also published ResultAccepted")
-                        .isTrue();
+            assertThat(atomic)
+                    .as("The transaction that wrote the result also published ResultsAdmitted")
+                    .isTrue();
             return true;
         });
         if (audience == ReviewAudience.OPERATIONAL) {

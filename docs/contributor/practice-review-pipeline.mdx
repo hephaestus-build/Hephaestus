@@ -910,7 +910,9 @@ The digest stays in the evidence that a conversation or an agent reads.
 ## Write feedback [#compose-feedback]
 
 A reader names one person and one place: on the work or on the practice page.
-`RunOutcomes` publishes `ResultAccepted` for each accepted result that is about a person.
+`ResultAdmission` publishes `ResultsAdmitted` for each stored result.
+`AdmittedResults` puts what the result found into the feedback plan of the item, in the same transaction.
+The plan then wakes the session of the item, and the Mentor of each person who gets a private entry.
 A trial gives no feedback, and a backfill can finish with its observations alone.
 The conversation reads observations and delivered feedback when the developer asks.
 
