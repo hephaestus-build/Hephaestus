@@ -144,7 +144,7 @@ class StoredWorkMigrationTest {
         var before = column(database, originals);
         // The earlier schema requires the key, and no practice has it after the upgrade.
         String withScan =
-                "SELECT count(*)::text FROM practice_version WHERE workspace_id = 9803 AND definition ? 'scan'";
+                "SELECT count(*)::text FROM practice_version WHERE workspace_id = 9803 AND jsonb_exists(definition, 'scan')";
         assertThat(column(database, withScan)).containsExactly("6");
 
         migrate(database);

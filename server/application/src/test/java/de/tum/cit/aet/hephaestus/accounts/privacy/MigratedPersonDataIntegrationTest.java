@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation.SlackPostTestSupport;
+import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -50,6 +51,9 @@ class MigratedPersonDataIntegrationTest {
     private static final long WORKSPACE = 9801;
     private static final String QUESTION = "00000000-0000-4000-8000-0d1098979898";
     private static final String ANSWER_IN_SLACK = "slack:T98979898/D98979898/103.1?question=" + QUESTION;
+    /** The comment f5 of the feedback d5 in db/stored-work/feedback.sql, which nobody could prove. */
+    private static final String UNPROVEN_COPY = "00000000-0000-4000-8000-0000000097f5";
+
     private static final TestDatabase DATABASE = upgraded();
 
     @Autowired
@@ -63,6 +67,9 @@ class MigratedPersonDataIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ItemSends sends;
 
     @Autowired
     private ActionExecutor executor;
@@ -105,6 +112,23 @@ class MigratedPersonDataIntegrationTest {
         assertThat(exported(COLLEAGUE)).contains("Ask earlier.");
     }
 
+    /** The send of the upgrade has no action row, so only the copy still says where the comment is. */
+    @Test
+    void shouldStillListAMigratedCommentForAnErasureOnceAPersonSeesItOnTheWork() {
+        assertThat(copiesOfTheUnprovenComment()).isOne();
+
+        sends.settle(WORKSPACE, 9872, "before:9872:" + UNPROVEN_COPY, COLLEAGUE, true);
+
+        assertThat(rows("send_intent", "settled_by", COLLEAGUE)).isOne();
+        assertThat(copiesOfTheUnprovenComment()).isOne();
+    }
+
+    private long copiesOfTheUnprovenComment() {
+        return personData.preview(ADMINISTRATOR, COLLEAGUE, List.of()).copies().stream()
+                .filter(copy -> copy.locator().contains(UNPROVEN_COPY))
+                .count();
+    }
+
     private String exported(long account) {
         return Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
@@ -139,7 +163,7 @@ class MigratedPersonDataIntegrationTest {
         try {
             var database = PostgreSQLTestContainer.createDatabase(name);
             PracticeMigrationFixture.upgradeBefore(database, "prod", "-feat-runtime.xml");
-            for (String part : List.of("people", "results", "open-review", "conversation"))
+            for (String part : List.of("people", "results", "feedback", "open-review", "conversation"))
                 PracticeMigrationFixture.execute(
                         database,
                         new ClassPathResource("db/stored-work/" + part + ".sql")
