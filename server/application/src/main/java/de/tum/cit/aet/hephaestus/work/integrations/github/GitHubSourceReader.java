@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;

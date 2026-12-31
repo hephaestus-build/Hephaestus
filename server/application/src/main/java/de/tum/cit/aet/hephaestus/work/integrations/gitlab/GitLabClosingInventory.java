@@ -57,9 +57,9 @@ class GitLabClosingInventory {
             return request != null
                     && request.projectId() == origin.projectId()
                     && request.iid() == origin.iid()
-                    && Objects.equals(request.sha(), work.getHeadRefOid())
-                    && words(request.title()).equals(words(work.getTitle()))
-                    && words(request.description()).equals(words(work.getBody()));
+                    && Objects.equals(request.sha(), work.head())
+                    && words(request.title()).equals(words(work.title()))
+                    && words(request.description()).equals(words(work.body()));
         } catch (ConnectionEndedException | ProviderReply.ThrottleException stopped) {
             throw stopped;
         } catch (RuntimeException unavailable) {

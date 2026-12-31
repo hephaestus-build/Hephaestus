@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -85,6 +83,10 @@ class GitLabChanges {
                     merged ? ChangeDiscussion.same(change.mergedBy(), work.author()) : null);
         }
         return stored.issue(source).flatMap(issue -> life(issue.work(), null, null, null));
+    }
+
+    Optional<IssueDetails.Read> issue(long source, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
+        return stored.issue(source).map(issue -> issueDetails.read(issue, provider, purpose));
     }
 
     private static Optional<Life> life(

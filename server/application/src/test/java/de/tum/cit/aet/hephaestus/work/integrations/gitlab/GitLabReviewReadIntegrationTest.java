@@ -100,7 +100,7 @@ class GitLabReviewReadIntegrationTest extends GitLabTablesIntegrationTest {
         when(gitlab.ofWorkspace(workspaceId, connectionId)).thenReturn(answers);
         var closing =
                 new GitLabClosingIssues(mergeRequests, processor, new GitLabClosingIssueClient(gitlab), admission);
-        reader = new GitLabSourceReader(activity, stored, sections, closing, mapper);
+        reader = new GitLabSourceReader(activity, stored, mock(), sections, closing, new GitLabClosingInventory(gitlab), mapper);
     }
 
     @Test

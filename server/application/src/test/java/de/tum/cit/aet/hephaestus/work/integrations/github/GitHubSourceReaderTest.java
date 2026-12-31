@@ -132,7 +132,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
                 new GitHubActivity.Tracked(
-                        ticket, new IssueDetails.Read(null, null, new IssueProgress(null, null, null), null)),
+                        ticket, new IssueDetails.Read(null, null, null, null)),
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(writer),

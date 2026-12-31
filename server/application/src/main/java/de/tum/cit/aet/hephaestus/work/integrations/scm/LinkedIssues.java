@@ -93,20 +93,6 @@ public class LinkedIssues {
                     false);
         }
 
-        /** The numbers of the issues that this record says the change closes. */
-        public Set<Integer> closing() {
-            return items.stream()
-                    .filter(item -> item.how().equals(CLOSES))
-                    .map(Item::number)
-                    .collect(Collectors.toUnmodifiableSet());
-        }
-
-        /** This record after the provider itself confirmed {@link #closing()} for the same change. */
-        public Linked withClosingConfirmed() {
-            return new Linked(
-                    items, references, unresolved, otherRepositories, texts, gaps.subList(1, gaps.size()), related);
-        }
-
         public List<PersonIdentity> writers() {
             return texts.stream()
                     .map(Text::writer)

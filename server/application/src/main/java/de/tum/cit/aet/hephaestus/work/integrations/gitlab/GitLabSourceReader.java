@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
@@ -39,6 +38,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
     private final ScmItemService items;
     private final ScmSavedFiles savedFiles;
     private final ChangeSections change;
+    private final GitLabClosingIssues closing;
     private final GitLabClosingInventory inventory;
     private final ObjectMapper mapper;
 
@@ -151,7 +151,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         boolean mentor = access.ownerKind().equals("mentor");
         var linked = merged.issues();
         if (linked != null) {
-            boolean confirmed = !mentor && inventory.confirms(item.workspaceId(), admitted, linked);
+            boolean confirmed = !mentor && linked.listUnread() && inventory.confirms(item.workspaceId(), admitted, linked);
             result.add(change.issues(place, confirmed ? linked.withClosingConfirmed() : linked));
         }
         if (mentor) return result;

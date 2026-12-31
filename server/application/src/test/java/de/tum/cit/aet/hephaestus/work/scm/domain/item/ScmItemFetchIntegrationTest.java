@@ -740,7 +740,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         assertThat(issues.findById(Objects.requireNonNull(item.sourceId()))
                         .orElseThrow()
-                        .getDiscussionUnstoredNotes())
+                        .getDiscussionsUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
         assertThat(sources.fetchMissing(pinned)).isFalse();
         assertThat(transactionAtProvider).containsExactly(false);

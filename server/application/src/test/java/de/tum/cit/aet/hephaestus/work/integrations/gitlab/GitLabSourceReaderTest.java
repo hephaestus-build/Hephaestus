@@ -40,8 +40,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -97,7 +95,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final IssueDetails issueDetails = mock(IssueDetails.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
-    private final IssueRepository issues = mock(IssueRepository.class);
     private final GitLabClosingInventory inventory = mock(GitLabClosingInventory.class);
     private final JsonMapper mapper = new JsonMapper();
     private final GitLabActivity activity = new GitLabActivity(
@@ -112,10 +109,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, issues, discussions, issueDetails, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper));
     private final ScmSavedFiles savedFiles = mock();
     private final GitLabSourceReader reader =
-            new GitLabSourceReader(activity, items, savedFiles, new ChangeSections(items, mapper), inventory, mapper);
+            new GitLabSourceReader(activity, items, savedFiles, new ChangeSections(items, mapper), mock(), inventory, mapper);
 
     private void connect(String host) {
         connect(host, 5, 1);
@@ -370,7 +367,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         List.of(new LinkedIssues.Text(12, "# Read a file twice\n\nIt fails.", writer)),
                         List.of("1 issue that Hephaestus has not read"),
                         List.of(4L, 77L),
-                        false));
+                        true));
 
         var proof = reader.authorize(review, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactlyInAnyOrder(10L, 11L, 12L);
@@ -464,7 +461,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     @Test
     void saysHowTheWorkEndedAndNotWhoTheMergerIs() {
         var changes =
-                new GitLabChanges(mergeRequests, stored, discussions, linked, items, permissions, catalog, mapper);
+                new GitLabChanges(mergeRequests, stored, discussions, issueDetails, linked, items, permissions, catalog, mapper);
         var pull = new MergeRequest();
         hold(pull, StoredWork.State.CLOSED, NOW, user(56));
         assertThat(changes.life(3))

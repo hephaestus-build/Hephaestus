@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Standing;
 import java.time.Instant;
@@ -111,7 +111,7 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
     @Test
     void asksNothingWhenAnotherGapStays() {
         var unread = new LinkedIssues.Linked(
-                List.of(), List.of(), List.of(9), List.of(), List.of(), List.of(UNREAD, "1 issue"), List.of());
+                List.of(), List.of(), List.of(9), List.of(), List.of(), List.of(UNREAD, "1 issue"), List.of(), true);
         assertThat(inventory.confirms(1, current(), unread)).isFalse();
         verify(gitlab, never()).ofWorkspace(1, TOKEN);
     }
@@ -128,23 +128,23 @@ class GitLabClosingInventoryTest extends BaseUnitTest {
     private static LinkedIssues.Linked linked(int... closing) {
         var items = IntStream.of(closing)
                 .mapToObj(number -> new LinkedIssues.Item(
-                        number, true, "closesOnMerge", false, false, "Issue", Issue.State.OPEN, null, null, null, null))
+                        number, true, "closesOnMerge", false, false, "Issue", StoredWork.State.OPEN, null, null, null, null))
                 .toList();
-        return new LinkedIssues.Linked(items, List.of(), List.of(), List.of(), List.of(), List.of(UNREAD), List.of());
+        return new LinkedIssues.Linked(items, List.of(), List.of(), List.of(), List.of(), List.of(UNREAD), List.of(), true);
     }
 
     private static GitLabActivity.Snapshot current() {
-        var work = mock(ScmItemQueryRepository.WorkFacts.class);
-        lenient().when(work.getHeadRefOid()).thenReturn("head");
-        lenient().when(work.getTitle()).thenReturn("A title");
-        lenient().when(work.getBody()).thenReturn("Closes #7\n");
+        var work = mock(StoredRevision.class);
+        lenient().when(work.head()).thenReturn("head");
+        lenient().when(work.title()).thenReturn("A title");
+        lenient().when(work.body()).thenReturn("Closes #7\n");
         return new GitLabActivity.Snapshot(
                 new GitLabWorkRepository.Origin(7, 8, 42, 99, 18, 55, "acme/service"),
                 work,
                 new PersonIdentity(8, "55", null),
                 new Proof(Instant.MAX, List.of(), List.of(), "content"),
                 "grant",
-                new GitLabChanges.Life(Issue.State.OPEN, null, null, null, null),
+                new GitLabChanges.Life(StoredWork.State.OPEN, null, null, null, null, null),
                 TOKEN,
                 new Standing(Instant.MAX, "standing"),
                 null,

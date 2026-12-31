@@ -20,9 +20,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomme
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -71,6 +72,9 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ScmItemService items;
+
+    @Autowired
+    private ScmItemRows itemSources;
 
     @Autowired
     private SourceOperations operations;
@@ -168,10 +172,8 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isFalse();
 
         // A saved case keeps its version while the work goes on. Access that ended ends the use of the case.
-        list(monitor, Set.of(author.getNativeId()));
-        later = pulls.findById(pull.getId()).orElseThrow();
-        later.setBody("The description says more now.");
-        pulls.saveAndFlush(later);
+        list(space, connected, place, Set.of(author.getNativeId()));
+        StoredWorkFixtures.change(jdbc, change, Map.of(gitlab ? "description" : "body", "The description says more now."));
         assertThat(items.currentVersion(item).orElseThrow().value()).isNotEqualTo(revision);
         assertThat(operations.permits(allowed, work, revision, snapshot.dependencies()))
                 .isFalse();
@@ -183,7 +185,7 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                         saved.accounts(),
                         saved.dependencies()))
                 .isFalse();
-        list(monitor, Set.of());
+        list(space, connected, place, Set.of());
         assertThat(operations.permitsCase(admin, work, saved.accounts(), saved.dependencies()))
                 .isFalse();
     }
@@ -202,17 +204,19 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspaces.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
         long space = workspace.getId();
-        var repository = repository(provider);
-        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
-        list(
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                        workspace, repository.getNameWithOwner(), repository.getNativeId())),
-                Set.of(author.getNativeId()));
-        var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
-                WorkspaceTestFixtures.sourceId(space));
-        var issue = issue(author, repository);
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.getId(), root.itemId()));
+        long connection = WorkspaceTestFixtures.sourceId(space);
+        var place = StoredWorkFixtures.place(jdbc, provider, "atlas/maps", 872003L, "PRIVATE");
+        if (gitlab) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, place.id());
+        long connected = StoredWorkFixtures.connect(jdbc, space, connection, place);
+        list(space, connected, place, Set.of(author.getNativeId()));
+        long repo = place.id();
+        var root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, repo, null), connection);
+        var issue = StoredWorkFixtures.work(jdbc, place, false, 43, "Export every route",
+                "The export must hold every saved route.", author.getId(), Instant.parse("2026-06-08T11:00:00Z"));
+        StoredWorkFixtures.change(jdbc, issue, gitlab
+                ? Map.of("user_notes_count", 0, "discussions_unstored_notes", "NONE")
+                : Map.of("comments_count", 0));
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()));
         String work = Long.toString(item.itemId());
         var access = new SourceOperations.Access(space, accountId(author), "review", "fixture", 1, "PERSONAL");
 
@@ -222,32 +226,24 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(discussion(silent).status()).isEqualTo("complete");
         assertThat(discussion(silent).entries()).isEmpty();
 
-        var reply = new IssueComment();
-        reply.setNativeId(872009L);
-        reply.setProviderId(issue.getProviderId());
-        reply.setIssue(issue);
-        reply.setAuthor(other);
-        reply.setBody("The export holds every route now.");
-        reply.setHtmlUrl(issue.getHtmlUrl() + "#note_872009");
-        reply.setCreatedAt(Instant.parse("2026-06-08T11:20:00Z"));
-        generalComments.saveAndFlush(reply);
-        issue.setCommentsCount(1);
-        issues.saveAndFlush(issue);
+        long reply = StoredWorkFixtures.message(jdbc, issue, other.getId(), "The export holds every route now.",
+                Instant.parse("2026-06-08T11:20:00Z"));
+        StoredWorkFixtures.change(jdbc, issue, Map.of(gitlab ? "user_notes_count" : "comments_count", 1));
         String revision = items.currentVersion(item).orElseThrow().value();
         var answered = operations.capture(access, work, revision).orElseThrow();
         assertThat(discussion(answered).status()).isEqualTo("complete");
         assertThat(discussion(answered).entries())
                 .singleElement()
                 .satisfies(entry -> assertThat(entry.text()).contains("The export holds every route now."));
-        assertThat(answered.dependencies()).contains(CommentErasure.generalKey(space, item.itemId(), 872009L));
+        assertThat(answered.dependencies()).contains(CommentErasure.generalKey(space, item.itemId(), reply));
         assertThat(operations.permits(access, work, revision, answered.dependencies()))
                 .isTrue();
 
         assertThat(answered.accounts()).contains(accountId(other));
         // A deleted comment names its copies through this lookup and the key above.
-        assertThat(itemSources.commentItems(repository.getId(), type.name(), issue.getId(), false))
+        assertThat(itemSources.commented(issue.id()))
                 .singleElement()
-                .satisfies(copy -> assertThat(copy.getItemId()).isEqualTo(item.itemId()));
+                .satisfies(copy -> assertThat(copy.getId()).isEqualTo(item.itemId()));
 
         // Another workspace of the same person does not see the issue.
         var neighbour = createWorkspace("borealis", "Borealis", "borealis", AccountType.ORG, author);
@@ -273,26 +269,6 @@ class ScmSourceOperationsIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .filter(section -> section.scope().equals("discussion"))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private Issue issue(User author, Repository repository) {
-        var issue = new Issue();
-        issue.setNativeId(872008L);
-        issue.setProviderId(repository.getProviderId());
-        issue.setNumber(43);
-        issue.setTitle("Export every route");
-        issue.setBody("The export must hold every saved route.");
-        issue.setState(Issue.State.OPEN);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/43");
-        issue.setRepository(repository);
-        issue.setAuthor(author);
-        issue.setCreatedAt(Instant.parse("2026-06-08T11:00:00Z"));
-        issue.setUpdatedAt(issue.getCreatedAt());
-        issue.setCommentsCount(0);
-        issues.saveAndFlush(issue);
-        // Only the read of the discussion writes this column, so the entity cannot store it.
-        jdbc.update("UPDATE issue SET discussion_unstored_notes='NONE' WHERE id=?", issue.getId());
-        return issue;
     }
 
     private User person(IdentityProvider provider, long id, String login) {

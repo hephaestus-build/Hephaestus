@@ -1,17 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
@@ -20,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -29,10 +26,8 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class IssueDetails {
-    private final IssueRepository issues;
-    private final IssueCommentRepository comments;
+    private final StoredWorkReader stored;
     private final DeliveredIssueCommentLookup deliveries;
-    private final IssueContentSource content;
     private final ScmCaptureConsent consent;
     private final ClasspathSourceCatalogRegistry catalog;
 
@@ -41,15 +36,15 @@ public class IssueDetails {
      * @param said the comments, or null if this purpose may not read them
      */
     public record Read(
-            Issue.@Nullable StateReason stateReason,
+            @Nullable String stateReason,
             @Nullable String type,
-            IssueProgress subIssues,
+            StoredIssue.@Nullable Children subIssues,
             ChangeDiscussion.@Nullable Said said) {
         /** Without the closing reason and the sub-issues, a reader can say that work is missing that is there. */
         public void describe(ObjectNode record) {
-            if (stateReason != null) record.put("state_reason", stateReason.name());
+            if (stateReason != null) record.put("state_reason", stateReason);
             if (type != null) record.put("issue_type", type);
-            if (subIssues.source() == null) return;
+            if (subIssues == null) return;
             record.put("sub_issues_total", subIssues.total());
             record.put("sub_issues_completed", subIssues.completed());
             record.put("sub_issues_source", subIssues.source());
@@ -58,48 +53,40 @@ public class IssueDetails {
 
     /** The caller has admitted {@code issue} and its connection for this purpose, and holds a transaction. */
     public Read read(
-            Issue issue, IdentityProviderLookup.Provider provider, IntegrationKind kind, SourceUsePurpose purpose) {
-        var type = issue.getIssueType();
-        var children = issue.getSubIssuesTotal() == null || issue.getSubIssuesCompleted() == null
-                ? issues.countChildrenByParentIssueId(issue.getId(), Issue.State.CLOSED)
-                : null;
+            StoredIssue issue, IdentityProviderLookup.Provider provider, SourceUsePurpose purpose) {
         return new Read(
-                issue.getStateReason(),
-                type == null ? null : type.getName(),
-                IssueProgress.of(issue, children),
-                catalog.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose)
-                        ? said(issue, provider, kind)
-                        : null);
+                issue.stateReason(),
+                issue.type(),
+                issue.children(),
+                catalog.isSourceUsePermitted(IssueContentSource.COMMENTS, purpose) ? said(issue, provider) : null);
     }
 
-    private ChangeDiscussion.Said said(Issue issue, IdentityProviderLookup.Provider provider, IntegrationKind kind) {
+    private ChangeDiscussion.Said said(StoredIssue issue, IdentityProviderLookup.Provider provider) {
         List<String> gaps = new ArrayList<>();
-        var limitation = ScmDiscussionSource.limitation(
-                kind, content.commentsComplete(issue), issue.getDiscussionUnstoredNotes());
+        var limitation = stored.discussion(issue.work().id()).map(StoredDiscussion::limitation).orElse(null);
         if (limitation != null) gaps.add(unread(provider, limitation));
-        var posted = deliveries.findForIssue(issue.getId(), ScmItemEvents.ISSUE);
+        var posted = deliveries.findForIssue(issue.work().id(), ScmItemEvents.ISSUE);
         List<ChangeDiscussion.Comment> read = new ArrayList<>();
         int leftOut = 0;
-        for (var comment : comments.findRecentByIssueIdWithAuthor(issue.getId(), Pageable.unpaged())
-                .reversed()) {
-            var body = comment.getBody();
-            boolean erased = comment.isAuthoredTextErased();
+        for (var comment : stored.messages(issue.work().id()).reversed()) {
+            var body = comment.body();
+            boolean erased = comment.authoredTextErased();
             // The version of the issue does not count a comment without words either.
-            if (posted.contains(comment.getNativeId())
+            if (posted.contains(comment.nativeId())
                     || ReviewCommand.matches(body)
                     || (!erased && (body == null || body.isBlank()))) continue;
-            var at = comment.getCreatedAt();
-            var author = comment.getAuthor();
+            var at = comment.createdAt();
+            var author = comment.author();
             if (at == null || body == null || erased || author == null || !consent.mayRead(author, provider)) {
                 leftOut++;
                 continue;
             }
             read.add(new ChangeDiscussion.Comment(
-                    comment.getNativeId(),
+                    comment.nativeId(),
                     author.getLogin(),
-                    ChangeDiscussion.same(author, issue.getAuthor()),
+                    ChangeDiscussion.same(author, issue.work().author()),
                     at,
-                    comment.getUpdatedAt(),
+                    comment.updatedAt(),
                     body,
                     new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null)));
         }
