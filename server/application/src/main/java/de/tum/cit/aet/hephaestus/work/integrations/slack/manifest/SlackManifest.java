@@ -48,8 +48,9 @@ public class SlackManifest implements SourceOperationManifest {
 
     @Override
     public List<ActivityWord> activityWords() {
-        // One count for both: a thread with a new message, whoever wrote it and whether it opens the thread or not.
-        var counted = new ItemDescriptor.Words("thread with a new message", "threads with new messages");
+        // One count for both: a thread with messages in the period, whoever wrote it and whether it opens the thread or
+        // not.
+        var counted = new ItemDescriptor.Words("thread with messages", "threads with messages");
         return List.of(
                 new ActivityWord("CREATED", Set.of(ThreadEvents.THREAD), "MESSAGE", "started a thread", counted),
                 new ActivityWord("REPLIED", Set.of(ThreadEvents.THREAD), "MESSAGE", "replied", counted));

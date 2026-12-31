@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
@@ -49,6 +50,7 @@ class SlackParticipantRecoveryAdapterTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 messages,
                 mock(SlackThreadRepository.class),
+                mock(SlackChannelMembers.class),
                 mock(ConversationFeedbackErasure.class),
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),

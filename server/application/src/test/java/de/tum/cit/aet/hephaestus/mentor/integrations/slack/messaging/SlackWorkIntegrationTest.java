@@ -541,7 +541,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var stored = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
                 .orElseThrow();
         return Long.toString(
-                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, stored.getId(), null, null), connection)
+                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, stored.getId(), null), connection)
                         .itemId());
     }
 
