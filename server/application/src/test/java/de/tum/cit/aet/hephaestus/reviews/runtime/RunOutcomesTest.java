@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
@@ -206,6 +207,44 @@ class RunOutcomesTest {
         verify(events).publishEvent(withoutResult(target, 5, 6, 13L, reason));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "record:complete,                     commits",
+        "record:complete commits:unavailable, commits",
+        "record:complete commits:partial,     commits",
+        "commits:complete,                    record",
+        "record:complete commits:complete,    ''",
+    })
+    void shouldNameEachNeededSectionThatNoStepReadWhole(String reads, String unread) {
+        var core = new SourceKind("scm.pull-request.core");
+        var split = new RunSections(List.of(new SourceSections() {
+            @Override
+            public Map<SourceKind, String> sections() {
+                return Map.of();
+            }
+
+            @Override
+            public Map<SourceKind, String> rest() {
+                return Map.of(core, "commits");
+            }
+        }));
+        var practice = mock(PinnedPractice.class);
+        when(practice.reads()).thenReturn(List.of(new PinnedPractice.Read(core, ReadNeed.COMPLETE)));
+        var assignment = mock(ReviewAssignmentSnapshot.class);
+        when(assignment.practice()).thenReturn(practice);
+        var body = json.createObjectNode();
+        var receipts = body.putArray("coverage").addObject().putArray("receipts");
+        for (var read : reads.split(" ", -1)) {
+            var parts = read.split(":", -1);
+            receipts.addObject().put("scope", parts[0]).put("status", parts[1]);
+        }
+
+        assertThat(String.join(
+                        " ",
+                        new RunJudgment(Map.of(), accounts, split, CapturedTextProbe.NONE).unread(assignment, body)))
+                .isEqualTo(unread);
     }
 
     @Test
