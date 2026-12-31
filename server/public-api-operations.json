@@ -2165,6 +2165,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/releases/{slug}",
 		"access": "internal"
 	},

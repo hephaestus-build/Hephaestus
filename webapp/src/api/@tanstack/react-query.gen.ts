@@ -1232,6 +1232,7 @@ export { registerPasskeyMutation } from "./react-query/registerPasskey.gen.js";
 export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
 export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
+export { removeFeedbackCommentMutation } from "./react-query/removeFeedbackComment.gen.js";
 export { removeFeedbackPreferenceMutation } from "./react-query/removeFeedbackPreference.gen.js";
 export { removeLearningGoalMutation } from "./react-query/removeLearningGoal.gen.js";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen.js";
