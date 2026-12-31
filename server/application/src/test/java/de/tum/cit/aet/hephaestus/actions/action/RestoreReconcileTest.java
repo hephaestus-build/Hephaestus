@@ -439,7 +439,9 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(store.endStale(id, ended -> {})).isEmpty();
         Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
         assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
-        Optional<LaneAction> newest = transactions.execute(status -> store.newestInLane(WORKSPACE, lane));
+        String key = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT idempotency_key FROM agent_action WHERE id = ?", String.class, id));
+        Optional<LaneAction> newest = transactions.execute(status -> actions.newestWithKeyPrefix(WORKSPACE, key));
         assertThat(newest)
                 .hasValueSatisfying(action -> assertThat(action.state()).isEqualTo(ActionState.EXECUTING));
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");

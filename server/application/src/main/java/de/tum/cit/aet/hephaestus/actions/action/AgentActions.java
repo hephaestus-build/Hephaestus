@@ -103,12 +103,6 @@ public class AgentActions {
         return store.writeStarted(workspaceId, attempt.id(), attempt.epoch());
     }
 
-    /** The newest action of a workspace's lane, read under the lock of the lane's domain row. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return store.newestInLane(workspaceId, laneKey);
-    }
-
     /** The newest action of one owner, when multiple owners share an execution lane. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {

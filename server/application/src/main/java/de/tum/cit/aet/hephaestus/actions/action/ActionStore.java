@@ -411,11 +411,6 @@ class ActionStore {
         return actions.writeStarted(workspaceId, id, epoch);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestInLane(long workspaceId, String laneKey) {
-        return actions.newestInLane(workspaceId, laneKey).map(this::lane);
-    }
-
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(this::lane);
     }
