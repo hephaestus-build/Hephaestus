@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
-import { ItemFeedback, NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedback";
-import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
-import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { ItemFeedback, NO_ITEM_FEEDBACK } from "@/areas/mentoring/feedback/ItemFeedback";
+import { OwnFeedbackList } from "@/areas/mentoring/feedback/OwnFeedbackList";
+import { useFeedbackResponseWrite } from "@/areas/mentoring/hooks/use-feedback-response-write";
 import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import { reviewFeedState } from "@/areas/reviews/profile/reviews";

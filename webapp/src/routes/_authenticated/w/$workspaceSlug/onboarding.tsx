@@ -12,7 +12,7 @@ import {
 	updateAiChoiceMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
-import { practiceProfileOverviewQueryScope } from "@/areas/mentor/hooks/practice-profile-overview-scope";
+import { practiceProfileOverviewQueryScope } from "@/areas/mentoring/hooks/practice-profile-overview-scope";
 import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";

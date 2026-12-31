@@ -6,7 +6,10 @@ import type { ItemRef } from "@/api/types.gen";
 import type { PracticeFeedbackCardEntry } from "@/integrations/items/PracticeFeedbackCard";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { type PracticePattern, practicePatternOf } from "@/areas/mentor/feedback/practice-pattern";
+import {
+	type PracticePattern,
+	practicePatternOf,
+} from "@/areas/mentoring/feedback/practice-pattern";
 
 const HOUR = 3_600_000;
 

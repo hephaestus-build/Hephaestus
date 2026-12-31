@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { outlineFilterSchema } from "@/areas/work/outline/outline-filter";
-import { choices } from "@/areas/work/work-address";
+import { choices, ids } from "@/areas/work/work-address";
 
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
@@ -74,6 +74,9 @@ export const workSearchSchema = periodSearchSchema.extend({
 	type: choices,
 	status: choices,
 	place: choices,
+	// The ids of GitHub's repositories and of GitLab's projects. Each needs its tool: `queryOf`.
+	repository: ids,
+	project: ids,
 	// Only the workspace's view narrows to a person.
 	person: choices,
 	role: z.enum(WORK_ROLES).optional().catch(undefined),

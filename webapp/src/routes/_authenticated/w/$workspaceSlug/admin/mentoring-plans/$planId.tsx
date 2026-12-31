@@ -22,10 +22,10 @@ import {
 	MentoringPlanPage,
 	type MentoringPlanPageProps,
 	type PlanWrite,
-} from "@/areas/mentor/admin/plans/MentoringPlanPage";
-import { PlanAudienceDialog } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
-import { PlanContactDialog } from "@/areas/mentor/admin/plans/PlanContactDialog";
-import { PlanVersionDialog } from "@/areas/mentor/admin/plans/PlanVersionDialog";
+} from "@/areas/mentoring/admin/plans/MentoringPlanPage";
+import { PlanAudienceDialog } from "@/areas/mentoring/admin/plans/PlanAudienceDialog";
+import { PlanContactDialog } from "@/areas/mentoring/admin/plans/PlanContactDialog";
+import { PlanVersionDialog } from "@/areas/mentoring/admin/plans/PlanVersionDialog";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";

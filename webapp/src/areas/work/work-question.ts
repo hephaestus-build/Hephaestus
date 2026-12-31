@@ -7,7 +7,7 @@ import { fromDayParam } from "@/lib/date-range-search";
 import { type ActivityPeriod, periodUtcDays } from "./activity/activity-period";
 import type { WorkSearch } from "./activity/activity-search";
 import type { WorkQuery } from "./work-address";
-import { groupOf, queryOf } from "./work-pages";
+import { groupOf, narrowsTool, queryOf } from "./work-pages";
 
 export type WorkFilters = Omit<NonNullable<GetWorkCountsData["query"]>, "by">;
 
@@ -31,6 +31,8 @@ const filters = z.strictObject({
 	tool: texts,
 	type: texts,
 	status: z.array(z.enum(WORK_STATUSES)).optional(),
+	repository: texts,
+	project: texts,
 	person: texts,
 	role: z.enum(["author", "reviewer", "reviewed", "assignee"]).optional(),
 	from: z.string().optional(),
@@ -40,7 +42,7 @@ const filters = z.strictObject({
 }) satisfies z.ZodType<WorkFilters>;
 
 /** Facts that only stored work has. A question with one of them is not about a period of activity. */
-const STORED = ["status", "role", "stage", "measure"] as const;
+const STORED = ["status", "role", "repository", "project", "stage", "measure"] as const;
 
 export interface WorkQuestion {
 	filters: WorkFilters;
@@ -92,7 +94,8 @@ export function tableQuestion(
 ): WorkQuestion | undefined {
 	const query = queryOf(search);
 	const byStatus = groupOf(search) === "status";
-	const stored = byStatus || query.status !== undefined || query.role !== undefined;
+	const stored =
+		byStatus || query.status !== undefined || query.role !== undefined || narrowsTool(search);
 	const open = query.status?.every((status) => !FINISHED.has(status)) === true;
 	const days = stored && !open ? periodUtcDays(period, today) : undefined;
 	return workQuestion(

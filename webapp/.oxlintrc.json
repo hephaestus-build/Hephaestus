@@ -234,8 +234,8 @@
 		{
 			// Work references in conversations and personal feedback use the shared vocabulary.
 			"files": [
-				"src/areas/mentor/**/*.{ts,tsx}",
-				"src/areas/reviews/practice-profile/**/*.{ts,tsx}",
+				"src/areas/mentoring/**/*.{ts,tsx}",
+				"src/areas/reviews/standing/**/*.{ts,tsx}",
 				"src/areas/reviews/practice-trace/**/*.{ts,tsx}",
 				"src/areas/work/activity/*Row.tsx",
 				"src/areas/reviews/profile/*Row.tsx"
@@ -249,7 +249,7 @@
 			"rules": { "hephaestus/provider-vocabulary": "error" }
 		},
 		{
-			"files": ["src/areas/mentor/conversation/live/**/*.{ts,tsx}"],
+			"files": ["src/areas/mentoring/conversation/live/**/*.{ts,tsx}"],
 			"excludeFiles": ["**/*.stories.tsx", "**/*.test.{ts,tsx}"],
 			"rules": { "hephaestus/conversation-catalog-copy": "error" }
 		},
