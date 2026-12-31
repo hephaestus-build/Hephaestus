@@ -206,6 +206,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @Test
         @WithMentorUser
         void shouldNotKnowTheReviewOrTheStepOfTheOtherWorkspace() {
+            // The tool lets the person open all work, so only the workspace check can refuse.
+            doReturn(true)
+                    .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                    .opens(anyLong(), any(), anyLong());
             // The steps of a personal review show to nobody, so these reviews are for staff.
             var workA = modelFixtures.work(workspaceA, "steps-a", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
             var workB = modelFixtures.work(workspaceB, "steps-b", "scm.pull_request", 2L, ReviewAudience.OPERATIONAL);
