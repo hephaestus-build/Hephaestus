@@ -12,6 +12,9 @@ The migration deletes the table `public.activity_event`. It held a second copy o
 **GitLab after the upgrade.** The migration cannot prove who wrote some stored work, and it does not guess.
 Issues and merge requests that no sync ever read completely are not in the lists. Comments that somebody edited have no author and no text, and activity does not count them.
 The migration marks this work, and the syncs after the upgrade read it again. Work and comments of an erased person stay erased.
+Hephaestus cannot read some of this work again: the work of a project that is not connected, and an item or a comment that was deleted in GitLab.
+Such an item stays without its author, title and text, and such a comment without its author and text.
+To complete the work of a project, connect the project again, before or after the upgrade. The next sync then reads it.
 While marked work waits, the sync job shows the warning "GitLab items that the next sync must read again" with the number of items.
 Each sync asks GitLab once for all marked work. If GitLab does not answer, the rest waits for the next sync. To start a sync at once, select **Sync now** on the GitLab page of the workspace.
 If the number does not fall, read the error of the sync job and correct its cause, such as a token that GitLab refuses. Then start the sync again. The marks stay until a sync reads the work.
