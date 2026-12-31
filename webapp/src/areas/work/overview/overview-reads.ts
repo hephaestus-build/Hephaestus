@@ -1,16 +1,10 @@
-import type {
-	ActivityKind,
-	ActivityPeople,
-	ActivitySourcePeople,
-	ProviderReference,
-	SourceActivitySummary,
-} from "@/api/types.gen";
-import { ITEM_KIND } from "@/lib/item-kinds";
-import { isVisibleReference } from "@/lib/item-reference";
+import type { Tool, WorkOverview } from "@/api/types.gen";
+import { capitalise } from "@/lib/text";
 
 import type {
-	OverviewMeasure,
 	OverviewFlow,
+	OverviewGap,
+	OverviewMeasure,
 	OverviewOpenWork,
 	OverviewReviewing,
 	OverviewYear,
@@ -20,30 +14,10 @@ import type {
 export interface OverviewReads {
 	/** The period as the page says it: "Last 30 days" and "Previous 30 days". */
 	period: { label: string; previous: string };
-	/**
-	 * The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. The read
-	 * counts only what is outside code repositories, so a scope with only code has none.
-	 */
-	summary?: SourceActivitySummary;
-	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
-	activityLabel: (provider: string, kind: string) => string | undefined;
-	/**
-	 * The read of each code tool by connection, `getActivityBySourceOptions` or the reader's own
-	 * `getOwnActivityBySourceOptions`, or the one read of the tool that the page is narrowed to.
-	 * Its days give the requests merged and opened, the reviews and the issues closed.
-	 */
-	sources?: readonly {
-		provider: string;
-		people: Pick<ActivityPeople, "from" | "to" | "actionSeries">;
-	}[];
-	/**
-	 * A type of work as its tool names it, with the states that the tool has for it: "Pull
-	 * requests", "Merge requests"; "Reviews", "Approvals". The registry of the tools has it.
-	 */
-	workType?: (
-		provider: string,
-		kind: string,
-	) => { label: string; states: readonly string[] } | undefined;
+	/** The counts of the period in each tool: `getWorkOverviewOptions`. */
+	counts?: WorkOverview;
+	/** The tools of the workspace, which name every count. */
+	tools: readonly Tool[];
 	/** The open requests of each type by status, as the count by status gives them. */
 	openWork?: readonly OverviewOpenWork[];
 	/** The time to merge of each type, as the read of the durations gives it. */
@@ -54,216 +28,96 @@ export interface OverviewReads {
 	years?: readonly OverviewYear[];
 }
 
-const DAY_MS = 24 * 3_600_000;
+type CountsOfTool = WorkOverview["tools"][number];
 
-/**
- * The counts of the sources that the selection reads now. A read keeps its answer while its
- * address stays, so the answer can hold a source that left the workspace. The key of the source
- * decides, not the tool: a second source of the same tool does not stand in for the one that left.
- */
-export function countsOfSources(
-	summary: SourceActivitySummary | undefined,
-	sources: readonly string[],
-): SourceActivitySummary | undefined {
-	if (summary === undefined) {
-		return undefined;
-	}
-	const read = new Set(sources);
-	const ofSources = (period: SourceActivitySummary["current"]) => ({
-		...period,
-		counts: period.counts.filter(({ origin }) => read.has(origin.sourceKey)),
-	});
-	return {
-		current: ofSources(summary.current),
-		previous: summary.previous && ofSources(summary.previous),
-	};
-}
+const typeOf = (tool: Tool | undefined, key: string) =>
+	tool?.types.find((candidate) => candidate.key === key);
 
-/**
- * The answers by source of the sources that the selection reads now, as `countsOfSources` keeps
- * the counts. A source that the reader may not see has no key, so it has no part.
- */
-export function groupsOfSources<T extends { source: ProviderReference }>(
-	groups: readonly T[],
-	sources: readonly string[],
-): T[] {
-	const read = new Set(sources);
-	return groups.filter(
-		({ source }) => isVisibleReference(source) && read.has(source.origin.sourceKey),
-	);
-}
-
-/** The start of every UTC day of a period, oldest first. */
-function daysOf(from: Date, to: Date): number[] {
-	const starts: number[] = [];
-	for (
-		let start = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
-		start < to.getTime();
-		start += DAY_MS
-	) {
-		starts.push(start);
-	}
-	return starts;
-}
-
-/** What the card of a code tool counts, first to last. */
-const CODE_COUNTS = [
-	{ key: "PULL_REQUEST_MERGED", kind: ITEM_KIND.pullRequest, verb: "merged" },
-	{ key: "PULL_REQUEST_OPENED", kind: ITEM_KIND.pullRequest, verb: "opened" },
-	{ key: "REVIEWS", kind: ITEM_KIND.pullRequestReview, verb: undefined },
-	{ key: "ISSUE_CLOSED", kind: ITEM_KIND.issue, verb: "closed" },
-] as const;
-
-/** The review decisions that the days of the read count, by the state of a review in its tool. */
-const REVIEW_ACTIONS = new Map<string, ActivityKind>([
-	["APPROVED", "REVIEW_APPROVED"],
-	["CHANGES_REQUESTED", "REVIEW_CHANGES_REQUESTED"],
-	["COMMENTED", "REVIEW_COMMENTED"],
-]);
-
-/** The reads of the people by source as the overview takes them. A source that the reader may not see has no part. */
-export function sourcesOf(
-	groups: readonly ActivitySourcePeople[],
-): NonNullable<OverviewReads["sources"]> {
-	return groups.flatMap(({ source, people }) =>
-		isVisibleReference(source) ? [{ provider: source.origin.provider, people }] : [],
-	);
-}
-
-/**
- * What each code tool did per day, in the tool's own words and in this order: its requests merged
- * and opened, its reviews, its issues closed. The reviews are the decisions that the tool has as a
- * state of a review. A tool counts over all its sources: two organizations of one tool are one
- * row. The read of the people has no count of the period before and no filter for a list, so
- * these rows have neither. A type that the tool does not name has no row.
- */
-export function codeMeasuresOf(
-	sources: NonNullable<OverviewReads["sources"]>,
-	workType: NonNullable<OverviewReads["workType"]>,
-): OverviewMeasure[] {
-	const tools = [...new Set(sources.map(({ provider }) => provider))];
-	return tools.flatMap((provider) => {
-		const reads = sources.filter((source) => source.provider === provider);
-		const [first] = reads;
-		if (first === undefined) {
+/** The counts of one tool that have a number, in the tool's order and words. A count that the tool does not name has no row. */
+export function measuresOf({ counts }: CountsOfTool, tool: Tool | undefined): OverviewMeasure[] {
+	return counts.flatMap(({ total, buckets, ...count }) => {
+		const type = typeOf(tool, count.type);
+		const noun = tool?.activities.find(
+			({ measure, itemKinds }) =>
+				measure === count.activity && type !== undefined && itemKinds.includes(type.kind),
+		)?.counted;
+		if (
+			tool === undefined ||
+			type === undefined ||
+			noun === undefined ||
+			total === undefined ||
+			buckets === undefined
+		) {
 			return [];
 		}
-		const counts = CODE_COUNTS.flatMap(({ key, kind, verb }) => {
-			const type = workType(provider, kind);
-			if (type === undefined) {
-				return [];
-			}
-			const actions: readonly ActivityKind[] =
-				key === "REVIEWS" ? type.states.flatMap((state) => REVIEW_ACTIONS.get(state) ?? []) : [key];
-			return [
-				{ key, kind, label: verb === undefined ? type.label : `${type.label} ${verb}`, actions },
-			];
-		});
-		const starts = daysOf(first.people.from, first.people.to);
-		return counts.map(({ key, kind, label, actions }) => {
-			const byDay = new Map<number, number>();
-			for (const { people } of reads) {
-				for (const day of people.actionSeries.days) {
-					const done = day.actions
-						.filter((action) => actions.includes(action.kind))
-						.reduce((sum, { count }) => sum + count, 0);
-					byDay.set(day.start.getTime(), (byDay.get(day.start.getTime()) ?? 0) + done);
-				}
-			}
-			const buckets = starts.map((start) => ({ start, count: byDay.get(start) ?? 0 }));
-			return {
-				key: `${provider}:${key}`,
-				provider,
-				kind,
-				label,
-				total: buckets.reduce((sum, { count }) => sum + count, 0),
-				bucket: "DAY" as const,
-				buckets,
-			};
-		});
+		return [
+			{
+				key: count.key,
+				provider: tool.key,
+				kind: type.kind,
+				noun,
+				label: capitalise(noun.many),
+				total,
+				previous: count.before,
+				bucket: count.bucket,
+				buckets: buckets.map(({ start, count: held }) => ({
+					start: start.getTime(),
+					count: held,
+				})),
+				query: count.query,
+			},
+		];
 	});
 }
 
-/** One row per count of one tool, with the same count of the previous period. Tools never add up. */
-export function measuresOf(
-	summary: SourceActivitySummary,
-	activityLabel: OverviewReads["activityLabel"],
-): OverviewMeasure[] {
-	const measures = new Map<string, OverviewMeasure>();
-	const from = summary.current.from.toISOString().slice(0, 10);
-	const to = summary.current.to.toISOString().slice(0, 10);
-	for (const row of [...summary.current.counts, ...(summary.previous?.counts ?? [])]) {
-		const { provider } = row.origin;
-		const key = `${provider}:${row.kind}`;
-		const label = activityLabel(provider, row.kind);
-		if (label !== undefined && !measures.has(key)) {
-			measures.set(key, {
-				key,
-				provider,
-				kind: row.kind,
-				label,
-				total: 0,
-				previous: summary.previous === undefined ? undefined : 0,
-				bucket: "DAY",
-				buckets: [],
-				query: `tool=${provider.toLowerCase()}&activity=${row.kind}&from=${from}&to=${to}`,
-			});
-		}
+/** Why counts of one tool have no number: one entry per reason, with the types that it is about. */
+export function gapsOf({ counts }: CountsOfTool, tool: Tool | undefined): OverviewGap[] {
+	if (tool === undefined) {
+		return [];
 	}
-	const days = new Map<string, Map<number, number>>();
-	for (const row of summary.current.counts) {
-		const key = `${row.origin.provider}:${row.kind}`;
-		const measure = measures.get(key);
-		if (measure !== undefined) {
-			measure.total += row.count;
-			const byDay = days.get(key) ?? new Map<number, number>();
-			byDay.set(row.day.getTime(), (byDay.get(row.day.getTime()) ?? 0) + row.count);
-			days.set(key, byDay);
-		}
-	}
-	for (const row of summary.previous?.counts ?? []) {
-		const measure = measures.get(`${row.origin.provider}:${row.kind}`);
-		if (measure !== undefined) {
-			measure.previous = (measure.previous ?? 0) + row.count;
-		}
-	}
-	const starts = daysOf(summary.current.from, summary.current.to);
-	// A day without a count is a day with none: the shape of the period needs its empty days.
-	return [...measures.values()].map((measure) => ({
-		...measure,
-		buckets: starts.map((start) => ({ start, count: days.get(measure.key)?.get(start) ?? 0 })),
+	const reasons = [...new Set(counts.flatMap(({ missing }) => missing ?? []))];
+	return reasons.map((reason) => ({
+		provider: tool.key,
+		reason,
+		types: [
+			...new Set(
+				counts
+					.filter(({ missing }) => missing === reason)
+					.flatMap(({ type }) => typeOf(tool, type)?.name.many ?? []),
+			),
+		],
 	}));
 }
 
-/**
- * The overview that today's reads can fill: the counts per tool, the open requests by lane and the year of each type. A block that no read gives is
- * left out, so the page shows nothing for it.
- */
+const filled = <Row>(rows: readonly Row[] | undefined) =>
+	rows !== undefined && rows.length > 0 ? rows : undefined;
+
+/** The overview that the reads fill. A block that no read gives is left out, so the page shows nothing for it. */
 export function overviewFromReads({
 	period,
-	summary,
-	activityLabel,
-	sources,
-	workType,
+	counts,
+	tools,
 	openWork,
 	flows,
 	reviewing,
 	years,
 }: OverviewReads): WorkOverviewData {
-	const measures = [
-		...(workType === undefined ? [] : codeMeasuresOf(sources ?? [], workType)),
-		...(summary === undefined ? [] : measuresOf(summary, activityLabel)),
-	];
-	const counted = summary?.current ?? sources?.[0]?.people;
+	const ofTools = (counts?.tools ?? []).map((counted) => ({
+		counted,
+		tool: tools.find(({ key }) => key === counted.tool),
+	}));
 	return {
-		period: {
-			...period,
-			span: counted === undefined ? undefined : { from: counted.from, to: counted.to },
-		},
-		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
-		flows: flows !== undefined && flows.length > 0 ? flows : undefined,
-		reviewing: reviewing !== undefined && reviewing.length > 0 ? reviewing : undefined,
-		measures: measures.length > 0 ? measures : undefined,
-		years: years !== undefined && years.length > 0 ? years : undefined,
+		period: { ...period, span: counts && { from: counts.from, to: counts.to } },
+		openWork: filled(openWork),
+		flows: filled(flows),
+		reviewing: filled(reviewing),
+		measures: filled(ofTools.flatMap(({ counted, tool }) => measuresOf(counted, tool))),
+		incompleteHistory: filled(
+			(counts?.tools ?? [])
+				.filter(({ historyComplete }) => historyComplete === false)
+				.map(({ tool }) => tool),
+		),
+		gaps: filled(ofTools.flatMap(({ counted, tool }) => gapsOf(counted, tool))),
+		years: filled(years),
 	};
 }

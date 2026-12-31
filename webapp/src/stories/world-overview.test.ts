@@ -49,7 +49,7 @@ function numbersOf(placeId: string | undefined) {
 			},
 			merged: {
 				inFlow: flow?.steps.find((step) => step.key === "merge")?.count ?? 0,
-				inCounts: counts.find((measure) => measure.label.endsWith(" merged"))?.total ?? 0,
+				inCounts: counts.find((measure) => measure.label.startsWith("Merged "))?.total ?? 0,
 				inWorld: requests.filter(
 					(item) =>
 						item.state === "MERGED" &&
@@ -92,12 +92,22 @@ describe.each([
 		}
 	});
 
-	it("starts the counts of a code tool with its requests that merged, then its reviews", () => {
+	it("counts for a code tool its requests by step, their reviews and the closed issues", () => {
 		const tools = numbers.tools.filter((tool) => tool.hasRequests);
-		expect(tools.map(({ counts }) => counts.slice(0, 2))).toStrictEqual(
+		expect(tools.map(({ counts }) => counts.slice(0, 4))).toStrictEqual(
 			[
-				["Pull requests merged", "Reviews"],
-				["Merge requests merged", "Approvals"],
+				[
+					"Opened pull requests",
+					"Merged pull requests",
+					"Closed pull requests",
+					"Reviewed pull requests",
+				],
+				[
+					"Opened merge requests",
+					"Merged merge requests",
+					"Closed merge requests",
+					"Reviewed merge requests",
+				],
 			].slice(0, tools.length),
 		);
 	});
@@ -130,32 +140,29 @@ function ownNumbers(personId: number) {
 		worldOverview(world).measures?.map((measure) => [measure.key, measure.total]),
 	);
 	const { from, to } = need(own.period.span, "span of the period");
-	const inPeriod = (at: Date | undefined) => at !== undefined && at >= from && at <= to;
+	const inPeriod = (at: Date) => at >= from && at <= to;
 	const counted = (label: string) =>
 		own.measures?.find((measure) => measure.provider === "GITHUB" && measure.label === label)
 			?.total;
+	/** The pull requests on which this person did it in the period, each once. */
+	const itemsWith = (kind: string) =>
+		new Set(
+			world.events
+				.filter(
+					(event) =>
+						event.actorId === personId &&
+						event.kind.startsWith(kind) &&
+						itemById.get(event.itemId)?.tool === "GITHUB" &&
+						inPeriod(event.at),
+				)
+				.map(({ itemId }) => itemId),
+		).size;
 	return {
 		blocks: Object.keys(own).sort(byText),
-		reviews: {
-			inCounts: counted("Reviews"),
-			inWorld: world.events.filter(
-				(event) =>
-					event.actorId === personId &&
-					event.kind.startsWith("REVIEW_") &&
-					itemById.get(event.itemId)?.tool === "GITHUB" &&
-					inPeriod(event.at),
-			).length,
-		},
+		reviews: { inCounts: counted("Reviewed pull requests"), inWorld: itemsWith("REVIEW_") },
 		merged: {
-			inCounts: counted("Pull requests merged"),
-			inWorld: world.items.filter(
-				(item) =>
-					item.tool === "GITHUB" &&
-					isRequest(item) &&
-					item.authorId === personId &&
-					item.state === "MERGED" &&
-					inPeriod(item.closedAt),
-			).length,
+			inCounts: counted("Merged pull requests"),
+			inWorld: itemsWith("PULL_REQUEST_MERGED"),
 		},
 		moreThanTheWorkspace: (own.measures ?? []).filter(
 			(measure) => measure.total > (workspace.get(measure.key) ?? 0),

@@ -7,7 +7,6 @@ import { filterText, type WorkQuery } from "@/areas/work/work-address";
 import { WorkList } from "@/areas/work/WorkList";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LevelBlock, LevelBody } from "@/integrations/levels/LevelBody";
-import { workType } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -36,7 +35,11 @@ const DAYS = { week: 7, month: 30, quarter: 90, year: 365 } as const satisfies R
 	number
 >;
 const NO_CODE = new Set(["SLACK", "OUTLINE"]);
-const ISSUES = { type: ["github.issue"] } satisfies WorkQuery;
+/** The count of the closed issues, as its own query names it. */
+const ISSUES = {
+	type: ["github.issue"],
+	rest: "event=ISSUE_CLOSED&of=activity",
+} satisfies WorkQuery;
 
 /** The counts of the world over a period of the switch, under the names that the page gives that period. */
 function overviewOf(period: ChartPeriod): WorkOverviewData {
@@ -58,10 +61,8 @@ function overviewOf(period: ChartPeriod): WorkOverviewData {
 
 const OVERVIEW = overviewOf("month");
 
-const typeKey = (provider: string, kind: string) => workType(provider, kind)?.key;
-
 function ready(chart: ChartDetailTarget["chart"], query: WorkQuery = {}, overview = OVERVIEW) {
-	const detail = chartDetailOf(overview, { chart, query }, typeKey);
+	const detail = chartDetailOf(overview, { chart, query });
 	if (detail === undefined) {
 		throw new Error(`The story world has no detail of ${chart}`);
 	}
@@ -193,7 +194,7 @@ export const Activity = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeChecked();
 		await expect(canvas.getAllByText("Last 30 days").length).toBeGreaterThan(0);
-		await expect(canvas.getAllByRole("button", { name: "Issues closed" }).length).toBeGreaterThan(
+		await expect(canvas.getAllByRole("button", { name: "Closed issues" }).length).toBeGreaterThan(
 			0,
 		);
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
@@ -218,12 +219,14 @@ export const Periods = meta.story({
 export const TypeLink = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" />,
 	play: async ({ canvas, userEvent }) => {
-		const [type] = canvas.getAllByRole("button", { name: "Issues closed" });
+		const [type] = canvas.getAllByRole("button", { name: "Closed issues" });
 		if (type === undefined) {
 			throw new Error("No type to open");
 		}
 		await userEvent.click(type);
-		await expect(opened).toHaveBeenCalledWith("mark:type=github.issue");
+		await expect(opened).toHaveBeenCalledWith(
+			"mark:type=github.issue&event=ISSUE_CLOSED&of=activity",
+		);
 	},
 });
 
@@ -232,7 +235,7 @@ export const OneType = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
 	args: { items: issueRows },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByRole("button", { name: "Issues closed" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Closed issues" })).toBeNull();
 		// The count of the period, the rows of the list and the days of the table are the same issues.
 		await expect(canvas.getByText("Last 30 days").nextElementSibling?.textContent).toBe(
 			String(ISSUE_ROWS.length),
@@ -240,7 +243,7 @@ export const OneType = meta.story({
 		const work = within(canvas.getByRole("region", { name: "Work" }));
 		await expect(work.getAllByRole("listitem")).toHaveLength(ISSUE_ROWS.length);
 		await userEvent.click(canvas.getByRole("button", { name: "Show as table" }));
-		const table = canvas.getByRole("table", { name: "Issues closed" });
+		const table = canvas.getByRole("table", { name: "Closed issues" });
 		await expect(table).toBeVisible();
 		const days = within(table).getAllByRole("row").slice(1);
 		await expect(days).toHaveLength(31);
@@ -290,8 +293,8 @@ export const OneLane = meta.story({
 export const SlackAndOutline = meta.story({
 	render: (args) => <WorldDetail {...args} chart="measures" only={NO_CODE} />,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Messages" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Documents updated" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Threads with new messages" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Revised documents" })).toBeVisible();
 		await expect(canvas.queryByText(/pull request|merge request|issue/iu)).toBeNull();
 		await expect(
 			canvas.getAllByRole("heading").map((heading) => heading.textContent),

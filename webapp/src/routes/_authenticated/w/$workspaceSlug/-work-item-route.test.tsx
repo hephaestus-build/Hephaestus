@@ -240,7 +240,16 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 				}),
 			]),
 		),
-		http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/work/overview", () =>
+			HttpResponse.json({
+				asOf: "2026-10-19T13:40:00Z",
+				from: "2026-09-19T00:00:00Z",
+				to: "2026-10-20T00:00:00Z",
+				tools: [],
+				query: "",
+				items: { content: [] },
+			}),
+		),
 		http.get("*/workspaces/acme/work/items", async () => {
 			await items.promise;
 			return HttpResponse.json({

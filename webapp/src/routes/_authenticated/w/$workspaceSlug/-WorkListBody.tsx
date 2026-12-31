@@ -12,6 +12,7 @@ import { LevelBlock } from "@/integrations/levels/LevelBody";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { useSearchState } from "@/lib/search-params";
 
+import { useWorkConnections } from "./-use-work-connections";
 import type { ListLevelRead } from "./-WorkListLevel";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -24,7 +25,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 export function WorkListBody({
 	workspaceSlug,
 	id,
-	read: { level, days, list, workspace },
+	read: { level, days, list },
 }: {
 	workspaceSlug: string;
 	/** The text of the level, as the address writes it. */
@@ -33,7 +34,8 @@ export function WorkListBody({
 }) {
 	const search = Route.useSearch();
 	const setSearch = useSearchState();
-	const chart = useChartDetail({ workspaceSlug, search, level, period: days.period, workspace });
+	const connections = useWorkConnections(workspaceSlug) ?? [];
+	const chart = useChartDetail({ workspaceSlug, search, level, period: days.period, connections });
 	// Links and the period write the level as its id names it, without what the level under it adds.
 	const named = chartLevelOf(id);
 	// The period belongs to this level. It changes the level's own id, in the same history entry.

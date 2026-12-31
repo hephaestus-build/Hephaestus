@@ -200,9 +200,15 @@ Select **Show all charts** to see the charts that your tools and the period have
 
 GitHub and GitLab keep separate counts.
 For example, you can see GitHub **Pull requests** and GitLab **Merge requests** on the same page.
-Slack, Outline and FigJam count messages and replies, publications and revisions, and board submissions.
+Slack counts threads, Outline counts documents, and FigJam counts submitted boards.
 
-**Activity** also shows the count of the previous period of the same length when it is available.
+Each count is a number of pieces of work, not of events.
+For example, if you review the same pull request twice in the period, it counts as one reviewed pull request.
+If Hephaestus could not count the work of a tool, its card says why.
+If the history of a tool is not complete, its card says that the counts can be low.
+
+**Activity** also shows the count of the previous period of the same length.
+If the imported history does not cover all of that period, the count is missing. A zero means that there was no such work.
 The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count

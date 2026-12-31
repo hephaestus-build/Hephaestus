@@ -22,11 +22,6 @@ export interface BucketBarsProps {
 	name: string;
 	/** The bars' colour: a theme token, which answers to `.dark` itself. */
 	fill: string;
-	/**
-	 * Where the note on gaps stands. Tiles of one row set `over`: the chart then ends where the
-	 * charts of the tiles without a gap end.
-	 */
-	gapsNote?: "under" | "over";
 }
 
 /**
@@ -41,7 +36,6 @@ export function BucketBars({
 	name,
 	fill,
 	withheldLabel = "Count withheld",
-	gapsNote = "under",
 }: BucketBarsProps) {
 	const nowMs = useNow();
 	const first = rows.at(0);
@@ -52,12 +46,8 @@ export function BucketBars({
 		const end = new Date(span.to.getTime() - 1);
 		lastDay = formatUtcShortDay(end);
 	}
-	const note = rows.some((row) => row.count === null) && (
-		<p className="text-xs text-muted-foreground">Gaps: {withheldLabel}</p>
-	);
 	return (
 		<div aria-hidden className="space-y-1">
-			{gapsNote === "over" && note}
 			<PlotInView
 				plot={countPlot}
 				className="h-16"
@@ -76,7 +66,9 @@ export function BucketBars({
 					<span>{lastDay}</span>
 				</div>
 			)}
-			{gapsNote === "under" && note}
+			{rows.some((row) => row.count === null) && (
+				<p className="text-xs text-muted-foreground">Gaps: {withheldLabel}</p>
+			)}
 		</div>
 	);
 }

@@ -39,6 +39,7 @@ const filters = z.strictObject({
 	to: z.string().optional(),
 	stage: z.enum(["opened", "review", "merged"]).optional(),
 	measure: z.enum(["first-review", "merge"]).optional(),
+	event: z.string().optional(),
 }) satisfies z.ZodType<WorkFilters>;
 
 /** Facts that only stored work has. A question with one of them is not about a period of activity. */
