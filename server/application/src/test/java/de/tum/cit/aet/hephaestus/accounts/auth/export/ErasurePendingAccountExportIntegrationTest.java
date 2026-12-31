@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SessionStores;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -415,13 +416,15 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
 
     /** The erased person worked in this workspace before the Mentors looked. */
     private void workOfTheErasedPerson() {
+        var provider = gitProviderRepository.findById(erased.providerId()).orElseThrow();
+        var author = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=5622", Long.class, erased.providerId()));
+        var project = StoredWorkFixtures.place(jdbc, provider, "team/export", 5622L, "PRIVATE");
+        var change = StoredWorkFixtures.work(jdbc, project, true, 1, "Change", null, author, AT);
         jdbc.update(
-                "INSERT INTO activity_event(id,event_key,event_type,occurred_at,workspace_id,actor_id,target_type,"
-                        + "target_id,ingested_at) SELECT gen_random_uuid(),'export-pending-work','PULL_REQUEST_OPENED',?,?,"
-                        + "id,'pull_request',56221,now() FROM \"user\" WHERE provider_id=? AND native_id=5622",
-                Timestamp.from(AT),
+                "INSERT INTO item(workspace_id,kind,source_id,source_tool) VALUES (?,'scm.pull_request',?,'GITLAB')",
                 workspace.getId(),
-                erased.providerId());
+                change.id());
     }
 
     /**

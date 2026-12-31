@@ -352,17 +352,21 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         monitors.save(monitor);
     }
 
-    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
-    private UUID restoredCase(List<PersonIdentity> roles) {
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = Objects.requireNonNull(
-                owner.queryForObject("""
+    private long indexPullRequest(long sourceId) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
                 WITH added AS (
                     INSERT INTO item(workspace_id,kind,source_id,source_tool)
                     SELECT workspace_id,'scm.pull_request',?,kind FROM connection WHERE id=? RETURNING id,workspace_id,source_tool)
                 INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
                 SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
-                """, Long.class, System.nanoTime(), connection.getId(), connection.getId()));
+                """, Long.class, sourceId, connection.getId(), connection.getId()));
+    }
+
+    /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
+    private UUID restoredCase(List<PersonIdentity> roles) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long item = indexPullRequest(System.nanoTime());
         var id = UUID.randomUUID();
         owner.update(
                 """
@@ -2107,11 +2111,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         // Commits of both tools are in one table, so each tool has its own IDs.
         long ids = gitHub ? 971000L : 973000L;
         var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
-        if (gitHub) theirs.seedGitHub(developerId, provider, ids);
-        else theirs.seedGitLab(developerId, provider, ids);
+        indexPullRequest(
+                gitHub ? theirs.seedGitHub(developerId, provider, ids) : theirs.seedGitLab(developerId, provider, ids));
         var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
-        if (gitHub) unrelated.seedGitHub(colleagueId, provider, ids + 1000);
-        else unrelated.seedGitLab(colleagueId, provider, ids + 1000);
+        indexPullRequest(
+                gitHub
+                        ? unrelated.seedGitHub(colleagueId, provider, ids + 1000)
+                        : unrelated.seedGitLab(colleagueId, provider, ids + 1000));
         var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
         long elsewhere = createWorkspace(
                         "restore-elsewhere-" + System.nanoTime(),

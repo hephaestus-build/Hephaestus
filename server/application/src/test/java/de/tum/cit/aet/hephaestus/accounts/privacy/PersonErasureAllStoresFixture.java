@@ -1164,7 +1164,9 @@ final class PersonErasureAllStoresFixture {
         }
     }
 
-    void seedGitHub(long user, long provider, long base) {
+    /** Returns the pull request that the workspace can index. */
+    long seedGitHub(long user, long provider, long base) {
+        long pullRequest = base + 4;
         row(
                 "github.organization",
                 "id",
@@ -1226,9 +1228,9 @@ final class PersonErasureAllStoresFixture {
         row(
                 "github.pull_request",
                 "id",
-                base + 4,
+                pullRequest,
                 "native_id",
-                base + 4,
+                pullRequest,
                 "provider_id",
                 provider,
                 "repository_id",
@@ -1270,9 +1272,9 @@ final class PersonErasureAllStoresFixture {
                 "body",
                 CANARY);
         row("github.issue_assignee", "issue_id", base + 10, "user_id", user);
-        row("github.pull_request_assignee", "pull_request_id", base + 4, "user_id", user);
-        row("github.requested_reviewer", "pull_request_id", base + 4, "user_id", user, "requested_by_id", user);
-        row("github.requested_team", "pull_request_id", base + 4, "team_id", base + 1, "requested_by_id", user);
+        row("github.pull_request_assignee", "pull_request_id", pullRequest, "user_id", user);
+        row("github.requested_reviewer", "pull_request_id", pullRequest, "user_id", user, "requested_by_id", user);
+        row("github.requested_team", "pull_request_id", pullRequest, "team_id", base + 1, "requested_by_id", user);
         row(
                 "github.comment",
                 "id",
@@ -1296,7 +1298,7 @@ final class PersonErasureAllStoresFixture {
                 "provider_id",
                 provider,
                 "pull_request_id",
-                base + 4,
+                pullRequest,
                 "author_id",
                 user,
                 "state",
@@ -1312,7 +1314,7 @@ final class PersonErasureAllStoresFixture {
                 "provider_id",
                 provider,
                 "pull_request_id",
-                base + 4,
+                pullRequest,
                 "resolved_by_id",
                 user,
                 "state",
@@ -1326,7 +1328,7 @@ final class PersonErasureAllStoresFixture {
                 "provider_id",
                 provider,
                 "pull_request_id",
-                base + 4,
+                pullRequest,
                 "review_id",
                 base + 6,
                 "thread_id",
@@ -1336,9 +1338,11 @@ final class PersonErasureAllStoresFixture {
                 "body",
                 CANARY);
         seedCommits(user, base);
+        return pullRequest;
     }
 
-    void seedGitLab(long user, long provider, long base) {
+    /** Returns the merge request that the workspace can index. */
+    long seedGitLab(long user, long provider, long base) {
         row(
                 "gitlab.group",
                 "id",
@@ -1471,6 +1475,7 @@ final class PersonErasureAllStoresFixture {
                 "body",
                 CANARY);
         seedCommits(user, base);
+        return base + 4;
     }
 
     /** Commits of the repository {@code base + 2}, which every tool stores in the same tables. */
