@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.platform.logging.RequestCorrelationFilter;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
@@ -52,6 +54,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter;
+import jakarta.servlet.Filter;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +71,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
+import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * An admin tests a practice on work that no pull request holds: first on the live work, then two versions on one saved
@@ -314,6 +322,112 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
         assertThat(storedCases(tried)).isOne();
         purge();
         assertThat(storedCases(tried)).isZero();
+    }
+
+    /** The setting adopts a workflow by its trials on these cases, so a case of someone else must not count. */
+    @Test
+    void shouldRefuseACaseOfAnotherWorkspaceOrAdminForAnAdoptionLikeAnUnknownOne(
+            @Autowired WorkspaceRepository workspaces, @Autowired WebApplicationContext application) throws Exception {
+        // Compare all application headers without the HTTP connector's clock. Reuse the same browser cookie.
+        var browser = MockMvcWebTestClient.bindToApplicationContext(application)
+                .filters(
+                        application.getBean(RequestCorrelationFilter.class),
+                        application.getBean("springSecurityFilterChain", Filter.class),
+                        application.getBean(WorkspaceContextFilter.class))
+                .configureClient()
+                .baseUrl("http://localhost" + ApiPath.PREFIX)
+                .defaultCookie("__Host-XSRF-TOKEN", UUID.randomUUID().toString())
+                .build();
+        var here = tried(Kind.DOCUMENT);
+        var elsewhere = tried(Kind.DOCUMENT);
+        var user = persistUser("both-" + System.nanoTime());
+        for (var tried : List.of(here, elsewhere))
+            ensureMembership(
+                    workspaces.findById(tried.workspace()).orElseThrow(), user, Membership.WorkspaceRole.ADMIN);
+        long admin = claimed(accountId(user));
+        var local = as(admin, here);
+        var own = caseForAdoption(local);
+        var refusal = refusedAdoption(browser, local, new ChosenCase(UUID.randomUUID(), own.expectationVersion()));
+
+        assertThat(refusedAdoption(browser, local, caseForAdoption(as(admin, elsewhere))))
+                .as("their own case, but of another workspace")
+                .isEqualTo(refusal);
+        assertThat(refusedAdoption(browser, local, caseForAdoption(here)))
+                .as("the case of another admin of this workspace")
+                .isEqualTo(refusal);
+        assertThat(adoptionRows(elsewhere)).isEmpty();
+
+        adoptBy(browser, local, own)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.setting.cases[0].id")
+                .isEqualTo(own.id().toString());
+        assertThat(adoptionRows(here)).containsExactlyInAnyOrder("head", "decision");
+    }
+
+    private static final String WORKFLOW = "adopted-by-trials";
+
+    /** A saved case, as the adoption setting names it. */
+    private record ChosenCase(UUID id, String expectationVersion) {}
+
+    private static Tried as(long admin, Tried tried) {
+        return new Tried(tried.workspace(), tried.slug(), admin, tried.item(), tried.practice());
+    }
+
+    private ChosenCase caseForAdoption(Tried tried) {
+        var id = save(tried).caseRef();
+        var expected =
+                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
+        return new ChosenCase(id, expected.expectationVersion());
+    }
+
+    private WebTestClient.ResponseSpec adoptBy(WebTestClient browser, Tried tried, ChosenCase saved) {
+        return browser.post()
+                .uri("/workspaces/{slug}/calibration/setting", tried.slug())
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .bodyValue(Map.of(
+                        "workflow",
+                        WORKFLOW,
+                        "revision",
+                        0,
+                        "mode",
+                        "automatic",
+                        "cases",
+                        List.of(saved),
+                        "requireRepair",
+                        false,
+                        "maxCostUsd",
+                        1))
+                .exchange();
+    }
+
+    private record Refusal(HttpHeaders headers, ObjectNode body) {}
+
+    private Refusal refusedAdoption(WebTestClient browser, Tried tried, ChosenCase saved) {
+        var result = adoptBy(browser, tried, saved)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ObjectNode.class)
+                .returnResult();
+        var body = Objects.requireNonNull(result.getResponseBody());
+        var headers = HttpHeaders.copyOf(result.getResponseHeaders());
+        String trace = body.path("requestId").asString("");
+        assertThat(trace).isNotBlank();
+        assertThat(headers.get("X-Request-Id")).containsExactly(trace);
+        headers.remove("X-Request-Id");
+        body.remove("requestId");
+        assertThat(adoptionRows(tried)).isEmpty();
+        return new Refusal(headers, body);
+    }
+
+    private List<@Nullable String> adoptionRows(Tried tried) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList("""
+                        SELECT 'head' FROM workflow_head WHERE workspace_id=? AND workflow_key=?
+                        UNION ALL
+                        SELECT 'decision' FROM workflow_decision WHERE workspace_id=? AND workflow_key=?
+                        """, String.class, tried.workspace(), WORKFLOW, tried.workspace(), WORKFLOW);
     }
 
     @Test
