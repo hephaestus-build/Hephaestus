@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,14 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -89,7 +81,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -206,6 +197,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),
             Map.entry(
                     W + "/connections/{connectionId}/sync/resources", "An integration connection; no review content."),
+            Map.entry(W + "/connections/{connectionId}/token", "An integration connection; no review content."),
             Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
             Map.entry(
                     W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
@@ -302,8 +294,16 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
-            Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
+            Map.entry(W + "/work/outline/documents", "Outline documents that the member may list; no board is one."),
+            Map.entry(W + "/work/outline/collections", "Names of Outline collections that the member may read."),
+            Map.entry(W + "/work/outline/insights", "Counts of Outline documents."),
+            Map.entry(
+                    W + "/work/outline/documents/{itemId}",
+                    "Refuses the items of every other tool; the shared item route is probed."),
+            Map.entry(
+                    W + "/work/outline/documents/{itemId}/comparison",
+                    "Two Outline revisions require an admitted document."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -328,14 +328,23 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
-            Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
-            Map.entry(W + "/places", "Places visible to the reader in each tool."),
-            Map.entry(W + "/places/{placeKey}", "One place that the reader can see."),
+            Map.entry(W + "/people/me", "The reader’s own accounts."),
+            Map.entry(W + "/people/{personKey}", "One person’s accounts."),
             Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
+            Map.entry(W + "/work/github/memberships", "Organizations and teams of people, as the reader sees them."),
+            Map.entry(W + "/work/github/organizations", "Organizations that the reader sees."),
+            Map.entry(W + "/work/github/organizations/{id}/members", "People in one organization, with their roles."),
+            Map.entry(W + "/work/github/repositories", "Repositories that the reader can open."),
+            Map.entry(W + "/work/github/teams", "Teams that the reader sees."),
+            Map.entry(W + "/work/github/teams/{id}/members", "People in one team, with their roles."),
+            Map.entry(W + "/work/gitlab/groups", "Groups that the reader sees."),
+            Map.entry(W + "/work/gitlab/groups/{id}/members", "People in one group, with their roles."),
+            Map.entry(W + "/work/gitlab/memberships", "Groups of people, as the reader sees them."),
+            Map.entry(W + "/work/gitlab/projects", "Projects that the reader can open."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
             Map.entry(
                     W + "/practice-profile/overview",
@@ -353,9 +362,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
-            Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
             Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
-            Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
             Map.entry(
                     W + "/practices/reviewed",
                     "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
@@ -487,17 +494,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     @Autowired
     private ReviewAdmissionData admissions;
 
-    @Autowired
-    private ResultStore store;
-
-    /** Real for every review but the standing's, whose one running job the seed admits a result from. */
-    @MockitoSpyBean
-    private ReviewRuntimeQuery runtime;
-
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
-    @MockitoBean
-    private ReviewAttemptGuard attempts;
-
     @BeforeEach
     void permitEveryResultOfTheWorkspace() {
         doAnswer(call -> {
@@ -998,7 +995,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("path", "a".repeat(64));
             sample.put("accountId", "1");
             sample.put("personKey", "member.1");
-            sample.put("placeKey", "github.repository.1");
+            sample.put("person", "member.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -1173,7 +1170,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
         shared.put("personKey", "member." + member);
-        shared.put("placeKey", "github.repository.1");
+        shared.put("person", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("review", review.reviewId().toString());
@@ -1369,26 +1366,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 connectionId);
         var snapshot = productItems.pin(
                 productItems.require(ws, Objects.requireNonNull(work.item().getId())), null);
-        // A standing quotes only an admitted result, so it goes through admission as a sandbox's would.
+        // A standing quotes only an admitted result, so it goes through admission as the result of a run does.
         var pending = admissions.pending(
                 work, Instant.now(), plain, snapshot.version().value());
         admissions.running(pending, 0);
         UUID review = pending.review().getId();
-        doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
-                        pending.jobId(),
-                        ReviewJobStatus.RUNNING,
-                        0,
-                        ProcessingStatus.PENDING,
-                        Instant.now(),
-                        Instant.now(),
-                        null,
-                        null,
-                        "canary-standing")))))
-                .when(runtime)
-                .runtime(ws, review);
-        var receipt = store.admit(
-                ws, review, pending.jobId(), 0, List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
-        UUID id = receipt.resultIds().getFirst();
+        UUID id = admissions
+                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
+                .getFirst();
         mark(id, PERSONAL);
         feedback(review, id, plain, TWIN, "ON_WORK");
         var run = Map.of(

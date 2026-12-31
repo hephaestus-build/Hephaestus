@@ -3,36 +3,32 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 
 /**
@@ -59,27 +55,21 @@ public class GitLabMilestoneSyncService {
     private static final String GET_PROJECT_MILESTONES_DOCUMENT = "GetProjectMilestones";
     private static final String GET_GROUP_MILESTONES_DOCUMENT = "GetGroupMilestones";
 
-    private final GitLabGraphQlClientProvider graphQlClientProvider;
-    private final GitLabGraphQlResponseHandler responseHandler;
+    private final GitLabListReader lists;
     private final GitLabMilestoneProcessor milestoneProcessor;
     private final MilestoneRepository milestoneRepository;
-    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
     private final GitLabOrganizationLinkService organizationLinkService;
 
     public GitLabMilestoneSyncService(
-            GitLabGraphQlClientProvider graphQlClientProvider,
-            GitLabGraphQlResponseHandler responseHandler,
+            GitLabListReader lists,
             GitLabMilestoneProcessor milestoneProcessor,
             MilestoneRepository milestoneRepository,
-            GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission,
             GitLabOrganizationLinkService organizationLinkService) {
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.responseHandler = responseHandler;
+        this.lists = lists;
         this.milestoneProcessor = milestoneProcessor;
         this.milestoneRepository = milestoneRepository;
-        this.gitLabProperties = gitLabProperties;
         this.admission = admission;
         this.organizationLinkService = organizationLinkService;
     }
@@ -103,149 +93,57 @@ public class GitLabMilestoneSyncService {
         String projectPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
-        log.info("Starting milestone sync: scopeId={}, projectPath={}", scopeId, safeProjectPath);
-
-        int totalSynced = 0;
+        var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
+        var synced = new AtomicInteger();
         Set<Integer> syncedNumbers = new HashSet<>();
-        String cursor = null;
-        String previousCursor = null;
-        int page = 0;
-        boolean rateLimitAborted = false;
-        boolean errorAborted = false;
-
+        Stop stop;
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            do {
-                if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                    log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
-                    break;
-                }
-
-                try {
-                    graphQlClientProvider.waitIfRateLimitLow(scopeId);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    log.warn("Milestone sync interrupted: scopeId={}, projectPath={}", scopeId, safeProjectPath);
-                    rateLimitAborted = true;
-                    break;
-                }
-
-                int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
-                int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
-
-                var pageRead = admission.renewed(read);
-
-                // The processor lets a read begun after a milestone's last write settle an equal version.
-                Instant pageRequestedAt = Instant.now();
-                ClientGraphQlResponse response =
-                        ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "milestones for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    errorAborted = true;
-                    break;
-                }
-                if (!responseHandler.isWholePageOf(
-                        Objects.requireNonNull(response), read.nativeId(), "project.milestones")) {
-                    log.warn(
-                            "Stopped milestone sync: reason=pageNotWhole, scopeId={}, projectPath={}",
-                            scopeId,
-                            safeProjectPath);
-                    errorAborted = true;
-                    break;
-                }
-
-                @SuppressWarnings({"unchecked", "rawtypes"})
-                List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
-                        .field("project.milestones.nodes")
-                        .toEntityList(Map.class);
-
-                if (nodes == null || nodes.isEmpty()) {
-                    break;
-                }
-
-                ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)
-                        .withObservedAt(pageRequestedAt);
-                for (Map<String, Object> node : nodes) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> typedNode = node;
-                    GitLabMilestoneDTO dto = GitLabMilestoneDTO.fromGraphQlNode(typedNode);
-                    if (dto != null) {
-                        syncedNumbers.add(dto.storedNumber());
-                        Milestone milestone = admission
-                                .write(pageRead, () -> milestoneProcessor.process(dto, repository, context))
-                                .orElse(null);
-                        if (milestone != null) {
-                            totalSynced++;
+            stop = lists.eachPage(
+                    scopeId,
+                    new GitLabListReader.Query<>(
+                            GET_PROJECT_MILESTONES_DOCUMENT,
+                            Map.of("fullPath", projectPath),
+                            "project",
+                            "gid://gitlab/Project/" + read.nativeId(),
+                            "milestones",
+                            GitLabMilestoneDTO::fromGraphQlNode),
+                    () -> new PageStart(admission.renewed(read), Instant.now()),
+                    (start, page) -> {
+                        var pageContext = context.withObservedAt(start.at());
+                        for (GitLabMilestoneDTO milestone : page.entries()) {
+                            syncedNumbers.add(milestone.storedNumber());
+                            if (admission
+                                    .write(
+                                            start.read(),
+                                            () -> milestoneProcessor.process(milestone, repository, pageContext))
+                                    .isPresent()) {
+                                synced.incrementAndGet();
+                            }
                         }
-                    }
-                }
-
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field("project.milestones.pageInfo")
-                        .toEntity(GitLabPageInfo.class);
-                cursor = pageInfo != null ? pageInfo.endCursor() : null;
-                page++;
-
-                if (pageInfo == null || !pageInfo.hasNextPage()) {
-                    break;
-                }
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousCursor, "milestones for " + safeProjectPath, log)) {
-                    errorAborted = true;
-                    break;
-                }
-                previousCursor = cursor;
-            } while (true);
-        } catch (ProviderReply.ThrottleException throttle) {
-            rateLimitAborted = true;
-        } catch (SyncRunLostException lost) {
-            throw lost;
-        } catch (Exception e) {
-            log.error("Error during milestone sync: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
-            errorAborted = true;
+                    });
+        } catch (ConnectionEndedException ended) {
+            // The connection of the read ended or came back as a new one: this list proves no deletion.
+            log.info("Stopped list: reason=connectionEnded, scopeId={}, projectPath={}", scopeId, safeProjectPath);
+            return SyncResult.completed(0);
         }
 
-        boolean syncComplete = !rateLimitAborted && !errorAborted && page < GitLabSyncConstants.MAX_PAGINATION_PAGES;
-
-        // Remove stale milestones only if sync completed fully
-        if (syncComplete) {
-            int removedCount = admission
-                    .write(
-                            read,
-                            () -> removeStaleMilestones(
-                                    repository.getId(),
-                                    syncedNumbers,
-                                    ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)))
-                    .orElse(0);
-            if (removedCount > 0) {
-                log.info("Removed stale milestones: removedCount={}, projectPath={}", removedCount, safeProjectPath);
-            }
-        } else {
-            log.warn(
-                    "Skipped stale milestone removal: reason=incompleteSync, projectPath={}, pagesProcessed={}",
-                    safeProjectPath,
-                    page);
-        }
-
+        int removed = stop == null
+                ? admission
+                        .write(read, () -> removeStaleMilestones(repository.getId(), syncedNumbers, context))
+                        .orElse(0)
+                : 0;
         log.info(
-                "Completed milestone sync: projectPath={}, milestoneCount={}, complete={}, scopeId={}",
+                "Synced milestones: scopeId={}, projectPath={}, milestoneCount={}, removedCount={}, stop={}",
+                scopeId,
                 safeProjectPath,
-                totalSynced,
-                syncComplete,
-                scopeId);
-
-        if (rateLimitAborted) {
-            return SyncResult.abortedRateLimit(totalSynced);
-        }
-        if (errorAborted) {
-            return SyncResult.abortedError(totalSynced);
-        }
-        return SyncResult.completed(totalSynced);
+                synced,
+                removed,
+                stop);
+        return GitLabListReader.resultOf(stop, synced.get());
     }
+
+    /** The processor lets a read begun after a milestone's last write settle an equal version. */
+    private record PageStart(GitLabProjectAdmission.ProjectRead read, Instant at) {}
 
     /**
      * Synchronizes group milestones (including ancestors and descendant subgroups) and attaches
@@ -302,103 +200,34 @@ public class GitLabMilestoneSyncService {
             return SyncResult.completed(0);
         }
 
-        List<GitLabMilestoneDTO> collected = new ArrayList<>();
-        String cursor = null;
-        String previousCursor = null;
-        int page = 0;
-        boolean rateLimitAborted = false;
-        boolean errorAborted = false;
-
         // The processor lets a read begun after a milestone's last write settle an equal version.
         Instant readStartedAt = Instant.now();
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            do {
-                if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                    log.warn(
-                            "Reached max pagination pages on group milestones: scopeId={}, group={}",
-                            scopeId,
-                            safeGroupPath);
-                    break;
-                }
-
-                try {
-                    graphQlClientProvider.waitIfRateLimitLow(scopeId);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    log.warn("Group milestone sync interrupted: scopeId={}, group={}", scopeId, safeGroupPath);
-                    rateLimitAborted = true;
-                    break;
-                }
-
-                int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
-                int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
-
-                ClientGraphQlResponse response =
-                        ScmGraphQlRead.execute(client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
-                                .variable("fullPath", groupFullPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor)
-                                .variable("includeAncestors", true)
-                                .variable("includeDescendants", true));
-
-                var handleResult = responseHandler.handle(response, "group milestones for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    errorAborted = true;
-                    break;
-                }
-
-                if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), groupId)) {
-                    log.warn(
-                            "Stopped group milestone sync: reason=notTheConnectedGroup, scopeId={}, group={}",
-                            scopeId,
-                            safeGroupPath);
-                    errorAborted = true;
-                    break;
-                }
-
-                @SuppressWarnings({"unchecked", "rawtypes"})
-                List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
-                        .field("group.milestones.nodes")
-                        .toEntityList(Map.class);
-
-                if (nodes == null || nodes.isEmpty()) {
-                    break;
-                }
-
-                for (Map<String, Object> node : nodes) {
-                    // The descendants of a group include its projects. A project's milestone belongs to that project
-                    // alone, and the project's own sync reads it.
-                    GitLabMilestoneDTO dto = GitLabMilestoneDTO.fromGraphQlNode(node);
-                    if (dto != null && dto.groupMilestone()) {
-                        collected.add(dto);
-                    }
-                }
-
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field("group.milestones.pageInfo")
-                        .toEntity(GitLabPageInfo.class);
-                cursor = pageInfo != null ? pageInfo.endCursor() : null;
-                page++;
-
-                if (pageInfo == null || !pageInfo.hasNextPage()) {
-                    break;
-                }
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousCursor, "group milestones for " + safeGroupPath, log)) {
-                    errorAborted = true;
-                    break;
-                }
-                previousCursor = cursor;
-            } while (true);
-        } catch (ProviderReply.ThrottleException throttle) {
-            rateLimitAborted = true;
-        } catch (SyncRunLostException lost) {
-            throw lost;
-        } catch (Exception e) {
-            log.error("Error during group milestone sync: scopeId={}, group={}", scopeId, safeGroupPath, e);
-            errorAborted = true;
+        ListRead<GitLabMilestoneDTO> listed = lists.read(
+                scopeId,
+                new GitLabListReader.Query<>(
+                        GET_GROUP_MILESTONES_DOCUMENT,
+                        Map.of("fullPath", groupFullPath, "includeAncestors", true, "includeDescendants", true),
+                        "group",
+                        "gid://gitlab/Group/" + groupId,
+                        "milestones",
+                        GitLabMilestoneDTO::fromGraphQlNode));
+        // Nothing is removed here, so the milestones of an incomplete list are stored too.
+        List<GitLabMilestoneDTO> found;
+        @Nullable Stop stop;
+        switch (listed) {
+            case ListRead.Whole<GitLabMilestoneDTO>(var items) -> {
+                found = items;
+                stop = null;
+            }
+            case ListRead.Incomplete<GitLabMilestoneDTO>(var items, var reason) -> {
+                found = items;
+                stop = reason;
+            }
         }
+        // The descendants of a group include its projects. A project's milestone belongs to that project alone, and the
+        // project's own sync reads it.
+        List<GitLabMilestoneDTO> collected =
+                found.stream().filter(GitLabMilestoneDTO::groupMilestone).toList();
 
         int totalWritten = 0;
         if (!collected.isEmpty()) {
@@ -436,13 +265,7 @@ public class GitLabMilestoneSyncService {
                 repositoriesInGroup.size(),
                 totalWritten);
 
-        if (rateLimitAborted) {
-            return SyncResult.abortedRateLimit(totalWritten);
-        }
-        if (errorAborted) {
-            return SyncResult.abortedError(totalWritten);
-        }
-        return SyncResult.completed(totalWritten);
+        return GitLabListReader.resultOf(stop, totalWritten);
     }
 
     private int removeStaleMilestones(Long repositoryId, Set<Integer> syncedNumbers, ProcessingContext context) {

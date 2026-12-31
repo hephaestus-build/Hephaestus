@@ -93,6 +93,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({
 			provider: kind,
 			kind: "tool",
@@ -122,6 +123,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		id: 7,
 		kind,
 		family: "SCM",
+		nextAction: "SYNC",
+		credentialsStored: entry.credentialsStored,
+		managedAtProvider: entry.managedAtProvider,
 		state: "ACTIVE",
 		createdAt: listed.createdAt.toISOString(),
 		updatedAt: listed.createdAt.toISOString(),
@@ -223,6 +227,7 @@ function showsNothingToManage() {
 	expect(screen.queryByText("acme/api")).toBeNull();
 	expect(screen.queryByLabelText("Add a project")).toBeNull();
 	expect(screen.queryByLabelText("New access token")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Replace token" })).toBeNull();
 }
 
 /** The receipt that the server gives for the nth Stop of a project. */
@@ -242,12 +247,8 @@ describe("selecting a source control connection", () => {
 		const reads = serveTwoConnections();
 		const { router } = renderRouteAtWithRouter(levelUrl(8));
 		const user = userEvent.setup();
-		const input = await screen.findByLabelText(
-			"New personal access token",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		await user.type(input, "draft");
+		await press(user, "Replace token");
+		await user.type(screen.getByLabelText("New personal access token"), "draft");
 		// The list reads every connection. The level shows the one in the address.
 		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["7", "8"])));
 		expect(within(screen.getByRole("dialog")).queryAllByText("Second GitHub")).not.toHaveLength(0);
@@ -255,10 +256,9 @@ describe("selecting a source control connection", () => {
 		await waitFor(() =>
 			expect(within(screen.getByRole("dialog")).queryAllByText("Second GitHub")).toHaveLength(0),
 		);
-		await expect(screen.findByLabelText("New personal access token")).resolves.toHaveProperty(
-			"value",
-			"",
-		);
+		// The other connection shows its own closed form, without the draft.
+		await press(user, "Replace token");
+		expect(screen.getByLabelText("New personal access token")).toHaveProperty("value", "");
 	});
 	it("says that a connection is unavailable when the address names none of the workspace", async () => {
 		serveTwoConnections();
@@ -282,6 +282,7 @@ function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
 	return {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
 		nextAction: "CONNECT",
 		credentialsStored: false,
@@ -437,7 +438,7 @@ describe("connecting another tool", () => {
 			reference,
 		});
 		await press(user, "Connect");
-		await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT);
+		await screen.findByRole("button", { name: "Replace token" }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search).toStrictEqual({ detail: "connection:8" });
 		const sent = {
 			kind: "GITLAB",
@@ -464,24 +465,30 @@ describe("Confirm access", () => {
 	it.each([
 		{
 			action: "Replace token",
+			// A token that works has its form behind a button of the same name.
+			opens: ["Replace token"],
 			state: SYNCS,
 			method: "put",
 			path: "*/workspaces/acme/connections/7/token",
 		},
 		{
 			action: "Reconnect GitLab",
+			opens: [],
 			state: RECONNECTS,
 			method: "post",
 			path: "*/workspaces/acme/connections",
 		},
 	] as const)(
 		"asks before $action and never replays the write",
-		async ({ action, state, method, path }) => {
+		async ({ action, opens, state, method, path }) => {
 			const { entry } = mockConnection("GITLAB");
 			Object.assign(entry, state);
 			const writes = serve(method, path, signInAgain);
 			renderRouteAtWithRouter(scmUrl);
 			const user = userEvent.setup();
+			for (const name of opens) {
+				await press(user, name);
+			}
 			await user.type(
 				await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT),
 				"new-token",
@@ -493,6 +500,9 @@ describe("Confirm access", () => {
 			await waitFor(() =>
 				expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Access token" })),
 			);
+			for (const name of opens) {
+				await press(user, name);
+			}
 			await expect(screen.findByLabelText("New access token")).resolves.toHaveProperty("value", "");
 			expect(writes.requests).toHaveLength(1);
 		},
@@ -644,6 +654,7 @@ describe("GitLab", () => {
 			const user = userEvent.setup();
 			await press(user, "Retry");
 			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
+			await press(user, "Replace token");
 			await user.type(screen.getByLabelText("New access token"), "draft");
 			await press(user, "Stop monitoring acme/api");
 			await screen.findByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
@@ -671,7 +682,8 @@ describe("GitLab", () => {
 			await screen.findByRole("button", { name: "Stop monitoring acme/api" });
 			expect(screen.queryByRole("alertdialog")).toBeNull();
 			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "");
-			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "");
+			expect(screen.queryByLabelText("New access token")).toBeNull();
+			screen.getByRole("button", { name: "Replace token" });
 			expect(requests.filter((request) => !request.startsWith("GET "))).toStrictEqual([]);
 		} finally {
 			server.events.removeListener("request:start", record);
@@ -940,7 +952,8 @@ describe("GitLab", () => {
 		await press(user, "Reconnect GitLab");
 		await screen.findByRole("button", { name: "Sync now" });
 		await screen.findByText("The token expires on 2 January 2031.");
-		expect(screen.getByLabelText("New access token")).toHaveProperty("value", "");
+		// The token works again, so its form is closed.
+		expect(screen.queryByLabelText("New access token")).toBeNull();
 		const connect = { kind: "GITLAB", connectionId: 7, accessToken: "new-token" };
 		expect(connects).toStrictEqual([connect, connect]);
 	});
@@ -1106,6 +1119,7 @@ describe("GitHub", () => {
 
 		await screen.findByText("123,456");
 		await press(user, "Go to next page");
+		await press(user, "Replace token");
 		await user.type(screen.getByLabelText(label), "acme-token");
 		await press(user, "Replace token");
 		await screen.findByRole("button", { name: "Replacing token…" });
@@ -1113,8 +1127,11 @@ describe("GitHub", () => {
 			await openInOtherWorkspace(router, 7);
 			await waitFor(() => expect(otherPages).toStrictEqual(["0"]));
 			expect(screen.queryByText("123,456")).toBeNull();
-			expect(screen.getByLabelText(label)).toHaveProperty("value", "");
-			expect(screen.getByLabelText(label)).toHaveProperty("disabled", false);
+			expect(screen.queryByLabelText(label)).toBeNull();
+			expect(screen.getByRole("button", { name: "Replace token" })).toHaveProperty(
+				"disabled",
+				false,
+			);
 		} finally {
 			replaced.resolve();
 			otherJobs.resolve();
@@ -1323,6 +1340,10 @@ const standupChannel: Wire<SlackMonitoredChannel> = {
 	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: "2026-10-01T09:00:00Z",
+	pauseReason: null,
+	archived: false,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 	createdAt: "2026-09-30T09:00:00Z",
 };
 const designChannel: Wire<SlackMonitoredChannel> = {
@@ -1543,8 +1564,10 @@ describe("Outline", () => {
 					},
 				]),
 			),
-			http.get("*/workspaces/:workspaceSlug/outline/collections", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
+			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
+				HttpResponse.json({ collections: [] }),
+			),
+			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
 				HttpResponse.json({ accepted: true }),
 			),
 			http.post("*/workspaces/acme/connections", async ({ request }) => {

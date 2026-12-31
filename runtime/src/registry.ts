@@ -5,6 +5,9 @@ import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
 
 export const refused = (reason: string) => ({ ok: false, reason });
+/** Java deletes the evidence of a review 30 days after its capture. No copy in the engine outlives it. */
+const KEPT_MS = 30 * 86_400_000;
+const limitOf = (pin?: Pin) => (pin ? Date.parse(pin.asOf) : Date.now()) + KEPT_MS;
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
@@ -14,6 +17,8 @@ interface Registration {
 	stopped: boolean;
 	started: boolean;
 	terminal?: string;
+	/** The time limit removed all other state. */
+	expired?: boolean;
 }
 function permits(binding: Binding, auth: Binding, op: string) {
 	// An erasure can reach the runtime after Java has removed the original account.
@@ -136,7 +141,8 @@ export class Run extends Erasable<Env> {
 			}
 		}
 	}
-	async erase(instance: string) {
+	/** Ends the workflow and removes all that it holds. */
+	private async drop(instance: string) {
 		// The engine ends only a live instance after it deletes the state. This also ends a finished one.
 		try {
 			await this.env.INSTANCES.getByName(instance).abort();
@@ -147,7 +153,34 @@ export class Run extends Erasable<Env> {
 		if (deleted.errors.some((e) => e.code !== 10_400)) {
 			throw new Error("Erase failed");
 		}
+	}
+	async erase(instance: string) {
+		await this.drop(instance);
 		await this.clear("erased");
+	}
+	/** The time limit. The run still answers with its end, and everything else goes, whatever Java said. */
+	override async alarm() {
+		const { storage } = this.ctx;
+		const instance = this.ctx.id.name;
+		const due = await this.ctx.blockConcurrencyWhile(async () => {
+			const saved = await storage.get<Registration>("registration");
+			if (!saved || saved.expired === true || instance === undefined) {
+				return false;
+			}
+			// The engine gives up an alarm that fails several times.
+			await storage.setAlarm(Date.now() + 3_600_000);
+			const { value } = await this.current(instance, saved);
+			const terminal = ["queued", "running", "waiting"].includes(value.state)
+				? "canceled"
+				: value.state;
+			await this.drop(instance);
+			await this.clear("registration", { ...saved, stopped: true, terminal, expired: true });
+			return true;
+		});
+		if (due) {
+			// The engine repeats an alarm that did not end. That start removes the old text from the state bucket.
+			await this.leave();
+		}
 	}
 	async accept(instance: string, auth: Binding, op: string, raw: string) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -177,6 +210,7 @@ export class Run extends Erasable<Env> {
 						stopped: false,
 						started: false,
 					});
+					await storage.setAlarm(limitOf(pin));
 				}
 
 				try {

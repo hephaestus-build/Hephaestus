@@ -19,9 +19,8 @@ import type {
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
-	OutlineCollection,
+	ConnectionCollection,
 	SlackMonitoredChannel,
-	TeamInfo,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -477,6 +476,7 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
+		severalConnections: true,
 		reference: exampleWireReference({ provider: "GITHUB", kind: "tool", title: "GitHub", id: "1" }),
 		nextAction: "SYNC",
 		managedAtProvider: true,
@@ -487,6 +487,7 @@ const integrations = [
 	{
 		kind: "SLACK",
 		displayName: "Slack",
+		severalConnections: false,
 		reference: exampleWireReference({ provider: "SLACK", kind: "tool", title: "Slack", id: "2" }),
 		nextAction: "SYNC",
 		managedAtProvider: false,
@@ -497,6 +498,7 @@ const integrations = [
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
+		severalConnections: false,
 		reference: exampleWireReference({
 			provider: "OUTLINE",
 			kind: "tool",
@@ -518,7 +520,6 @@ const gitLabWorkspace = {
 	workspaceAddress: `https://hephaestus.build/w/${GITLAB_WORKSPACE}`,
 	displayName: "LRZ",
 	accountLogin: GITLAB_WORKSPACE,
-	providerType: "GITLAB",
 	kind: "GITLAB",
 	serverUrl: "https://gitlab.lrz.de",
 } satisfies Wire<Workspace>;
@@ -561,34 +562,6 @@ const connections = integrations.map(
 		}) satisfies Wire<ConnectionSummary>,
 );
 
-const appRepository = {
-	id: 300,
-	reference: exampleWireReference({
-		provider: "GITHUB",
-		kind: "scm.repository",
-		id: "300",
-		path: "acme/app",
-		title: "app",
-		url: "https://github.com/acme/app",
-	}),
-	name: "app",
-	nameWithOwner: "acme/app",
-	htmlUrl: "https://github.com/acme/app",
-	hiddenFromContributions: false,
-};
-const bugLabel = {
-	id: 9,
-	reference: exampleWireReference({ provider: "GITHUB", kind: "scm.label", id: "9", title: "bug" }),
-	name: "bug",
-	color: "d73a4a",
-	repository: appRepository,
-};
-const teams: TeamInfo[] = mockTeams.map((team, index) =>
-	index === 0
-		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
-		: team,
-);
-
 const slackChannels = [
 	{
 		id: "s1",
@@ -603,6 +576,10 @@ const slackChannels = [
 		}),
 		consentState: "ACTIVE",
 		consentAnnouncedAt: CREATED,
+		pauseReason: null,
+		archived: false,
+		readersNotice: "NOT_POSTED",
+		readersNoticeAt: null,
 		createdAt: CREATED,
 	},
 	{
@@ -618,56 +595,34 @@ const slackChannels = [
 		}),
 		consentState: "PAUSED",
 		consentAnnouncedAt: CREATED,
+		pauseReason: null,
+		archived: false,
+		readersNotice: "NOT_POSTED",
+		readersNoticeAt: null,
 		createdAt: CREATED,
 	},
 ] satisfies Wire<SlackMonitoredChannel>[];
 
 const outlineCollections = [
 	{
-		id: "o1",
-		collectionId: "col-1",
-		urlId: "handbook",
-		reference: exampleWireReference({
-			provider: "OUTLINE",
-			kind: "docs.collection",
-			id: "col-1",
-			title: "Handbook",
-		}),
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 12,
-		documentsUpstream: 12,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "ENABLED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		collectionId: "1",
+		nativeId: "col-1",
+		name: "Handbook",
+		state: "reading",
+		version: "1",
+		can: ["pause", "end"],
+		updatedAt: CREATED,
 	},
 	{
-		id: "o2",
-		collectionId: "col-2",
-		urlId: "archive",
-		reference: exampleWireReference({
-			provider: "OUTLINE",
-			kind: "docs.collection",
-			id: "col-2",
-			title: "Archive",
-		}),
-		description: null,
-		color: null,
-		icon: null,
-		documentCount: 3,
-		documentsUpstream: 3,
-		exportsSkippedForBudget: null,
-		lastSyncError: null,
-		lastSyncedAt: CREATED,
-		state: "PAUSED",
-		syncStatus: "COMPLETE",
-		createdAt: CREATED,
+		collectionId: "2",
+		nativeId: "col-2",
+		name: "Archive",
+		state: "paused",
+		version: "1",
+		can: ["resume", "end"],
+		updatedAt: CREATED,
 	},
-] satisfies Wire<OutlineCollection>[];
+] satisfies Wire<ConnectionCollection>[];
 
 function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number) {
 	return {
@@ -707,11 +662,10 @@ const onboarding = {
 export const DIRECTORY_PERSON = {
 	key: "person.ada",
 	name: "Ada Lovelace",
-	accounts: [{ key: "account.ada", automated: false, places: [], reference: ada.reference }],
+	accounts: [{ key: "account.ada", automated: false, reference: ada.reference }],
 } satisfies Person;
 
 export const directoryHandlers = [
-	http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/people", () =>
 		HttpResponse.json({ content: [DIRECTORY_PERSON] }),
@@ -913,9 +867,6 @@ function runtimeHandlers() {
 				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
 			]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/connected-tools`, () =>
-			HttpResponse.json([{ provider: "GITHUB", connection: "1" }]),
-		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
 			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
 		),
@@ -966,6 +917,9 @@ export function workspaceHandlers() {
 				kind: "GITLAB",
 				family: "SCM",
 				displayName: "GitLab",
+				nextAction: "SYNC",
+				credentialsStored: true,
+				managedAtProvider: false,
 				state: "ACTIVE",
 				createdAt: CREATED,
 				updatedAt: CREATED,
@@ -1015,13 +969,19 @@ export function workspaceHandlers() {
 				},
 			]),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections", () =>
-			HttpResponse.json(outlineCollections),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
+			HttpResponse.json({ collections: outlineCollections }),
 		),
-		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
-			HttpResponse.json([]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/available", () =>
+			HttpResponse.json({ collections: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections/:nativeId", () =>
+			HttpResponse.json({
+				collection: outlineCollections[0],
+				ending: { removes: [], keeps: ["The collection stays in Outline."] },
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>
@@ -1040,7 +1000,7 @@ export function workspaceHandlers() {
 			HttpResponse.json({ available: false }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
+		http.get("*/workspaces/:workspaceSlug/work/github/teams", () => HttpResponse.json(mockTeams)),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
 			HttpResponse.json({ total: 0 }),
 		),
@@ -1062,7 +1022,6 @@ export function workspaceHandlers() {
 						title: "GitHub",
 						id: "1",
 					}),
-					providerType: "GITHUB",
 					available: true,
 					linked: true,
 					required: false,

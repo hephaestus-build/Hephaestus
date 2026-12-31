@@ -195,71 +195,6 @@ public class ResultProofMapper {
     }
 
     /**
-     * The candidate as {@link #snapshot} gives it back after it was stored. A stored quote names its item, and it does
-     * not hold what only the run knew: how its line changed and who wrote it there. A stored problem does not hold
-     * which earlier problem the workflow named: its snapshot has the id.
-     */
-    public static ResultCandidate asStored(ResultCandidate candidate) {
-        var evidence = candidate.evidence();
-        var example = candidate.example();
-        return new ResultCandidate(
-                candidate.practiceId(),
-                candidate.practiceVersionId(),
-                candidate.itemId(),
-                candidate.revision(),
-                candidate.about(),
-                candidate.outcome(),
-                candidate.summary(),
-                candidate.explanation(),
-                new ResultEvidence(
-                        evidence.citations().stream()
-                                .map(quote -> asStored(candidate, quote))
-                                .toList(),
-                        evidence.search(),
-                        evidence.inapplicability(),
-                        evidence.openQuestions().stream()
-                                .map(question -> new OpenQuestion(
-                                        question.openQuestion(),
-                                        question.wouldSettleIt(),
-                                        question.citation() == null ? null : asStored(candidate, question.citation())))
-                                .toList()),
-                example == null ? null : new ResultExample(asStored(candidate, example.citation()), example.note()),
-                candidate.facts(),
-                candidate.problems().stream()
-                        .map(problem -> new ProblemCandidate(
-                                problem.position(),
-                                problem.key(),
-                                problem.severity(),
-                                problem.summary(),
-                                problem.explanation(),
-                                problem.citations().stream()
-                                        .map(quote -> asStored(candidate, quote))
-                                        .toList(),
-                                problem.basis(),
-                                problem.nextStep()))
-                        .toList());
-    }
-
-    private static EvidenceCitation asStored(ResultCandidate candidate, EvidenceCitation quote) {
-        return new EvidenceCitation(
-                quote.sourceKind(),
-                quote.sourcePath(),
-                quote.path(),
-                quote.side(),
-                quote.commit(),
-                quote.startLine(),
-                quote.endLine(),
-                quote.quote(),
-                quote.verification(),
-                quote.anchor(),
-                null,
-                null,
-                quote.call(),
-                quote.itemId() == null ? candidate.itemId() : quote.itemId(),
-                quote.writers());
-    }
-
-    /**
      * What a stored result rests on, as its rows hold it now.
      *
      * @param ofProblem the quotes of each problem that the result saw, by the problem's id
@@ -327,8 +262,8 @@ public class ResultProofMapper {
     }
 
     /**
-     * Each result with its problems, as {@link #asStored} of what the workflow gave. A problem's id is the id of its
-     * {@link Problem} row, which is the same in each result that saw it.
+     * Each result with its problems, as they are stored. A problem's id is the id of its {@link Problem} row,
+     * which is the same in each result that saw it.
      *
      * @throws IllegalArgumentException when a result is no admissible proof, or a quote or a basis of it is gone
      */

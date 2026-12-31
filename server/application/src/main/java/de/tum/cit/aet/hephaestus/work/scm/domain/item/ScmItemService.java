@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
@@ -50,6 +51,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +63,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @Slf4j
@@ -440,6 +443,49 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
             });
         } catch (ItemCaptureException | GitOperationException unavailable) {
             return Optional.empty();
+        }
+    }
+
+    /**
+     * The issues that the title, the description and the branch name of the pinned change name.
+     *
+     * @param commits whether to read the commit messages too. If the mirror lacks them, the answer says so
+     */
+    public Optional<IssueMentions> issueMentions(ItemSnapshot pinned, boolean commits) {
+        boolean messages = commits && workCapture.readsCommits(pinned.item().kind());
+        try {
+            return Optional.of(transactions.snapshot(() -> {
+                ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
+                return workCapture.issueMentions(pinned, messages);
+            }));
+        } catch (ItemCaptureException | GitOperationException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Hands each commit of the pinned change to {@code consumer}, from the mirror. The caller holds no transaction,
+     * because the changes of a long range take longer to read than one may last.
+     *
+     * @return false if the range could not be read to its end, and then what the consumer got is only a part
+     */
+    public boolean readCommits(ItemSnapshot pinned, Consumer<ObjectNode> consumer) {
+        if (!workCapture.readsCommits(pinned.item().kind())) return false;
+        try {
+            var range = transactions.snapshot(() -> {
+                ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
+                return workCapture.commitRange(pinned);
+            });
+            if (range.isEmpty()) return false;
+            workCapture.readCommits(range.orElseThrow(), consumer);
+            return true;
+        } catch (ItemCaptureException | GitOperationException unavailable) {
+            log.warn(
+                    "Commits are not readable: workspaceId={}, itemId={}",
+                    pinned.item().workspaceId(),
+                    pinned.item().itemId(),
+                    unavailable);
+            return false;
         }
     }
 

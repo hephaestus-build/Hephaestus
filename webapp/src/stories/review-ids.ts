@@ -155,6 +155,7 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	WaitingLanes: "PT-90",
 	PlotInView: "PT-91",
 	LevelPending: "PT-92",
+	LazyPart: "PT-93",
 	"loading-region": "UI-70",
 	Foundations: "DS-01",
 	Library: "DS-02",

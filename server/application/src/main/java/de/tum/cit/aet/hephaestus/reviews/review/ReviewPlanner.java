@@ -234,8 +234,9 @@ class ReviewPlanner {
             if (plan.roles().isEmpty()) developers.add(null);
             else developers.addAll(plan.roles());
         }
-        // A board and a question are the requester's own words, so their full AI choice decides who may read them.
-        Long requester = ref.kind().isCapturedWork() || request.question() != null
+        // A board and a question are the requester's own words, so their full AI choice decides who may read them. The
+        // question of a session is no person's words.
+        Long requester = ref.kind().isCapturedWork() || (request.question() != null && !request.bySession())
                 ? Objects.requireNonNull(request.requestedById())
                 : null;
         if (requester != null)

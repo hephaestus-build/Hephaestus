@@ -15,7 +15,7 @@ import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { found } from "./reviewed-workspace.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { Person } from "./server.ts";
-import { join } from "./state.ts";
+import { join, listedReaders } from "./state.ts";
 
 /** The kind of thing that an argument names, by its last name, or by the tool and this name. */
 const NAMES: Readonly<Record<string, string>> = {
@@ -242,6 +242,11 @@ void test("an AI client stays in its workspace", async (t) => {
 		adoptedPractice: adopted.slug,
 		adoptedVersion: adopted.expectedVersionId,
 	};
+	// A trial starts only on work that its person can open at the provider.
+	await listedReaders({
+		id: other.workspace.id,
+		people: own.workspace.people.filter(({ username }) => username === inBoth.admin.name),
+	});
 	// Only who started a trial may read it. So this one shows whether the workspace counts too.
 	for (const { people, place, values } of [other, own]) {
 		await endTrial(people.owner, place, values.trial);

@@ -1,11 +1,15 @@
 -- Bind the database session to the same workspace before this read.
 -- Include the proposals that PracticeVersionRepository.proposals offers for trials.
+-- The last migration moves unchanged copies of shipped practices to the converted version. Such a version counts as its
+-- original, so a check after that migration still finds the same selections.
 WITH selected AS (
-    SELECT p.workspace_id, v.id, v.workflow_version_id, v.definition,
+    SELECT p.workspace_id, v.id, v.definition,
+           COALESCE(pinned.runtime_package ->> 'convertedFrom', v.workflow_version_id::text) AS workflow,
            CASE WHEN v.id = p.current_version_id THEN p.state ELSE 'DRAFT' END AS state
     FROM public.practice p
     JOIN public.practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
     JOIN public.practice_version live ON live.id = p.current_version_id AND live.workspace_id = p.workspace_id AND live.practice_id = p.id
+    LEFT JOIN public.workflow_version pinned ON pinned.id = v.workflow_version_id AND pinned.workspace_id = v.workspace_id
     WHERE p.workspace_id = $1::bigint
       AND (v.id = p.current_version_id
         OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
@@ -26,7 +30,7 @@ SELECT jsonb_build_object(
     'pins', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'workspace', v.workspace_id::text, 'practiceVersion', v.id::text,
-            'state', v.state, 'workflow', v.workflow_version_id::text,
+            'state', v.state, 'workflow', v.workflow,
             'script', COALESCE(jsonb_typeof(v.definition -> 'script') = 'string', false)
         ) ORDER BY v.id)
         FROM selected v WHERE v.workspace_id = workspace.id

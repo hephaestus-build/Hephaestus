@@ -536,7 +536,10 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         var other = createWorkspace("stamp-stays", "Other", "stamp-stays", AccountType.ORG, persistUser("stamp-stays"));
         settings.choose(other.getId(), "QUILLROOM", "STAMP_WIDGET", false);
 
-        transaction.executeWithoutResult(_ -> purge.deleteWorkspaceData(workspaceId));
+        transaction.executeWithoutResult(_ -> {
+            purge.deleteWorkspaceData(workspaceId);
+            purge.deleteBoundRows(workspaceId);
+        });
 
         assertThat(actions.find(workspaceId, "purged")).isEmpty();
         assertThat(setting("STAMP_WIDGET").chosen()).isNull();

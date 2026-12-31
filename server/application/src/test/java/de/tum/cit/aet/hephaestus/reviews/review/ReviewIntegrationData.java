@@ -96,6 +96,7 @@ public class ReviewIntegrationData {
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
     private final OwnerScope owners;
+    private final ReviewItemCustody custodies;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -822,6 +823,19 @@ public class ReviewIntegrationData {
                 .build());
     }
 
+    /** Stores on the review item of the result whose words its review copied. */
+    @Transactional
+    public void recordCustody(Result result, HistoryCustody custody) {
+        var member = reviewItems
+                .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
+                        result.getWorkspaceId(), result.getReviewId(), result.getPracticeId(), result.getItemId())
+                .orElseThrow();
+        var detail = json.createObjectNode();
+        custodies.record(member, detail, custody);
+        member.setDetail(detail);
+        reviewItems.saveAndFlush(member);
+    }
+
     @Transactional
     public UUID job(Result result) {
         return job(result, null);
@@ -896,6 +910,21 @@ public class ReviewIntegrationData {
                 .param("ended", endedAt == null ? null : Timestamp.from(endedAt), Types.TIMESTAMP)
                 .update();
         return id;
+    }
+
+    /** Gives a started review its open run. A review that has one keeps it. */
+    @Transactional
+    public void openRun(Review review) {
+        owners.ofWorkspaceJob(review.getWorkspaceId());
+        boolean open = jdbc.sql(
+                        "SELECT EXISTS(SELECT FROM review_assignment WHERE workspace_id=:ws AND review_id=:review AND ended_at IS NULL)")
+                .param("ws", review.getWorkspaceId())
+                .param("review", review.getId())
+                .query(Boolean.class)
+                .single();
+        if (open) return;
+        var now = Instant.now();
+        run(review.getWorkspaceId(), review.getId(), now, now, null);
     }
 
     /** A run of the review that waits since {@code since}. */

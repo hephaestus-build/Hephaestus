@@ -132,9 +132,9 @@ final class TestDatabaseEraser {
     /** The tables, without the partitions: a statement on a partitioned table covers them. */
     private static List<String> applicationTables(Statement statement) throws SQLException {
         List<String> tables = new ArrayList<>();
-        try (ResultSet names = statement.executeQuery("SELECT relname FROM pg_catalog.pg_class"
-                + " WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p')"
-                + " AND NOT relispartition ORDER BY relname")) {
+        try (ResultSet names = statement.executeQuery("SELECT " + OwnSchemas.name("c") + " FROM pg_catalog.pg_class c"
+                + " WHERE c.relnamespace IN " + OwnSchemas.OIDS + " AND c.relkind IN ('r', 'p')"
+                + " AND NOT c.relispartition ORDER BY 1")) {
             while (names.next()) {
                 String table = names.getString(1);
                 if (!KEPT_TABLES.contains(table)) tables.add(table);
@@ -144,6 +144,6 @@ final class TestDatabaseEraser {
     }
 
     private static String quoted(String table) {
-        return '"' + table + '"';
+        return '"' + table.replace(".", "\".\"") + '"';
     }
 }

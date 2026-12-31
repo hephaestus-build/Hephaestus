@@ -18,7 +18,7 @@ public final class TokenInUseException extends ConnectionModeConflictException {
     /** @param cause the refusal of the database, or null if a check found the other holder before the write */
     TokenInUseException(@Nullable DataIntegrityViolationException cause) {
         super(
-                "Another workspace already uses this token. Create a separate token for this workspace, then enter that one.",
+                "Another connection already uses this token. Create a separate token for this connection, then enter that one.",
                 cause);
     }
 

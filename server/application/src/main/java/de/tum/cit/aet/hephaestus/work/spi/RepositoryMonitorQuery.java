@@ -13,8 +13,6 @@ public interface RepositoryMonitorQuery {
     /** The workspaces that monitor a repository with exactly this name, in any state. */
     List<Long> workspacesMonitoringPath(String nameWithOwner);
 
-    List<String> monitoredPaths(long workspaceId, long connectionId);
-
     /** The present path of a repository that the workspace monitors through this connection, by the provider's own ID. */
     Optional<String> monitoredPath(long workspaceId, long connectionId, long nativeId);
 

@@ -80,6 +80,11 @@ public class TestAsyncConfiguration implements AsyncConfigurer {
         return syncExecutor;
     }
 
+    @Bean(name = "providerQuestionExecutor")
+    public AsyncTaskExecutor providerQuestionExecutor() {
+        return syncExecutor;
+    }
+
     // External synchronization is exercised explicitly by its integration tests, not during fixture setup.
     @Bean(name = "monitoringExecutor")
     public AsyncTaskExecutor monitoringExecutor() {

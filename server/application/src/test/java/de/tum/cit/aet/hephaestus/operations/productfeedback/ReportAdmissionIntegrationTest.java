@@ -506,10 +506,6 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         UUID report = send(removed, false);
         UUID call = draftCall(report).open();
         var bound = usage(call).get("cost_bound_usd");
-        jdbc.update("""
-                INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, deadline)
-                VALUES (gen_random_uuid(), NULL, 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
-                """, new ProductFeedbackDrafts.Subject(report, 2).key());
         UUID settled = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
@@ -699,11 +695,6 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     private void assertGone(UUID report) {
         assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
-                .isEmpty();
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM agent_run WHERE workspace_id IS NULL AND kind = 'DRAFT_REPORT' AND split_part(concurrency_key, ':', 2) = ?",
-                        UUID.class,
-                        report.toString()))
                 .isEmpty();
     }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Java as Wire } from "#src/contract/boundary.ts";
+import type { Subject } from "#src/contract/session.ts";
 import { equal, id, pin, query, read } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Readers } from "#src/together/forms.ts";
@@ -26,6 +27,10 @@ export const profile = z.strictObject({
 	),
 	note: z.strictObject({ text: z.string(), revision: z.int().positive() }).optional(),
 });
+const subjectNow = z.discriminatedUnion("state", [
+	z.strictObject({ state: z.enum(["open", "changed"]), words: z.string().optional() }),
+	z.strictObject({ state: z.literal("unavailable") }),
+]);
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
@@ -120,6 +125,9 @@ export class Java {
 	}
 	async profile() {
 		return this.call("profile", {}, profile);
+	}
+	async about(subject: Subject, key: string) {
+		return this.call("about", { subject }, subjectNow, key);
 	}
 	async resolve(work: string, revision: string | null) {
 		const { audience } = this.binding;

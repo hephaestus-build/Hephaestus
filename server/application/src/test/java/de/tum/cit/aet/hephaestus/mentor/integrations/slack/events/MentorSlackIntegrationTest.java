@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -186,6 +187,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void connect() {
+        SilentModeRows.turnOff(jdbc);
         var admin = persistUser("testuser");
         var space = createWorkspace("direct", "Direct", "direct", AccountType.ORG, admin);
         var person = persistUser("mentor");

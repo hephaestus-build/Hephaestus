@@ -7,18 +7,21 @@ import { toast } from "@/lib/toast";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
-	getOutlineApiKeyStatusQueryKey,
-	listOutlineCollectionsQueryKey,
+	getConnectionTokenStateQueryKey,
+	listConnectionCollectionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import type { ConnectionCollection, IntegrationCatalogEntry, Tool } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Wire } from "@/lib/dates";
+import { WorkspaceToolsContext } from "@/lib/workspace-tools";
 import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
 
-import { OutlineCollectionsSection } from "./outline/OutlineCollectionsSection";
+import { AddCollectionDialog } from "./outline/AddCollectionDialog";
 import { OutlineConnectCard } from "./outline/OutlineConnectCard";
+import { WorkspaceConnectionEntries } from "./WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
 import { WorkspaceSyncResourcesTable } from "./WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "./WorkspaceSyncStatusHeader";
@@ -33,7 +36,9 @@ function renderContainer() {
 	});
 	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
-			<OutlineIntegrationTestContainer />
+			<WorkspaceToolsContext value={{ tools: outlineTools, state: { status: "ready" } }}>
+				<OutlineIntegrationTestContainer />
+			</WorkspaceToolsContext>
 		</QueryClientProvider>,
 	);
 	return { queryClient, unmount };
@@ -41,6 +46,7 @@ function renderContainer() {
 
 function OutlineIntegrationTestContainer() {
 	const outline = useOutlineIntegration("demo");
+	const { collections } = outline;
 	if (outline.isLoading) {
 		return <Skeleton className="h-48 w-full" />;
 	}
@@ -70,7 +76,36 @@ function OutlineIntegrationTestContainer() {
 				<WorkspaceSyncStatusHeader label="Outline" {...outline.syncStatusHeaderProps} />
 			)}
 			<OutlineConnectCard {...outline.connectCardProps} />
-			{outline.collectionsProps && <OutlineCollectionsSection {...outline.collectionsProps} />}
+			{collections && (
+				<>
+					<WorkspaceConnectionEntries
+						noun={{ one: "collection", many: "collections" }}
+						state={collections.state}
+						entries={collections.collections}
+						add={
+							<button type="button" onClick={() => collections.onAddOpenChange(true)}>
+								Add collections
+							</button>
+						}
+						pendingId={collections.pendingId}
+						onPause={collections.onPause}
+						onResume={collections.onResume}
+						ending={
+							collections.endingId === undefined
+								? undefined
+								: { nativeId: collections.endingId, state: collections.ending }
+						}
+						onEndingChange={collections.onEndingChange}
+						onEnd={collections.onEnd}
+					/>
+					<AddCollectionDialog
+						candidates={collections.available}
+						open={collections.addOpen}
+						onOpenChange={collections.onAddOpenChange}
+						onInclude={collections.onInclude}
+					/>
+				</>
+			)}
 		</>
 	);
 }
@@ -96,17 +131,49 @@ const activeOutlineConnection = {
 };
 
 const engineering = {
-	id: 1,
-	collectionId: "col-eng",
-	reference: collectionRef("col-eng", "Engineering"),
-	urlId: "engineering-4nZ3x",
-	color: "#4E5C6E",
-	state: "ENABLED",
-	syncStatus: "COMPLETE",
-	documentCount: 12,
-	lastSyncedAt: "2026-07-01T00:00:00Z",
-	createdAt: "2026-06-01T00:00:00Z",
+	collectionId: "1",
+	nativeId: "col-eng",
+	name: "Engineering",
+	state: "reading",
+	version: "1",
+	can: ["pause", "end"],
+	updatedAt: "2026-07-01T00:00:00Z",
+} satisfies Wire<ConnectionCollection>;
+const decisions = {
+	...engineering,
+	collectionId: "2",
+	nativeId: "col-arch",
+	name: "Architecture Decisions",
+} satisfies Wire<ConnectionCollection>;
+
+const ENDING = {
+	removes: ["outline.document"],
+	keeps: ["The collection and its documents stay in Outline."],
 };
+/** The tool's words for its work, as the workspace's tools give them. */
+const outlineTools = [
+	{
+		key: "OUTLINE",
+		name: "Outline",
+		connected: true,
+		activities: [],
+		placeKinds: [],
+		types: [
+			{
+				key: "outline.document",
+				kind: "docs.document",
+				name: { one: "document", many: "documents" },
+				part: { one: "comment", many: "comments" },
+				group: "Documents",
+				events: [],
+				onWork: [],
+				peopleRoles: [],
+				roles: [],
+				statuses: [],
+			},
+		],
+	},
+] satisfies Tool[];
 
 /**
  * The same collection as the sync API reports it: one Documents class with its own watermark. This is
@@ -172,6 +239,7 @@ function serveCatalog(
 				reference: outlineRef,
 				scope: { one: "collection", many: "collections" },
 				displayName: "Outline",
+				severalConnections: false,
 				managedAtProvider: false,
 				credentialsStored: next.nextAction === "SYNC",
 				...next,
@@ -185,11 +253,9 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 		serveCatalog({ nextAction: "SYNC", connectionId: 7, connectionState: "ACTIVE" }),
 		http.get("*/workspaces/demo/connections", () => HttpResponse.json([activeOutlineConnection])),
 		http.get("*/workspaces/demo/connections/7/sync", () => HttpResponse.json(healthyStatus)),
-		http.get("*/workspaces/demo/connections/outline/api-key", () =>
-			HttpResponse.json(healthyToken),
-		),
-		http.get("*/workspaces/demo/outline/collections", () =>
-			HttpResponse.json(collectionsRef.current),
+		http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(healthyToken)),
+		http.get("*/workspaces/demo/connections/7/collections", () =>
+			HttpResponse.json({ collections: collectionsRef.current }),
 		),
 		http.get("*/workspaces/demo/connections/7/sync/resources", () =>
 			HttpResponse.json(engineeringResource),
@@ -268,10 +334,10 @@ describe("Outline integration — connect", () => {
 					resourceCounts: { total: 0, errored: 0 },
 				}),
 			),
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
-				HttpResponse.json(healthyToken),
+			http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(healthyToken)),
+			http.get("*/workspaces/demo/connections/7/collections", () =>
+				HttpResponse.json({ collections: [] }),
 			),
-			http.get("*/workspaces/demo/outline/collections", () => HttpResponse.json([])),
 		);
 
 		renderContainer();
@@ -310,66 +376,86 @@ describe("Outline integration — connect", () => {
 	});
 });
 
-describe("Outline integration — add-collection round trip", () => {
-	it("registers a picked candidate, disables already-mirrored entries, and shows the new row", async () => {
-		const architecture = {
-			...engineering,
-			id: 2,
-			collectionId: "col-arch",
-			reference: collectionRef("col-arch", "Architecture Decisions"),
-			urlId: "adr-9kQ2p",
-			syncStatus: "PENDING",
-			documentCount: 0,
-			lastSyncedAt: undefined,
-		};
+describe("Outline integration — add collections", () => {
+	it("includes the selected collection and shows it on the list", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
-		let registerBody: unknown;
+		let body: unknown;
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.get("*/workspaces/demo/outline/collections/candidates", () =>
-				HttpResponse.json([
-					{ collectionId: "col-eng", name: "Engineering", alreadyMirrored: true },
-					{ collectionId: "col-arch", name: "Architecture Decisions", alreadyMirrored: false },
-				]),
+			http.get("*/workspaces/demo/connections/7/collections/available", () =>
+				HttpResponse.json({
+					collections: [{ nativeId: "col-arch", name: "Architecture Decisions" }],
+				}),
 			),
-			http.post("*/workspaces/demo/outline/collections", async ({ request }) => {
-				registerBody = await request.json();
-				collectionsRef.current = [engineering, architecture];
-				return HttpResponse.json(architecture, { status: 201 });
+			http.post("*/workspaces/demo/connections/7/collections", async ({ request }) => {
+				body = await request.json();
+				collectionsRef.current = [engineering, { ...decisions, state: "importing" }];
+				return HttpResponse.json({
+					results: [{ nativeId: "col-arch", collection: { ...decisions, state: "importing" } }],
+				});
 			}),
 		);
 
 		renderContainer();
-		await screen.findByText("Engineering");
-
-		fireEvent.click(screen.getByRole("button", { name: /add collection/iu }));
+		fireEvent.click(await screen.findByRole("button", { name: "Add collections" }));
 		const dialog = await screen.findByRole("dialog");
+		fireEvent.click(
+			await within(dialog).findByRole("option", { name: /architecture decisions/iu }),
+		);
+		fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 collection" }));
 
-		const mirrored = await within(dialog).findByRole("option", { name: /engineering/iu });
-		expect(mirrored.getAttribute("aria-disabled")).toBe("true");
+		await waitFor(() => expect(body).toStrictEqual({ collections: [{ nativeId: "col-arch" }] }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await screen.findByText("Importing");
+		screen.getByRole("button", { name: "Pause Architecture Decisions" });
+	});
 
-		fireEvent.click(within(dialog).getByRole("option", { name: /architecture decisions/iu }));
-		fireEvent.click(within(dialog).getByRole("button", { name: /add 1 collection/iu }));
+	it("keeps a refused collection selected under the reason of the server", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		server.use(
+			http.get("*/workspaces/demo/connections/7/collections/available", () =>
+				HttpResponse.json({
+					collections: [{ nativeId: "col-arch", name: "Architecture Decisions" }],
+				}),
+			),
+			http.post("*/workspaces/demo/connections/7/collections", () =>
+				HttpResponse.json({
+					results: [{ nativeId: "col-arch", refusal: "The API key cannot read this collection." }],
+				}),
+			),
+		);
 
-		await waitFor(() => expect(registerBody).toStrictEqual({ collectionId: "col-arch" }));
+		renderContainer();
+		fireEvent.click(await screen.findByRole("button", { name: "Add collections" }));
+		const dialog = await screen.findByRole("dialog");
+		const option = await within(dialog).findByRole("option", { name: /architecture decisions/iu });
+		fireEvent.click(option);
+		fireEvent.click(within(dialog).getByRole("button", { name: "Add 1 collection" }));
 
-		await screen.findByText("Architecture Decisions");
+		await within(dialog).findByText(
+			"Architecture Decisions: The API key cannot read this collection.",
+		);
+		expect(option.getAttribute("aria-selected")).toBe("true");
 	});
 });
 
-describe("Outline integration — pause / resume", () => {
-	it("pauses via the row menu and reflects the refetched PAUSED state, then resumes", async () => {
+describe("Outline integration — pause and resume", () => {
+	it("pauses a collection, shows the state that the list then reads, and resumes", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
-		const patchBodies: unknown[] = [];
+		const patches: unknown[] = [];
+		const answers = new Map([
+			[true, { ...engineering, state: "paused", can: ["resume", "end"] }],
+			[false, engineering],
+		]);
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.patch<PathParams, { state: string }>(
-				"*/workspaces/demo/outline/collections/:collectionId",
+			http.patch<PathParams, { paused: boolean }>(
+				"*/workspaces/demo/connections/7/collections/:nativeId",
 				async ({ request, params }) => {
-					const body = await request.json();
-					patchBodies.push({ collectionId: params.collectionId, ...body });
-					// The handler echoes the row's new state, so only a real refetch can move the UI.
-					const next = { ...engineering, state: body.state };
+					const { paused } = await request.json();
+					patches.push({ nativeId: params.nativeId, paused });
+					// The answer moves only the toast, so only a real read of the list moves the row.
+					const next = answers.get(paused);
 					collectionsRef.current = [next];
 					return HttpResponse.json(next);
 				},
@@ -377,59 +463,123 @@ describe("Outline integration — pause / resume", () => {
 		);
 
 		renderContainer();
-		await screen.findByText("Engineering");
+		await screen.findByText("Monitored");
 
-		fireEvent.click(screen.getByRole("button", { name: /actions for engineering/iu }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: /^pause$/iu }));
-
-		await waitFor(() =>
-			expect(patchBodies).toContainEqual({ collectionId: "col-eng", state: "PAUSED" }),
-		);
+		fireEvent.click(screen.getByRole("button", { name: "Pause Engineering" }));
+		await waitFor(() => expect(patches).toContainEqual({ nativeId: "col-eng", paused: true }));
 		await screen.findByText("Paused");
+		expect(toast.success).toHaveBeenCalledWith("Collection paused");
 
-		fireEvent.click(screen.getByRole("button", { name: /actions for engineering/iu }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: /^resume$/iu }));
-
-		await waitFor(() =>
-			expect(patchBodies).toContainEqual({ collectionId: "col-eng", state: "ENABLED" }),
-		);
-		await screen.findByText("Mirroring");
+		fireEvent.click(await screen.findByRole("button", { name: "Resume Engineering" }));
+		await waitFor(() => expect(patches).toContainEqual({ nativeId: "col-eng", paused: false }));
+		await screen.findByText("Monitored");
+		expect(toast.success).toHaveBeenCalledWith("Collection resumed");
 	});
 });
 
 describe("Outline integration — remove with confirm", () => {
-	it("states the erase in the confirm copy, deletes, and refetches to the empty state", async () => {
+	it("says what the removal erases in the tool's words, removes with the version, and reads the list again", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
-		let deletedId: string | undefined;
+		let removed: { nativeId: string; version: string | null } | undefined;
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.delete("*/workspaces/demo/outline/collections/:collectionId", ({ params }) => {
-				deletedId = String(params.collectionId);
-				collectionsRef.current = [];
+			http.get("*/workspaces/demo/connections/7/collections/col-eng", () =>
+				HttpResponse.json({ collection: { ...engineering, version: "4" }, ending: ENDING }),
+			),
+			http.delete(
+				"*/workspaces/demo/connections/7/collections/:nativeId",
+				({ params, request }) => {
+					removed = {
+						nativeId: String(params.nativeId),
+						version: new URL(request.url).searchParams.get("version"),
+					};
+					collectionsRef.current = [];
+					return new HttpResponse(null, { status: 204 });
+				},
+			),
+		);
+
+		renderContainer();
+		fireEvent.click(await screen.findByRole("button", { name: "Remove… Engineering" }));
+
+		const dialog = await screen.findByRole("alertdialog", { name: "Remove Engineering?" });
+		await within(dialog).findByText("Documents");
+		within(dialog).getByText("The collection and its documents stay in Outline.");
+		expect(removed).toBeUndefined();
+
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+		await waitFor(() => expect(removed).toStrictEqual({ nativeId: "col-eng", version: "4" }));
+		await screen.findByText("No collections yet");
+		expect(toast.success).toHaveBeenCalledWith("Collection removed");
+	});
+
+	it("leaves out the list of what goes when the tool has no word for a code", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		server.use(
+			http.get("*/workspaces/demo/connections/7/collections/col-eng", () =>
+				HttpResponse.json({
+					collection: engineering,
+					ending: { ...ENDING, removes: ["outline.document", "outline.sketch"] },
+				}),
+			),
+		);
+
+		renderContainer();
+		fireEvent.click(await screen.findByRole("button", { name: "Remove… Engineering" }));
+
+		const dialog = await screen.findByRole("alertdialog", { name: "Remove Engineering?" });
+		await within(dialog).findByText("The collection and its documents stay in Outline.");
+		expect(within(dialog).queryByText("This erases from Hephaestus:")).toBeNull();
+		expect(dialog.textContent).not.toContain("docs.");
+	});
+
+	it("reads the collection again and keeps the dialog when the collection changed", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		const versions: (string | null)[] = [];
+		let version = 1;
+		server.use(
+			http.get("*/workspaces/demo/connections/7/collections/col-eng", () =>
+				HttpResponse.json({
+					collection: { ...engineering, version: String(version) },
+					ending: ENDING,
+				}),
+			),
+			http.delete(
+				"*/workspaces/demo/connections/7/collections/col-eng",
+				({ request }) => {
+					versions.push(new URL(request.url).searchParams.get("version"));
+					version = 2;
+					return HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 });
+				},
+				{ once: true },
+			),
+			http.delete("*/workspaces/demo/connections/7/collections/col-eng", ({ request }) => {
+				versions.push(new URL(request.url).searchParams.get("version"));
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 
 		renderContainer();
-		await screen.findByText("Engineering");
+		fireEvent.click(await screen.findByRole("button", { name: "Remove… Engineering" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Remove Engineering?" });
+		await within(dialog).findByText("Documents");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
-		fireEvent.click(screen.getByRole("button", { name: /actions for engineering/iu }));
-		fireEvent.click(await screen.findByRole("menuitem", { name: /remove and erase/iu }));
-
-		const dialog = await screen.findByRole("alertdialog");
-		// Nothing is deleted until the confirm — and the copy must state the mirror erase.
-		expect(deletedId).toBeUndefined();
-		expect(dialog.textContent).toMatch(
-			/permanently erases all 12 mirrored documents\s+from Hephaestus/iu,
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith(
+				"This collection changed. Check what the removal erases, then remove it.",
+			),
 		);
-
-		fireEvent.click(within(dialog).getByRole("button", { name: /remove and erase/iu }));
-
-		await waitFor(() => expect(deletedId).toBe("col-eng"));
-		await screen.findByText(/no collections mirrored yet/iu);
-		expect(toast.success).toHaveBeenCalledWith(
-			"Collection removed and its mirrored documents erased",
+		screen.getByRole("alertdialog", { name: "Remove Engineering?" });
+		await waitFor(() =>
+			expect(within(dialog).getByRole("button", { name: "Remove" })).toHaveProperty(
+				"disabled",
+				false,
+			),
 		);
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+		await waitFor(() => expect(versions).toStrictEqual(["1", "2"]));
 	});
 });
 
@@ -460,7 +610,7 @@ describe("Outline integration — token lifecycle", () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json(
 					{ title: "Bad Gateway", status: 502, detail: "Outline did not respond" },
 					{ status: 502 },
@@ -481,7 +631,7 @@ describe("Outline integration — token lifecycle", () => {
 		"withdraws the last answer about the key ($accepted) while a new check fails",
 		async ({ accepted, verdict }) => {
 			useConnectedHandlers({ current: [engineering] });
-			const token = "*/workspaces/demo/connections/outline/api-key";
+			const token = "*/workspaces/demo/connections/7/token";
 			const answer = http.get(token, () => HttpResponse.json({ accepted }));
 			const outage = http.get(token, () =>
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
@@ -493,7 +643,9 @@ describe("Outline integration — token lifecycle", () => {
 			server.use(outage);
 			await act(async () =>
 				queryClient.invalidateQueries({
-					queryKey: getOutlineApiKeyStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+					queryKey: getConnectionTokenStateQueryKey({
+						path: { workspaceSlug: "demo", connectionId: 7 },
+					}),
 				}),
 			);
 			await screen.findByText(/couldn’t verify the outline api key/iu);
@@ -510,7 +662,7 @@ describe("Outline integration — token lifecycle", () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ accepted: false }),
 			),
 		);
@@ -532,7 +684,7 @@ describe("Outline integration — token lifecycle", () => {
 					},
 				]),
 			),
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ accepted: false }),
 			),
 		);
@@ -545,7 +697,9 @@ describe("Outline integration — token lifecycle", () => {
 		await waitFor(() =>
 			expect(
 				queryClient.getQueryData(
-					getOutlineApiKeyStatusQueryKey({ path: { workspaceSlug: "demo" } }),
+					getConnectionTokenStateQueryKey({
+						path: { workspaceSlug: "demo", connectionId: 7 },
+					}),
 				),
 			).toMatchObject({ accepted: false }),
 		);
@@ -563,9 +717,7 @@ describe("Outline integration — token lifecycle", () => {
 				replaced.push(await request.json());
 				const replacedToken = { ...healthyToken, last4: "c0de" };
 				server.use(
-					http.get("*/workspaces/demo/connections/outline/api-key", () =>
-						HttpResponse.json(replacedToken),
-					),
+					http.get("*/workspaces/demo/connections/7/token", () => HttpResponse.json(replacedToken)),
 				);
 				return new HttpResponse(null, { status: 204 });
 			}),
@@ -590,13 +742,13 @@ describe("Outline integration — token lifecycle", () => {
 		useConnectedHandlers({ current: [engineering] as unknown[] });
 		const oldAnswer = deferred();
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", async () => {
+			http.get("*/workspaces/demo/connections/7/token", async () => {
 				await oldAnswer.promise;
 				return HttpResponse.json(healthyToken);
 			}),
 			http.put("*/workspaces/demo/connections/7/token", () => {
 				server.use(
-					http.get("*/workspaces/demo/connections/outline/api-key", () =>
+					http.get("*/workspaces/demo/connections/7/token", () =>
 						HttpResponse.json({ ...healthyToken, last4: "c0de" }),
 					),
 				);
@@ -664,7 +816,7 @@ describe("Outline integration — a server at a new address", () => {
 			"Hephaestus is still removing its webhook from the previous Outline address. This can take up to an hour. Then connect again.";
 		let asked: unknown;
 		server.use(
-			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+			http.get("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
 			),
 			http.delete("*/workspaces/demo/connections/7", () => {
@@ -754,129 +906,106 @@ const COLLECTIONS_FAILURE = {
 } as const;
 
 /**
- * Serves the managed collections. Each GET answers with the status the test last chose, after any
- * hold. A DELETE waits for its own answer, and only a completed DELETE removes the row it names.
+ * Serves the collections of the connection. Each GET of the list answers with the status the test
+ * last chose, after any hold. A DELETE waits for its own answer, and only a completed DELETE removes
+ * the row it names.
  */
-function serveManagedCollections(
-	rows: (typeof engineering)[],
-	removalAnswers: Deferred<void>[] = [],
-) {
+function serveCollections(rows: (typeof engineering)[], removalAnswers: Deferred<void>[] = []) {
 	const served = {
 		rows,
 		status: 200 as 200 | 403 | 503,
 		hold: undefined as Promise<void> | undefined,
 		reads: 0,
-		removals: [] as { workspaceSlug: string; collectionId: string }[],
+		removals: [] as string[],
 	};
 	server.use(
-		http.get("*/workspaces/demo/outline/collections", async () => {
+		http.get("*/workspaces/demo/connections/7/collections", async () => {
 			served.reads += 1;
 			await served.hold;
 			const { status } = served;
 			return status === 200
-				? HttpResponse.json(served.rows)
+				? HttpResponse.json({ collections: served.rows })
 				: HttpResponse.json(
 						{ status, title: "Outline read failed", detail: COLLECTIONS_FAILURE[status] },
 						{ status },
 					);
 		}),
-		http.delete(
-			"*/workspaces/:workspaceSlug/outline/collections/:collectionId",
-			async ({ params }) => {
-				const answer = removalAnswers[served.removals.length];
-				const collectionId = String(params.collectionId);
-				served.removals.push({ workspaceSlug: String(params.workspaceSlug), collectionId });
-				await answer?.promise;
-				served.rows = served.rows.filter((row) => row.collectionId !== collectionId);
-				return new HttpResponse(null, { status: 204 });
-			},
+		http.get("*/workspaces/demo/connections/7/collections/:nativeId", ({ params }) =>
+			HttpResponse.json({
+				collection: served.rows.find((row) => row.nativeId === params.nativeId),
+				ending: ENDING,
+			}),
 		),
+		http.delete("*/workspaces/demo/connections/7/collections/:nativeId", async ({ params }) => {
+			const answer = removalAnswers[served.removals.length];
+			const nativeId = String(params.nativeId);
+			served.removals.push(nativeId);
+			await answer?.promise;
+			served.rows = served.rows.filter((row) => row.nativeId !== nativeId);
+			return new HttpResponse(null, { status: 204 });
+		}),
 	);
 	return served;
 }
 
-/** Reads the managed collections again through their own key, as a finished sync run does. */
+/** Reads the list again through its own key, as a finished sync run does. */
 async function rereadCollections(queryClient: QueryClient) {
 	await act(async () => {
 		await queryClient.invalidateQueries({
-			queryKey: listOutlineCollectionsQueryKey({ path: { workspaceSlug: "demo" } }),
+			queryKey: listConnectionCollectionsQueryKey({
+				path: { workspaceSlug: "demo", connectionId: 7 },
+			}),
 		});
 	});
 }
 
 async function openRemove(user: ReturnType<typeof userEvent.setup>, name: string) {
-	await user.click(await screen.findByRole("button", { name: `Actions for ${name}` }));
-	await user.click(await screen.findByRole("menuitem", { name: "Remove and erase…" }));
-	return screen.findByRole("alertdialog", { name: `Remove “${name}” and erase its mirror?` });
+	await user.click(await screen.findByRole("button", { name: `Remove… ${name}` }));
+	const dialog = await screen.findByRole("alertdialog", { name: `Remove ${name}?` });
+	await within(dialog).findByText("Documents");
+	return dialog;
 }
 
-describe("Outline integration — managed collections read and Remove", () => {
-	const decisions = {
-		...engineering,
-		id: 2,
-		collectionId: "col-arch",
-		reference: collectionRef("col-arch", "Architecture Decisions"),
-		urlId: "adr-9kQ2p",
-		documentCount: 4,
-	};
-
-	it("closes a refused collection's Remove and does not reopen it when the collections read again", async () => {
+describe("Outline integration — the list of collections and Remove", () => {
+	it("closes Remove when the list is refused and does not open it again when the list returns", async () => {
 		useConnectedHandlers({ current: [engineering] });
-		const collections = serveManagedCollections([engineering]);
+		const collections = serveCollections([engineering]);
 		const { queryClient } = renderContainer();
 		const user = userEvent.setup();
-		const removal = await openRemove(user, "Engineering");
-		expect(removal.textContent).toMatch(/all 12 mirrored documents/u);
+		await openRemove(user, "Engineering");
 		const readsBefore = collections.reads;
 
 		collections.status = 403;
 		await rereadCollections(queryClient);
 		expect(collections.reads).toBe(readsBefore + 1);
-		await screen.findByText("You do not have access to the mirrored collections");
+		await screen.findByText(COLLECTIONS_FAILURE[403], { exact: false });
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		expect(screen.queryByText("Engineering")).toBeNull();
-		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-
-		collections.status = 503;
-		await rereadCollections(queryClient);
-		await screen.findByText("Couldn’t load the mirrored collections");
-		expect(screen.queryByText("Engineering")).toBeNull();
-		expect(screen.queryByText("The mirrored collections may be out of date")).toBeNull();
-		expect(screen.queryByRole("alertdialog")).toBeNull();
 
 		collections.status = 200;
-		collections.rows = [{ ...engineering, documentCount: 40 }];
-		await user.click(screen.getByRole("button", { name: "Retry" }));
-		await screen.findByText("Engineering");
+		await rereadCollections(queryClient);
+		await screen.findByRole("button", { name: "Remove… Engineering" });
 		expect(screen.queryByRole("alertdialog")).toBeNull();
-		expect(collections.reads).toBe(readsBefore + 3);
-
-		const reopened = await openRemove(user, "Engineering");
-		expect(reopened.textContent).toMatch(/all 40 mirrored documents/u);
 		expect(collections.removals).toStrictEqual([]);
 	});
 
-	it("keeps the listed collections and an open Remove through a failed refresh, then retries", async () => {
+	it("keeps the list and an open Remove through a failed refresh, then retries", async () => {
 		useConnectedHandlers({ current: [engineering] });
-		const collections = serveManagedCollections([engineering]);
+		const collections = serveCollections([engineering]);
 		const { queryClient } = renderContainer();
 		const user = userEvent.setup();
 		const retry = deferred();
 		try {
-			await openRemove(user, "Engineering");
+			const kept = await openRemove(user, "Engineering");
 			const readsBefore = collections.reads;
 
 			collections.status = 503;
 			await rereadCollections(queryClient);
 			expect(collections.reads).toBe(readsBefore + 1);
-			await screen.findByText("The mirrored collections may be out of date");
-			screen.getByRole("button", { name: "Actions for Engineering" });
-			expect(screen.queryByText("Couldn’t load the mirrored collections")).toBeNull();
-			expect(screen.queryByText("No collections mirrored yet")).toBeNull();
-			const kept = screen.getByRole("alertdialog", {
-				name: "Remove “Engineering” and erase its mirror?",
-			});
-			expect(kept.textContent).toMatch(/all 12 mirrored documents/u);
+			await screen.findByText("The collections may be out of date");
+			expect(screen.queryByText("Couldn’t load the collections")).toBeNull();
+			expect(screen.queryByText("No collections yet")).toBeNull();
+			screen.getByRole("alertdialog", { name: "Remove Engineering?" });
 			await user.click(within(kept).getByRole("button", { name: "Cancel" }));
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
@@ -885,91 +1014,61 @@ describe("Outline integration — managed collections read and Remove", () => {
 			const retrying = await screen.findByRole("button", { name: "Retrying…" });
 			expect(retrying.getAttribute("aria-disabled")).toBe("true");
 			await waitFor(() => expect(collections.reads).toBe(readsBefore + 2));
-			screen.getByRole("button", { name: "Actions for Engineering" });
+			screen.getByRole("button", { name: "Remove… Engineering" });
 
 			collections.status = 200;
-			collections.rows = [{ ...engineering, documentCount: 30 }];
 			retry.resolve();
 			await waitFor(() =>
-				expect(screen.queryByText("The mirrored collections may be out of date")).toBeNull(),
+				expect(screen.queryByText("The collections may be out of date")).toBeNull(),
 			);
-			collections.hold = undefined;
-			const reopened = await openRemove(user, "Engineering");
-			expect(reopened.textContent).toMatch(/all 30 mirrored documents/u);
-
-			collections.rows = [
-				{
-					...engineering,
-					reference: collectionRef("col-eng", "Engineering Handbook"),
-					documentCount: 1,
-				},
-			];
-			await rereadCollections(queryClient);
-			const renamed = await screen.findByRole("alertdialog", {
-				name: "Remove “Engineering Handbook” and erase its mirror?",
-			});
-			expect(renamed.textContent).toMatch(/its 1 mirrored document\s/u);
-			expect(collections.reads).toBe(readsBefore + 3);
 			expect(collections.removals).toStrictEqual([]);
 		} finally {
 			retry.resolve();
 		}
 	});
 
-	it("leaves a Remove opened after a refusal to its own answer when the refused Remove completes", async () => {
+	it("leaves a Remove that opened later to its own answer when an earlier removal completes", async () => {
 		useConnectedHandlers({ current: [engineering, decisions] });
-		const refusedRemoval = deferred();
-		const collections = serveManagedCollections([engineering, decisions], [refusedRemoval]);
+		const firstRemoval = deferred();
+		const collections = serveCollections([engineering, decisions], [firstRemoval]);
 		const { queryClient } = renderContainer();
 		const user = userEvent.setup();
 		try {
-			const refused = await openRemove(user, "Engineering");
-			await user.click(within(refused).getByRole("button", { name: "Remove and erase" }));
-			await waitFor(() =>
-				expect(collections.removals).toStrictEqual([
-					{ workspaceSlug: "demo", collectionId: "col-eng" },
-				]),
-			);
+			const first = await openRemove(user, "Engineering");
+			await user.click(within(first).getByRole("button", { name: "Remove" }));
+			await waitFor(() => expect(collections.removals).toStrictEqual(["col-eng"]));
 			await user.keyboard("{Escape}");
-			const pending = screen.getByRole("alertdialog", {
-				name: "Remove “Engineering” and erase its mirror?",
-			});
+			const pending = screen.getByRole("alertdialog", { name: "Remove Engineering?" });
 			// Pending, not disabled: the action keeps the focus of the reader who pressed it.
 			expect(
 				within(pending).getByRole("button", { name: "Removing…" }).getAttribute("aria-disabled"),
 			).toBe("true");
-			const readsBefore = collections.reads;
 
 			collections.status = 403;
 			await rereadCollections(queryClient);
-			await screen.findByText("You do not have access to the mirrored collections");
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
 			collections.status = 200;
 			await rereadCollections(queryClient);
 			await openRemove(user, "Architecture Decisions");
 
-			refusedRemoval.resolve();
+			firstRemoval.resolve();
 			await waitFor(() => expect(screen.queryByText("Engineering")).toBeNull());
-			expect(collections.reads).toBe(readsBefore + 3);
-			expect(toast.success).toHaveBeenCalledWith(
-				"Collection removed and its mirrored documents erased",
-			);
+			expect(toast.success).toHaveBeenCalledWith("Collection removed");
 			const stillOpen = screen.getByRole("alertdialog", {
-				name: "Remove “Architecture Decisions” and erase its mirror?",
+				name: "Remove Architecture Decisions?",
 			});
-			expect(within(stillOpen).getByRole("button", { name: "Remove and erase" })).toHaveProperty(
-				"disabled",
-				false,
+			await waitFor(() =>
+				expect(within(stillOpen).getByRole("button", { name: "Remove" })).toHaveProperty(
+					"disabled",
+					false,
+				),
 			);
-
 			await user.click(within(stillOpen).getByRole("button", { name: "Cancel" }));
 			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-			expect(collections.removals).toStrictEqual([
-				{ workspaceSlug: "demo", collectionId: "col-eng" },
-			]);
+			expect(collections.removals).toStrictEqual(["col-eng"]);
 		} finally {
-			refusedRemoval.resolve();
+			firstRemoval.resolve();
 		}
 	});
 });
@@ -980,6 +1079,6 @@ describe("Outline integration — collections plane is gated on the connection",
 
 		renderContainer();
 		await screen.findByRole("button", { name: /connect outline/iu });
-		expect(screen.queryByText(/mirrored collections/iu)).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Collections" })).toBeNull();
 	});
 });

@@ -52,11 +52,6 @@ public record ConversationLinkDTO(
         return new ConversationLinkDTO(kind, id, true, text, practiceSlug, itemId, false);
     }
 
-    /** The same words and practice, without the item that the reader cannot open now. */
-    ConversationLinkDTO withoutItem() {
-        return new ConversationLinkDTO(kind, id, available, text, practiceSlug, null, true);
-    }
-
     /** A link whose row is gone or that the developer can no longer read: its kind and id only. */
     static ConversationLinkDTO unavailable(Kind kind, UUID id) {
         return new ConversationLinkDTO(kind, id, false, null, null, null, false);

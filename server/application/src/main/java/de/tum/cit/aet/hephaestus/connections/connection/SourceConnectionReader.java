@@ -117,8 +117,8 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections, 
     }
 
     @Override
-    public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
-        return ConnectionRepository.unique(connections.findActiveIds(workspaceId, kind));
+    public boolean hasActive(long workspaceId, IntegrationKind kind) {
+        return connections.hasActive(workspaceId, kind);
     }
 
     @Override

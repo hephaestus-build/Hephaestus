@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -84,9 +85,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     JsonMapper json;
-
-    @Autowired
-    EvidenceReceipts copies;
 
     @Autowired
     ResultSourceAuthorization authorization;
@@ -319,24 +317,14 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldRefuseMigratedHistoryAfterAnIdentityInAReadyCopyIsErased(String dependencies) {
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseMigratedHistoryAfterAPersonWhoseWordsItCopiedIsErased(boolean complete) {
         var result = data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         migrated(result);
         var copiedPerson = data.member(scenario.workspace().getId());
         var providerId = identity(copiedPerson);
-        var job = producingJob(result);
-        var payload = json.createObjectNode().put("dependencies", dependencies);
-        payload.putArray("repositories");
-        payload.putArray("identities")
-                .addObject()
-                .put("providerType", "GITHUB")
-                .put("providerOrigin", "https://github.com")
-                .put("subject", "history-" + copiedPerson.getId());
-        receipt(job, payload.toString());
-        assertThat(copies.custody(scenario.workspace().getId(), List.of(job), null)
-                        .complete())
-                .isEqualTo(dependencies.equals("COMPLETE"));
+        copied(result, complete, "history-" + copiedPerson.getId());
+        assertThat(authorization.custody(stored(result).facts()).complete()).isEqualTo(complete);
         assertThat(authorization.permitsHistory(
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();
@@ -345,10 +333,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 providerId,
                 "history-" + copiedPerson.getId());
-        var retained = copies.custody(scenario.workspace().getId(), List.of(job), null);
-        assertThat(retained.complete()).isFalse();
-        assertThat(retained.refused()).isTrue();
-        assertThat(retained.copiedIdentities()).hasSize(1);
         assertThat(authorization.permitsHistory(
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
@@ -500,16 +484,8 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     void shouldPermitAnUnlinkedCopiedContributorUntilADisabledLinkNamesAnInactiveAccount() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         migrated(result);
-        var job = producingJob(result);
         var subject = "unlinked-" + UUID.randomUUID();
-        var payload = json.createObjectNode().put("dependencies", "COMPLETE");
-        payload.putArray("repositories");
-        payload.putArray("identities")
-                .addObject()
-                .put("providerType", "GITHUB")
-                .put("providerOrigin", "https://github.com")
-                .put("subject", subject);
-        receipt(job, payload.toString());
+        copied(result, true, subject);
         var providerId = provider();
         assertThat(authorization.permitsHistory(
                         scenario.workspace().getId(), result.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
@@ -531,18 +507,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadACurrentResultForAiAfterAPersonItQuotesChoosesNoAiOrIsBlockedUntilThatPersonIsErased() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        var job = producingJob(result);
         long workspaceId = scenario.workspace().getId();
         var quoted = data.member(workspaceId);
         identity(quoted);
-        var payload = json.createObjectNode().put("dependencies", "COMPLETE");
-        payload.putArray("repositories");
-        payload.putArray("identities")
-                .addObject()
-                .put("providerType", "GITHUB")
-                .put("providerOrigin", "https://github.com")
-                .put("subject", "history-" + quoted.getId());
-        receipt(job, payload.toString());
+        copied(result, true, "history-" + quoted.getId());
         var purpose = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         assertThat(authorization.permits(workspaceId, result.getId(), purpose)).isTrue();
 
@@ -719,11 +687,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         long workspaceId = scenario.workspace().getId();
         var rows = chain(4);
         // The newest keeps current proof; complete custody lets processing purposes admit it too.
-        historical(
-                "UPDATE review_item SET detail=CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                retainedCustody(true),
-                workspaceId,
-                rows.getLast().getId());
+        copied(rows.getLast(), true);
         var stored = rows.stream().map(this::stored).toList();
         var batch = new ArrayList<>(stored);
         batch.add(data.result(data.scenario(), ResultOutcome.MET, Instant.now()));
@@ -776,7 +740,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepPermittedFeedbackRequestCostBoundedWithRealEvidenceAuthorization() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        receipt(producingJob(result), "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[]}");
+        copied(result, true);
         identity(scenario.account());
         assertThat(visibility.permitsHistory(
                         scenario.workspace().getId(),
@@ -841,8 +805,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
             FeedbackDestination destination, int evidenceVersion) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         if (evidenceVersion == 0) migrated(result);
-        var job = producingJob(result);
-        receipt(job, "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[]}");
+        copied(result, true);
         identity(scenario.account());
         var feedbackId = UUID.randomUUID();
         String body = "Private feedback sentinel";
@@ -1012,7 +975,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     /** Delivered feedback on a practice page, whose work an admin may read. */
     private UUID readableFeedback() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        receipt(producingJob(result), "{\"dependencies\":\"COMPLETE\",\"identities\":[],\"repositories\":[]}");
+        copied(result, true);
         identity(scenario.account());
         var id = UUID.randomUUID();
         jdbc.update(
@@ -1119,23 +1082,18 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(provider.getId());
     }
 
-    private UUID producingJob(Result result) {
-        var job = data.job(result);
-        jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
-                job,
-                scenario.workspace().getId(),
-                result.getId());
-        return job;
-    }
-
-    private void receipt(UUID job, String payload) {
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                scenario.workspace().getId(),
-                job,
-                payload);
+    /** The review item names the people whose words the result's review copied. */
+    private void copied(Result result, boolean complete, String... subjects) {
+        data.recordCustody(
+                result,
+                new HistoryCustody(
+                        complete,
+                        false,
+                        Arrays.stream(subjects)
+                                .map(subject -> new PersonCopyIdentity("GITHUB", "https://github.com", subject, null))
+                                .toList(),
+                        List.of(),
+                        List.of()));
     }
 
     /**
@@ -1161,12 +1119,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                         .contains(row.getId()))
                 .map(Result::getId)
                 .collect(Collectors.toSet());
-    }
-
-    private String retainedCustody(boolean complete) {
-        var detail = json.createObjectNode();
-        detail.set("custody", json.valueToTree(new HistoryCustody(complete, false, List.of(), List.of(), List.of())));
-        return detail.toString();
     }
 
     private record Counted(Set<UUID> permitted, long statements) {}

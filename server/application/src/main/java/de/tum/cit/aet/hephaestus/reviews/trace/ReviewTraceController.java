@@ -44,8 +44,8 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(
             operationId = "listReviewCalls",
             summary = "List the calls of a review",
@@ -55,8 +55,8 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
-    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls/{callId}")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(
             operationId = "getReviewCall",
             summary = "Open a review call",

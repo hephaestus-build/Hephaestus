@@ -101,5 +101,26 @@ class ReviewOperationPrivacyDatabaseTest {
                         "SELECT checks->>'private' FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
                         String.class))
                 .isEqualTo("Other developer words");
+
+        // The question of a session is about the work of the people of the review, and no person asked it.
+        jdbc.execute("""
+            INSERT INTO review_person(workspace_id,review_id,account_id,role)
+            VALUES(978001,'00000000-0000-0000-0000-000000978011',978003,'AUTHOR') ON CONFLICT DO NOTHING;
+            UPDATE review SET cause_source='SESSION',cause_id='work:5',question='Does the author handle this error?'
+            WHERE id='00000000-0000-0000-0000-000000978011';
+            """);
+        var reviews = stores.stream()
+                .filter(store -> store.store().equals("review"))
+                .findFirst()
+                .orElseThrow();
+        var asked = reviews.select(scope);
+        assertThat(PersonDataBundles.records(reviews, asked, scope))
+                .singleElement()
+                .satisfies(row -> assertThat(row.toString()).contains("Does the author handle this error?"));
+        assertThat(reviews.erase(asked, scope)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT question IS NULL FROM review WHERE id='00000000-0000-0000-0000-000000978011'",
+                        Boolean.class))
+                .isTrue();
     }
 }

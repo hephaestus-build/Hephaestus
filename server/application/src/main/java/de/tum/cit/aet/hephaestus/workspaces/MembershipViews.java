@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +33,20 @@ public class MembershipViews {
     /** The accounts that no list of this workspace may show, also of people who left or never joined. */
     public Set<Long> hidden(long workspaceId) {
         return memberships.hiddenAccountIds(workspaceId);
+    }
+
+    public record Managed(ManagedMembership membership, AccountRefDTO account) {}
+
+    /** Everybody whom the workspace stores, also who left and who only was hidden. For admins. */
+    public List<Managed> managed(long workspaceId) {
+        var stored = memberships.managed(workspaceId);
+        var references = accounts.references(
+                workspaceId, stored.stream().map(ManagedMembership::accountId).toList());
+        // An account that was deleted after the first read is no longer somebody to manage.
+        return stored.stream()
+                .filter(row -> references.containsKey(row.accountId()))
+                .map(row -> new Managed(row, Objects.requireNonNull(references.get(row.accountId()))))
+                .toList();
     }
 
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {

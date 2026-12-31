@@ -1,10 +1,10 @@
 import type { Guidance } from "@/integrations/guidance";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 import { project, mergeRequest } from "./vocabulary";
 
 export const guidance = {
-	order: adapter.order,
-	connectedWork: `${adapter.name} ${project.many}`,
-	reviewComment: `a ${adapter.name} ${mergeRequest.one}`,
+	order: tool.order,
+	connectedWork: `${tool.name} ${project.many}`,
+	reviewComment: `a ${tool.name} ${mergeRequest.one}`,
 	reviewScope: "For GitLab, include the project under Repositories.",
 } satisfies Guidance;

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -40,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
@@ -70,7 +70,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             MemberReviewScopeAdapter.class,
                             ReviewedMonitorsAdapter.class,
                             ReviewRepositorySelection.class,
-                            ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
                             ResultPresentation.class,
                             ResultVisibilityPolicy.class,
@@ -121,7 +120,8 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             SavedTrialInputs.class,
             ItemEventService.class,
             ItemIndexService.class,
-            FeedbackModeQuery.class);
+            FeedbackModeQuery.class,
+            ActingItems.class);
 
     // One withBean call per statement: NullAway infers a generic call chain through every receiver, so a long
     // chain of generic calls with lambdas grows its inference work exponentially.
@@ -153,7 +153,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewedMonitors.class);
             assertThat(app).hasSingleBean(MemberReviewScope.class);
             assertThat(app).hasSingleBean(RepositoryMonitorReplacement.class);
-            assertThat(app).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });
     }

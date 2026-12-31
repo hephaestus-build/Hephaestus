@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -151,7 +150,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowWhatTheNextResultRecordedOfAProblemWhileItIsUnmarked(
-            @Autowired MonitoredPullRequestData monitored, @Autowired ResultStore store) {
+            @Autowired MonitoredPullRequestData monitored, @Autowired ResultMarkService marks) {
         reviewedPullRequest(monitored);
         long ws = scenario.workspace().getId();
         var now = Instant.now();
@@ -185,7 +184,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .doesNotExist()
                 .jsonPath("$.followUps[0].reviewedHead")
                 .doesNotExist();
-        store.mark(ws, next.getId(), ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong comparison.");
+        marks.create(ws, next.getId(), ResultMarkKind.INCORRECT, scenarioAccountId, "Wrong comparison.");
         get(path)
                 .expectStatus()
                 .isOk()

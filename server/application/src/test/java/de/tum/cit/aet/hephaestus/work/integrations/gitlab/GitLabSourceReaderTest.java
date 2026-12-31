@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -55,9 +57,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitLabSourceReaderTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
@@ -76,6 +80,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ScmItemAccess rows = mock(ScmItemAccess.class);
     private final PullRequestRepository pulls = mock(PullRequestRepository.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
+    private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
     private final JsonMapper mapper = new JsonMapper();
     private final GitLabActivity activity = new GitLabActivity(
@@ -90,7 +95,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, discussions, items, permissions, catalog, mapper));
+            new GitLabChanges(pulls, discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 
@@ -180,7 +185,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(facts.getHeadRefOid()).thenReturn("c".repeat(40));
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
-        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         var original = reader.authorize(calibration, ITEM, version.value()).orElseThrow();
         connect(HOST, 5, 2);
@@ -202,7 +207,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var grant = Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant"));
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES))).thenReturn(grant);
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
-        when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+        when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);
         when(catalog.isSourceUsePermitted(any(), eq(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)))
                 .thenReturn(true);
@@ -254,12 +259,28 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(items.changeAuthors(pinned)).thenReturn(Optional.of(Set.of(committer)));
         when(items.captureChange(any(), any())).thenReturn(CaptureContribution.empty());
         when(items.reviewedFiles(pinned)).thenReturn(mock());
+        when(items.readCommits(eq(pinned), any())).thenAnswer(call -> {
+            call.<Consumer<ObjectNode>>getArgument(1)
+                    .accept(mapper.createObjectNode().put("sha", head).put("message", "Read the file once"));
+            return true;
+        });
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
+        when(linked.read(eq(pinned), eq(pull), any(), any(), eq(true), eq(true)))
+                .thenReturn(new LinkedIssues.Linked(
+                        List.of(),
+                        List.of(),
+                        List.of(404),
+                        List.of(),
+                        List.of(new LinkedIssues.Text(12, "# Read a file twice\n\nIt fails.", writer)),
+                        List.of("1 issue that Hephaestus has not read"),
+                        List.of(4L, 77L)));
 
         var proof = reader.authorize(review, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactlyInAnyOrder(10L, 11L, 12L);
         assertThat(proof.dependencies())
                 .contains(
                         CommentErasure.generalKey(1, 2, 9),
+                        SourceDependencies.item(1, 77),
                         SourceDependencies.writer(new PersonIdentity(8, "55", null)),
                         SourceDependencies.writer(writer),
                         SourceDependencies.writer(committer));
@@ -275,6 +296,22 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);
         assertThat(sections.apply("tests").omissions())
                 .containsExactly("The result of the check \"e2e\", which has not finished");
+        var commits = sections.apply("commits");
+        assertThat(commits.status()).isEqualTo("complete");
+        assertThat(commits.entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.path()).isEqualTo("item/commits/" + head + ".json");
+            assertThat(mapper.readTree(entry.text()).path("references").isArray())
+                    .isTrue();
+            assertThat(entry.writers()).containsExactly(committer);
+        });
+        var issues = sections.apply("issues");
+        assertThat(issues.omissions()).containsExactly("1 issue that Hephaestus has not read");
+        assertThat(issues.entries()).extracting(Entry::path).containsExactly("item/issues.json", "item/issues/12.md");
+        assertThat(issues.entries()).extracting(Entry::writers).containsOnly(List.of(writer));
+        assertThat(mapper.readTree(issues.entries().getFirst().text())
+                        .at("/unresolved/0")
+                        .asInt())
+                .isEqualTo(404);
         var repository = sections.apply("repository");
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
@@ -285,7 +322,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var withoutCode = reader.read(review, pinned);
         assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
-                .filteredOn(section -> Set.of("tests", "change", "repository").contains(section.scope()))
+                .filteredOn(section ->
+                        Set.of("tests", "commits", "change", "repository").contains(section.scope()))
                 .isNotEmpty()
                 .allSatisfy(section -> assertThat(section.entries()).isEmpty());
         assertThat(withoutCode)

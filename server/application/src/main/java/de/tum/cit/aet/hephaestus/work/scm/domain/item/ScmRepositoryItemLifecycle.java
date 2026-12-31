@@ -66,9 +66,10 @@ public class ScmRepositoryItemLifecycle {
                 .forEach(item -> removeWithWork(event.workspaceId(), item.itemId()));
     }
 
+    // The repository first: every writer below it locks it before its own item.
     private void removeWithWork(long workspaceId, long itemId) {
-        removeBelow(workspaceId, itemId);
         writer.remove(workspaceId, itemId, clock.instant());
+        removeBelow(workspaceId, itemId);
     }
 
     private void removeBelow(long workspaceId, long parentId) {
@@ -147,6 +148,8 @@ public class ScmRepositoryItemLifecycle {
             var item = writer.importRoot(
                     new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
             writer.restore(workspaceId, item.itemId());
+            // A rename in the tool has no event of its own.
+            writer.refresh(ScmItemEvents.REPOSITORY, List.of(repositoryId));
             work.reconcile(item);
         }
     }

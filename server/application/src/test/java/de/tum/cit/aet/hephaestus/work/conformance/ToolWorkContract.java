@@ -23,8 +23,6 @@ import tools.jackson.databind.JsonNode;
  * tool without a suite.
  */
 public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest {
-    /** The gap of a tool whose types are not in the list of tools. */
-    protected static final String TYPES = "/tools";
     /** The gap of a tool whose activity is not counted. */
     protected static final String COUNTS = "/work/counts";
 
@@ -179,16 +177,10 @@ public abstract class ToolWorkContract extends AbstractWorkspaceIntegrationTest 
                 .filteredOn(row -> row.path("key").asString().equalsIgnoreCase(tool()))
                 .as("one row for %s", tool())
                 .singleElement()
-                .satisfies(row -> {
-                    if (missing().contains(TYPES)) {
-                        assertThat(row.has("types")).as("remove the gap").isFalse();
-                        return;
-                    }
-                    assertThat(row.path("types"))
-                            .extracting(type -> type.path("key").asString())
-                            .containsExactlyInAnyOrderElementsOf(
-                                    types().stream().map(Type::key).toList());
-                });
+                // A tool also names its reviews, files and repositories, which practices use and no list has as items.
+                .satisfies(row -> assertThat(row.path("types"))
+                        .extracting(type -> type.path("key").asString())
+                        .containsAll(types().stream().map(Type::key).toList()));
     }
 
     protected final String tool() {

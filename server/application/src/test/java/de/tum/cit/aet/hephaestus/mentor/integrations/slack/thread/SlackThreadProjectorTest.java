@@ -115,7 +115,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldSayTheConversationsAreUnknownWhenTheDeveloperOptedOutOfSlackIngestion() {
         when(participantConsent.ingestionAllowed(WORKSPACE, "T1", "U1")).thenReturn(false);
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("reason").asString()).contains("does not read").contains("unknown");
@@ -127,7 +127,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         when(identities.activeLinksForAccount(DEVELOPER))
                 .thenReturn(List.of(new AccountIdentityQuery.IdentityView(1L, 3L, "U1", "T-other")));
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("reason").asString())
@@ -141,7 +141,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldSayTheConversationsAreUnknownAndRegisterNoProviderWhenNoSlackProviderExists() {
         when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("reason").asString())
@@ -155,7 +155,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldSayTheConversationsAreUnavailableWithoutAConnectedSlack() {
         when(connections.findUse(WORKSPACE)).thenReturn(NO_MESSAGE_USE);
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.has("conversations")).isFalse();
@@ -185,7 +185,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .thenReturn(0L);
 
         JsonNode conversation = projector
-                .buildPayload(WORKSPACE, DEVELOPER)
+                .buildPayload(WORKSPACE, DEVELOPER, Set.of(5L))
                 .path("conversations")
                 .get(0);
 
@@ -203,7 +203,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                         message("1760000060.000200", 56L, null)));
 
         JsonNode conversation = projector
-                .buildPayload(WORKSPACE, DEVELOPER)
+                .buildPayload(WORKSPACE, DEVELOPER, Set.of(5L))
                 .path("conversations")
                 .get(0);
 
@@ -271,7 +271,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         assertThat(projector.threadReadability(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .isEqualTo(ThreadProjection.ThreadReadability.WORDS_ERASED);
         JsonNode conversation = projector
-                .buildPayload(WORKSPACE, DEVELOPER)
+                .buildPayload(WORKSPACE, DEVELOPER, Set.of(5L))
                 .path("conversations")
                 .get(0);
         assertThat(conversation.path("messages")).as("never an empty reply").isEmpty();
@@ -286,7 +286,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                         message("1760000000.000100", 9L, "Is the release out?"),
                         message("1760000060.000200", DEVELOPER, "Tomorrow morning.")));
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         JsonNode conversation = payload.path("conversations").get(0);
         assertThat(conversation
@@ -313,7 +313,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .thenReturn(rows);
 
         JsonNode conversation = projector
-                .buildPayload(WORKSPACE, DEVELOPER)
+                .buildPayload(WORKSPACE, DEVELOPER, Set.of(5L))
                 .path("conversations")
                 .get(0);
 
@@ -336,7 +336,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                         eq(WORKSPACE), eq("T1"), anyString(), anyString(), any(Pageable.class)))
                 .thenAnswer(call -> List.of(message(call.getArgument(2), 9L, "Short note.")));
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("conversations")).hasSize(SlackThreadProjector.MAX_THREADS);
         assertThat(payload.path("truncated").asBoolean()).isTrue();
@@ -353,7 +353,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                         eq(WORKSPACE), eq("T1"), anyString(), anyString(), any(Pageable.class)))
                 .thenAnswer(call -> List.of(message(call.getArgument(2), 9L, longText)));
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(payload.path("conversations")
                         .valueStream()
@@ -373,7 +373,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("T1"), eq("C1"), anyString(), any(Pageable.class)))
                 .thenReturn(rows);
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(new ObjectMapper().writeValueAsString(payload))
                 .hasSizeLessThanOrEqualTo(SlackThreadProjector.MAX_PAYLOAD_CHARS);
@@ -397,7 +397,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("T1"), eq("C1"), anyString(), any(Pageable.class)))
                 .thenReturn(List.of(message("1760000000.000000", 9L, huge)));
 
-        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
+        JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER, Set.of(5L));
 
         assertThat(new ObjectMapper().writeValueAsString(payload))
                 .hasSizeLessThanOrEqualTo(SlackThreadProjector.MAX_PAYLOAD_CHARS);
@@ -414,7 +414,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     private static Object[] thread(String channel, String threadTs) {
-        return new Object[] {channel, "general", threadTs, 1L};
+        return new Object[] {channel, "general", threadTs, 1L, 5L};
     }
 
     private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, @Nullable String text) {

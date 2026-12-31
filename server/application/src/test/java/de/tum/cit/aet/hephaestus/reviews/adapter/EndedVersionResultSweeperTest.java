@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -149,7 +148,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
     /** A review that erases no result does not refuse the workspace's turns, even for a moment. */
     @Test
-    void shouldTakeNoContextFenceForAReviewWithNoResultsOrWithAnUnfinishedJob() {
+    void shouldTakeNoContextFenceForAReviewWithNoResultsOrWithAnOpenRun() {
         var empty = ended(review(1));
         var running = ended(review(2));
         UUID emptyId = empty.row().getReviewId();
@@ -212,12 +211,10 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
                 reviews,
                 mock(ResultRepository.class),
                 eraser,
-                mock(ReviewCopies.class),
                 context,
                 items,
                 versions,
                 runtime,
-                mock(ReviewJobOutputs.class),
                 name -> cleanup,
                 mock(PlatformTransactionManager.class),
                 clock);

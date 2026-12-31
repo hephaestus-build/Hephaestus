@@ -19,7 +19,7 @@ public record ConnectionNextActionDTO(
         REDIRECT,
     }
 
-    static ConnectionNextActionDTO redirect(ConnectInitiation.RedirectToVendor redirect) {
+    public static ConnectionNextActionDTO redirect(ConnectInitiation.RedirectToVendor redirect) {
         return new ConnectionNextActionDTO(
                 Type.REDIRECT, redirect.vendorUrl(), redirect.state().expiresAt());
     }

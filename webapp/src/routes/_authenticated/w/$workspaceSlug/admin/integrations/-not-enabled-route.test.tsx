@@ -26,6 +26,7 @@ function entry(
 		kind,
 		reference: exampleReference({ provider: kind, kind: "tool", id: "7", title: displayName }),
 		displayName,
+		severalConnections: kind === "GITHUB" || kind === "GITLAB",
 		...(enabled
 			? { nextAction: "CONNECT" }
 			: { nextAction: "NONE", noActionReason: "NOT_ENABLED" }),

@@ -62,7 +62,6 @@ for (const { page } of [requests, sectionRequests]) {
 			{ role: "author", person: index === 0 ? author : reviewer },
 			{ role: "reviewer", person: index === 0 ? reviewer : author },
 		];
-		item.commentCount = index * 4;
 	}
 }
 const onMore = fn();
@@ -95,6 +94,8 @@ export const Mixed = meta.story({
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
 		);
+		// Every row tells its time in one way: how long ago, with the exact time behind it.
+		await expect(canvas.getAllByText(/^\d+ (?:minutes|days?) ago$/u)).toHaveLength(6);
 		await canvas.findByRole("img", { name: /Merge request/u });
 		await waitFor(async () => {
 			const titles = canvas
@@ -104,6 +105,16 @@ export const Mixed = meta.story({
 			await expect(new Set(titles.map((title) => title.getBoundingClientRect().left)).size).toBe(1);
 		});
 		await expectNoPageOverflow();
+	},
+});
+/** A list in another order than time: a row has no time of the list. */
+export const WithoutTime = meta.story({
+	args: { state: mixed, hideTime: true },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: /Where did the stops go/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("Last change")).toBeNull();
 	},
 });
 export const PullRequests = meta.story({
@@ -126,7 +137,7 @@ export const Section = meta.story({
 			limit: 5,
 			waiting: <a href="#review">Waiting for review · 2</a>,
 		},
-		itemLink: (id, ids) => <a href={`#${id}`} data-order={ids.join(",")} />,
+		itemLink: (id, type, ids) => <a href={`#${id}`} data-type={type} data-order={ids.join(",")} />,
 		state: sectionRequests,
 		onMore,
 	},
@@ -141,13 +152,26 @@ export const Section = meta.story({
 			"href",
 			"#review",
 		);
-		await expect(
-			await canvas.findByRole("link", { name: /Restore the last stop/u }),
-		).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		const row = await canvas.findByRole("link", { name: /Restore the last stop/u });
+		await expect(row).toHaveAttribute("data-order", "pull-0,pull-1,pull-2,pull-3,pull-4");
+		// The row gives its link the type of the work, as the tool names it.
+		await expect(row).toHaveAttribute("data-type", "github.pull_request");
 		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });
-export const Empty = meta.story({ args: { state: ready([], 0) } });
+export const Empty = meta.story({
+	args: { state: ready([], 0) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work in this period")).toBeVisible();
+	},
+});
+/** The query names a status, not days, so the empty list names no period. */
+export const EmptyWithoutPeriod = meta.story({
+	args: { state: ready([], 0), current: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work here")).toBeVisible();
+	},
+});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const ErrorState = meta.story({
 	name: "Error",
@@ -225,26 +249,14 @@ export const LoadingMore = meta.story({
 });
 
 const yours = ready([openPull, thread, notes]);
-const reasons = new Map([
-	[openPull.id, "Review requested from you"],
-	[thread.id, "2 replies in your thread"],
-]);
 for (const item of yours.page.content) {
-	item.reason = reasons.get(item.reference.id);
+	if (item.reference.id === openPull.id) {
+		item.reason = "requests";
+	}
 }
 export const Yours = meta.story({
 	args: { state: yours },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested from you")).toBeVisible();
-		await expect(await canvas.findByText("2 replies in your thread")).toBeVisible();
-	},
-});
-export const YoursFiltered = meta.story({
-	args: {
-		state: { status: "ready", page: { content: yours.page.content.slice(0, 1) } },
-		typeFilter: pullFilter,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Review requested from you")).toBeVisible();
+		await expect(await canvas.findByText("Review requested")).toBeVisible();
 	},
 });

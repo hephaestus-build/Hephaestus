@@ -1,3 +1,5 @@
+import { ACTIVITY_RANGE_DEFS } from "@/areas/work/activity/activity-range";
+import { CHART_PRESETS } from "@/areas/work/chart-level";
 import { filtersOf, filterText, narrow, type WorkQuery } from "@/areas/work/work-address";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
@@ -11,12 +13,15 @@ import type {
 	WorkOverviewData,
 } from "./work-overview";
 
-/** The periods that the detail of a chart offers. It starts with the period of the page. */
+/**
+ * The periods that the detail of a chart offers, in the words of the period control of the page.
+ * It starts with the period of the page. The page has no week, so the week has its word here.
+ */
 export const CHART_PERIODS = [
-	{ value: "week", label: "Week" },
-	{ value: "month", label: "Month" },
-	{ value: "quarter", label: "3 months" },
-	{ value: "year", label: "Year" },
+	{ value: "week", label: "7 days" },
+	{ value: "month", label: ACTIVITY_RANGE_DEFS[CHART_PRESETS.month].shortLabel },
+	{ value: "quarter", label: ACTIVITY_RANGE_DEFS[CHART_PRESETS.quarter].shortLabel },
+	{ value: "year", label: ACTIVITY_RANGE_DEFS[CHART_PRESETS.year].shortLabel },
 ] as const;
 
 export type ChartPeriod = (typeof CHART_PERIODS)[number]["value"];
@@ -52,7 +57,7 @@ export type ChartDetailChart =
 	| { form: "bars"; series: readonly ChartSeries[] }
 	| { form: "lanes"; types: readonly OverviewOpenWork[] }
 	| { form: "steps"; flows: readonly OverviewFlow[] }
-	| { form: "calendar"; tools: readonly OverviewYear[] };
+	| { form: "calendar"; years: readonly OverviewYear[] };
 
 interface BreakdownRow {
 	key: string;
@@ -209,9 +214,10 @@ function chartOf(
 			};
 		}
 		case "openRequests": {
-			const types = narrowedTo(overview.openWork ?? [], query, (type) =>
-				filtersOf(type.query ?? ""),
-			).map((type) => ({
+			// A type is its key in the query. Its own query also names every status that is open.
+			const types = narrowedTo(overview.openWork ?? [], query, (type) => ({
+				type: filtersOf(type.query ?? "").type,
+			})).map((type) => ({
 				...type,
 				lanes: narrowedTo(type.lanes, query, (lane) => filtersOf(lane.query)),
 			}));
@@ -228,10 +234,10 @@ function chartOf(
 			};
 		}
 		case "years": {
-			const tools = overview.years?.tools ?? [];
+			const years = narrowedTo(overview.years ?? [], query, ({ key }) => ({ type: [key] }));
 			return {
-				chart: tools.length > 0 ? { form: "calendar", tools } : undefined,
-				providers: tools.map(({ provider }) => provider),
+				chart: years.length > 0 ? { form: "calendar", years } : undefined,
+				providers: years.map(({ provider }) => provider),
 			};
 		}
 		case "places": {
@@ -272,7 +278,7 @@ export function chartDetailOf(
 			openWork: ofTool(overview.openWork),
 			flows: ofTool(overview.flows),
 			places: ofTool(overview.places),
-			years: overview.years && { tools: ofTool(overview.years.tools) ?? [] },
+			years: ofTool(overview.years),
 		},
 		typeKey,
 	);

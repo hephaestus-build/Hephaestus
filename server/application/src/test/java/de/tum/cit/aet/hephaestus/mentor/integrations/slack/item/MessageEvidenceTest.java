@@ -94,7 +94,7 @@ class MessageEvidenceTest {
         when(thread.getSlackChannelId()).thenReturn("C");
         when(thread.getSlackThreadTs()).thenReturn("1");
         when(thread.getLastTs()).thenReturn("6");
-        when(references.references(1, 7, List.of(item)))
+        when(references.whole(1, List.of(item)))
                 .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(true);
         when(projection.threadReadability(1, "T", "C", "1")).thenReturn(ThreadReadability.READABLE);
@@ -155,9 +155,9 @@ class MessageEvidenceTest {
 
     @Test
     void shouldWithholdWhenReaderLeavesOrOptsOut() {
-        when(references.references(1, 7, List.of(item))).thenReturn(Map.of());
+        when(references.whole(1, List.of(item))).thenReturn(Map.of());
         assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(references.references(1, 7, List.of(item)))
+        when(references.whole(1, List.of(item)))
                 .thenReturn(Map.of(2L, new ProviderReference.Origin("20", "tool", "Tool", null).tool("thread", false)));
         when(projection.permitsReader(1, 7, "T")).thenReturn(false);
         assertThat(open()).isEqualTo(EvidencePiece.UNAVAILABLE);

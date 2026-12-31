@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipa
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -263,7 +265,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 providers,
                                 contextFence,
                                 events,
-                                resolver),
+                                resolver,
+                                mock(SlackChannelConsentEventRepository.class),
+                                mock(ToolDisconnects.class)),
                         removals,
                         resolver),
                 journal,
@@ -489,7 +493,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 providers,
                 contextFence,
                 events,
-                racing);
+                racing,
+                mock(SlackChannelConsentEventRepository.class),
+                mock(ToolDisconnects.class));
 
         try {
             transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(

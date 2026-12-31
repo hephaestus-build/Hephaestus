@@ -434,10 +434,13 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                         type == IdentityProviderType.GITHUB
                                 ? new String[] {"Turn 2", "Turn 3", "Turn 4"}
                                 : new String[] {"Turn 2"});
+        // The Mentor finds a thread by the id of the tool, so the page names it by the same one.
+        jdbc.update("UPDATE pull_request_review_thread SET node_id='PRRT_7' WHERE id=?", thread);
         var discussions =
                 details.read(item, account, ref, revision).orElseThrow().discussions();
         assertThat(discussions.partial()).isFalse();
         assertThat(discussions.threads()).singleElement().satisfies(discussion -> {
+            assertThat(discussion.id()).isEqualTo("PRRT_7");
             assertThat(discussion.resolved()).isTrue();
             assertThat(discussion.outdated()).isFalse();
             var position = Objects.requireNonNull(discussion.anchor());

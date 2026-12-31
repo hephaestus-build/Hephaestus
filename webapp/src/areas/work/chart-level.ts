@@ -63,12 +63,13 @@ export function chartLevelId({ chart, provider, period, query }: ChartLevel): st
 	return [parts.toString(), filterText(query)].filter(hasText).join("&");
 }
 
-const PRESETS = { month: "30d", quarter: "90d", year: "1y" } as const;
+/** The period of the page that a period of the switch stands for. A week is no period of the page. */
+export const CHART_PRESETS = { month: "30d", quarter: "90d", year: "1y" } as const;
 
 function pagePeriod(page: ActivityPeriod): ChartPeriod {
 	const named =
 		page.kind === "preset"
-			? PERIODS.find((period) => period !== "week" && PRESETS[period] === page.preset)
+			? PERIODS.find((period) => period !== "week" && CHART_PRESETS[period] === page.preset)
 			: undefined;
 	// The switch has no "All time" and no days of the reader's own choice.
 	return named ?? "quarter";
@@ -99,6 +100,6 @@ export function chartDays(
 		period:
 			named === "week"
 				? { kind: "custom", from: subDays(today, 6), to: today }
-				: { kind: "preset", preset: PRESETS[named] },
+				: { kind: "preset", preset: CHART_PRESETS[named] },
 	};
 }

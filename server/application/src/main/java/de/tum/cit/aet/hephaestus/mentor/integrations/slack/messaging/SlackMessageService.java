@@ -601,32 +601,61 @@ public class SlackMessageService implements CapabilityImplementation {
         };
     }
 
+    /** Who the person is in the team now. A guest opens only the channels that they are in. */
+    enum Standing {
+        MEMBER,
+        GUEST,
+        UNAVAILABLE
+    }
+
+    /** One answer without a wait for a rate limit: a page waits for it. */
+    Standing standing(MessageGrant grant, String subject) {
+        try {
+            var response = readMembership(grant, subject);
+            return switch (SlackMembership.status(response, grant.teamId(), subject)) {
+                case CONFIRMED -> Standing.MEMBER;
+                case INELIGIBLE ->
+                    SlackMembership.guest(response, grant.teamId()) ? Standing.GUEST : Standing.UNAVAILABLE;
+                default -> Standing.UNAVAILABLE;
+            };
+        } catch (RestClientResponseException
+                | ThrottleException
+                | SlackApiException
+                | IOException
+                | JacksonException
+                | ConnectionEndedException
+                | CredentialUnreadableException
+                | MissingCredentialKeyException unavailable) {
+            return Standing.UNAVAILABLE;
+        }
+    }
+
     enum ChannelAccess {
         PUBLIC,
         PRIVATE,
+        /** Slack answered: the channel is archived, or the app is not in it. */
+        CLOSED,
         UNAVAILABLE
     }
 
     /** The SDK maps an absent is_private to false. Only explicit channel flags can grant access. */
-    ChannelAccess channelAccess(MessageGrant grant, String channel, String subject) {
+    ChannelAccess channelAccess(MessageGrant grant, String channel) {
         try {
-            if (currentFullMember(grant.workspaceId(), grant.teamId(), subject, () -> Optional.of(grant), false)
-                    .isEmpty()) {
-                return ChannelAccess.UNAVAILABLE;
-            }
             var response = calls.read(
                     grant, membershipRequest("conversations.info", new FormBody.Builder().add("channel", channel)));
             var info = response.path("channel");
             if (!BooleanNode.TRUE.equals(response.path("ok"))
                     || !channel.equals(info.path("id").asString(""))
                     || !grant.teamId().equals(info.path("context_team_id").asString(""))
-                    || !BooleanNode.TRUE.equals(info.path("is_member"))
-                    || !BooleanNode.FALSE.equals(info.path("is_archived"))
+                    || !info.path("is_member").isBoolean()
+                    || !info.path("is_archived").isBoolean()
                     || !BooleanNode.FALSE.equals(info.path("is_im"))
                     || !BooleanNode.FALSE.equals(info.path("is_mpim"))
                     || !info.path("is_private").isBoolean()) {
                 return ChannelAccess.UNAVAILABLE;
             }
+            if (BooleanNode.FALSE.equals(info.path("is_member")) || BooleanNode.TRUE.equals(info.path("is_archived")))
+                return ChannelAccess.CLOSED;
             boolean restricted = BooleanNode.TRUE.equals(info.path("is_private"));
             // Slack identifies private channels created before March 2021 as groups.
             if (BooleanNode.TRUE.equals(info.path("is_group"))
@@ -635,8 +664,7 @@ public class SlackMessageService implements CapabilityImplementation {
             if (!BooleanNode.TRUE.equals(info.path("is_channel")) || !BooleanNode.FALSE.equals(info.path("is_group")))
                 return ChannelAccess.UNAVAILABLE;
             return restricted ? ChannelAccess.PRIVATE : ChannelAccess.PUBLIC;
-        } catch (SlackMembershipUnavailableException
-                | ThrottleException
+        } catch (ThrottleException
                 | SlackApiException
                 | IOException
                 | JacksonException

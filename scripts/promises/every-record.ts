@@ -195,7 +195,11 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		.map((row) => asRecord(row, "person"))
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
-	const [visiblePlace] = asArray(await owner.json("GET", `${place}/places`), "visible places");
+	const [linked] = asArray(person.accounts, "accounts");
+	const visibleGroup = asRecord(
+		asArray(await owner.json("GET", `${place}/work/gitlab/groups`), "visible groups")[0],
+		"visible group",
+	);
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),
@@ -241,6 +245,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	});
 	const values: Values = {
 		account: ids.accountId,
+		accountKey: asString(asRecord(linked, "account").key, "account key"),
 		batch: idOf(batch),
 		boardKey: board.key,
 		boardPractice,
@@ -262,9 +267,9 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
+		groupAtProvider: idOf(visibleGroup),
 		item: ids.itemId,
 		job: idOf(job),
-		label: atProvider.labelId,
 		login: ids.login,
 		milestone,
 		model: idOf(model),
@@ -272,7 +277,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
 		personKey: asString(person.key, "person key"),
-		placeKey: asString(asRecord(visiblePlace, "place").key, "place key"),
+		placeKey: `gitlab.root.${idOf(visibleGroup)}`,
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),
@@ -281,7 +286,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		comparisonId: idOf(comparison, "comparisonId"),
 		problem: ids.problemId,
 		project: workspace.project,
-		repository: atProvider.repositoryId,
 		repositoryItem: workspace.repositoryId,
 		result: ids.resultId,
 		review: ids.reviewId,
@@ -310,10 +314,17 @@ export async function everyRecordWithClient() {
 	await stoppedProject(base.workspace);
 	const client = await AiClient.of(owner, base.workspace);
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
+	// Nobody finishes this one at Slack.
+	await owner.json("POST", `${base.place}/connections`, { kind: "SLACK" });
+	const [setup] = asArray(
+		await owner.json("GET", `${base.place}/connections/setups`),
+		"started setups",
+	);
 	const values: Values = {
 		...base.values,
 		reconnect: await disconnectedGitHub(base.workspace),
 		grant: idOf(asRecord(grant, "grant")),
+		setup: idOf(asRecord(setup, "started setup")),
 		call: await storedCall(asString(base.values.workReview, "work review")),
 		privateCall: await storedCall(asString(base.values.review, "developer's review"), {
 			reader: await accountOf(developer),

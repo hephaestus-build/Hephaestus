@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
@@ -38,6 +39,8 @@ import tools.jackson.databind.node.ObjectNode;
 public class ChangeSections {
     private static final int MAX_SECTION_BYTES = 16 * 1024 * 1024;
     private static final int DECISIONS = 50;
+    private static final SourceOperations.Section NO_COMMITS = new SourceOperations.Section(
+            "commits", "unavailable", List.of(), List.of("The commits between the base and the reviewed commit"));
 
     private final ScmItemService items;
     private final ObjectMapper mapper;
@@ -54,11 +57,11 @@ public class ChangeSections {
     }
 
     public static List<SourceOperations.Section> unavailable(String head) {
-        return List.of(ChangeFiles.UNAVAILABLE, noRepository(head));
+        return List.of(NO_COMMITS, ChangeFiles.UNAVAILABLE, noRepository(head));
     }
 
     /**
-     * The change of {@code pinned} and, where the purpose permits it, every file of the reviewed commit.
+     * The commits and the change of {@code pinned} and, where the purpose permits it, every file of the reviewed commit.
      *
      * @param authors the people of the commits. Git names them for the whole change, not for each file
      */
@@ -72,7 +75,53 @@ public class ChangeSections {
         } catch (Exception failure) {
             throw new IllegalStateException("Cannot read the captured change", failure);
         }
-        return readsRepository ? withRepository(change, ScmVersion.reviewedHead(place.version()), pinned) : change;
+        var result = new ArrayList<SourceOperations.Section>();
+        result.add(commits(place, pinned, authors));
+        result.addAll(
+                readsRepository ? withRepository(change, ScmVersion.reviewedHead(place.version()), pinned) : change);
+        return result;
+    }
+
+    /** One entry for each commit: its message, its people as Git names them, its parents and its files. */
+    private SourceOperations.Section commits(Place place, ItemSnapshot pinned, List<PersonIdentity> authors) {
+        var entries = new Bounded(List.of(), "commits");
+        boolean whole = items.readCommits(pinned, commit -> {
+            // A reader must see that a message names no issue. Without the list it cannot know who looked.
+            if (!commit.has("references")) commit.putArray("references");
+            entries.add(place.entry(
+                    PullRequestContentSource.CORE,
+                    "item/commits/" + commit.path("sha").asString() + ".json",
+                    mapper.writeValueAsString(commit),
+                    null,
+                    authors));
+        });
+        return whole ? entries.section("commits") : NO_COMMITS;
+    }
+
+    /** The list of linked issues, then the text of each one that may be read. */
+    public SourceOperations.Section issues(Place place, LinkedIssues.Linked linked) {
+        var index = new LinkedHashMap<String, Object>();
+        index.put("items", linked.items());
+        index.put("references", linked.references());
+        index.put("unresolved", linked.unresolved());
+        index.put("otherRepositories", linked.otherRepositories());
+        var entries = new Bounded(linked.gaps(), "linked issues");
+        entries.add(place.entry(
+                LinkedWorkItemContentSource.KIND,
+                "item/issues.json",
+                mapper.writeValueAsString(index),
+                null,
+                linked.writers()));
+        for (var text : linked.texts()) {
+            var writer = text.writer();
+            entries.add(place.entry(
+                    LinkedWorkItemContentSource.KIND,
+                    "item/issues/" + text.number() + ".md",
+                    text.text(),
+                    null,
+                    writer == null ? List.of() : List.of(writer)));
+        }
+        return entries.section("issues");
     }
 
     private static SourceOperations.Section noRepository(String head) {
@@ -124,7 +173,7 @@ public class ChangeSections {
 
     /** Each review with its decision, then each thread with its state, its place and its comments. */
     public SourceOperations.Section decisions(Place place, ChangeDiscussion.Said said) {
-        var entries = new Bounded(said.gaps().decisions(), "reviews and review threads");
+        var entries = new Bounded(said.gaps().decisions(), "newest reviews and review threads");
         for (int from = 0; from < said.decisions().size(); from += DECISIONS) {
             var part = said.decisions()
                     .subList(from, Math.min(from + DECISIONS, said.decisions().size()));
@@ -175,7 +224,7 @@ public class ChangeSections {
     }
 
     public SourceOperations.Section discussion(Place place, ChangeDiscussion.Said said) {
-        var entries = new Bounded(said.gaps().discussion(), "comments");
+        var entries = new Bounded(said.gaps().discussion(), "newest comments");
         Stream.concat(said.general().stream(), said.inline().stream())
                 .sorted(Comparator.comparing(ChangeDiscussion.Entry::createdAt)
                         .thenComparingLong(ChangeDiscussion.Entry::nativeId))
@@ -233,7 +282,7 @@ public class ChangeSections {
         }
 
         SourceOperations.Section section(String scope) {
-            if (dropped > 0) gaps.add("The newest " + dropped + " " + what + ", beyond the size that one review reads");
+            if (dropped > 0) gaps.add("The " + dropped + " " + what + ", beyond the size that one review reads");
             return new SourceOperations.Section(scope, gaps.isEmpty() ? "complete" : "partial", entries, gaps);
         }
     }

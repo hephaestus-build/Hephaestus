@@ -362,7 +362,6 @@ class ReviewsContractTest {
                 summary.audience(),
                 live(summary),
                 List.of(),
-                List.of(),
                 List.of());
     }
 
