@@ -804,31 +804,20 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "issue-reader", provider));
         Workspace workspace = createWorkspace("work-issue", "Work issue", "work-issue", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
-        Repository repository = repository();
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        Place repository = repository();
+        connect(workspace, repository);
         listed(workspace, repository, reader);
         if (gitLab) access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
         long account = signedIn(reader);
-        var at = Instant.parse("2026-12-22T09:00:00Z");
-        var issue = new Issue();
-        issue.setNativeId(nativeIds.incrementAndGet());
-        issue.setProviderId(repository.getProviderId());
-        issue.setRepository(repository);
-        issue.setAuthor(reader);
-        issue.setNumber(2);
-        issue.setTitle("A question");
-        issue.setState(Issue.State.CLOSED);
-        issue.setCreatedAt(at);
-        issue.setUpdatedAt(at);
-        issue.setClosedAt(at);
-        long stored = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
+        var issue = StoredWorkFixtures.work(
+                jdbc, repository, false, 2, "A question", null, reader.getId(), Instant.parse("2026-12-22T09:00:00Z"));
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
                 WorkspaceTestFixtures.sourceId(space));
-        String id = Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, root.itemId()))
-                .itemId());
+        String id =
+                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
+                        .itemId());
 
         assertThat(as(workspace, account, "/items/" + id))
                 .hasEntrySatisfying("item", item -> assertThat(asMap(item)).containsEntry("id", id))

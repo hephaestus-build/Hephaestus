@@ -132,13 +132,17 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     }
 
     private void assertWorkspaceSecurity(String table) {
-        if (table.equals("workspace_organization")) {
-            // An installation must resolve the exclusive holder before it can bind the workspace.
+        if (table.equals("github.workspace_organization") || table.equals("gitlab.workspace_group")) {
+            // A connection must resolve the exclusive holder of its organization or group before it can bind the
+            // workspace. So the row says only who holds it.
             assertThat(jdbc.queryForList("""
-                    SELECT attname FROM pg_attribute WHERE attrelid = 'workspace_organization'::regclass
+                    SELECT attname FROM pg_attribute WHERE attrelid = to_regclass(?)
                         AND attnum > 0 AND NOT attisdropped
-                    """, String.class))
-                    .containsExactlyInAnyOrder("organization_id", "workspace_id", "connection_id");
+                    """, String.class, table))
+                    .containsExactlyInAnyOrder(
+                            table.startsWith("github") ? "organization_id" : "group_id",
+                            "workspace_id",
+                            "connection_id");
             assertPolicies(
                     table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
             assertInvokerViews(table);
@@ -283,7 +287,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 WHERE i.indrelid = to_regclass(?) AND a.attname = 'account_id'
                     AND i.indisvalid AND i.indpred IS NULL
             )
-            """, Boolean.class, "public." + table))
+            """, Boolean.class, qualified(table)))
                 .as("%s owner index", table)
                 .isTrue();
 
@@ -306,7 +310,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 Objects.requireNonNull(row.getString("command")),
                                 row.getString("qual"),
                                 row.getString("check_expression")),
-                        "public." + table))
+                        qualified(table)))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
@@ -327,9 +331,14 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 SELECT FROM pg_options_to_table(v.reloptions)
                 WHERE option_name = 'security_invoker' AND CAST(option_value AS boolean)
             ))
-            """, String.class, "public." + table))
+            """, String.class, qualified(table)))
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
+    }
+
+    /** The tables of a tool are named with its schema. */
+    private static String qualified(String table) {
+        return table.contains(".") ? table : "public." + table;
     }
 
     private record Policy(

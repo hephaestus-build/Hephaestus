@@ -28,13 +28,13 @@ class HistoryOnlyValuesTest extends BaseUnitTest {
             "LEGACY_FAILURE",
                     Set.of(
                             "reviews/spi/ReviewStopReason.java",
-                            "calibration/mcp/McpTrialCodes.java",
-                            "mentor/feedback/ReviewFeedbackRecordsAdapter.java"),
+                            "reviews/calibration/mcp/McpTrialCodes.java",
+                            "mentoring/feedback/ReviewFeedbackRecordsAdapter.java"),
             "LEGACY_SCOPE_UNKNOWN",
                     Set.of(
                             "reviews/spi/ReviewStopReason.java",
-                            "calibration/mcp/McpTrialCodes.java",
-                            "mentor/feedback/ReviewFeedbackRecordsAdapter.java"),
+                            "reviews/calibration/mcp/McpTrialCodes.java",
+                            "mentoring/feedback/ReviewFeedbackRecordsAdapter.java"),
             "LEGACY_REVIEW_UNBOUND", Set.of("work/spi/ReviewRequestReason.java"),
             "LEGACY_AMBIGUOUS_RESULTS",
                     Set.of("reviews/review/model/ReviewItem.java", "reviews/result/ResultSourceAuthorization.java"),

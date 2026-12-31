@@ -661,7 +661,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long workspace = prepared.item().workspaceId();
         practiceAbout(prepared, "about-its-assignee", AboutRole.ASSIGNEE);
         var authorId = jdbc.queryForObject(
-                "SELECT author_id FROM github.pull_request WHERE id=?",
+                "SELECT author_id FROM " + table(provider) + " WHERE id=?",
                 Long.class,
                 prepared.item().sourceId());
         var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
@@ -679,7 +679,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         var late = anotherPullRequest(prepared, 4).item();
         jdbc.update(
-                "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
+                provider == IdentityProviderType.GITLAB
+                        ? "INSERT INTO gitlab.merge_request_assignee(merge_request_id,user_id) VALUES (?,?)"
+                        : "INSERT INTO github.pull_request_assignee(pull_request_id,user_id) VALUES (?,?)",
                 late.sourceId(),
                 assignee.getId());
         var id = service.request(ReviewRequest.builder()
@@ -7573,8 +7575,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(jdbc.queryForObject(
                             """
                 SELECT e.stop_reason FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
-                JOIN (%s) w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
-                """.formatted(CHANGES),
+                JOIN %s w ON w.id=i.source_id WHERE e.workspace_id=? AND w.native_id=? AND e.name=?
+                """.formatted(table(type)),
                             String.class,
                             known.item().workspaceId(),
                             undated.nativeId(),

@@ -197,22 +197,24 @@ class ScmReferencesTest extends BaseUnitTest {
                 .contains(new ItemRef(4L, 45L, ScmItemEvents.PULL_REQUEST, 50L, 35L, 9L, "GITLAB"));
     }
 
-    private static ScmItemRows.Row repositoryRow(long itemId, long repositoryId, long connectionId) {
+    private static ScmItemRows.Row repositoryRow(
+            IntegrationKind kind, long itemId, long repositoryId, long connectionId) {
         return new ScmItemRows.Row(
-                ScmItemRowFixtures.repository(4L, itemId, repositoryId, "GITHUB", connectionId),
+                ScmItemRowFixtures.repository(4L, itemId, repositoryId, kind.name(), connectionId),
                 new StoredRepository(repositoryId, 7L, repositoryId, "group/project", null, null),
-                new IdentityProviderLookup.Provider(7L, IntegrationKind.GITHUB.scmProviderType(), SERVER),
+                new IdentityProviderLookup.Provider(7L, kind.scmProviderType(), SERVER),
                 null);
     }
 
-    @Test
-    void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows() {
-        connect(IntegrationKind.GITHUB);
+    @ParameterizedTest
+    @CsvSource({"GITHUB", "GITLAB"})
+    void shouldPreviewOnlyWhatTheConnectionWithTheGrantKnows(IntegrationKind kind) {
+        connect(kind);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
         var queries = mock(ScmItemRows.class);
         var access = mock(RepositoryReadAccess.class);
         var source = new ScmItemReferences(queries, access, references);
-        var repository = repositoryRow(40L, 51L, 9L);
+        var repository = repositoryRow(kind, 40L, 51L, 9L);
         var row = new ScmItemRows.Row(
                 ScmItemRowFixtures.work(repository.item(), 41L, ScmItemEvents.PULL_REQUEST, 61L),
                 repository.repository(),
@@ -235,7 +237,7 @@ class ScmReferencesTest extends BaseUnitTest {
                         "a".repeat(40)));
         when(queries.find(4L, List.of(41L))).thenReturn(List.of(row));
         when(queries.readers(4L, List.of(row))).thenReturn(Map.of(40L, List.of(8L, 9L)));
-        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, "GITHUB");
+        var item = new ItemRef(4L, 41L, ScmItemEvents.PULL_REQUEST, 61L, 40L, 9L, kind.name());
         for (var refused : List.of(
                 Map.<RepositoryReadAccess.Source, Set<Feature>>of(),
                 Map.of(new RepositoryReadAccess.Source(9, 52), Feature.ALL),
@@ -273,7 +275,9 @@ class ScmReferencesTest extends BaseUnitTest {
         var items = ids.stream()
                 .map(id -> new ItemRef(4L, id, ScmItemEvents.REPOSITORY, id, null))
                 .toList();
-        var rows = ids.stream().map(id -> repositoryRow(id, id, 8L)).toList();
+        var rows = ids.stream()
+                .map(id -> repositoryRow(IntegrationKind.GITHUB, id, id, 8L))
+                .toList();
         when(queries.find(4L, ids)).thenReturn(rows);
         when(queries.readers(4L, rows))
                 .thenReturn(ids.stream().collect(Collectors.toMap(Function.identity(), id -> List.of(8L))));

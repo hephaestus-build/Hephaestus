@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 /** The rows of {@link SlackChannelMembers}, which binds their owner before each statement. */
 interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel, Long> {
@@ -20,7 +21,11 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
           AND slack_channel_id=:channelId
         ORDER BY slack_user_id
         """)
-    List<String> users(long workspaceId, long connectionId, String teamId, String channelId);
+    List<String> users(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId);
 
     @Modifying
     @NativeQuery("""
@@ -28,7 +33,12 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
         SELECT :workspaceId, :connectionId, :teamId, :channelId, u FROM unnest(CAST(:users AS text[])) u
         ON CONFLICT DO NOTHING
         """)
-    void insert(long workspaceId, long connectionId, String teamId, String channelId, String[] users);
+    void insert(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId,
+            @Param("users") String[] users);
 
     @Modifying
     @NativeQuery("""
@@ -36,7 +46,12 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
         WHERE workspace_id=:workspaceId AND connection_id=:connectionId AND slack_team_id=:teamId
           AND slack_channel_id=:channelId AND NOT slack_user_id = ANY(CAST(:users AS text[]))
         """)
-    void deleteOthers(long workspaceId, long connectionId, String teamId, String channelId, String[] users);
+    void deleteOthers(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId,
+            @Param("users") String[] users);
 
     @Modifying
     @NativeQuery("""
@@ -44,15 +59,19 @@ interface SlackChannelMemberRepository extends Repository<SlackMonitoredChannel,
         WHERE workspace_id=:workspaceId AND slack_team_id=:teamId AND slack_channel_id=:channelId
           AND slack_user_id=:user
         """)
-    void delete(long workspaceId, String teamId, String channelId, String user);
+    void delete(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("channelId") String channelId,
+            @Param("user") String user);
 
     @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId")
-    void deleteChannel(long workspaceId, String channelId);
+    void deleteChannel(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
     @Modifying
     @NativeQuery("DELETE FROM slack.channel_member WHERE workspace_id=:workspaceId AND" + BOUND_PEOPLE)
-    void deleteBoundPeople(long workspaceId);
+    void deleteBoundPeople(@Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic("A person who unlinks Slack leaves the lists of every workspace")
     @Modifying

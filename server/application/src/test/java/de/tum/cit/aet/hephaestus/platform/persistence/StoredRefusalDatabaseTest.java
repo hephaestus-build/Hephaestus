@@ -73,6 +73,14 @@ class StoredRefusalDatabaseTest {
                 'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
             """.formatted(REVIEW);
 
+    private static final String NUMBERED_ISSUE = """
+            INSERT INTO github.repository(id,native_id,provider_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+            SELECT 978170,978170,id,'numbers','course/numbers','https://github.com/course/numbers',false,false,false,'PUBLIC'
+            FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com';
+            INSERT INTO github.issue(provider_id,repository_id,number,state,created_at,comments_count)
+            SELECT provider_id,id,7,'OPEN',now(),0 FROM github.repository WHERE id=978170;
+            """;
+
     private static final String MENTORING_PLAN_VERSION = """
             INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
             VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
@@ -254,6 +262,9 @@ class StoredRefusalDatabaseTest {
                     "",
                     "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
                     "result facts are immutable"),
+            new Refusal("a pull request with the number of an issue", NUMBERED_ISSUE, """
+                    INSERT INTO github.pull_request(provider_id,repository_id,number,state,created_at)
+                    SELECT provider_id,id,7,'OPEN',now() FROM github.repository WHERE id=978170""", "already has this number"),
             new Refusal(
                     "a changed version of a Mentoring Plan",
                     MENTORING_PLAN_VERSION,

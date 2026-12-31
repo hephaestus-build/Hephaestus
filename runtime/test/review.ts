@@ -89,6 +89,8 @@ try {
 				HEPHAESTUS_RUNTIME_PORT: String(callback),
 				HEPHAESTUS_RUNTIME_TOKEN: token,
 				HEPHAESTUS_REVIEW_TEST: "true",
+				// The name selects the class. A shard filter would leave it out.
+				HEPHAESTUS_INTEGRATION_SHARD: "",
 			},
 		},
 	);

@@ -19,7 +19,7 @@ import { hasText } from "@/lib/text";
 export interface FacetOption<TValue extends string | number = string> {
 	value: TValue;
 	label: string;
-	/** Noninteractive display of the label. Keep the text for search and accessible names. */
+	/** Noninteractive display of the label. Keep the text for search. */
 	content?: ReactNode;
 	description?: string;
 	descriptionContent?: ReactNode;
@@ -51,6 +51,8 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	search?: {
 		query: string;
 		onQueryChange: (query: string) => void;
+		/** What the server found. A chosen option that is not in it hides while the reader searches. */
+		found: readonly TValue[];
 		/** The next options, asked for at the end of the list. */
 		onLoadMore?: () => void;
 	};
@@ -106,6 +108,10 @@ export function FacetMultiSelect<TValue extends string | number>({
 	const selectedOptions = options.filter((option) => selected.includes(option.value));
 	const showLabels = selectedOptions.length <= MAX_INLINE_CHIPS;
 	const count = `${selectedOptions.length} selected`;
+	const empty =
+		options.length === 0 && !hasText(search?.query)
+			? emptyLabel
+			: "No matches. Try a different search.";
 	return (
 		<Select
 			multiple
@@ -119,7 +125,8 @@ export function FacetMultiSelect<TValue extends string | number>({
 			onValueChange={onChange}
 			disabled={disabled}
 			status={status.status === "ready" ? "idle" : status.status}
-			filter={search === undefined ? undefined : false}
+			// Only a chosen option can hide. The list tests a new option before it has the new filter.
+			filter={search && (({ value }) => !selected.includes(value) || search.found.includes(value))}
 			query={search?.query}
 			onQueryChange={search?.onQueryChange}
 			onLoadMore={search?.onLoadMore}
@@ -199,13 +206,7 @@ export function FacetMultiSelect<TValue extends string | number>({
 				aria-label={`${title} filters`}
 			>
 				<SelectInput placeholder="Search…" aria-label={`Search ${title.toLowerCase()} options`} />
-				{status.status === "ready" && (
-					<SelectEmpty>
-						{options.length === 0 && !hasText(search?.query)
-							? emptyLabel
-							: "No matches. Try a different search."}
-					</SelectEmpty>
-				)}
+				<SelectEmpty>{status.status === "ready" ? empty : null}</SelectEmpty>
 				<SelectList aria-label={`${title} options`}>
 					{options.map((option) => (
 						<SelectItem key={option.value} value={option.value} label={option.label}>
@@ -226,9 +227,11 @@ export function FacetMultiSelect<TValue extends string | number>({
 						</SelectItem>
 					))}
 				</SelectList>
-				{status.status !== "ready" && (
-					<SelectStatus>{status.status === "error" ? status.failure : "Loading…"}</SelectStatus>
+				{/* A mounted SelectStatus keeps UI SDK from announcing results, so only a failure has one. */}
+				{status.status === "loading" && (
+					<p className="px-2 py-1.5 text-sm text-muted-foreground">Loading…</p>
 				)}
+				{status.status === "error" && <SelectStatus>{status.failure}</SelectStatus>}
 			</SelectContent>
 		</Select>
 	);

@@ -50,6 +50,9 @@ A role of your own that reads these tables also needs `USAGE` on the schemas `gi
 
 The role `hephaestus_app` gets `USAGE` on both schemas, and it cannot create objects in them.
 
+**Diagnosis login.** Do nothing if you did not create the login `hephaestus_reader`. Its queries on `public.issue` fail after the upgrade.
+Run [`database-reader.sh`](https://docs.hephaestus.build/admin/monitoring#give-read-access-for-diagnosis) of the new release again. Then the login reads the states of issues, pull requests and merge requests in the new tables.
+
 Receipts and the recovery journal keep the names that they used before, such as `repository` for the marks of an earlier release.
 
 To go back to the previous release after the migration, first restore the database from the restore point of this window.

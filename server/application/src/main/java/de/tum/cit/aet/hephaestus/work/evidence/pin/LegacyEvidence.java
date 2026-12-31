@@ -53,7 +53,7 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
                 require(connection.isIntegralNumber() && connection.canConvertToLong() && connection.asLong() > 0);
                 require(Boolean.TRUE.equals(
                         jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM item WHERE workspace_id=? AND id=? AND connection_id=?)
+                SELECT EXISTS(SELECT 1 FROM item_source WHERE workspace_id=? AND item_id=? AND connection_id=?)
                 """, Boolean.class, workspace, copy.item(), connection.asLong())));
             }
             for (var role : array(proof, "roles")) {
@@ -80,7 +80,7 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
                 copy.calibration() ? List.of("repositories", "sourceRepositories") : List.of("repositories")) {
             for (var repository : array(proof, field)) {
                 var keys = connections.stream()
-                        .filter(connection -> monitors(connection, repository.asLong()))
+                        .filter(connection -> imports(connection, repository.asLong()))
                         .map(connection -> SourceDependencies.connection(workspace, connection.id(), connection.tool()))
                         .toList();
                 require(keys.size() == 1);
@@ -97,24 +97,14 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
         return value;
     }
 
-    /** Whether the connection had the repository of its own provider and origin in the workspace. */
-    private boolean monitors(Source connection, long repository) {
-        return jdbc.query(
-                        """
-            SELECT r.native_id,p.type,p.server_url FROM repository r
-            JOIN identity_provider_view p ON p.id=r.provider_id WHERE r.id=?
-            """,
-                        (rs, n) -> connection.tool().equals(rs.getString(2))
-                                && ScmOrigin.same(connection.origin(), rs.getString(3))
-                                && monitored(connection, rs.getLong(1)),
-                        repository)
-                .contains(true);
-    }
-
-    private boolean monitored(Source connection, long nativeId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-            SELECT EXISTS(SELECT 1 FROM repository_to_monitor WHERE workspace_id=? AND connection_id=? AND native_id=?)
-            """, Boolean.class, workspace, connection.id(), nativeId));
+    /** Whether the repository comes through this connection. */
+    private boolean imports(Source connection, long repository) {
+        return Boolean.TRUE.equals(
+                jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM item i JOIN item_connection x ON x.item_id=i.id AND x.workspace_id=i.workspace_id
+              WHERE i.workspace_id=? AND i.kind='scm.repository' AND i.source_id=?
+                AND x.connection_id=? AND x.source_tool=? AND x.ended_at IS NULL)
+            """, Boolean.class, workspace, repository, connection.id(), connection.tool()));
     }
 
     private record Submission(long work, long sender) {}

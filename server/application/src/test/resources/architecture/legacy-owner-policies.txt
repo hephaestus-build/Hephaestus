@@ -20,6 +20,7 @@ feedback_copy
 feedback_decision
 feedback_response
 feedback_thread_resolution
+gitlab.connected_project
 identity
 issued_jwt
 item
@@ -43,7 +44,7 @@ product_feedback
 product_feedback_consent
 provider_credential_pause
 provider_event
-repository_to_monitor
+github.connected_repository
 research_disclosure
 research_disclosure_subject
 restore_target_read
@@ -72,4 +73,4 @@ workspace_llm_model
 workspace_model_assignment
 workspace_namespace_erasure_connection
 workspace_onboarding_settings
-workspace_team_settings
+github.workspace_team

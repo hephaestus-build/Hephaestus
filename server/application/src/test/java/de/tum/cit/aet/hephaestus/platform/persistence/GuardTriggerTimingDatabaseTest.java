@@ -84,9 +84,6 @@ class GuardTriggerTimingDatabaseTest {
                     "github.issue.trg_issue_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),
             Map.entry(
-                    "github.issue.trg_issue_number_names_one_thing",
-                    "orders locks: takes the lock of the number before the row write"),
-            Map.entry(
                     "github.issue_assignee.trg_issue_assignee_skips_erased_user",
                     "skips an erased person's row by returning NULL"),
             Map.entry(
@@ -104,9 +101,6 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "github.pull_request.trg_pull_request_merger_skips_erased_user",
                     "clears an erased merger by setting NEW.merged_by_id"),
-            Map.entry(
-                    "github.pull_request.trg_pull_request_number_names_one_thing",
-                    "orders locks: takes the lock of the number before the row write"),
             Map.entry(
                     "github.pull_request_assignee.trg_pull_request_assignee_skips_erased_user",
                     "skips an erased person's row by returning NULL"),

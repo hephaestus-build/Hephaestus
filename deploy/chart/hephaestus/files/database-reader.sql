@@ -73,9 +73,10 @@ ALTER ROLE hephaestus_reader SET idle_session_timeout = '15min';
 ALTER ROLE hephaestus_reader SET log_statement = 'all';
 
 -- A revoke of a table privilege also revokes it on each column, so a column that left the allowlist loses its grant.
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hephaestus_reader;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hephaestus_reader;
-GRANT USAGE ON SCHEMA public TO hephaestus_reader;
+-- A table that moved to the schema of its tool took its grants with it.
+REVOKE ALL ON ALL TABLES IN SCHEMA public, github, gitlab FROM hephaestus_reader;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public, github, gitlab FROM hephaestus_reader;
+GRANT USAGE ON SCHEMA public, github, gitlab TO hephaestus_reader;
 
 -- Projections that a column grant cannot narrow include protected rows, JSON fields and URL parts. Each
 -- function reads as hephaestus_owner, and returns only identifiers, numbers, booleans, times, closed codes that match
@@ -247,6 +248,7 @@ DECLARE
     -- checks, details, authorization stamps, call failures), every message or error text, every
     -- name, description and note, every model ID, cost and payer, every person and actor reference except who asked
     -- for a review, every URL and base URL, every credential, and every row of a person's private conversation.
+    -- A table without a schema is in public.
     allowed CONSTANT jsonb := $allowed$ {
         "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
@@ -276,9 +278,13 @@ DECLARE
             "source_commit", "created_at"],
         "item_event": ["id", "workspace_id", "item_id", "name", "item_version", "found_by", "requested_by_id",
             "stop_reason", "occurred_at", "pin_due_at"],
-        "item": ["id", "workspace_id", "kind", "parent_id", "source_id", "created_at", "removed_at"],
-        "issue": ["id", "issue_type", "repository_id", "state", "is_draft", "is_merged", "head_ref_oid", "closed_at",
-            "merged_at", "deleted_at", "last_sync_at"],
+        "item": ["id", "workspace_id", "source_tool", "kind", "parent_id", "source_id", "created_at", "removed_at"],
+        "github.issue": ["id", "repository_id", "state", "closed_at", "deleted_at", "last_sync_at"],
+        "github.pull_request": ["id", "repository_id", "state", "draft", "merged", "head_sha", "closed_at", "merged_at",
+            "deleted_at", "last_sync_at"],
+        "gitlab.issue": ["id", "project_id", "state", "closed_at", "deleted_at", "last_sync_at"],
+        "gitlab.merge_request": ["id", "project_id", "state", "draft", "head_sha", "closed_at", "merged_at",
+            "deleted_at", "last_sync_at"],
         "workspace": ["id", "kind", "status", "practices_enabled", "practice_review_event_enabled",
             "practice_review_request_enabled"],
         "workspace_model_assignment": ["id", "workspace_id", "purpose", "enabled", "timeout_seconds",
@@ -306,9 +312,9 @@ DECLARE
     widened text;
 BEGIN
     FOR allowed_table IN SELECT key, value FROM jsonb_each(allowed) LOOP
-        EXECUTE format('GRANT SELECT (%s) ON TABLE public.%I TO hephaestus_reader',
+        EXECUTE format('GRANT SELECT (%s) ON TABLE %s TO hephaestus_reader',
                        (SELECT string_agg(quote_ident(name), ', ') FROM jsonb_array_elements_text(allowed_table.value) AS name),
-                       allowed_table.key);
+                       (CASE WHEN allowed_table.key LIKE '%.%' THEN '' ELSE 'public.' END || allowed_table.key)::regclass);
     END LOOP;
 
     -- What the role can reach through PUBLIC, a membership or an earlier grant counts too. A trigger function cannot
@@ -323,7 +329,7 @@ BEGIN
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_column_privilege(reader, c.oid, a.attnum, 'SELECT')
-          AND NOT (n.nspname = 'public' AND coalesce((allowed -> c.relname::text) ? a.attname::text, false))
+          AND NOT coalesce((allowed -> (CASE n.nspname WHEN 'public' THEN '' ELSE n.nspname || '.' END || c.relname)) ? a.attname::text, false)
         UNION ALL
         SELECT format('a write on %s', c.oid::regclass)
         FROM pg_class c
