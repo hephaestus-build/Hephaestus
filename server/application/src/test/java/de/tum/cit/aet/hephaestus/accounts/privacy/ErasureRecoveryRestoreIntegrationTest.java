@@ -102,6 +102,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -152,6 +153,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -2155,6 +2157,193 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(hasCase(unrelated)).isTrue();
     }
 
+    /**
+     * The tables of one tool that only a complete sync fills. The restore test in {@code scripts/promises/restarts} has
+     * no row in most of them.
+     *
+     * @param deleted an erasure deletes a person's rows here
+     * @param kept these rows stay as the work of the team, and hold this after an erasure
+     */
+    private record SyncedStores(List<String> deleted, Map<String, String> kept) {}
+
+    private static final String TEXT_ERASED = """
+            {"author_id":null,"body":null,"authored_text_erased":true}""";
+
+    private static final String MILESTONE_ERASED = """
+            {"creator_id":null,"title":"Erased work","description":null,"authored_text_erased":true}""";
+
+    private static final SyncedStores COMMITS = new SyncedStores(
+            List.of("commit_contributor", "commit_file_change", "commit_identity_change"), Map.of("git_commit", """
+                    {"author_id":null,"committer_id":null,"author_email":null,"committer_email":null,"message":"",
+                     "message_body":null,"authored_text_erased":true}"""));
+
+    private static final SyncedStores GITHUB_STORES = new SyncedStores(
+            List.of(
+                    "github.organization_member",
+                    "github.team_member",
+                    "github.repository_collaborator",
+                    "github.issue_assignee",
+                    "github.pull_request_assignee",
+                    "github.requested_reviewer"),
+            Map.of(
+                    "github.comment",
+                    TEXT_ERASED,
+                    "github.milestone",
+                    MILESTONE_ERASED,
+                    "github.requested_team",
+                    """
+                    {"requested_by_id":null}""",
+                    "github.review",
+                    TEXT_ERASED,
+                    "github.review_comment",
+                    TEXT_ERASED,
+                    "github.review_thread",
+                    """
+                    {"resolved_by_id":null,"state":"RESOLVED"}"""));
+
+    /** GitLab names a decision by its person, so the row goes and the merge request keeps what was decided. */
+    private static final SyncedStores GITLAB_STORES = new SyncedStores(
+            List.of(
+                    "gitlab.group_member",
+                    "gitlab.project_member",
+                    "gitlab.issue_assignee",
+                    "gitlab.merge_request_assignee",
+                    "gitlab.reviewer",
+                    "gitlab.approval"),
+            Map.of(
+                    "gitlab.discussion",
+                    """
+                    {"resolved_by_id":null,"resolved":true}""",
+                    "gitlab.merge_request",
+                    """
+                    {"author_id":null,"merge_user_id":null,"approved":true,"changes_requested":true,
+                     "authored_text_erased":true}""",
+                    "gitlab.milestone",
+                    MILESTONE_ERASED,
+                    "gitlab.note",
+                    TEXT_ERASED));
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldEraseAgainWhatOnlyACompleteSyncWritesAboutAPerson(
+            IdentityProviderType tool, @Autowired PeopleRegistryService people) throws Exception {
+        boolean gitHub = tool == IdentityProviderType.GITHUB;
+        var stores = gitHub ? GITHUB_STORES : GITLAB_STORES;
+        var developer = syncedUser(tool, "restore-synced-" + System.nanoTime());
+        var colleague = syncedUser(tool, "restore-synced-colleague-" + System.nanoTime());
+        long account = signedInMember(people, developer);
+        long other = signedInMember(people, colleague);
+        long provider = developer.getProviderId();
+        long developerId = Objects.requireNonNull(developer.getId());
+        long colleagueId = Objects.requireNonNull(colleague.getId());
+        // Commits of both tools are in one table, so each tool has its own IDs.
+        long ids = gitHub ? 971000L : 973000L;
+        var theirs = new PersonErasureAllStoresFixture(jdbc, ids + 100);
+        if (gitHub) theirs.seedGitHub(developerId, provider, ids);
+        else theirs.seedGitLab(developerId, provider, ids);
+        var unrelated = new PersonErasureAllStoresFixture(jdbc, ids + 1100);
+        if (gitHub) unrelated.seedGitHub(colleagueId, provider, ids + 1000);
+        else unrelated.seedGitLab(colleagueId, provider, ids + 1000);
+        var before = theirs.snapshot();
+        var othersBefore = unrelated.snapshot();
+        var backup = AccountBackup.of(this, List.of(account));
+        var synced = theirs.held();
+        var profile = jdbc.queryForMap("SELECT * FROM \"user\" WHERE id = ?", developerId);
+        var restrictions = jdbc
+                .queryForList("SELECT id FROM identity_restriction WHERE provider_id = ?", UUID.class, provider)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+        long mark = journalMark();
+
+        long administrator = Objects.requireNonNull(
+                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        UUID request =
+                service.preview(administrator, account, List.of()).request().getId();
+        service.requestErasure(request, administrator, false, false);
+        service.run(request);
+        assertThat(service.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertErased(theirs, stores, account);
+        String manifest = manifestAfter(mark);
+        assertThat(manifest).contains("PERSON_ERASED");
+
+        backup.restore(this, List.of(account));
+        asARestore(restore -> {
+            restore.update("DELETE FROM person_data_request WHERE id = ?", request);
+            restore.update(
+                    "DELETE FROM identity_restriction WHERE provider_id = ? AND id <> ALL(?)",
+                    provider,
+                    new SqlArrayValue("uuid", restrictions.toArray()));
+            restore.update("DELETE FROM \"user\" WHERE id = ?", developerId);
+            Backup.insert(restore, "\"user\"", profile, Set.of());
+            for (var row : synced) {
+                restore.update(
+                        "DELETE FROM " + row.table() + " WHERE " + PersonErasureAllStoresFixture.whereKeys(row.keys()),
+                        row.keys().values().toArray());
+                Backup.insert(
+                        restore, row.table(), row.columns(), backup.workspace().generated());
+            }
+        });
+        assertThat(theirs.snapshot()).as("the rows are back").isEqualTo(before);
+        for (var held : List.of(COMMITS, stores)) {
+            for (String table : held.deleted())
+                assertThat(theirs.left(table, mapper)).as(table).isNotEmpty();
+        }
+
+        recover(manifest);
+
+        assertErased(theirs, stores, account);
+        assertThat(accounts.findById(account).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+        assertThat(unrelated.snapshot()).as("the rows of the colleague").isEqualTo(othersBefore);
+        assertThat(accountId(colleague)).isEqualTo(other);
+
+        // A restart before the replay record committed replays the same manifest, and finds nothing left to erase.
+        var once = theirs.snapshot();
+        restoreJournal(mark);
+        recover(manifest);
+        assertThat(theirs.snapshot()).as("after a second replay").isEqualTo(once);
+        assertThat(unrelated.snapshot())
+                .as("the rows of the colleague after a second replay")
+                .isEqualTo(othersBefore);
+    }
+
+    /** The account of a member who signed in, so it is not the one that the sync made. */
+    private long signedInMember(PeopleRegistryService people, User user) {
+        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        long account = Objects.requireNonNull(persistAccount("Developer").getId());
+        people.absorbUnclaimed(verifiedClaim(account, accountId(user), identityOf(user)));
+        assertThat(accountId(user)).isEqualTo(account);
+        return account;
+    }
+
+    private User syncedUser(IdentityProviderType tool, String login) {
+        if (tool == IdentityProviderType.GITHUB) return persistUser(login);
+        return userRepository.saveAndFlush(TestUserFactory.createUser(System.nanoTime(), login, gitLabProvider()));
+    }
+
+    private void assertErased(PersonErasureAllStoresFixture person, SyncedStores stores, long account) {
+        for (var held : List.of(COMMITS, stores)) {
+            for (String table : held.deleted())
+                assertThat(person.left(table, mapper)).as(table).isEmpty();
+            held.kept()
+                    .forEach((table, expected) -> assertThat(person.left(table, mapper))
+                            .as(table)
+                            // The person only co-authored one commit. Its message is the words of its author.
+                            .filteredOn(row -> !row.path("message")
+                                    .asString("")
+                                    .equals(PersonErasureAllStoresFixture.OTHER_AUTHORS_MESSAGE))
+                            .isNotEmpty()
+                            .allSatisfy(row -> mapper.readTree(expected)
+                                    .properties()
+                                    .forEach(column -> assertThat(row.required(column.getKey()))
+                                            .as(column.getKey())
+                                            .isEqualTo(column.getValue()))));
+        }
+        person.assertNoPersonalContentOrReferences(account, mapper);
+    }
+
     /** The admin blocks the account that the person uses, and its identity is newer there than the backup. */
     @ParameterizedTest(name = "the person has an account in the backup: {0}")
     @ValueSource(booleans = {true, false})
@@ -3307,15 +3496,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .queryForObject("SELECT status FROM account_export WHERE id = ?", String.class, exportId));
     }
 
-    /** Puts the exports back as the backup held them, as a physical restore does: no trigger runs while it writes. */
     private void restoreExports(List<Map<String, @Nullable Object>> exports) throws SQLException {
-        var administrator = PostgreSQLTestContainer.administrator();
-        try (var session = DriverManager.getConnection(
-                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
-            session.setAutoCommit(false);
-            var restore = new JdbcTemplate(new SingleConnectionDataSource(session, true));
-            restore.execute("SET LOCAL session_replication_role = replica");
-            restore.execute("SET LOCAL search_path TO " + jdbc.queryForObject("SELECT current_schema()", String.class));
+        asARestore(restore -> {
             for (var export : exports) {
                 restore.update(
                         "UPDATE account_export SET status = ?, payload = ? WHERE id = ?",
@@ -3323,6 +3505,22 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         export.get("payload"),
                         export.get("id"));
             }
+        });
+    }
+
+    /**
+     * Writes in one transaction without foreign keys, and with no trigger but those that always run. The triggers that
+     * keep an erased person out always run, so remove the restrictions of the person first.
+     */
+    private void asARestore(Consumer<JdbcTemplate> writes) throws SQLException {
+        var administrator = PostgreSQLTestContainer.administrator();
+        try (var session = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
+            session.setAutoCommit(false);
+            var restore = new JdbcTemplate(new SingleConnectionDataSource(session, true));
+            restore.execute("SET LOCAL session_replication_role = replica");
+            restore.execute("SET LOCAL search_path TO " + jdbc.queryForObject("SELECT current_schema()", String.class));
+            writes.accept(restore);
             session.commit();
         }
     }
