@@ -36,6 +36,16 @@ export const Narrowed = meta.story({
 	},
 });
 
+/** The list of a count of all documents, which does not keep to the period of the page. */
+export const AtAnyTime = meta.story({
+	args: { filter: { collection: ["field-notes"], anytime: true } },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Edited: at any time")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Clear edited/u }));
+		await expect(args.onChange).toHaveBeenLastCalledWith({ anytime: undefined });
+	},
+});
+
 /** The reader can open no collection by name, so only the comments narrow the documents. */
 export const NoCollections = meta.story({
 	args: { collections: [] },
