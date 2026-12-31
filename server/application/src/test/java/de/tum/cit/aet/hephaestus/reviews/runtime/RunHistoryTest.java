@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -28,8 +29,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.UnreadReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Instant;
@@ -49,7 +53,7 @@ class RunHistoryTest {
     private static final String STEP = "b".repeat(64);
     private final UUID run = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
-    private final RunHistory.Reader reader = new RunHistory.Reader(9, 8, null, () -> true);
+    private final RunHistory.Reader reader = RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> true);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
@@ -64,6 +68,7 @@ class RunHistoryTest {
     private final ResultRepository results = mock(ResultRepository.class);
     private final EvidenceAuthorization authorization = mock(EvidenceAuthorization.class);
     private final WorkReadAccess work = mock(WorkReadAccess.class);
+    private final OpenWork open = mock(OpenWork.class);
     private final RunHistory history = new RunHistory(
             transactions,
             runs,
@@ -72,7 +77,8 @@ class RunHistoryTest {
             details,
             results,
             authorization,
-            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence));
+            new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence, transactions, open),
+            evidence);
 
     private void assigned(ReviewAudience audience, ReviewKind kind) {
         var row = Review.builder()
@@ -91,6 +97,7 @@ class RunHistoryTest {
     void prepare() {
         when(transactions.writeOfWorkspace(anyLong(), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(open.opens(eq(9L), any(), eq(100L))).thenReturn(true);
         when(runs.review(9, run)).thenReturn(Optional.of(review));
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.ITEM);
         when(access.hasAdminMembership(8, 9)).thenReturn(true);
@@ -185,7 +192,8 @@ class RunHistoryTest {
         assigned(ReviewAudience.BOARD, ReviewKind.ITEM);
         assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
-        assertThatThrownBy(() -> history.step(new RunHistory.Reader(9, 8, null, () -> false), run, STEP))
+        assertThatThrownBy(() ->
+                        history.step(RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> false), run, STEP))
                 .isInstanceOf(EntityNotFoundException.class);
         verifyNothingRead();
     }
@@ -193,7 +201,7 @@ class RunHistoryTest {
     @Test
     void shouldRequireThePersonalReaderToOwnEveryTargetAndStillSeeAllPractices() {
         assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
-        var personal = new RunHistory.Reader(9, 8, review, () -> false);
+        var personal = RunHistory.Reader.of(9, PersonActFixture.self(8), review, () -> false);
         when(workspace.isMember(9, 8)).thenReturn(true);
         var shown = new ReviewLiveQueryService.OwnState(mock(ReviewLiveDTO.class), Set.of(10L));
         when(live.requireOwn(9, 100, review, 8)).thenReturn(shown);
@@ -267,15 +275,74 @@ class RunHistoryTest {
         assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
         when(trials.available(any())).thenReturn(true);
         var grant = new AtomicBoolean(true);
-        var trial = new RunHistory.Reader(9, 8, null, () -> grant.getAndSet(false));
+        var trial = RunHistory.Reader.of(9, PersonActFixture.self(8), null, () -> grant.getAndSet(false));
         respond("original");
         assertThatThrownBy(() -> history.step(trial, run, STEP)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
-    void shouldLinkAnAttemptToItsOwnAuthorizedStepWithoutLoadingItsContents() {
-        var id = UUID.randomUUID();
-        var attempt = new RunCall(
+    void shouldShowNothingOfTheRunToAPersonWhoCannotOpenItsWorkNow() {
+        var call = UUID.randomUUID();
+        when(repository.calls(eq(9L), eq(review), any())).thenReturn(List.of(attempt(call)));
+        respond("original");
+        when(open.opens(eq(9L), any(), eq(100L))).thenReturn(false);
+
+        assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> history.evidence(reader, run, UUID.randomUUID()))
+                .isInstanceOf(EntityNotFoundException.class);
+        verifyNothingRead();
+        assertThat(history.calls(reader, review))
+                .singleElement()
+                .satisfies(row -> assertThat(row.contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN));
+        var hidden = history.call(reader, review, call).orElseThrow();
+        assertThat(hidden.call().contentState()).isEqualTo(ReviewCallDTO.ContentState.HIDDEN);
+        assertThat(hidden.answer()).isNull();
+    }
+
+    @Test
+    void shouldWithholdTheStepWhenTheWorkClosesInItsToolDuringTheRead() {
+        respond("original");
+        when(open.opens(eq(9L), any(), eq(100L))).thenReturn(true, false);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldGiveAReaderWithoutARequestOnlyTheReadOfARun() {
+        respond("original");
+        var session = new RunHistory.Reader(9, 8, null, null, () -> true);
+        assertThatThrownBy(() -> history.step(session, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        assertThat(history.stepForRun(session, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
+    }
+
+    @Test
+    void shouldTellOnlyStaffWhichLinkedWorkTheReadCouldNotOpen() {
+        var text = """
+            {"kind":"read","input":{"op":"source","scope":"issues"},"output":{}}
+            """;
+        kept(text);
+        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues")))
+                .thenReturn(List.of(new SourceOperations.Unread("acme/api#1", UnreadReason.NO_ACCESS)));
+        assertThat(history.step(reader, run, STEP).unread())
+                .containsExactly(new RunUnreadDTO("acme/api#1", UnreadReason.NO_ACCESS));
+        assertThat(history.stepForRun(reader, run, STEP)).isEqualTo(new RunDetailDTO("available", text));
+        respond("deleted", null);
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
+        // The copy can go while the bucket answers. The reasons go with it.
+        respond(text);
+        when(evidence.unread(any(), eq(review), eq(run), any(), eq("issues"))).thenThrow(new SecurityException());
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
+    }
+
+    private void kept(String text) {
+        var event = RuntimeProtocol.object();
+        event.putObject("progress").putObject("detail").put("id", STEP).put("digest", CanonicalDigest.sha256Hex(text));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.of(new RunEvent(9, run, 1, "hash", event)));
+        respond(text);
+    }
+
+    private RunCall attempt(UUID id) {
+        return new RunCall(
                 id,
                 run,
                 "request",
@@ -291,6 +358,12 @@ class RunHistoryTest {
                 10,
                 "check",
                 STEP);
+    }
+
+    @Test
+    void shouldLinkAnAttemptToItsOwnAuthorizedStepWithoutLoadingItsContents() {
+        var id = UUID.randomUUID();
+        var attempt = attempt(id);
         when(repository.calls(9, review, id)).thenReturn(List.of(attempt));
         when(repository.calls(9, review, null)).thenReturn(List.of(attempt));
         var row = history.calls(reader, review).getFirst();

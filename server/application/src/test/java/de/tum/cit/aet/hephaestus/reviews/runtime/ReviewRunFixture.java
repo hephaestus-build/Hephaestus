@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultDetails;
 import java.io.IOException;
@@ -30,7 +31,7 @@ final class ReviewRunFixture {
             UUID run,
             JsonNode graph)
             throws IOException {
-        var reader = new RunHistory.Reader(workspace, author, null, () -> true);
+        var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), null, () -> true);
         var detail = details.detailForRequester(workspace, review, author);
         var runs = history.list(workspace, author, review, 0, 10);
         assertThat(runs.content()).containsExactlyElementsOf(detail.runs()).hasSize(1);

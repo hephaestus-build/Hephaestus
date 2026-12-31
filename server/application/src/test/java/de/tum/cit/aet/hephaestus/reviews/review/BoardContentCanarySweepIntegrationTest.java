@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -74,6 +76,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ReflectionUtils;
@@ -421,6 +424,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private WebTestClient client;
 
     @Autowired
+    private OpenWork openWork;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -481,6 +487,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     @Autowired
     private ReviewAdmissionData admissions;
+
+    /** No tool answers here. With every item open, a route that misses another check shows its content. */
+    @BeforeEach
+    void letEveryToolOpenItsWork() {
+        doReturn(true)
+                .when(AopTestUtils.<OpenWork>getUltimateTargetObject(openWork))
+                .opens(anyLong(), any(), anyLong());
+    }
 
     /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
     @BeforeEach

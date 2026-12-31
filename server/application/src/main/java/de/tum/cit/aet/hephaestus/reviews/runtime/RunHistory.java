@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
@@ -22,12 +24,15 @@ import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class RunHistory {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ReviewRequestTransactions transactions;
     private final ReviewRunRepository runs;
     private final RunHistoryRepository history;
@@ -36,9 +41,19 @@ public class RunHistory {
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
     private final RunReaders readers;
+    private final PinnedEvidence evidence;
 
+    /** @param act the request of the person. A run that reads for a person has none, and then only its own read works. */
     public record Reader(
-            long workspace, long account, @Nullable UUID ownReview, BooleanSupplier trialAccess) {}
+            long workspace,
+            long account,
+            @Nullable PersonAct act,
+            @Nullable UUID ownReview,
+            BooleanSupplier trialAccess) {
+        public static Reader of(long workspace, PersonAct act, @Nullable UUID ownReview, BooleanSupplier trialAccess) {
+            return new Reader(workspace, act.requireSelf(), act, ownReview, trialAccess);
+        }
+    }
 
     public OffsetPageDTO<RunSummaryDTO> list(long workspace, long account, @Nullable UUID review, int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw new InvalidInputException("Choose a page of 1 to 100 runs.");
@@ -54,6 +69,7 @@ public class RunHistory {
         if (size < 1 || size > 100 || (cursor != null && !cursor.matches("[0-9]{1,18}")))
             throw new InvalidInputException("Choose a valid event position and a page of 1 to 100 events.");
         long after = cursor == null ? 0 : Long.parseLong(cursor);
+        readers.requireOpen(reader, run);
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
             var review = readers.require(reader, run);
             if (!readers.availability(reader, run, review).equals("available")) throw RunReaders.missing();
@@ -77,8 +93,12 @@ public class RunHistory {
     }
 
     public List<ReviewCallDTO> calls(Reader reader, UUID review) {
+        var rows = transactions.writeOfWorkspace(
+                reader.workspace(), () -> history.calls(reader.workspace(), review, null));
+        if (rows.isEmpty()) return List.of();
+        // The runs of a review share its work.
+        boolean open = readers.opens(reader, rows.getFirst().run());
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
-            var rows = history.calls(reader.workspace(), review, null);
             var available = new HashMap<UUID, Boolean>();
             return rows.stream()
                     .map(row -> {
@@ -86,7 +106,7 @@ public class RunHistory {
                                 row.run(),
                                 run -> readers.availability(reader, run, readers.require(reader, run))
                                         .equals("available"));
-                        return row.row(content(row, kept));
+                        return row.row(content(row, open && kept));
                     })
                     .toList();
         });
@@ -99,24 +119,23 @@ public class RunHistory {
 
     /** The step can span many attempts. Open its trace separately, under the step's own access check. */
     public Optional<ReviewCallDetailDTO> call(Reader reader, UUID review, UUID id) {
-        return transactions.writeOfWorkspace(
+        var found = transactions.writeOfWorkspace(
                 reader.workspace(),
-                () -> history.calls(reader.workspace(), review, id).stream()
-                        .findFirst()
-                        .map(row -> {
-                            var owner = readers.require(reader, row.run());
-                            var state = content(
-                                    row,
-                                    readers.availability(reader, row.run(), owner)
-                                            .equals("available"));
-                            var link = state == ReviewCallDTO.ContentState.KEPT
-                                    ? RuntimeProtocol.object()
-                                            .put("run", row.run().toString())
-                                            .put("detailId", row.detail())
-                                    : null;
-                            return new ReviewCallDetailDTO(
-                                    row.row(state), null, List.of(), link, List.of(), List.of(), null, List.of(), null);
-                        }));
+                () -> history.calls(reader.workspace(), review, id).stream().findFirst());
+        return found.map(row -> {
+            boolean open = readers.opens(reader, row.run());
+            var state = transactions.writeOfWorkspace(reader.workspace(), () -> {
+                var owner = readers.require(reader, row.run());
+                return content(
+                        row,
+                        open && readers.availability(reader, row.run(), owner).equals("available"));
+            });
+            var link = state == ReviewCallDTO.ContentState.KEPT
+                    ? RuntimeProtocol.object().put("run", row.run().toString()).put("detailId", row.detail())
+                    : null;
+            return new ReviewCallDetailDTO(
+                    row.row(state), null, List.of(), link, List.of(), List.of(), null, List.of(), null);
+        });
     }
 
     private record Reference(
@@ -150,19 +169,58 @@ public class RunHistory {
 
     public RunDetailDTO step(Reader reader, UUID run, String id) {
         if (!id.matches("[0-9a-f]{64}")) throw new InvalidInputException("Use the detail ID of a step.");
+        readers.requireOpen(reader, run);
+        var step = read(reader, run, id, reader.ownReview() == null);
+        // The person can lose the work in its tool while the bucket answers.
+        if (step.value() != null) readers.requireOpen(reader, run);
+        return step;
+    }
+
+    /**
+     * A step for a run or a session that works for a person. No request of that person is there, so only their stored
+     * access decides. Never give the answer to a person.
+     */
+    RunDetailDTO stepForRun(Reader reader, UUID run, String id) {
+        return read(reader, run, id, false);
+    }
+
+    private RunDetailDTO read(Reader reader, UUID run, String id, boolean staff) {
         var ref = reference(reader, run, id);
         var pin = ref.pin();
         if (pin == null || !ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
         StepDetails.Detail detail;
+        var unread = List.<RunUnreadDTO>of();
         try {
             detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
-        } catch (IllegalStateException unreadable) {
+            var scope = staff && detail.text() != null ? scope(detail.text()) : null;
+            if (scope != null)
+                unread = evidence.unread(ref.access(), ref.review(), run, pin, scope).stream()
+                        .map(work -> new RunUnreadDTO(work.reference(), work.reason()))
+                        .toList();
+        } catch (IllegalStateException | SecurityException unreadable) {
             return unavailable();
         }
         // The reader can lose access while the bucket answers.
         if (!ref.equals(reference(reader, run, id))) return unavailable();
         var text = detail.text();
-        return new RunDetailDTO(detail.state(), text, text != null && ref.failed() ? RunFailureDTO.from(text) : null);
+        return new RunDetailDTO(
+                detail.state(),
+                text,
+                text != null && ref.failed() ? RunFailureDTO.from(text) : null,
+                unread.isEmpty() ? null : unread);
+    }
+
+    /** The part of the work that the step read, or null for another kind of step. */
+    private static @Nullable String scope(String step) {
+        try {
+            var kept = JSON.readTree(step);
+            return "read".equals(kept.path("kind").asString(""))
+                    ? kept.at("/input/scope").asString(null)
+                    : null;
+        } catch (JacksonException text) {
+            // The step of a log keeps plain words.
+            return null;
+        }
     }
 
     /** The kept text of a finished step, with the access of the run that wrote it. */
@@ -191,6 +249,7 @@ public class RunHistory {
     }
 
     public RunDetailDTO evidence(Reader reader, UUID run, UUID target) {
+        readers.requireOpen(reader, run);
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
             var review = readers.require(reader, run);
             var state = readers.availability(reader, run, review);

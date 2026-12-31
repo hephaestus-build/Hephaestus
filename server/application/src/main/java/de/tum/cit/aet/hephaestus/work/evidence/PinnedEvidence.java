@@ -38,6 +38,10 @@ public interface PinnedEvidence {
 
     Optional<Verified> verified(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure);
 
+    /** The linked work that the copy could not read, for staff who may read the step. Never part of {@link #read}. */
+    List<SourceOperations.Unread> unread(
+            PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String scope);
+
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
 
