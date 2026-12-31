@@ -2,7 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ThreadFacts } from "./ThreadFacts";
-import { threadPage } from "./work-example";
+import { threadPage } from "./work-fixtures";
 
 const { messages } = threadPage.thread;
 const thread = { messages, incomplete: false, hasEarlier: false };

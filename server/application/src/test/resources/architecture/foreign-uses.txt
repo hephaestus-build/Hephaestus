@@ -7,8 +7,4 @@ mentoring -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository
 mentoring -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository
 mentoring -> de.tum.cit.aet.hephaestus.reviews.review.model.Review
 mentoring -> de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository
-reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool
-reviews -> de.tum.cit.aet.hephaestus.work.fabric.FabricLayout
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource
-reviews -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents
 work -> de.tum.cit.aet.hephaestus.workspaces.Workspace

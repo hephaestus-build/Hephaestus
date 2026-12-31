@@ -50,7 +50,7 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
               (?,'scm.repository','GITHUB',818001,NULL)
             """, issues.getId(), changes.getId(), other.getId());
         var thread = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)
+            INSERT INTO slack.thread(workspace_id,slack_channel_id,slack_thread_ts)
             VALUES (?,'C-COPY','1700000000.000001') RETURNING id
             """, Long.class, threads.getId()));
         var person = new PersonScope(null, List.of(), List.of(), List.of(thread), List.of(), List.of(818001L, 818002L));

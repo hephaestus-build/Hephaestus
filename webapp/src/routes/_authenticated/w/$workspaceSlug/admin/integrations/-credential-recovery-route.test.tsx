@@ -18,6 +18,7 @@ import {
 	getWorkspaceQueryKey,
 	getStoppedGitLabProjectsQueryKey,
 	listConnectionSyncJobsQueryKey,
+	listConnectionSyncResourcesQueryKey,
 	readQueryKey,
 	listConnectionChannelsQueryKey,
 	listConnectionsQueryKey,
@@ -30,6 +31,7 @@ import type {
 	GitLabStoppedProject,
 	IntegrationCatalogEntry,
 	SyncJob,
+	SyncResourceState,
 	Workspace,
 	ConnectionChannel,
 } from "@/api/types.gen";
@@ -1743,3 +1745,190 @@ function serveTwoConnections() {
 	);
 	return reads;
 }
+
+const syncedAt = "2026-10-15T08:00:00Z";
+
+function repository(
+	id: number,
+	title: string,
+	overrides: Partial<Wire<SyncResourceState>>,
+): Wire<SyncResourceState> {
+	return {
+		id,
+		externalId: String(id),
+		reference: exampleWireReference({
+			kind: "scm.repository",
+			provider: "GITLAB",
+			id: String(id),
+			title,
+		}),
+		type: "REPOSITORY",
+		state: "ACTIVE",
+		freshness: "FRESH",
+		counts: [],
+		...overrides,
+	};
+}
+
+const issueCount = (count: number) => ({ key: "issues", label: "Issues", count }) as const;
+
+const issuesWithoutReviews = (issues: number) => [
+	issueCount(issues),
+	{ key: "reviews", label: "Reviews", count: 0 } as const,
+];
+
+/** One healthy repository, one that failed and still backfills, and one that never synced. */
+const REPOSITORIES = [
+	repository(101, "acme/api", {
+		lastSyncedAt: syncedAt,
+		itemCount: 127,
+		counts: [
+			{ ...issueCount(60), freshness: "FRESH", lastSyncedAt: syncedAt },
+			{
+				key: "pullRequests",
+				label: "Code changes",
+				count: 60,
+				freshness: "STALE",
+				lastSyncedAt: syncedAt,
+			},
+			{ key: "issueComments", label: "Issue comments", count: 3 },
+			{ key: "reviewComments", label: "Review comments", count: 4 },
+			{ key: "reviews", label: "Reviews", count: 0 },
+		],
+	}),
+	repository(102, "acme/web", {
+		state: "ERROR",
+		freshness: "VERY_STALE",
+		lastError: "Rate limit exceeded",
+		backfillPercent: 40,
+		backfillCompletedThrough: syncedAt,
+		upstreamCount: 200,
+		itemCount: 10,
+		counts: [issueCount(10)],
+	}),
+	repository(103, "acme/docs", { state: "PENDING", freshness: "NEVER", itemCount: 0 }),
+];
+
+const repositoriesUrl = "*/workspaces/:workspaceSlug/connections/:connectionId/sync/resources";
+
+async function openRepositories(rows: Wire<SyncResourceState>[] = REPOSITORIES) {
+	mockConnection("GITLAB");
+	server.use(http.get(repositoriesUrl, () => HttpResponse.json(rows)));
+	const view = renderRouteAtWithRouter(scmUrl);
+	// The rows replace the table that stood for them while they loaded.
+	await screen.findByRole("searchbox", { name: "Search projects" }, ROUTE_RENDER_WAIT);
+	return { ...view, table: screen.getByRole("table", { name: "projects" }) };
+}
+
+/** The names of the repositories in the order of their rows. */
+const rowOrder = (table: HTMLElement) =>
+	within(table)
+		.getAllByRole("row")
+		.flatMap((row) => /acme\/(?:api|web|docs)/u.exec(row.textContent) ?? []);
+
+describe("the project sync status of a GitLab connection", () => {
+	it("puts what needs attention first, filters it and sorts by a column", async () => {
+		const user = userEvent.setup();
+		const { table } = await openRepositories();
+		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs", "acme/api"]);
+		screen.getByText(/3 projects · 137 records/u);
+
+		await user.click(screen.getByRole("radio", { name: "Needs attention (2)" }));
+		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs"]);
+		await user.click(screen.getByRole("radio", { name: "Fresh (1)" }));
+		expect(rowOrder(table)).toStrictEqual(["acme/api"]);
+		await user.click(screen.getByRole("radio", { name: "All" }));
+
+		const byName = async () => user.click(within(table).getByRole("button", { name: "Project" }));
+		await byName();
+		expect(rowOrder(table)).toStrictEqual(["acme/api", "acme/docs", "acme/web"]);
+		await byName();
+		expect(rowOrder(table)).toStrictEqual(["acme/web", "acme/docs", "acme/api"]);
+		await byName();
+		await user.click(within(table).getByRole("button", { name: "Last synced" }));
+		expect(rowOrder(table).at(-1)).toBe("acme/api");
+		await user.click(within(table).getByRole("button", { name: "Issues" }));
+		expect(rowOrder(table)).toStrictEqual(["acme/api", "acme/web", "acme/docs"]);
+	});
+
+	it("says in the address what was searched, and offers a way back from no match", async () => {
+		const user = userEvent.setup();
+		const { table, router } = await openRepositories();
+
+		await user.type(screen.getByRole("searchbox", { name: "Search projects" }), "nothing");
+
+		within(table).getByText(/No projects match “nothing”\./u);
+		screen.getByText("0 of 3 projects");
+		expect(router.state.location.search).toHaveProperty("repository", "nothing");
+		await user.click(within(table).getByRole("button", { name: "Clear filters" }));
+		expect(rowOrder(table)).toHaveLength(3);
+		expect(router.state.location.search).not.toHaveProperty("repository");
+	});
+
+	it("tells what each project holds when one is asked about", async () => {
+		const user = userEvent.setup();
+		const { table } = await openRepositories();
+
+		within(table).getByText("Backfilling · 40%");
+		await user.click(within(table).getByRole("button", { name: /^(?!Error for).*acme\/web/u }));
+		await screen.findByText("Backfilled to");
+		screen.getByText("200 records");
+		await user.keyboard("{Escape}");
+		await user.click(within(table).getByRole("button", { name: /acme\/docs/u }));
+		await screen.findByText("No backfill date is available for this project.");
+		await user.keyboard("{Escape}");
+		await user.click(within(table).getByRole("button", { name: "Never" }));
+		await screen.findByText("This project has not synced yet.");
+		await user.keyboard("{Escape}");
+		within(table).getByLabelText("Some record types last synced longer ago than this");
+		await user.click(within(table).getByRole("button", { name: "Error for acme/web" }));
+		await screen.findByText("Rate limit exceeded");
+		await user.keyboard("{Escape}");
+		await user.click(within(table).getByRole("button", { name: "7" }));
+		await screen.findByText("3 issue comments · 4 review comments");
+	});
+
+	it("warns of a kind of record that no project has while another kind has many", async () => {
+		const user = userEvent.setup();
+		const { table } = await openRepositories([
+			repository(101, "acme/api", { counts: issuesWithoutReviews(60) }),
+			repository(102, "acme/web", { counts: issuesWithoutReviews(2) }),
+		]);
+
+		await user.click(within(table).getByRole("button", { name: "0" }));
+
+		await screen.findByText(/No reviews are mirrored in any project\./u);
+	});
+
+	it("says that no project has synced yet", async () => {
+		mockConnection("GITLAB");
+		renderRouteAtWithRouter(scmUrl);
+
+		await screen.findByText("No projects synced yet", undefined, ROUTE_RENDER_WAIT);
+	});
+
+	it("reads again on Retry after a failed first read, and keeps the rows of a later one", async () => {
+		const user = userEvent.setup();
+		mockConnection("GITLAB");
+		const resources = serveRead(repositoriesUrl, []);
+		resources.fail(503);
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		await screen.findByText("Couldn’t load project sync status", undefined, ROUTE_RENDER_WAIT);
+
+		resources.answer(REPOSITORIES);
+		await user.click(screen.getByRole("button", { name: /retry|try again/iu }));
+		await screen.findByRole("table", { name: "projects" }, ROUTE_RENDER_WAIT);
+
+		resources.fail(503);
+		await reread(
+			queryClient,
+			listConnectionSyncResourcesQueryKey({ path: { workspaceSlug: "acme", connectionId: 7 } }),
+		);
+		await screen.findByText(
+			"The project sync status may be out of date",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByRole("table", { name: "projects" });
+	});
+});

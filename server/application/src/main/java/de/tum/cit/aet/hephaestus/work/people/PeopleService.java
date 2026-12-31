@@ -50,6 +50,7 @@ public class PeopleService {
      * @param member whether they are in the workspace. An instance admin can administer a workspace that they are not in,
      *     and sees no place and no work of it
      */
+    @NamedInterface("people")
     public record Reader(long accountId, boolean member, boolean admin) {}
 
     /** What a list of people is narrowed by. A repeated part widens, another part narrows, an absent part does nothing. */
@@ -76,6 +77,7 @@ public class PeopleService {
     }
 
     /** One person with the memberships of their accounts that the reader may see. */
+    @NamedInterface("people")
     public record Listed(PersonDTO person, List<Member> memberships) {}
 
     public CursorPageDTO<PersonDTO> page(
@@ -145,34 +147,35 @@ public class PeopleService {
         var mine = memberKey(reader.accountId());
         if (keys.contains(mine)
                 && found.stream().noneMatch(listed -> listed.person().key().equals(mine)))
-            collected
-                    .hiddenMember(seen.workspaceId(), reader.accountId())
-                    .ifPresent(self -> found.add(new Listed(self, seen.ownMemberships())));
+            collected.hiddenMember(seen).ifPresent(self -> found.add(new Listed(self, seen.ownMemberships())));
         return found;
     }
 
     /** Admins also read a person who left, so that they can bring them back. */
     public PersonDTO one(long workspaceId, Reader reader, String key) {
-        return find(workspaceId, reader, key).orElseThrow(() -> new EntityNotFoundException("Person", key));
+        return find(places.seen(workspaceId, reader), reader, key)
+                .orElseThrow(() -> new EntityNotFoundException("Person", key));
     }
 
     /** The reader, who is a member. A hidden member gets their accounts too, and is not told that they are hidden. */
     public PersonDTO me(long workspaceId, Reader reader) {
         var key = memberKey(reader.accountId());
-        return find(workspaceId, reader, key)
+        var seen = places.seen(workspaceId, reader);
+        return find(seen, reader, key)
                 .or(() -> collected
-                        .hiddenMember(workspaceId, reader.accountId())
+                        .hiddenMember(seen)
                         .map(self ->
                                 withLinks(workspaceId, reader, List.of(self)).getFirst()))
                 .orElseThrow(() -> new EntityNotFoundException("Person", key));
     }
 
-    private Optional<PersonDTO> find(long workspaceId, Reader reader, String key) {
-        return collected.everybody(places.seen(workspaceId, reader), reader.admin()).stream()
+    private Optional<PersonDTO> find(WorkPlaces.Seen seen, Reader reader, String key) {
+        return collected.everybody(seen, reader.admin()).stream()
                 .map(Listed::person)
                 .filter(candidate -> candidate.key().equals(key))
                 .findFirst()
-                .map(person -> withLinks(workspaceId, reader, List.of(person)).getFirst());
+                .map(person ->
+                        withLinks(seen.workspaceId(), reader, List.of(person)).getFirst());
     }
 
     private List<Listed> linked(long workspaceId, Reader reader, List<Listed> people) {
@@ -238,7 +241,7 @@ public class PeopleService {
         return !accounts(workspaceId, accountId, key).isEmpty()
                 || (key.equals(memberKey(accountId))
                         && collected
-                                .hiddenMember(workspaceId, accountId)
+                                .hiddenMember(places.seen(workspaceId, accountId))
                                 .filter(person -> !person.accounts().isEmpty())
                                 .isPresent());
     }

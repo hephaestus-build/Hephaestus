@@ -5,7 +5,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { itemPageParts } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { documentDetail, documentPage } from "./work-example";
+import { documentDetail, documentPage } from "./work-fixtures";
 import { WorkPage } from "./WorkPage";
 
 const { reference } = documentPage.work.item;

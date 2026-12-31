@@ -11,6 +11,7 @@
             "accounts::access",
             "ai::runtime",
             "accounts::audited",
+            "accounts::current-account",
             "accounts::auth-dto",
             "accounts::auth-spi",
             "accounts::people",

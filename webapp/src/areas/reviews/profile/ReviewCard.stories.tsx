@@ -5,7 +5,7 @@ import { exampleReference } from "@/stories/integrations/test-data";
 
 import { outlineDocument, slackConversation } from "@/areas/reviews/practice-trace/fixtures";
 import { Timeline } from "@/components/ui/timeline";
-import { articleRef } from "@/integrations/items/token-examples";
+import { articleRef } from "@/integrations/items/token-fixtures";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { ownFeedbackRows } from "@/stories/feedback-rows";
 import {
@@ -19,8 +19,8 @@ import {
 import { document as storyDocument, pullRequest } from "@/stories/practice-profile-story-mock-data";
 import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { reviewExample, question } from "@/stories/review-examples";
 import { daysBefore } from "@/stories/story-clock";
-import { reviewExample, question } from "./review-examples";
 
 import { ReviewCard } from "./ReviewCard";
 

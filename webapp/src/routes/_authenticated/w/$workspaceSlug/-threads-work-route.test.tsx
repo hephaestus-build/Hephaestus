@@ -8,7 +8,7 @@ import {
 	earlierReplies,
 	longThread,
 	threadPage,
-} from "@/integrations/slack/items/thread/work-example";
+} from "@/integrations/slack/items/thread/work-fixtures";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

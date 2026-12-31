@@ -19,7 +19,6 @@ if (byProvider.size !== adapters.length) {
 const workTypes = adapters.flatMap(({ provider, name, activityMeasures = [] }) =>
 	activityMeasures.map((type) => ({ ...type, provider, tool: name })),
 );
-export type WorkType = (typeof workTypes)[number];
 const byTypeKey = new Map(workTypes.map((type) => [type.key, type]));
 if (byTypeKey.size !== workTypes.length) {
 	throw new Error("Duplicate work type key");

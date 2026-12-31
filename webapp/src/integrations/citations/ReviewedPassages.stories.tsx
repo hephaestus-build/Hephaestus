@@ -15,7 +15,7 @@ import {
 	readPair,
 	original,
 	revision,
-} from "./reviewed-examples";
+} from "./reviewed-fixtures";
 
 function pair(a: EvidencePiece, b: EvidencePiece | EvidenceState) {
 	const Reader = readPair(a, b);

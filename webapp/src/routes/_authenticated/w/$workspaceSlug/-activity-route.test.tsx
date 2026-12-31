@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { chartLevelId } from "@/areas/work/chart-level";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { listLevel } from "@/integrations/levels/level-kinds";
@@ -221,6 +221,24 @@ const ONE_TYPE = {
 
 /** The table of the counts, as it stands now: a new answer draws it again. */
 const activityTable = () => within(screen.getByRole("table", { name: "Activity" }));
+
+/** A row as the server sends it: the state stands on the reference, a draft in the status. */
+const gitLabRow = (id: number, state: string, status?: string) => ({
+	id: `work:${id}`,
+	type: "gitlab.merge_request",
+	reference: exampleWireReference({
+		provider: "GITLAB",
+		host: "gitlab.test",
+		sourceKey: "18",
+		kind: "scm.pull_request",
+		id: String(id),
+		title: `Merge request ${id}`,
+		nativeLabel: `!${id}`,
+		state: { code: state, name: state },
+	}),
+	status,
+	people: [],
+});
 
 describe("Your activity", () => {
 	let reads: URL[] = [];
@@ -698,6 +716,44 @@ describe("Your activity", () => {
 		expect(waiting.queryByText("Requested from Platform")).toBeNull();
 	});
 
+	it("draws the waiting work of GitLab as GitLab does, each with its reason", async () => {
+		twoCodeTools();
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["18"],
+				}),
+			),
+		);
+		server.use(
+			serveAttention({
+				reviews: [gitLabRow(1, "OPEN", "draft")],
+				returned: [gitLabRow(2, "OPEN"), gitLabRow(3, "MERGED")],
+				approved: [gitLabRow(4, "CLOSED")],
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours&tool=gitlab");
+		const waiting = within(
+			await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
+		);
+		await waiting.findByRole("img", { name: "Merge request · Draft" }, ROUTE_RENDER_WAIT);
+		expect(
+			waiting
+				.getAllByRole("listitem")
+				.map((row) => [
+					within(row).getByRole("link").textContent,
+					within(row).getByRole("img").getAttribute("aria-label"),
+				]),
+		).toStrictEqual([
+			["Merge request 1", "Merge request · Draft"],
+			["Merge request 2", "Merge request · Open"],
+			["Merge request 3", "Merge request · Merged"],
+			["Merge request 4", "Merge request · Closed"],
+		]);
+	});
+
 	/** The reader's work in pages of these rows. A page without rows does not load. */
 	function serveWork(pages: readonly (object[] | undefined)[]) {
 		server.use(
@@ -1172,6 +1228,12 @@ const countsByStatus = (request: Request): Wire<WorkCounts> => {
 };
 
 /** The counts of one type by person: Grace alone, with a number that the server sends. */
+/** The people whose name holds what the request searches. */
+function named<T extends { name: string }>(request: Request, people: T[]) {
+	const search = new URL(request.url).searchParams.get("q") ?? "";
+	return people.filter(({ name }) => name.toLowerCase().includes(search));
+}
+
 const countsByPerson = (request: Request): Wire<WorkCounts> => {
 	const byPerson = new URL(request.url).searchParams.get("by") === "person";
 	const account = exampleWireReference({ provider: "GITHUB", kind: "user", id: "8" });
@@ -1303,7 +1365,7 @@ describe("Workspace activity", () => {
 		server.use(
 			http.get("*/workspaces/acme/people", ({ request }) => {
 				record(request);
-				return HttpResponse.json({ content: [grace] });
+				return HttpResponse.json({ content: named(request, [grace]) });
 			}),
 			http.get("*/workspaces/acme/people/member.8", () => HttpResponse.json(grace)),
 		);
@@ -1319,8 +1381,18 @@ describe("Workspace activity", () => {
 		await user.type(await screen.findByRole("combobox", { name: "Search person options" }), "gra");
 		await waitFor(() => expect(readsOf("/people").at(-1)?.searchParams.get("q")).toBe("gra"));
 		await user.click(await screen.findByRole("option", { name: "Grace Hopper" }));
-		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.search.person).toBe("member.8"));
+		// The chosen person hides while a search finds nobody, so Enter cannot remove them.
+		const search = screen.getByRole("combobox", { name: "Search person options" });
+		await user.clear(search);
+		await user.type(search, "zzz");
+		await screen.findByText("No matches. Try a different search.");
+		await user.keyboard("{Enter}");
+		expect(router.state.location.search.person).toBe("member.8");
+		await user.clear(search);
+		await user.type(search, "gra");
+		await screen.findByRole("option", { name: "Grace Hopper" });
+		await user.keyboard("{Escape}");
 		await waitFor(() =>
 			expect(lastQuestionOf(readsOf("/work/counts"))).toContain("person=member.8"),
 		);
@@ -1732,6 +1804,55 @@ describe("Workspace activity", () => {
 		// All open work, also of the statuses that have none now.
 		expect(listTargetOf(screen.getByRole("link", { name: /^Show all/u }))).toBe(
 			"type=github.pull_request&status=review&status=open&status=changes&status=merge&status=failed&status=draft",
+		);
+	});
+
+	it("writes the number of the busiest day on its column, once the chart is in view", async () => {
+		// jsdom sees nothing by itself: here every box is in view as soon as it is watched.
+		vi.stubGlobal(
+			"IntersectionObserver",
+			class extends ObserverStub {
+				constructor(seen: (entries: { isIntersecting: boolean }[]) => void) {
+					super();
+					this.observe.mockImplementation(() => {
+						seen([{ isIntersecting: true }]);
+					});
+				}
+			},
+		);
+		// And every box has the size of a card, which the chart measures before it draws.
+		const size = vi
+			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+			.mockReturnValue(new DOMRect(0, 0, 240, 64));
+		onTestFinished(() => {
+			size.mockRestore();
+		});
+		serveGitHubRequests();
+		server.use(
+			serveOverview([
+				{
+					...countOf("github.pull_request", "PULL_REQUEST_MERGED", 11),
+					buckets: [
+						{ start: "2026-09-01T00:00:00Z", count: 7 },
+						{ start: "2026-09-02T00:00:00Z", count: 4 },
+						{ start: "2026-09-03T00:00:00Z", count: 0 },
+					],
+				},
+			]),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+
+		const plot = await waitFor(() => {
+			const drawn = document.querySelector('[data-slot="plot"] svg');
+			assert(drawn, "No chart drawn");
+			return drawn;
+		}, ROUTE_RENDER_WAIT);
+
+		// Only the peak has its number on it.
+		await waitFor(() =>
+			expect([...plot.querySelectorAll("text")].map((text) => text.textContent)).toStrictEqual([
+				"7",
+			]),
 		);
 	});
 

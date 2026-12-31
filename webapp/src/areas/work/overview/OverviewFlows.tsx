@@ -4,6 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/u
 import { useWorkGlyph } from "@/integrations/artwork";
 import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
+import { lowerFirst } from "@/lib/text";
 
 import type { OverviewFlow, OverviewLinks } from "./work-overview";
 
@@ -29,8 +30,6 @@ export function OverviewFlows({ flows, listLink }: OverviewFlowsProps) {
 		</div>
 	);
 }
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** The rows of one tool, under a row that names the tool's requests and the columns. */
 function Flow({ flow, listLink }: { flow: OverviewFlow } & Omit<OverviewFlowsProps, "flows">) {

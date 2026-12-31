@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/hooks/use-now";
 import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { workListLinks } from "@/integrations/items/work-list-links";
@@ -8,7 +7,6 @@ import { channelOf } from "@/integrations/slack/artwork";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon } from "@/integrations/slack/foundations/metrics";
 import { ChannelName } from "@/integrations/slack/items/thread/ChannelName";
-import { Timestamp } from "./Timestamp";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
@@ -17,7 +15,6 @@ export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 export function SourceSummary(props: SourceSummaryProps) {
 	const { listed, reference, size, link, hidePlace, aside } = props;
 	const links = workListLinks(listed, props);
-	const now = useNow();
 	const channel = hidePlace === true ? undefined : channelOf(reference.place);
 	const words = describeRef(reference, "named", emptyScope).label;
 	const mark = <Thread size={icon.standard} aria-label={reference.noun.one} className="shrink-0" />;
@@ -36,7 +33,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 			</InlineLink>
 		);
 	}
-	const last = listed?.lastEventAt;
 	return (
 		<div className={s.root}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -57,13 +53,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 							<bdi>{words}</bdi>
 						</InlineLink>
 					</div>
-					{props.hideTime !== true && last && (
-						<div className={s.meta}>
-							<span>
-								Active <Timestamp time={last} now={now} />
-							</span>
-						</div>
-					)}
 					{aside != null && <div className={cn(s.meta, "text-xs")}>{aside}</div>}
 				</div>
 			</div>

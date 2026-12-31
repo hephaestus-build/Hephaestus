@@ -59,4 +59,3 @@ export function providerGrammar(
 
 type Grammar = ReturnType<typeof providerGrammar>;
 export type Source = ReturnType<Grammar["source"]>;
-export type WorkKind = ReturnType<Grammar["kind"]>;

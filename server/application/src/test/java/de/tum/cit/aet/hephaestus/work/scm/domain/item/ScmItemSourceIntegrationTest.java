@@ -467,7 +467,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAReferenceThatNamesTheConnectionBeforeTheCurrentOne() {
+    void shouldNameTheWorkThroughTheCurrentConnectionWhenAReferenceNamesTheOneBefore() {
         var fixture = fixture(IdentityProviderType.GITLAB);
         var workspace = fixture.workspace();
         long id = workspace.getId();
@@ -492,7 +492,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var current = writer.importRoot(registration, replacement);
         assertThat(current.itemId()).isEqualTo(previous.itemId());
         assertThat(references.references(id, 73L, List.of(current))).containsOnlyKeys(current.itemId());
-        assertThat(references.references(id, 73L, List.of(previous))).isEmpty();
+        var name = (ProviderReference.Visible) Objects.requireNonNull(
+                references.references(id, 73L, List.of(previous)).get(previous.itemId()));
+        assertThat(name.origin().sourceKey()).isEqualTo(String.valueOf(replacement));
         assertThat(sourceAccess.permits(previous, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
     }
@@ -561,7 +563,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(monitored.repositories(workspaceId)).isEmpty();
         assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
-        writer.restore(workspaceId, root.itemId());
+        writer.reconnect(root, WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(monitored.repositories(workspaceId)).containsOnlyKeys(root.itemId());
         assertThat(sourceAccess.permits(root, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isTrue();

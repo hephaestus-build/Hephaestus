@@ -124,8 +124,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(5));
         data.result(data.scenario(), ResultOutcome.NOT_MET, at.plusSeconds(6));
-        scenario.item().setRemovedAt(at.plusSeconds(7));
-        items.saveAndFlush(scenario.item());
+        items.remove(scenario.workspace().getId(), scenario.item().getId(), at.plusSeconds(7));
 
         get("/practices/items/" + scenario.item().getId() + "/reviews")
                 .expectStatus()

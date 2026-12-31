@@ -117,13 +117,14 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(StoredEvents.class),
-                        threadRepository,
-                        threadRemoval,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        List.of(erasure),
-                        messageRepository,
-                        mock(SlackChannelMembers.class),
+                        new SlackChannelContent(
+                                threadRepository,
+                                threadRemoval,
+                                List.of(erasure),
+                                messageRepository,
+                                mock(SlackChannelMembers.class)),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         mock(ToolDisconnects.class),
@@ -409,7 +410,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @Test
     void eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly() {
-        // The channel's thread ids are collected first (the derived practice rows are keyed by slack_thread.id).
+        // The channel's thread ids are collected first (the derived practice rows are keyed by slack.thread.id).
         when(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(7L, "C1")).thenReturn(List.of(11L, 22L));
 
         var appender = new ListAppender<ILoggingEvent>();

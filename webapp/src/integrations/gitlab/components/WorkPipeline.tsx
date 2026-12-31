@@ -4,7 +4,7 @@ import type { NativeState } from "@/integrations/define-integration";
 import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO, Tests } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { indicator, successRate } from "@/integrations/gitlab/items/pull-request/Tests";
+import { indicator, successRate } from "@/integrations/gitlab/items/pull-request/success-rate";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { asDate, durationBetween } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";

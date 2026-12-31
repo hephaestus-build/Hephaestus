@@ -43,7 +43,7 @@ final class PersonErasureAllStoresFixture {
             "calibration_file",
             "captured_work",
             "captured_version",
-            "slack_channel_member",
+            "slack.channel_member",
             "board_feedback",
             "feedback_plan",
             "send_intent",
@@ -251,7 +251,7 @@ final class PersonErasureAllStoresFixture {
                 "participant_key",
                 "p_" + "a".repeat(26));
         row(
-                "slack_monitored_channel",
+                "slack.channel",
                 "workspace_id",
                 workspace,
                 "slack_team_id",
@@ -260,9 +260,9 @@ final class PersonErasureAllStoresFixture {
                 "C1",
                 "channel_name",
                 "shared-channel");
-        row("slack_participant_consent", "workspace_id", workspace, "slack_team_id", "T1", "slack_user_id", "UTARGET");
+        row("slack.participant_consent", "workspace_id", workspace, "slack_team_id", "T1", "slack_user_id", "UTARGET");
         row(
-                "slack_channel_consent_event",
+                "slack.channel_consent_event",
                 "workspace_id",
                 workspace,
                 "slack_channel_id",
@@ -276,7 +276,7 @@ final class PersonErasureAllStoresFixture {
         long connection = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, workspace));
         row(
-                "slack_monitored_channel",
+                "slack.channel",
                 "workspace_id",
                 workspace,
                 "connection_id",
@@ -286,7 +286,7 @@ final class PersonErasureAllStoresFixture {
                 "slack_channel_id",
                 "C2");
         row(
-                "slack_channel_member",
+                "slack.channel_member",
                 "workspace_id",
                 workspace,
                 "connection_id",
@@ -298,7 +298,7 @@ final class PersonErasureAllStoresFixture {
                 "slack_user_id",
                 "UTARGET");
         row(
-                "slack_personal_context_grant",
+                "slack.personal_context_grant",
                 "workspace_id",
                 workspace,
                 "account_id",
@@ -1476,7 +1476,7 @@ final class PersonErasureAllStoresFixture {
         String nativeCollection = UUID.randomUUID().toString();
         String at = "2026-12-29T04:00:00Z";
         row(
-                "outline_collection",
+                "outline.collection",
                 "id",
                 collectionId,
                 "workspace_id",
@@ -1492,7 +1492,7 @@ final class PersonErasureAllStoresFixture {
                 "sync_status",
                 "COMPLETE");
         row(
-                "outline_document",
+                "outline.document",
                 "workspace_id",
                 workspace,
                 "connection_id",
@@ -1801,9 +1801,9 @@ final class PersonErasureAllStoresFixture {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }
-                if (row.table().equals("outline_collection"))
+                if (row.table().equals("outline.collection"))
                     assertThat(data.path("reader_subject").isNull()).isTrue();
-                if (row.table().equals("outline_document")) {
+                if (row.table().equals("outline.document")) {
                     var comment = data.path("outline_comments").path("entries").path("comment");
                     assertThat(comment.path("id").asString()).isEqualTo("comment");
                     for (String field : List.of("author", "body", "anchor", "resolver"))

@@ -33,6 +33,14 @@ import {
 	wirePractice,
 } from "./-practice-server";
 
+async function saveOverNewerVersion() {
+	fireEvent.change(await screen.findByRole("textbox", { name: /Name/u }, ROUTE_RENDER_WAIT), {
+		target: { value: "My name" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+	return within(screen.getByRole("dialog")).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+}
+
 beforeAll(async () => loadRouteCode("/w/acme/admin/practices"), ROUTE_RENDER_WAIT.timeout);
 
 const at = (kind: "practice" | "practice-edit", id: string) =>
@@ -452,7 +460,8 @@ describe("editing a workspace practice", () => {
 		await screen.findAllByText("Discussed off the work.", {}, ROUTE_RENDER_WAIT);
 	});
 
-	it("refuses a stale save without a new version, keeps the draft, and loads the newest on request", async () => {
+	/** Someone else saves the practice first, so the server refuses the save that is under way. */
+	function refuseStaleSave() {
 		const newer = {
 			...practice,
 			currentVersion: {
@@ -477,17 +486,13 @@ describe("editing a workspace practice", () => {
 			}),
 		);
 
-		renderRouteAt(at("practice-edit", practice.slug));
-		fireEvent.change(await screen.findByRole("textbox", { name: /Name/u }, ROUTE_RENDER_WAIT), {
-			target: { value: "My name" },
-		});
-		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+		return { moved };
+	}
 
-		const conflict = await within(screen.getByRole("dialog")).findByRole(
-			"alert",
-			{},
-			ROUTE_RENDER_WAIT,
-		);
+	it("refuses a stale save without a new version, keeps the draft, and loads the newest on request", async () => {
+		const { moved } = refuseStaleSave();
+		renderRouteAt(at("practice-edit", practice.slug));
+		const conflict = await saveOverNewerVersion();
 		expect(conflict.textContent).toContain("Someone saved a newer version");
 		screen.getByDisplayValue("My name");
 		expect(moved).not.toHaveBeenCalled();
@@ -496,6 +501,26 @@ describe("editing a workspace practice", () => {
 			await within(conflict).findByRole("button", { name: "Load version 2" }, ROUTE_RENDER_WAIT),
 		);
 		await screen.findByDisplayValue("Their name");
+		expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
+	});
+
+	it("opens the newest version without the old refusal after the editor was closed", async () => {
+		refuseStaleSave();
+		const { router } = renderRouteAtWithRouter(at("practice-edit", practice.slug));
+		await saveOverNewerVersion();
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+		await act(async () => {
+			await router.navigate({
+				to: "/w/$workspaceSlug/admin/practices",
+				params: { workspaceSlug: "acme" },
+				search: detailSearch({ kind: "practice-edit", id: practice.slug }),
+			});
+		});
+
+		await screen.findByDisplayValue("Their name", {}, ROUTE_RENDER_WAIT);
 		expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
 	});
 });

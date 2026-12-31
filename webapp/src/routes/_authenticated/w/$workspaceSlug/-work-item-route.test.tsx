@@ -10,9 +10,9 @@ import {
 	mapFile,
 	mergeRequestDetail,
 	web,
-} from "@/integrations/gitlab/components/work-examples";
-import { merge } from "@/integrations/items/token-examples";
-import { documentPage } from "@/integrations/outline/components/work-example";
+} from "@/integrations/gitlab/components/work-fixtures";
+import { merge } from "@/integrations/items/token-fixtures";
+import { documentPage } from "@/integrations/outline/components/work-fixtures";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";

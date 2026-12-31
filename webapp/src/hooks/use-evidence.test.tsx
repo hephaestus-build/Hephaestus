@@ -21,7 +21,7 @@ import {
 	passage,
 } from "@/integrations/citations/fixtures";
 import { BoardResultEvidence, ResultEvidence } from "@/integrations/citations/ResultEvidence";
-import { articleRef, unavailable } from "@/integrations/items/token-examples";
+import { articleRef, unavailable } from "@/integrations/items/token-fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { toWire } from "@/test/to-wire";

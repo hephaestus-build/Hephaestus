@@ -521,12 +521,12 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace.getId(), channelId, SlackMonitoredChannel.ConsentState.REVOKED, "first removal");
         // As register() does for a REVOKED row: PENDING again, with its audit row.
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state = 'PENDING'"
+                "UPDATE slack.channel SET consent_state = 'PENDING'"
                         + " WHERE workspace_id = ? AND slack_channel_id = ?",
                 workspace.getId(),
                 channelId);
         jdbc.update(
-                "INSERT INTO slack_channel_consent_event"
+                "INSERT INTO slack.channel_consent_event"
                         + " (workspace_id, slack_channel_id, from_state, to_state, created_at)"
                         + " VALUES (?, ?, 'REVOKED', 'PENDING', now())",
                 workspace.getId(),
@@ -618,7 +618,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** A channel that activated once, so Hephaestus collected its messages. */
     private void collectedChannel(String channelId) {
         jdbc.update(
-                "INSERT INTO slack_channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
+                "INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)"
                         + " VALUES (?, ?, 'ACTIVE', ?)",
                 workspace.getId(),
                 channelId,

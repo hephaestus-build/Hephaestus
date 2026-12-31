@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkCountGroup } from "@/api/types.gen";
-import { openPull } from "@/integrations/items/token-examples";
+import { openPull } from "@/integrations/items/token-fixtures";
 
 import { groupsOfCounts } from "./work-table";
 

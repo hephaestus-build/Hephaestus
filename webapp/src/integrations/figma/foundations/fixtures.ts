@@ -1,6 +1,6 @@
 import type { HostCaptureElement } from "@/api/types.gen";
 import { devStates } from "@/integrations/figma/components/states";
-import type { Participant, Thread } from "@/integrations/figma/items/board/Collaboration";
+import type { Participant } from "@/integrations/figma/items/board/Collaboration";
 import type { FigJamExcerpt, Sticky, Vote } from "@/integrations/figma/items/board/FigJam";
 import type { NativeProps } from "@/integrations/native";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -11,37 +11,19 @@ export const sol = { name: "Sol", color: "violet" } satisfies Participant;
 export const ren = { name: "Ren", color: "blue" } satisfies Participant;
 export const ivy = { name: "Ivy", color: "pink" } satisfies Participant;
 export const fileName = "Trail maps";
-export const branchName = "Offline maps";
 export const frameName = "Copper Pass";
 export const jamFile = {
 	name: "Trail interviews",
 	type: "jam",
 	edited: "Edited yesterday",
 } as const;
-export const branch = { name: branchName, main: fileName, changes: 3 } as const;
 export const reviewRequest = {
 	author: lea,
 	requestedAt: hoursBefore(3),
 	message: "Check the download label before we merge.",
 	reviewer: ren,
 };
-export const changes = {
-	...reviewRequest,
-	reply: { at: hoursBefore(2), message: "Show the download size on each route." },
-};
 export const capturedAt = minutesBefore(18);
-export const discussion = {
-	state: "UNRESOLVED",
-	comment: {
-		person: ren,
-		time: "2 hours ago",
-		mention: "Lea",
-		message: "Can I see the file size before I save the map?",
-		reactions: [{ emoji: "👍", count: 2 }],
-	},
-	replies: [{ person: lea, time: "1 hour ago", message: "I added it next to the download icon." }],
-} satisfies Thread;
-
 export const notes = [
 	{ text: "No signal after the first bend", paper: "yellow", author: lea.name },
 	{ text: "I take a screenshot at home", paper: "pink", author: ren.name, stamps: ["heart"] },
@@ -193,9 +175,9 @@ export const commentExample = {
 		],
 		evidence: {
 			kind: "comment",
-			text: discussion.comment.message,
+			text: "Can I see the file size before I save the map?",
 			quote: "Save map",
-			replies: { count: discussion.replies.length, at: minutesBefore(84) },
+			replies: { count: 1, at: minutesBefore(84) },
 		},
 	},
 } satisfies NativeProps;

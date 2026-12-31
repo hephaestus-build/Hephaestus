@@ -36,9 +36,6 @@ query GetRepositoryMilestones(
                 updatedAt
                 url
 
-                # Progress and issue counts
-                progressPercentage
-
                 # Creator
                 creator {
                     ...ActorFields

@@ -1,9 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { Sample } from "@/integrations/github/foundations/Samples";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { referenceExample } from "./example";
+import { referenceExample } from "./reference-fixtures";
 
 /** Show a change with its author, checks and labels in a work list. */
 const meta = preview.meta({
@@ -29,17 +28,4 @@ export const Phone = meta.story({
 	play: async () => {
 		await expectNoPageOverflow();
 	},
-});
-export const PullRequest = meta.story({
-	render: () => <Sample ids={[250]} />,
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("harbor-notes/timetable#324")).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "moss-pier" })).toBeVisible();
-		await expect(canvas.queryByRole("img", { name: /dune-lark/u })).toBeNull();
-	},
-});
-export const MixedWork = meta.story({ render: () => <Sample ids={[261]} /> });
-export const Compact = meta.story({
-	globals: { viewport: { value: "reflow" } },
-	render: () => <Sample ids={[250]} register="compact" />,
 });

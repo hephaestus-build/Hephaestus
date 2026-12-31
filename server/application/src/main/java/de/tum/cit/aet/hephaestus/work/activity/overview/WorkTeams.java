@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import java.util.ArrayDeque;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -43,7 +42,7 @@ class WorkTeams {
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
         var visible = teams.filters(reader.workspaceId()).teams();
-        var ofTeams = within(visible, query.teams("team"));
+        var ofTeams = within(visible, "team", query);
         var users = ofTeams.isEmpty()
                 ? Set.<Long>of()
                 : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
@@ -51,13 +50,16 @@ class WorkTeams {
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, users));
         return new Chosen(
-                ofTeams, within(visible, query.teams("group")), Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
+                ofTeams, within(visible, "group", query), Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
     }
 
-    private static Set<Long> within(List<ActivityTeamDTO> visible, Collection<String> asked) {
+    /** @param word the tool's own word for its teams, which is also the filter that names them */
+    private static Set<Long> within(List<ActivityTeamDTO> visible, String word, WorkItemQuery query) {
+        var asked = query.all(word);
         var pending = visible.stream()
                 .filter(team -> team.reference() instanceof ProviderReference.Visible shown
-                        && asked.contains(shown.origin().provider() + ":" + team.id()))
+                        && shown.noun().one().equals(word)
+                        && asked.contains(Long.toString(team.id())))
                 .map(ActivityTeamDTO::id)
                 .collect(Collectors.toCollection(ArrayDeque::new));
         var found = new HashSet<Long>();

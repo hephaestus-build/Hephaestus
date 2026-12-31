@@ -52,14 +52,3 @@ export function BoardTools({ active, vote }: { active: Tool; vote?: ReactNode })
 		</div>
 	);
 }
-export function ZoomControls() {
-	return (
-		<div className={cn(s.root, p.controls)} role="img" aria-label="Zoom and help">
-			<div className={p.zoom}>
-				<SymbolIcon name="minus" />
-				<SymbolIcon name="plus" />
-			</div>
-			<span className={p.help}>?</span>
-		</div>
-	);
-}

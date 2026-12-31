@@ -291,7 +291,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(inTransaction(() -> grants.holdActive(account, workspace.getId(), connection, "TELSE", "UOWNER")))
                 .isInstanceOf(Hold.Missing.class);
 
-        jdbc.update("UPDATE slack_personal_context_grant SET terms_version = 2 WHERE account_id = ?", account);
+        jdbc.update("UPDATE slack.personal_context_grant SET terms_version = 2 WHERE account_id = ?", account);
         assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
     }
 
@@ -322,7 +322,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         var revokedAs = new AtomicLong();
         var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             jdbc.queryForObject(
-                    "SELECT generation FROM slack_personal_context_grant WHERE account_id = ? FOR UPDATE",
+                    "SELECT generation FROM slack.personal_context_grant WHERE account_id = ? FOR UPDATE",
                     Long.class,
                     account);
             holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Long.class)));
@@ -334,8 +334,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 throw new IllegalStateException(interrupted);
             }
             revokedAs.set(Objects.requireNonNull(jdbc.queryForObject("""
-                UPDATE slack_personal_context_grant
-                SET revoked_at = now(), generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+                UPDATE slack.personal_context_grant
+                SET revoked_at = now(), generation = nextval(pg_get_serial_sequence('slack.personal_context_grant', 'id'))
                 WHERE account_id = ? RETURNING generation
                 """, Long.class, account)));
         }));
@@ -453,7 +453,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .satisfies(
                         entry -> assertThat(entry.personalContext().granted()).isFalse());
         assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NULL FROM slack_personal_context_grant WHERE account_id = ? AND"
+                        "SELECT revoked_at IS NULL FROM slack.personal_context_grant WHERE account_id = ? AND"
                                 + " workspace_id = ?",
                         Boolean.class,
                         otherAccount,
@@ -578,7 +578,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .isEqualTo(notFound(nonMember, "PUT", Map.of("termsVersion", 1)));
         assertThat(notFound(admin, "DELETE", null)).isEqualTo(notFound(nonMember, "DELETE", null));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_personal_context_grant", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.personal_context_grant", Long.class))
                 .isZero();
     }
 
@@ -594,7 +594,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_personal_context_grant", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM slack.personal_context_grant", Long.class))
                 .isZero();
     }
 
@@ -615,7 +615,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                         .forWorkspace(otherAccount, workspace.getWorkspaceSlug())
                         .bindingRevision());
         var before = jdbc.queryForMap(
-                "SELECT generation, granted_at, revoked_at FROM slack_personal_context_grant"
+                "SELECT generation, granted_at, revoked_at FROM slack.personal_context_grant"
                         + " WHERE account_id = ? AND workspace_id = ?",
                 otherAccount,
                 workspace.getId());
@@ -624,7 +624,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
         assertThat(rows()).isZero();
         assertThat(jdbc.queryForMap(
-                        "SELECT generation, granted_at, revoked_at FROM slack_personal_context_grant"
+                        "SELECT generation, granted_at, revoked_at FROM slack.personal_context_grant"
                                 + " WHERE account_id = ? AND workspace_id = ?",
                         otherAccount,
                         workspace.getId()))
@@ -794,22 +794,22 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     private void revokeNow() {
         jdbc.update(
-                "UPDATE slack_personal_context_grant SET revoked_at = now() WHERE account_id = ? AND workspace_id = ?",
+                "UPDATE slack.personal_context_grant SET revoked_at = now() WHERE account_id = ? AND workspace_id = ?",
                 account,
                 workspace.getId());
     }
 
     private long rows() {
-        return count("SELECT count(*) FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ?");
+        return count("SELECT count(*) FROM slack.personal_context_grant WHERE account_id = ? AND workspace_id = ?");
     }
 
     private long revokedRows() {
-        return count("SELECT count(*) FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ? AND"
+        return count("SELECT count(*) FROM slack.personal_context_grant WHERE account_id = ? AND workspace_id = ? AND"
                 + " revoked_at IS NOT NULL");
     }
 
     private long generationOfRow() {
-        return count("SELECT generation FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ?");
+        return count("SELECT generation FROM slack.personal_context_grant WHERE account_id = ? AND workspace_id = ?");
     }
 
     private long count(String sql) {

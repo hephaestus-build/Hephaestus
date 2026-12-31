@@ -1,23 +1,14 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { activity, group, mention, sentence, waitingFor, writeSentence } from "./phrasing";
+import { group, mention, sentence, writeSentence } from "./phrasing";
 import { Sentence } from "./sentence";
-import {
-	articleRef,
-	pendingCheck,
-	openPull,
-	merge,
-	mirror,
-	pull,
-	related,
-	sam,
-} from "./token-examples";
+import { articleRef, merge, mirror, pendingCheck, pull, related, sam } from "./token-fixtures";
 
 const meta = preview.meta({
 	component: Sentence,
 	parameters: { layout: "padded" },
-	args: { parts: activity(sam, { code: "APPROVED", name: "approved" }, merge) },
+	args: { parts: sentence(sam, "approved", mention(merge, "number"), "in", merge.place) },
 	render: (args) => (
 		<div className="mx-auto grid max-w-lg gap-3 text-sm">
 			<div>
@@ -28,11 +19,16 @@ const meta = preview.meta({
 	),
 });
 
-/** Use the same parts for the visible activity and its text export. */
+/** Use the same parts for the visible sentence and its text export. */
 export const Default = meta.story();
 export const WaitingForChecks = meta.story({
 	args: {
-		parts: waitingFor([pendingCheck, { ...pendingCheck, id: "sync", title: "Sync" }], openPull),
+		parts: sentence(
+			"Waiting for",
+			group([pendingCheck, { ...pendingCheck, id: "sync", title: "Sync" }], { variant: "count" }),
+			"on",
+			mention(merge, "number"),
+		),
 	},
 });
 export const Repeated = meta.story({

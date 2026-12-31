@@ -1,4 +1,3 @@
-import type { Prefix } from "@/integrations/define-integration";
 import { boardExample } from "@/integrations/figma/foundations/fixtures";
 import type { RefFacts } from "@/integrations/items/ItemReference";
 import photo from "@/integrations/slack/foundations/Brand/iza.svg?no-inline";
@@ -7,7 +6,7 @@ import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 import { exampleReference as ref } from "./test-data";
 
 export interface Sample {
-	prefix: Prefix | "SL" | "OL" | "FG";
+	prefix: "GH" | "GL" | "SL" | "OL" | "FG";
 	to: Visible & { place?: PlaceReference };
 	facts: RefFacts;
 }

@@ -170,6 +170,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "personal_model_assignment",
             "login_provider",
             "item", // Technical source references; personal proof is stored in the mapped result tables.
+            // Which connection reads an item, and until when.
+            "item_connection",
+            // The ids of changed source rows. A row lives only inside its transaction.
+            "item_stale",
             "practice",
             "review_batch_target",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
@@ -396,10 +400,18 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         var declared = inventory.owners().keySet();
         var tables = new TreeSet<>(declared);
         for (var store : TestDataOwner.contributors(catalogs)) {
-            if (declared.contains(store.store()))
-                jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+            if (declared.contains(store.store())) tables.addAll(tablesOf(store));
         }
         tables.addAll(inventory.dependents().keySet());
+        return tables;
+    }
+
+    private static Set<String> tablesOf(PersonDataContributor store) {
+        var tables = new TreeSet<String>();
+        jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+        // A store without a JdbcPersonDataStore names no table itself.
+        String moved = TableUses.MOVED_STORE_TABLES.get(store.store());
+        if (moved != null) tables.add(moved);
         return tables;
     }
 
@@ -421,7 +433,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         var covered = new TreeSet<String>();
         for (var store : stores) {
             covered.add(store.store());
-            jdbcStore(store, 3).ifPresent(jdbc -> covered.add(storeField(jdbc, "table")));
+            covered.addAll(tablesOf(store));
         }
         dependents.forEach((table, parent) -> {
             if (stores.stream().anyMatch(store -> store.store().equals(parent))) covered.add(table);

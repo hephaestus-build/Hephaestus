@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item;
 
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.thread.SlackThreadCandidateSource;
 import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
@@ -15,10 +16,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +42,9 @@ public class SlackThreadEventScheduler {
     private static final int MIN_GROWTH = 2;
     private static final Duration QUIESCENCE = Duration.ofMinutes(10);
     private final SlackThreadCandidateSource candidates;
-    private final SlackMonitoredChannelRepository channels;
+    private final WorkspaceLocks workspaces;
+    private final ConnectionLocks connections;
+    private final SlackChannelLocks channels;
     private final ThreadItemSource source;
     private final ItemIndexService items;
     private final TransactionTemplate transactions;
@@ -47,12 +52,16 @@ public class SlackThreadEventScheduler {
 
     public SlackThreadEventScheduler(
             SlackThreadCandidateSource candidates,
-            SlackMonitoredChannelRepository channels,
+            WorkspaceLocks workspaces,
+            ConnectionLocks connections,
+            SlackChannelLocks channels,
             ThreadItemSource source,
             ItemIndexService items,
             TransactionTemplate transactions,
             Clock clock) {
         this.candidates = candidates;
+        this.workspaces = workspaces;
+        this.connections = connections;
         this.channels = channels;
         this.source = source;
         this.items = items;
@@ -98,20 +107,16 @@ public class SlackThreadEventScheduler {
                                         candidate.lastReviewedTs())
                                 < MIN_GROWTH) continue;
                 Boolean recorded = transactions.execute(status -> {
+                    // An erasure holds the channel, deletes the thread and then ends its item. So the item comes last
+                    // here too: under these locks the erasure finds it, or the thread is gone and no item is kept.
+                    workspaces.holdForErasure(List.of(candidate.workspaceId()));
+                    if (!connections.shareActive(candidate.workspaceId(), connectionId)
+                            || channels.hold(candidate.workspaceId(), candidate.channelId())
+                                    .isEmpty()) return false;
                     var item = items.importRoot(
                             new ItemRegistration(
                                     candidate.workspaceId(), ThreadEvents.THREAD, candidate.threadId(), null),
                             connectionId);
-                    // An erasure holds the channel, deletes the thread and ends the items that it finds. Under this
-                    // share it
-                    // finds the new item, or the thread is gone and the item is not kept. The connection comes before
-                    // the
-                    // channel, as in a disconnect: the row of a new item refers to it.
-                    if (channels.holdForWrite(candidate.workspaceId(), candidate.channelId())
-                            .isEmpty()) {
-                        status.setRollbackOnly();
-                        return false;
-                    }
                     ItemSnapshot pinned;
                     try {
                         pinned = source.pin(item, null);

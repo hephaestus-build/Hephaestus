@@ -13,7 +13,7 @@ import type { ItemParts } from "@/integrations/define-integration";
 import { adapter, suppliedState } from "@/integrations/gitlab/artwork";
 import { Milestone } from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
-import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/Review";
+import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/GitLabReviewers";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";

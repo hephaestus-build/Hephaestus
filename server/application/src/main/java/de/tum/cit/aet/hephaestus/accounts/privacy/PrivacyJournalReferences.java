@@ -189,7 +189,10 @@ final class PrivacyJournalReferences {
         }
     }
 
-    /** An erasure date, a use deadline and the exclusive end of today's UTC period are not times when an event happened. */
+    /**
+     * An erasure date, a copy cutoff, a use deadline and the exclusive end of today's UTC period are not times when an
+     * event happened.
+     */
     static boolean hasFutureEvent(PrivacyJournalKind kind, Map<String, Object> refs, Instant now) {
         for (var entry : refs.entrySet()) {
             if (entry.getValue() instanceof List<?> listed
@@ -199,6 +202,9 @@ final class PrivacyJournalReferences {
                                     && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
+            // A tool call that is still open can copy the messages of the channel for some minutes after its erasure.
+            if (kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED
+                    && entry.getKey().equals("copiesErasedThrough")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
                 if (entry.getKey().equals("useUntil")) continue;
                 if (entry.getKey().equals("windowTo")

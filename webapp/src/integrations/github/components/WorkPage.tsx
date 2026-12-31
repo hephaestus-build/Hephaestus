@@ -26,8 +26,8 @@ import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/reposi
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { reviewThreads, useReviewLines } from "@/integrations/items/review-threads";
 import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
-import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
 import { displayHost } from "@/integrations/tools";
 import { formatCalendarDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";

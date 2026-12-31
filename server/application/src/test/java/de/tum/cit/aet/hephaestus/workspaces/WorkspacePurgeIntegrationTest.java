@@ -111,7 +111,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "connection_activity",
             "activity_automation",
             "workspace_team_settings",
-            "slack_channel_consent_event",
+            "slack.channel_consent_event",
             "work_copy_generation",
             "review_feedback",
             "mcp_client_grant",
@@ -560,7 +560,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void insertMessage(Long workspaceId, String slackTs, String slackThreadTs, Instant ingestedAt) {
         jdbcTemplate.update(
-                "INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id,"
+                "INSERT INTO slack.message (workspace_id, slack_team_id, slack_channel_id,"
                         + " slack_ts, slack_thread_ts, ingested_at) VALUES (?, ?, ?, ?, ?, ?)",
                 workspaceId,
                 "T1",
@@ -649,7 +649,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         recordActivity(ws, connection.getId());
         seedActivitySettings(ws);
         jdbcTemplate.update("""
-                INSERT INTO slack_channel_consent_event(workspace_id, slack_channel_id, to_state, actor_account_id)
+                INSERT INTO slack.channel_consent_event(workspace_id, slack_channel_id, to_state, actor_account_id)
                 VALUES (?, 'C1', 'ACTIVE', ?)
                 """, ws, accountId);
         jdbcTemplate.update("""
@@ -1216,7 +1216,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long slackOptOuts(Workspace workspace) {
         return Objects.requireNonNull(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM slack_participant_consent WHERE workspace_id = ? AND ingestion_opted_out",
+                "SELECT count(*) FROM slack.participant_consent WHERE workspace_id = ? AND ingestion_opted_out",
                 Long.class,
                 workspace.getId()));
     }

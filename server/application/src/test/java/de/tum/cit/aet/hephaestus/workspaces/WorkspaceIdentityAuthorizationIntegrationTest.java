@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -62,6 +64,9 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private ItemIndexService index;
+
+    @Autowired
+    private PersonSettings settings;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -183,11 +188,14 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         people.claim(new PersonIdentity(
                 Objects.requireNonNull(provider.getId()), actor.getNativeId().toString(), null));
         var account = accounts.findById(accountId(actor)).orElseThrow();
+        // One server gives a login once, so two people share it only in two tools.
+        connectActivitySource(workspace, ensureGitHubProvider());
+        openIssue(workspace, ensureGitHubProvider(), namesake, 1, "Issue of the namesake");
         connectActivitySource(workspace, provider);
-        openIssue(workspace, provider, namesake, 1, "Issue of the namesake");
         openIssue(workspace, provider, actor, 2, "My issue");
 
-        String week = "/workspaces/identity-profile/work/items?of=activity&tool=gitlab&from=2026-03-01&to=2026-03-08";
+        String week = "/workspaces/identity-profile/work/items"
+                + "?of=activity&tool=github&tool=gitlab&from=2026-03-01&to=2026-03-08";
         client.get()
                 .uri(week)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account.getId()))
@@ -208,6 +216,21 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 .isEqualTo(1)
                 .jsonPath("$.content[0].title")
                 .isEqualTo("My issue");
+
+        // Who hides the namesake hides nothing of the member with the same login.
+        settings.hide(Objects.requireNonNull(workspace.getId()), Objects.requireNonNull(namesake.getId()), true);
+        for (String question : List.of(week, week + "&person=me"))
+            client.get()
+                    .uri(question)
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account.getId()))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].title")
+                    .isEqualTo("My issue");
     }
 
     @Test
@@ -287,7 +310,8 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         monitor = monitoredRepositories.save(monitor);
         // The provider confirmed the repository public, so every member may read it in Activity.
         jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repositoryId);
-        WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repositoryId);
+        if (provider.getType() == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repositoryId);
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
                         + WITH_CURRENT_ACCESS + " WHERE id = ?",

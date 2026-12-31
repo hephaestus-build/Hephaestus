@@ -1,14 +1,14 @@
 import preview from "#.storybook/preview";
-import * as q from "@/integrations/slack/foundations/Lifecycle/showcase";
+import * as q from "@/integrations/slack/foundations/showcase-fixtures";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { Timestamp } from "./Timestamp";
 
 const meta = preview.meta({
 	component: Timestamp,
 	args: { time: q.threadDate },
-	decorators: [sampleSurface],
-	parameters: { layout: "centered", docs: partDocs("Timestamp") },
+	decorators: [slackSurface],
+	parameters: { layout: "centered" },
 });
 export const Default = meta.story();
 export const Thread = meta.story({

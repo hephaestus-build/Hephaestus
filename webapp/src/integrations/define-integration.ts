@@ -13,23 +13,7 @@ import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
 
-export type Prefix = "GH" | "GL";
-export type PieceId = `${Prefix}-${number}`;
-export type Section =
-	| "brand"
-	| "kinds"
-	| "lifecycle"
-	| "activities"
-	| "people"
-	| "references"
-	| "evidence"
-	| "compositions";
 export type Register = "native" | "compact";
-export type Comparison = "waiting" | "done" | "comment" | "checks" | "people";
-export type Availability =
-	| { status: "available"; field: string }
-	| { status: "needed"; field: string }
-	| { status: "example" };
 
 export type { Glyph } from "@/components/patterns/status/status-def";
 export interface NativeState {
@@ -181,13 +165,11 @@ export interface ItemParts extends ItemLinks {
 export type WorkReason = "requests" | "changes" | "failed" | "approved";
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	item: WorkItem | WorkListItem;
+	item: WorkListItem;
 	reference: VisibleReference;
 	size: "reference" | "row";
 	link?: ReactElement;
 	hidePlace?: boolean;
-	/** The list has a separate time column. */
-	hideTime?: boolean;
 	/** The tool draws it as its own state, beside the number. */
 	reason?: WorkReason;
 	aside?: ReactNode;
@@ -211,36 +193,4 @@ export interface Artwork {
 	kind?: (kind: string, traits?: readonly { code: string }[]) => Glyph | undefined;
 	/** Receives only a confirmed provider's work. Return undefined for states you do not own. */
 	state?: (kind: string, state: string) => NativeState | undefined;
-}
-export interface Piece {
-	id: PieceId;
-	section: Section;
-	/** Exact name in the tool. */
-	label: string;
-	/** Official URL. */
-	source: string;
-	availability: Availability;
-	/** One short sentence when the example needs context. */
-	note?: string;
-	/** Set for at least one piece per relevant comparison. */
-	compare?: Comparison;
-	/** Wide for a row, evidence panel or other composition. */
-	wide?: boolean;
-	/** Both registers show the same typed facts. */
-	render: (register: Register) => ReactNode;
-}
-export interface Transition {
-	from: PieceId;
-	to: PieceId;
-	/** A short active sentence that names the actor and action. */
-	cause: string;
-}
-export interface Board {
-	adapter: LibraryAdapter;
-	prefix: Prefix;
-	/** Short description of the story the examples tell. */
-	summary: string;
-	pieces: readonly Piece[];
-	/** Group independent lifecycles. The shared renderer draws these from your actual pieces. */
-	flows: readonly { label: string; transitions: readonly Transition[] }[];
 }

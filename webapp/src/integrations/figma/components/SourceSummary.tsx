@@ -1,6 +1,5 @@
 import { cn } from "cn";
 import { InlineLink } from "@/components/ui/inline-link";
-import { useNow } from "@/hooks/use-now";
 import type { NativeSourceProps } from "@/integrations/define-integration";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
@@ -8,7 +7,6 @@ import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { workListLinks } from "@/integrations/items/work-list-links";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
-import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
 
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
@@ -17,7 +15,6 @@ export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 export function SourceSummary(props: SourceSummaryProps) {
 	const { listed, reference, size, link, hidePlace, aside } = props;
 	const links = workListLinks(listed, props);
-	const now = useNow();
 	const { place, kind } = reference;
 	const title = describeRef(reference, "named", emptyScope).label;
 	const mark = (
@@ -41,7 +38,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 		hidePlace !== true && isAvailableReference(place)
 			? firstNonBlank(place.path, place.title, place.nativeLabel)
 			: undefined;
-	const last = listed?.lastEventAt;
 	return (
 		<div className={styles.root}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
@@ -64,11 +60,6 @@ export function SourceSummary(props: SourceSummaryProps) {
 							</InlineLink>
 						)}
 						{links.author}
-						{props.hideTime !== true && last && (
-							<span>
-								Active <Timestamp at={last} now={now} />
-							</span>
-						)}
 					</div>
 					{aside != null && <div className={cn(styles.muted, "text-xs")}>{aside}</div>}
 				</div>

@@ -98,9 +98,9 @@ export interface WorkspacePracticeCatalogProps {
 	focusFilter: FocusFilter;
 	onFocusFilterChange: (f: FocusFilter) => void;
 	onCreateGroup: (details: GroupDetails) => Promise<boolean>;
-	onUpdateGroup: (slug: string, details: GroupDetails) => Promise<boolean>;
-	onSetGroupShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
-	onDeleteGroup: (slug: string) => void;
+	onUpdateGroup: (group: PracticeGroup, details: GroupDetails) => Promise<boolean>;
+	onSetGroupShownToDevelopers: (group: PracticeGroup, shownToPeople: boolean) => void;
+	onDeleteGroup: (group: PracticeGroup) => void;
 	/**
 	 * The id of the heading that takes focus when a group leaves while its actions button has focus, as
 	 * after a confirmation dismissed while the delete ran.
@@ -108,7 +108,7 @@ export interface WorkspacePracticeCatalogProps {
 	removedFocusId: string;
 	onResetGroup: (slug: string) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
-	onSetGroupVisual: (slug: string, patch: { icon?: string; color?: string }) => void;
+	onSetGroupVisual: (group: PracticeGroup, patch: { icon?: string; color?: string }) => void;
 	onDeletePractice: (practice: Practice) => void;
 	/** Asks before the practice is stopped; see `WorkspaceStopPracticeDialog`. */
 	onStopPractice: (practice: Practice) => void;
@@ -253,7 +253,7 @@ export function WorkspacePracticeCatalog({
 						icon={group.icon}
 						color={group.color}
 						savesOnChange
-						onChange={(patch) => onSetGroupVisual(group.slug, patch)}
+						onChange={(patch) => onSetGroupVisual(group, patch)}
 						disabled={pending.groupSlugs.has(group.slug)}
 					/>
 				)}
@@ -358,7 +358,7 @@ export function WorkspacePracticeCatalog({
 					}
 				}}
 				onSubmit={async (details) =>
-					namingGroup ? onUpdateGroup(namingGroup.slug, details) : onCreateGroup(details)
+					namingGroup ? onUpdateGroup(namingGroup, details) : onCreateGroup(details)
 				}
 			/>
 		</div>
@@ -444,8 +444,8 @@ function GroupActions({
 	pending: boolean;
 	structurePending: boolean;
 	onRename: () => void;
-	onSetShownToDevelopers: (slug: string, shownToPeople: boolean) => void;
-	onDelete: (slug: string) => void;
+	onSetShownToDevelopers: (group: PracticeGroup, shownToPeople: boolean) => void;
+	onDelete: (group: PracticeGroup) => void;
 	removedFocusId: string;
 	onReset: (slug: string) => void;
 }) {
@@ -458,7 +458,7 @@ function GroupActions({
 				// The switch shows the saved value, so it refuses the change and asks for it instead.
 				onCheckedChange={(shownToPeople, details) => {
 					details.cancel();
-					onSetShownToDevelopers(group.slug, shownToPeople);
+					onSetShownToDevelopers(group, shownToPeople);
 				}}
 				disabled={pending}
 				aria-label={`Show ${group.name} on Practices pages`}
@@ -487,7 +487,7 @@ function GroupActions({
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						disabled={pending}
-						onSelect={() => onSetShownToDevelopers(group.slug, !group.shownToPeople)}
+						onSelect={() => onSetShownToDevelopers(group, !group.shownToPeople)}
 					>
 						{group.shownToPeople ? "Hide from Practices pages" : "Show on Practices pages"}
 					</DropdownMenuItem>
@@ -510,7 +510,7 @@ function GroupActions({
 					<DropdownMenuItem
 						variant="destructive"
 						disabled={pending || structurePending}
-						onSelect={() => onDelete(group.slug)}
+						onSelect={() => onDelete(group)}
 					>
 						Delete group
 					</DropdownMenuItem>

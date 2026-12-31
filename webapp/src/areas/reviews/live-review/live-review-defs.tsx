@@ -7,10 +7,6 @@ import {
 	CircleSlashIcon,
 	CircleStopIcon,
 	ClockIcon,
-	FileCheckIcon,
-	FileMinusIcon,
-	FileQuestionIcon,
-	FileXIcon,
 	HourglassIcon,
 	LoaderCircleIcon,
 	MessageCircleQuestionIcon,
@@ -32,7 +28,7 @@ import {
 	type KnownReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCostUsd } from "@/lib/money";
-import type { Coverage, ReviewState, StepKind, StepState } from "./live-review";
+import type { ReviewState, StepKind, StepState } from "./live-review";
 
 export const STEP_STATE_DEFS: StatusDefs<StepState> = {
 	queued: {
@@ -123,33 +119,6 @@ export const STEP_KIND_DEFS: Record<StepKind, { label: string; icon: typeof Book
 	parallel: { label: "Runs its steps side by side", icon: SplitIcon },
 	wait: { label: "Asks a person", icon: MessageCircleQuestionIcon },
 	step: { label: "Runs code", icon: RouteIcon },
-};
-
-export const COVERAGE_DEFS: StatusDefs<Coverage> = {
-	read: {
-		label: "Read",
-		icon: FileCheckIcon,
-		badgeVariant: "secondary",
-		description: "The review read all of it.",
-	},
-	partial: {
-		label: "Read in part",
-		icon: FileMinusIcon,
-		badgeVariant: "warning",
-		description: "The review read a part of it.",
-	},
-	notRead: {
-		label: "Not read",
-		icon: FileXIcon,
-		badgeVariant: "outline",
-		description: "The review left it out.",
-	},
-	unavailable: {
-		label: "Couldn’t load",
-		icon: FileQuestionIcon,
-		badgeVariant: "destructive",
-		description: "The tool did not return it.",
-	},
 };
 
 /** A cost in words. Null: a call has no recorded price. Zero: every call has a price, and the model costs nothing. */
