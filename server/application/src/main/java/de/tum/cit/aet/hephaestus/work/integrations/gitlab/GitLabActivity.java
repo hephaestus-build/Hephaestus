@@ -82,7 +82,6 @@ class GitLabActivity {
     record Merge(
             Issue.State state,
             @Nullable Instant mergedAt,
-            @Nullable String author,
             ChangeDiscussion.Said said,
             @Nullable HeadCheckRuns checks,
             @Nullable List<PersonIdentity> changeAuthors,

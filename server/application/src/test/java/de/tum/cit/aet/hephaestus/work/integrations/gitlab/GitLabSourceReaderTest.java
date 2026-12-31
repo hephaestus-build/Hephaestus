@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -245,9 +244,6 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         pull.setHeadRefOid(head);
         pull.setState(Issue.State.MERGED);
         pull.setMergedAt(NOW);
-        var author = new User();
-        author.setLogin("sam");
-        pull.setAuthor(author);
         pull.observeHeadChecks(head, CheckState.PENDING, true, NOW);
         pull.setHeadPipelineDetails(new HeadPipelineDetails(
                 head,
@@ -314,7 +310,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 mapper.readTree(sections.apply("record").entries().getFirst().text());
         assertThat(merge.path("state").asString()).isEqualTo("MERGED");
         assertThat(merge.path("mergedAt").asString()).isEqualTo(NOW.toString());
-        assertThat(merge.path("author").asString()).isEqualTo("sam");
+        assertThat(merge.has("author")).as("no login of a person").isFalse();
         assertThat(sections.apply("record").entries().getFirst().writers())
                 .containsExactly(new PersonIdentity(8, "55", null));
         assertThat(sections.apply("discussion").omissions()).containsExactly(gap);

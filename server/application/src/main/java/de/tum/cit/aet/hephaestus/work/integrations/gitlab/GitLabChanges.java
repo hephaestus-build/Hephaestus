@@ -80,11 +80,9 @@ class GitLabChanges {
                                 .isEmpty()
                 ? changeAuthors(pinned)
                 : null;
-        var author = pull.getAuthor();
         return Optional.of(new Merge(
                 pull.getState(),
                 pull.getMergedAt(),
-                author == null ? null : author.getLogin(),
                 discussions.read(item, pull, provider, IntegrationKind.GITLAB, purpose),
                 code && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
                         ? checks(pull, provider.serverUrl())

@@ -85,7 +85,6 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             record.put("commit_sha", parsed.head());
             if (merged != null) {
                 record.put("state", merged.state().name());
-                record.put("author", merged.author());
                 if (merged.mergedAt() != null)
                     record.put("mergedAt", merged.mergedAt().toString());
             }
