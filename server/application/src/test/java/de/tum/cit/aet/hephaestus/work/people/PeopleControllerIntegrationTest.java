@@ -833,6 +833,22 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldGiveNoRoleUntilGitHubNamesOne() {
+        String path = "/work/github/memberships?person=" + memberKey(reader);
+        organizationMemberships.upsertMembershipWithoutRole(organization.getId(), reader.getId());
+
+        String unnamed = read(path, as(reader));
+        assertThat(keys(unnamed, "$[*].organizations[*].id")).containsExactly(id(organization));
+        assertThat(keys(unnamed, "$[*].organizations[*].role.name")).isEmpty();
+
+        organizationMemberships.upsertMembership(organization.getId(), reader.getId(), OrganizationMemberRole.ADMIN);
+        organizationMemberships.upsertMembershipWithoutRole(organization.getId(), reader.getId());
+        assertThat(keys(read(path, as(reader)), "$[*].organizations[*].role.name"))
+                .as("a list without roles takes no role away")
+                .containsExactly("Owner");
+    }
+
+    @Test
     @WithAdminUser
     void shouldListEveryMemberAndOnlyTheOtherAccountsWhoseWorkIsVisible() {
         var nameless = persistAccount("");
