@@ -144,7 +144,8 @@ it("reads each item once when the reader opens a linked item, and opens its revi
 	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 	await user.click(await screen.findByRole("button", { name: /Back to.*Save the last stop/u }));
-	await screen.findByRole("heading", { level: 2, name: /Save the last stop/u });
+	// Its answer is gone, so the way back reads the item again.
+	await screen.findByRole("heading", { level: 2, name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
 	await user.click(screen.getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(router.state.location.search.detail).toBeUndefined();
