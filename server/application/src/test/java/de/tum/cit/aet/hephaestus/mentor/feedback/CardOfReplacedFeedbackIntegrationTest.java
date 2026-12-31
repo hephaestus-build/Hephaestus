@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -47,7 +45,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -72,16 +69,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
     CurrentDeveloperLookup currentDeveloper;
 
     @MockitoBean
-    RegisteredItemLabels itemLabels;
-
-    @MockitoBean
     ResultVisibilityPolicy resultVisibility;
 
     @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
-
-    @MockitoSpyBean
-    HistoryCustodyQuery historyCustody;
 
     /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
     @BeforeEach

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
@@ -20,9 +19,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -32,7 +28,6 @@ import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -43,18 +38,6 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     ResultRepository results;
-
-    @MockitoBean
-    ReviewRuntimeQuery runtime;
-
-    @MockitoBean
-    ReviewModelBindings models;
-
-    @MockitoBean
-    ReviewBudget budget;
-
-    @MockitoBean
-    HistoryCustodyQuery custody;
 
     @Autowired
     CatalogOriginPresenter presenter;

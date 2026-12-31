@@ -5,11 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -18,14 +13,12 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The ledger keeps the practice script rows of past attempts. Nothing writes them any more, but the usage report and
@@ -50,16 +43,10 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
     private WebTestClient webTestClient;
 
     @Autowired
-    private ReviewJobRepository jobRepository;
-
-    @Autowired
     private LlmUsageEventRepository usageRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     @Test
     @WithAdminUser
@@ -67,15 +54,14 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
         Workspace workspace = workspace("usage-history-unpriced");
         LlmPriceSnapshot unpriced = LlmPriceSnapshot.unpricedInstance();
 
-        ReviewJob everyRowUnpriced = runningJob(workspace);
+        UUID everyRowUnpriced = UUID.randomUUID();
         ledger(workspace, everyRowUnpriced, 0, UsageSourceType.REVIEW_JOB, unpriced, 9_000, 1_000, 4);
         ledger(workspace, everyRowUnpriced, 0, UsageSourceType.PRACTICE_SCRIPT_DECISION, unpriced, 2_000, 0, 2);
         ledger(workspace, everyRowUnpriced, 0, UsageSourceType.PRACTICE_SCRIPT_RERANKING, unpriced, 0, 0, 1);
-        RuntimeJobTestData.reclaim(jdbc, everyRowUnpriced);
         ledger(workspace, everyRowUnpriced, 1, UsageSourceType.REVIEW_JOB, INSTANCE_PRICE, 9_000, 1_000, 4);
         ledger(workspace, everyRowUnpriced, 1, UsageSourceType.PRACTICE_SCRIPT_DECISION, unpriced, 1_000, 0, 1);
 
-        ReviewJob onlyPracticeScriptUnpriced = runningJob(workspace);
+        UUID onlyPracticeScriptUnpriced = UUID.randomUUID();
         ledger(workspace, onlyPracticeScriptUnpriced, 0, UsageSourceType.REVIEW_JOB, INSTANCE_PRICE, 9_000, 0, 1);
         ledger(
                 workspace,
@@ -87,7 +73,7 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
                 0,
                 1);
 
-        ReviewJob priced = runningJob(workspace);
+        UUID priced = UUID.randomUUID();
         ledger(workspace, priced, 0, UsageSourceType.REVIEW_JOB, INSTANCE_PRICE, 9_000, 0, 1);
         ledger(workspace, priced, 0, UsageSourceType.PRACTICE_SCRIPT_DECISION, INSTANCE_PRICE, 1_000, 0, 1);
 
@@ -126,19 +112,10 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
         return workspace;
     }
 
-    private ReviewJob runningJob(Workspace workspace) {
-        ReviewJob job = new ReviewJob();
-        RuntimeJobTestData.initialize(job, workspace.getId());
-
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job.setConfigSnapshot(objectMapper.valueToTree(Map.of("model", "test")));
-        return jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
-    }
-
     /** Retained usage with a known measured token vector and its original price mode. */
     private void ledger(
             Workspace workspace,
-            ReviewJob job,
+            UUID job,
             int attempt,
             UsageSourceType sourceType,
             LlmPriceSnapshot price,
@@ -154,7 +131,7 @@ class LlmUsagePracticeScriptHistoryIntegrationTest extends AbstractWorkspaceInte
                 sourceType == UsageSourceType.REVIEW_JOB
                         ? ModelKind.CHAT
                         : ModelKind.valueOf(sourceType.name().substring("PRACTICE_SCRIPT_".length())));
-        event.setSourceId(job.getId());
+        event.setSourceId(job);
         event.setSourceAttempt(attempt);
         event.setModel("model");
         event.setInputTokens(input);

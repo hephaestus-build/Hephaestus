@@ -59,7 +59,7 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
 
     /**
      * Covers enum fields named exactly {@code status} or {@code state}, declared or inherited. A lifecycle under another
-     * name, such as {@code ReviewJob.processingStatus}, or stored as a string is not seen.
+     * name or stored as a string is not seen.
      */
     @Test
     void storedStatusesDeclareTheirTransitions() {

@@ -19,12 +19,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -51,7 +46,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 @Tag("integration")
 class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -76,9 +70,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private ReviewJobRepository jobRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -263,19 +254,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return llmModelRepository.save(LlmCatalogTestFixtures.model(connection, slug + "-model", "gpt-ledger"));
     }
 
-    private ReviewJob queuedJob(Workspace workspace, Instant availableAt) {
-        ReviewJob job = new ReviewJob();
-        RuntimeJobTestData.initialize(job, workspace.getId());
-
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
-        job.setConfigSnapshot(new ObjectMapper().createObjectNode());
-        job.prePersist();
-        ReviewJob saved = jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
-        // The run offers the job no earlier than this.
-        jdbc.update("UPDATE agent_run SET available_at=? WHERE id=?", Timestamp.from(availableAt), saved.getRunId());
-        return jobRepository.findById(saved.getId()).orElseThrow();
-    }
-
     @Test
     void shouldRecoverTheBudgetWhenThePriceFromTheTenthIsCompletedAfterARiseOnTheTwentieth() {
         var workspace = setupWorkspace("ledger-price-history");
@@ -399,15 +377,15 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPersistReviewIdentitySeparatelyFromTheRuntimeSourceAndPreserveUsageFields() {
         var workspace = setupWorkspace("ledger-review-identity");
-        var job = queuedJob(workspace, Instant.now());
-        assertThat(job.getReviewId()).isNotEqualTo(job.getId());
+        UUID review = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
         record(
                 workspace.getId(),
                 new Sample(
-                        job.getReviewId(),
+                        review,
                         "PRACTICE_REVIEW",
                         UsageSourceType.REVIEW_JOB,
-                        job.getId(),
+                        run,
                         7,
                         "gpt-ledger",
                         1234,
@@ -422,8 +400,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         MeasurementVerification.VERIFIED,
                         Instant.now()));
         var event = eventsOf(workspace).getFirst();
-        assertThat(event.getReviewId()).isEqualTo(job.getReviewId());
-        assertThat(event.getSourceId()).isEqualTo(job.getId());
+        assertThat(event.getReviewId()).isEqualTo(review);
+        assertThat(event.getSourceId()).isEqualTo(run);
         assertThat(event.getSourceAttempt()).isEqualTo(7);
         assertThat(event.getInputTokens()).isEqualTo(1234);
         assertThat(event.getOutputTokens()).isEqualTo(3456);
@@ -770,13 +748,13 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         /** A verified reranking row, unpriced when it was recorded, whose catalogue price is now PRICED. */
-        private LlmUsageEvent rerankingRow(Workspace workspace, ReviewJob job, long inputTokens, long searchUnits) {
+        private LlmUsageEvent rerankingRow(Workspace workspace, long inputTokens, long searchUnits) {
             LlmModelPrice price = new LlmModelPrice();
             price.setModel(instanceModel(workspace.getWorkspaceSlug()));
             price.setPricingMode(PricingMode.UNPRICED);
             price.setEffectiveFrom(Instant.now().minusSeconds(60));
             price = priceRepository.saveAndFlush(price);
-            record(workspace.getId(), rerankingSample(job, price.getId(), inputTokens, searchUnits, 1));
+            record(workspace.getId(), rerankingSample(price.getId(), inputTokens, searchUnits, 1));
             price.setPricingMode(PricingMode.PRICED);
             price.setPer1mInputUsd(new BigDecimal("3.00"));
             price.setPer1mOutputUsd(new BigDecimal("9.00"));
@@ -785,13 +763,13 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         /** The attempt's reranking measurement, frozen at the unpriced snapshot it was recorded with. */
-        private Sample rerankingSample(ReviewJob job, long priceId, long inputTokens, long searchUnits, int calls) {
+        private Sample rerankingSample(long priceId, long inputTokens, long searchUnits, int calls) {
             return new Sample(
                     null,
                     "PRACTICE_REVIEW",
                     UsageSourceType.PRACTICE_SCRIPT_RERANKING,
-                    job.getId(),
-                    job.getAttempt(),
+                    UUID.randomUUID(),
+                    0,
                     "gpt-ledger",
                     inputTokens,
                     0,
@@ -821,9 +799,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldPriceTheReadTokenMeasurementWhenNoLateCallChangedIt() {
             Workspace workspace = setupWorkspace("reprice-search-units-control");
-            ReviewJob job = queuedJob(workspace, Instant.now());
-            RuntimeJobTestData.passAttempt(jdbc, job);
-            LlmUsageEvent row = rerankingRow(workspace, job, 1_000_000, 0);
+            LlmUsageEvent row = rerankingRow(workspace, 1_000_000, 0);
             UnpricedLedgerRow read = workList().stream()
                     .filter(candidate -> candidate.id().equals(row.getId()))
                     .findFirst()
@@ -840,9 +816,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldNeverPriceAMeasurementOfSearchUnitsWithoutTokens() {
             Workspace workspace = setupWorkspace("reprice-search-units-only");
-            ReviewJob job = queuedJob(workspace, Instant.now());
-            RuntimeJobTestData.passAttempt(jdbc, job);
-            LlmUsageEvent row = rerankingRow(workspace, job, 0, 5);
+            LlmUsageEvent row = rerankingRow(workspace, 0, 5);
             UnpricedLedgerRow read = projection(row);
 
             assertThat(workList()).extracting(UnpricedLedgerRow::id).doesNotContain(row.getId());

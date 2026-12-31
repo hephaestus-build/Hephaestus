@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeC
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -172,7 +171,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
             assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
-            assertThat(application).hasSingleBean(ReviewJobRetentionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
             assertThat(application).hasSingleBean(AuditLog.class);

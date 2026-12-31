@@ -3,8 +3,6 @@
 REVIEWS calibration_file
 REVIEWS calibration_session
 REVIEWS calibration_capture
-REVIEWS person_evidence_copy
-REVIEWS review_attempt_input
 REVIEWS review_target
 WORK artifact
 ACCOUNTS event_publication
@@ -43,7 +41,6 @@ MENTOR conversation_entry
 MENTOR conversation_turn
 MENTOR conversation
 AI llm_usage_event
-AI review_job
 WORK activity_automation
 MENTOR slack_message
 WORK activity_event

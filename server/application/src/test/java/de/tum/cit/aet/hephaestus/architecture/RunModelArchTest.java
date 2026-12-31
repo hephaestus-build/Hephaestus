@@ -54,7 +54,7 @@ class RunModelArchTest extends HephaestusArchitectureTest {
         JavaClasses fixtures = new ClassFileImporter().importClasses(Leases.class);
         assertThat(leasedTables(annotationSql(fixtures))).containsExactly("mentor_attempt");
         assertThat(leasedTables(List.of(
-                        "update agent_run r set state = 'QUEUED' from review_job j where r.leased_until <= now()")))
+                        "update agent_run r set state = 'QUEUED' from conversation j where r.leased_until <= now()")))
                 .isEmpty();
     }
 

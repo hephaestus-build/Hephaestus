@@ -63,14 +63,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewModelBindingsAdapter;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
@@ -551,8 +549,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(jdbc.queryForObject(
                         "SELECT state||':'||reason FROM review_item WHERE review_id=?", String.class, id))
                 .isEqualTo("WITHHELD:ROLE_UNAVAILABLE");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id=?", Long.class, id))
-                .isZero();
         when(runtime.usage(workspace, id))
                 .thenReturn(new ReviewUsageSnapshot(BigDecimal.ZERO, true, 0, 0, 0, List.of()));
         http.get()
@@ -681,11 +677,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 ? tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE)
                                 : tuple(ReviewItemState.LISTED, null),
                         tuple(ReviewItemState.LISTED, null));
-        var job = new ReviewJob();
-        RuntimeJobTestData.initialize(job, workspace);
         var selected = new ReviewJobInput(late.itemId(), assignmentQuery.executable(workspace, id, late.itemId()));
-        assertThat(memberAi.suppressedAssignment(
-                        job.getWorkspaceId(), job.getReviewId(), jobAssignments.load(workspace, id, selected)))
+        assertThat(memberAi.suppressedAssignment(workspace, id, jobAssignments.load(workspace, id, selected)))
                 .isEqualTo(authorErased ? ReviewJobCancellationReason.PERSON_DATA_ERASED : null);
     }
 
@@ -1250,7 +1243,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void running(ReviewAdmissionData.Pending pending) {
-        admissions.running(pending, 1);
+        admissions.running(pending);
         when(runtime.activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId()))
                 .thenReturn(Set.of(pending.jobId()));
@@ -1838,7 +1831,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(occasions)
                 .extracting(OccasionHistory::getReason)
                 .doesNotContain(ReviewRequestReason.REVIEW_IN_PROGRESS);
-        long jobsBefore = jobs(prepared);
 
         // The provider delivers both again after the push: the ready payload still names the first head.
         deliver(prepared, "ready_for_review", ready);
@@ -1849,7 +1841,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .containsExactlyInAnyOrderElementsOf(
                         occasions.stream().map(OccasionHistory::getId).toList());
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyInAnyOrderElementsOf(admitted);
-        assertThat(jobs(prepared)).isEqualTo(jobsBefore);
         assertThat(occasions)
                 .filteredOn(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_READY.value()))
                 .singleElement()
@@ -2621,8 +2612,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         .values())
                 .extracting(ReviewItem::getState, ReviewItem::getReason)
                 .containsExactly(tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id=?", Long.class, review.getId()))
-                .isZero();
     }
 
     @ParameterizedTest
@@ -2905,11 +2894,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         // The push's window replaced the queued review at once, so the push did not wait for its claim.
         assertThat(pushed.getReason()).isNotEqualTo(ReviewRequestReason.REVIEW_IN_PROGRESS);
         assertThat(replaced(workspace, stale.getId())).isFalse();
-        assertThat(jdbc.queryForList(
-                        "SELECT status||'/'||cancellation_reason FROM review_job WHERE review_id=?",
-                        String.class,
-                        stale.getId()))
-                .allSatisfy(job -> assertThat(job).isEqualTo("CANCELLED/REPLACED"));
 
         var replaced = reviews.findById(stale.getId()).orElseThrow();
         assertThat(replaced.getStatus()).isEqualTo(ReviewStatus.CANCELLED);
@@ -3598,7 +3582,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .filteredOn(occasion -> occasion.getState() == ItemEventState.WAITING)
                 .extracting(OccasionHistory::getReason)
                 .containsOnly(ReviewRequestReason.REVIEW_IN_PROGRESS);
-        long jobsBefore = jobs(prepared);
 
         deliver(prepared, "ready_for_review", ready);
 
@@ -3607,7 +3590,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .containsExactlyInAnyOrderElementsOf(
                         occasions.stream().map(OccasionHistory::getId).toList());
         assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactlyInAnyOrderElementsOf(admitted);
-        assertThat(jobs(prepared)).isEqualTo(jobsBefore);
         // The late ready names the work as it is now, the push's head.
         assertThat(occasions)
                 .filteredOn(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_READY.value()))
@@ -3690,15 +3672,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return itemEvents(prepared).stream()
                 .filter(occasion -> occasion.getName().equals(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED.value()))
                 .toList();
-    }
-
-    private long jobs(Prepared prepared) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM review_job j JOIN review r ON r.id = j.review_id"
-                        + " WHERE r.workspace_id = ? AND r.item_id = ?",
-                Long.class,
-                prepared.item().workspaceId(),
-                prepared.item().itemId()));
     }
 
     private GitHubPullRequestDTO pullRequestPayload(Prepared prepared, String head, Instant updatedAt) {

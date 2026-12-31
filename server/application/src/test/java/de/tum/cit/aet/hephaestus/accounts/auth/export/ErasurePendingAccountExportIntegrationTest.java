@@ -33,7 +33,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -125,18 +124,6 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         erased = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5622", null);
 
         var copying = modelFixtures.work(workspace, "export-pending-practice", "scm.pull_request", 56_221L);
-        // The review's evidence copied the erased developer's data, so the erasure selects its results and feedback.
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'ERASED',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                workspace.getId(),
-                copying.job().getId(),
-                mapper.writeValueAsString(Map.of(
-                        "identities",
-                        List.of(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null)),
-                        "repositories",
-                        List.of())));
         var copyingResult = modelFixtures.result(copying, teammate, "Derived result");
         // Admission records the people that a copying result's receipt names as the result's own copied identities.
         modelFixtures.copied(copyingResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "5622", null));

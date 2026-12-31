@@ -147,7 +147,6 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
 
     @ParameterizedTest
     @CsvSource({
-        "review_job,capture",
         "problem,workspace_id",
         "result,explanation",
         "result,warrants",
@@ -159,7 +158,6 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
         "calibration_capture,dependencies",
         "calibration_capture,runtime_case",
         "calibration_file,content",
-        "review_step,content",
         "review,report",
         "review_practice,reason",
         "review_practice,capture_decision",
@@ -179,59 +177,58 @@ class AssessmentQueryArchitectureTest extends HephaestusArchitectureTest {
                         AssessmentSqlFixture.HistoryRow.class,
                         AssessmentSqlFixture.NestedQueries.class);
         assertThat(queriesFrom(fixture.stream()))
-                .hasSize(40)
+                .hasSize(39)
                 .anySatisfy(query -> assertThat(query).contains("summaries("))
                 .anySatisfy(query -> assertThat(query).contains("summariesByEntity("))
-                .anySatisfy(query -> assertThat(query).contains("outputByEntity("))
-                .anySatisfy(query -> assertThat(query).contains("aliasedJob("))
+                .anySatisfy(query -> assertThat(query).contains("reportByEntity("))
+                .anySatisfy(query -> assertThat(query).contains("aliasedReview("))
                 .anySatisfy(query -> assertThat(query).contains("implicitlyAliasedResult("))
-                .anySatisfy(query -> assertThat(query).contains("castJob("))
+                .anySatisfy(query -> assertThat(query).contains("castReview("))
                 .anySatisfy(query -> assertThat(query).contains("hasNegativeOutcome("))
-                .anySatisfy(query -> assertThat(query).contains("jsonOutput("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJob("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJobAfterAll("))
-                .anySatisfy(query -> assertThat(query).contains("wholeJobInCommaJoin("))
-                .anySatisfy(query -> assertThat(query).contains("outputAfterQuotedComment("))
-                .anySatisfy(query -> assertThat(query).contains("outputFromOnlyRelation("))
-                .anySatisfy(query -> assertThat(query).contains("outputFromDerivedRelation("))
-                .anySatisfy(query -> assertThat(query).contains("jobTable("))
-                .anySatisfy(query -> assertThat(query).contains("groupedJoinOutput("))
-                .anySatisfy(query -> assertThat(query).contains("distinctWholeJob("))
-                .anySatisfy(query -> assertThat(query).contains("mixedWholeJob("))
+                .anySatisfy(query -> assertThat(query).contains("jsonReview("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReview("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReviewAfterAll("))
+                .anySatisfy(query -> assertThat(query).contains("wholeReviewInCommaJoin("))
+                .anySatisfy(query -> assertThat(query).contains("reportAfterQuotedComment("))
+                .anySatisfy(query -> assertThat(query).contains("reportFromOnlyRelation("))
+                .anySatisfy(query -> assertThat(query).contains("reportFromDerivedRelation("))
+                .anySatisfy(query -> assertThat(query).contains("reviewTable("))
+                .anySatisfy(query -> assertThat(query).contains("groupedJoinReport("))
+                .anySatisfy(query -> assertThat(query).contains("distinctWholeReview("))
+                .anySatisfy(query -> assertThat(query).contains("mixedWholeReview("))
                 .anySatisfy(query -> assertThat(query).contains("countObservations("))
                 .anySatisfy(query -> assertThat(query).contains("countNestedObservations("))
                 .anySatisfy(query -> assertThat(query).contains("observationExists("))
                 .anySatisfy(query -> assertThat(query).contains("observationPractice("))
-                .anySatisfy(query -> assertThat(query).contains("jobOutcome("))
-                .anySatisfy(query -> assertThat(query).contains("aggregatedJob("))
-                .anySatisfy(query -> assertThat(query).contains("captureFailureText("))
+                .anySatisfy(query -> assertThat(query).contains("reviewStatus("))
+                .anySatisfy(query -> assertThat(query).contains("aggregatedReview("))
+                .anySatisfy(query -> assertThat(query).contains("runtimePinText("))
                 .anySatisfy(query -> assertThat(query).contains("exampleNotes("))
                 .anySatisfy(query -> assertThat(query).contains("sourceKinds("))
                 .anySatisfy(query -> assertThat(query).contains("recordedStopReason("))
-                .anySatisfy(query -> assertThat(query).contains("arrayOfJobs("))
-                .anySatisfy(query -> assertThat(query).contains("conditionalJob("))
-                .anySatisfy(query -> assertThat(query).contains("stagedHistory("))
-                .anySatisfy(query -> assertThat(query).contains("schemaQualifiedOutput("))
-                .anySatisfy(query -> assertThat(query).contains("outputProperty("))
-                .anySatisfy(query -> assertThat(query).contains("correlatedOutput("))
+                .anySatisfy(query -> assertThat(query).contains("arrayOfReviews("))
+                .anySatisfy(query -> assertThat(query).contains("conditionalReview("))
+                .anySatisfy(query -> assertThat(query).contains("schemaQualifiedReport("))
+                .anySatisfy(query -> assertThat(query).contains("reportProperty("))
+                .anySatisfy(query -> assertThat(query).contains("correlatedReport("))
                 .anySatisfy(query -> assertThat(query).contains("resultIds("))
                 .anySatisfy(query -> assertThat(query).contains("markReasons("))
-                .anySatisfy(query -> assertThat(query).contains("INSERT INTO", "j.output"))
+                .anySatisfy(query -> assertThat(query).contains("INSERT INTO", "j.report"))
                 .anySatisfy(query -> assertThat(query).contains("HistoryRow.summary"))
                 .anySatisfy(query -> assertThat(query).contains("NestedQueries"))
-                .anySatisfy(query -> assertThat(query).contains("j.output AS stored_output", "review_job"))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsOutput("))
+                .anySatisfy(query -> assertThat(query).contains("j.report AS stored_report", "review"))
+                .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsReport("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceAliasedAsQualifier("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithLiteralLabel("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceInCommaJoin("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceFromOnlyRelation("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceFromDerivedRelation("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedWildcard("))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedOutput("))
+                .noneSatisfy(query -> assertThat(query).contains("workspaceWithUnrelatedReport("))
                 .noneSatisfy(query -> assertThat(query).contains("workspaceWithShadowedAlias("))
-                .noneSatisfy(query -> assertThat(query).contains("workspaceWithOutputParameter("))
-                .noneSatisfy(query -> assertThat(query).contains("countQueuedJobs("))
-                .noneSatisfy(query -> assertThat(query).contains("SELECT j.workspace_id FROM review_job"));
+                .noneSatisfy(query -> assertThat(query).contains("workspaceWithReportParameter("))
+                .noneSatisfy(query -> assertThat(query).contains("countBoardReviews("))
+                .noneSatisfy(query -> assertThat(query).contains("SELECT j.workspace_id FROM review "));
     }
 
     private static List<String> queriesFrom(Stream<JavaClass> scope) {

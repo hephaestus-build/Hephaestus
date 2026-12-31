@@ -230,9 +230,10 @@ class TableUsesTest {
     void shouldReadEachStoreOfAPersonAsAWrite() throws IOException {
         var statements =
                 TableUses.statements(List.of(HephaestusArchitectureTest.classes.get(AgentPersonDataCatalog.class)));
-        assertThat(TableUses.inSource(statements, new Schema(Map.of("review_job", name("reviews")), Map.of()))
+        assertThat(TableUses.inSource(
+                                statements, new Schema(Map.of("instance_llm_settings", name("aimodels")), Map.of()))
                         .get(TableUses.WRITES))
-                .contains(new Borders.Use(AgentPersonDataCatalog.class.getName(), "review_job"));
+                .contains(new Borders.Use(AgentPersonDataCatalog.class.getName(), "instance_llm_settings"));
     }
 
     @Test

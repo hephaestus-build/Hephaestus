@@ -367,18 +367,6 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private PracticeModelTestFixtures.Work copyingWork(Workspace in, long itemSource) {
         var copied = Objects.requireNonNull(evidenceCopies.get(itemSource));
         var work = modelFixtures.work(in, "pending-answer-" + itemSource, "scm.pull_request", itemSource);
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'ERASED',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                in.getId(),
-                work.job().getId(),
-                mapper.writeValueAsString(Map.of(
-                        "identities",
-                        List.of(new PersonCopyIdentity(
-                                "GITLAB", copied.provider().getServerUrl(), copied.subject(), null)),
-                        "repositories",
-                        List.of())));
         return work;
     }
 

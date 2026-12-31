@@ -37,7 +37,6 @@ outline_document
 passkey_challenge
 passkey_credential
 passkey_recovery_code
-person_evidence_copy
 practice
 practice_group
 practice_version
@@ -52,12 +51,10 @@ restore_target_read
 result
 result_mark
 review
-review_attempt_input
 review_batch
 review_batch_target
 review_item
 review_item_copied_identity
-review_job
 review_practice
 review_schedule
 review_scope_repository

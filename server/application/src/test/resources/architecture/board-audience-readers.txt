@@ -158,7 +158,6 @@ ResultRepository#list CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies Bo
 ResultRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a result before they change it; the lock serves no row
 ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention and the withdrawal job lock results in id order
 ResultRepository#ofAssignment ONE_REVIEW the results of one practice and item of the review being written or compared
-ResultRepository#ofJob ONE_REVIEW the saved results of the review whose job ends or whose feedback is composed
 ResultRepository#ordered ALL_ROWS NEVER_SERVED erasure reads the results about work that a person changed, to delete those that do not tell who made the change; it serves no row
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies BoardAudience.REVIEW_RV to the reviews it reads
 ResultRepository#problemSelection CHECKED_IN_JAVA the private WHERE builder of problems and countProblems extends selection, which applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads
@@ -176,7 +175,6 @@ ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each don
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
 ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndStateIn ALL_ROWS NEVER_SERVED termination checks whether the review it closes has open pairs
-ReviewItemRepository#findByWorkspaceIdAndJobIdIn ALL_ROWS NEVER_SERVED assignment retention reads the pairs of jobs it ends
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndItemIdAndPracticeIdIn ONE_REVIEW the agent reads the frozen pairs of one workspace-scoped review job for its policy checks and execution
 ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED staging, admission, source authorization read one pair of the review they write
 ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA source authorization passes the reviews of results it already holds for a writer check; pair facts, no text

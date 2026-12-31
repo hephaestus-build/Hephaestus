@@ -22,60 +22,60 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @Query("SELECT r.summary FROM Result r WHERE r.workspaceId = :workspaceId")
     List<String> summariesByEntity(long workspaceId);
 
-    @Query("SELECT j FROM ReviewJob j WHERE j.workspaceId = :workspaceId")
-    List<Object> outputByEntity(long workspaceId);
+    @Query("SELECT j FROM Review j WHERE j.workspaceId = :workspaceId")
+    List<Object> reportByEntity(long workspaceId);
 
-    @Query("SELECT j AS job FROM ReviewJob j WHERE j.workspaceId = :workspaceId")
-    List<Object> aliasedJob(long workspaceId);
+    @Query("SELECT j AS whole FROM Review j WHERE j.workspaceId = :workspaceId")
+    List<Object> aliasedReview(long workspaceId);
 
     @NativeQuery("SELECT r retained FROM result r WHERE r.workspace_id = :workspaceId")
     List<Object> implicitlyAliasedResult(long workspaceId);
 
-    @NativeQuery("SELECT j::text FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<String> castJob(long workspaceId);
+    @NativeQuery("SELECT j::text FROM review j WHERE j.workspace_id = :workspaceId")
+    List<String> castReview(long workspaceId);
 
     @NativeQuery("SELECT EXISTS(SELECT 1 FROM result r WHERE r.workspace_id = :workspaceId AND r.outcome = 'NOT_MET')")
     boolean hasNegativeOutcome(long workspaceId);
 
-    @NativeQuery("SELECT to_jsonb(j) FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<String> jsonOutput(long workspaceId);
+    @NativeQuery("SELECT to_jsonb(j) FROM review j WHERE j.workspace_id = :workspaceId")
+    List<String> jsonReview(long workspaceId);
 
-    @NativeQuery("SELECT j.id, j.* FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object[]> wholeJob(long workspaceId);
+    @NativeQuery("SELECT j.id, j.* FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object[]> wholeReview(long workspaceId);
 
-    @NativeQuery("SELECT ALL * FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object[]> wholeJobAfterAll(long workspaceId);
+    @NativeQuery("SELECT ALL * FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object[]> wholeReviewAfterAll(long workspaceId);
 
-    @NativeQuery("SELECT j, c.id FROM review_job j, conversation c WHERE j.workspace_id = :workspaceId")
-    List<Object[]> wholeJobInCommaJoin(long workspaceId);
+    @NativeQuery("SELECT j, c.id FROM review j, conversation c WHERE j.workspace_id = :workspaceId")
+    List<Object[]> wholeReviewInCommaJoin(long workspaceId);
 
-    @NativeQuery("SELECT 'a--b', j.\"output\" FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object[]> outputAfterQuotedComment(long workspaceId);
+    @NativeQuery("SELECT 'a--b', j.\"report\" FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object[]> reportAfterQuotedComment(long workspaceId);
 
-    @NativeQuery("SELECT j.output FROM ONLY (public.\"review_job\") j WHERE j.workspace_id = :workspaceId")
-    List<String> outputFromOnlyRelation(long workspaceId);
+    @NativeQuery("SELECT j.report FROM ONLY (public.\"review\") j WHERE j.workspace_id = :workspaceId")
+    List<String> reportFromOnlyRelation(long workspaceId);
 
     @NativeQuery("""
             SELECT q.o FROM (
-                SELECT j.output AS o FROM review_job "j" WHERE j.workspace_id = :workspaceId
+                SELECT j.report AS o FROM review "j" WHERE j.workspace_id = :workspaceId
             ) q
             """)
-    List<String> outputFromDerivedRelation(long workspaceId);
+    List<String> reportFromDerivedRelation(long workspaceId);
 
-    @NativeQuery("TABLE review_job")
-    List<Object[]> jobTable();
+    @NativeQuery("TABLE review")
+    List<Object[]> reviewTable();
 
     @NativeQuery("""
-            SELECT j.output FROM (review_job j JOIN agent_run a ON a.id = j.run_id)
+            SELECT j.report FROM (review j JOIN workspace a ON a.id = j.workspace_id)
             WHERE j.workspace_id = :workspaceId
             """)
-    List<String> groupedJoinOutput(long workspaceId);
+    List<String> groupedJoinReport(long workspaceId);
 
-    @NativeQuery("SELECT DISTINCT ON (coalesce(j.id, j.id)) * FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object[]> distinctWholeJob(long workspaceId);
+    @NativeQuery("SELECT DISTINCT ON (coalesce(j.id, j.id)) * FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object[]> distinctWholeReview(long workspaceId);
 
-    @NativeQuery("SELECT 1 AS position, * FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object[]> mixedWholeJob(long workspaceId);
+    @NativeQuery("SELECT 1 AS position, * FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object[]> mixedWholeReview(long workspaceId);
 
     @NativeQuery(
             "SELECT count(*) FROM result r WHERE r.workspace_id = :workspaceId AND r.about_account_id = :accountId")
@@ -90,14 +90,14 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @NativeQuery("SELECT r.practice_id FROM result r WHERE r.about_account_id = :accountId")
     List<Long> observationPractice(long accountId);
 
-    @NativeQuery("SELECT j.status, j.outcome FROM review_job j WHERE j.review_id = :reviewId")
-    List<Object[]> jobOutcome(UUID reviewId);
+    @NativeQuery("SELECT j.status, j.stop_reason FROM review j WHERE j.id = :reviewId")
+    List<Object[]> reviewStatus(UUID reviewId);
 
-    @NativeQuery("SELECT jsonb_agg(j ORDER BY j.id) FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<String> aggregatedJob(long workspaceId);
+    @NativeQuery("SELECT jsonb_agg(j ORDER BY j.id) FROM review j WHERE j.workspace_id = :workspaceId")
+    List<String> aggregatedReview(long workspaceId);
 
-    @NativeQuery("SELECT j.error_message FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<String> captureFailureText(long workspaceId);
+    @NativeQuery("SELECT j.runtime_pin FROM review j WHERE j.workspace_id = :workspaceId")
+    List<String> runtimePinText(long workspaceId);
 
     @Query("SELECT r.exampleNote FROM Result r WHERE r.workspaceId = :workspaceId")
     List<String> exampleNotes(long workspaceId);
@@ -108,23 +108,20 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @Query("SELECT r.stopReason FROM Review r WHERE r.workspaceId = :workspaceId")
     List<Object> recordedStopReason(long workspaceId);
 
-    @NativeQuery("SELECT ARRAY[j] FROM review_job j WHERE j.workspace_id = :workspaceId")
-    List<Object> arrayOfJobs(long workspaceId);
+    @NativeQuery("SELECT ARRAY[j] FROM review j WHERE j.workspace_id = :workspaceId")
+    List<Object> arrayOfReviews(long workspaceId);
 
-    @NativeQuery("SELECT CASE WHEN j.id = :jobId THEN j ELSE NULL END FROM review_job j")
-    List<Object> conditionalJob(long jobId);
+    @NativeQuery("SELECT CASE WHEN j.id = :reviewId THEN j ELSE NULL END FROM review j")
+    List<Object> conditionalReview(UUID reviewId);
 
-    @NativeQuery("SELECT s.content FROM review_step s WHERE s.workspace_id = :workspaceId")
-    List<String> stagedHistory(long workspaceId);
+    @NativeQuery("SELECT public.review.report FROM public.review WHERE workspace_id = :workspaceId")
+    List<String> schemaQualifiedReport(long workspaceId);
 
-    @NativeQuery("SELECT public.review_job.output FROM public.review_job WHERE workspace_id = :workspaceId")
-    List<String> schemaQualifiedOutput(long workspaceId);
+    @NativeQuery("SELECT report ->> 'reason' FROM review WHERE id = :reviewId")
+    String reportProperty(UUID reviewId);
 
-    @NativeQuery("SELECT output ->> 'reason' FROM review_job WHERE id = :jobId")
-    String outputProperty(long jobId);
-
-    @NativeQuery("SELECT (SELECT j.output ->> 'reason') FROM review_job j WHERE j.id = :jobId")
-    String correlatedOutput(long jobId);
+    @NativeQuery("SELECT (SELECT j.report ->> 'reason') FROM review j WHERE j.id = :reviewId")
+    String correlatedReport(UUID reviewId);
 
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.aboutAccountId = :accountId")
     List<UUID> resultIds(long workspaceId, long accountId);
@@ -132,48 +129,48 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
     @Query("SELECT m.reason FROM ResultMark m WHERE m.workspaceId = :workspaceId AND m.resultId = :resultId")
     List<String> markReasons(long workspaceId, UUID resultId);
 
-    @NativeQuery("SELECT j.workspace_id AS output FROM review_job j WHERE j.id = :jobId")
-    long workspaceAliasedAsOutput(long jobId);
+    @NativeQuery("SELECT j.workspace_id AS report FROM review j WHERE j.id = :reviewId")
+    long workspaceAliasedAsReport(UUID reviewId);
 
-    @NativeQuery("SELECT j.workspace_id AS j FROM review_job j WHERE j.id = :jobId")
-    long workspaceAliasedAsQualifier(long jobId);
+    @NativeQuery("SELECT j.workspace_id AS j FROM review j WHERE j.id = :reviewId")
+    long workspaceAliasedAsQualifier(UUID reviewId);
 
-    @NativeQuery("SELECT 'it''s output, (cached)' AS label, j.workspace_id FROM review_job j WHERE j.id = :jobId")
-    List<Object[]> workspaceWithLiteralLabel(long jobId);
+    @NativeQuery("SELECT 'it''s report, (cached)' AS label, j.workspace_id FROM review j WHERE j.id = :reviewId")
+    List<Object[]> workspaceWithLiteralLabel(UUID reviewId);
 
-    @NativeQuery("SELECT j.workspace_id FROM review_job j, agent_run a WHERE a.id = j.run_id AND j.id = :jobId")
-    long workspaceInCommaJoin(long jobId);
+    @NativeQuery("SELECT j.workspace_id FROM review j, workspace a WHERE a.id = j.workspace_id AND j.id = :reviewId")
+    long workspaceInCommaJoin(UUID reviewId);
 
-    @NativeQuery("SELECT j.workspace_id FROM ONLY (review_job) j WHERE j.id = :jobId")
-    long workspaceFromOnlyRelation(long jobId);
+    @NativeQuery("SELECT j.workspace_id FROM ONLY (review) j WHERE j.id = :reviewId")
+    long workspaceFromOnlyRelation(UUID reviewId);
 
-    @NativeQuery("SELECT q.w FROM (SELECT j.workspace_id AS w FROM review_job j WHERE j.id = :jobId) q")
-    long workspaceFromDerivedRelation(long jobId);
+    @NativeQuery("SELECT q.w FROM (SELECT j.workspace_id AS w FROM review j WHERE j.id = :reviewId) q")
+    long workspaceFromDerivedRelation(UUID reviewId);
 
     @NativeQuery("""
-            WITH runs AS (SELECT * FROM agent_run)
-            SELECT j.workspace_id FROM review_job j JOIN runs a ON a.id = j.run_id WHERE j.id = :jobId
+            WITH members AS (SELECT * FROM membership)
+            SELECT j.workspace_id FROM review j JOIN members a ON a.workspace_id = j.workspace_id WHERE j.id = :reviewId
             """)
-    long workspaceWithUnrelatedWildcard(long jobId);
+    long workspaceWithUnrelatedWildcard(UUID reviewId);
 
     @NativeQuery("""
-            WITH metadata AS (SELECT 1 AS output)
-            SELECT j.workspace_id + m.output FROM review_job j CROSS JOIN metadata m WHERE j.id = :jobId
+            WITH metadata AS (SELECT 1 AS report)
+            SELECT j.workspace_id + m.report FROM review j CROSS JOIN metadata m WHERE j.id = :reviewId
             """)
-    long workspaceWithUnrelatedOutput(long jobId);
+    long workspaceWithUnrelatedReport(UUID reviewId);
 
     @NativeQuery("""
-            WITH recent_jobs AS (SELECT j.id FROM review_job j WHERE j.workspace_id = :workspaceId),
-            metadata AS (SELECT 1 AS output)
-            SELECT j.output FROM metadata j WHERE EXISTS (SELECT 1 FROM recent_jobs)
+            WITH recent_reviews AS (SELECT j.id FROM review j WHERE j.workspace_id = :workspaceId),
+            metadata AS (SELECT 1 AS report)
+            SELECT j.report FROM metadata j WHERE EXISTS (SELECT 1 FROM recent_reviews)
             """)
     List<Long> workspaceWithShadowedAlias(long workspaceId);
 
-    @NativeQuery("SELECT j.workspace_id FROM review_job j WHERE j.id = :output")
-    long workspaceWithOutputParameter(long output);
+    @NativeQuery("SELECT j.workspace_id FROM review j WHERE j.id = :report")
+    long workspaceWithReportParameter(long report);
 
-    @NativeQuery("SELECT count(*) FROM review_job WHERE status = 'QUEUED'")
-    long countQueuedJobs();
+    @NativeQuery("SELECT count(*) FROM review WHERE audience = 'BOARD'")
+    long countBoardReviews();
 
     abstract class HistoryRow {
         @Formula("(SELECT r.summary FROM result r WHERE r.id = result_id)")
@@ -184,7 +181,7 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
         }
     }
 
-    @NamedNativeQueries(@NamedNativeQuery(name = "assessmentFixture", query = "SELECT j.output FROM review_job j"))
+    @NamedNativeQueries(@NamedNativeQuery(name = "assessmentFixture", query = "SELECT j.report FROM review j"))
     final class NestedQueries {}
 
     final class PublicHistoryReader {
@@ -195,25 +192,25 @@ public interface AssessmentSqlFixture extends Repository<Conversation, UUID> {
 
     final class RuntimeQuery {
         public void read(NamedParameterJdbcOperations jdbc, String relation) {
-            jdbc.queryForList("SELECT output FROM %s".formatted(relation), Map.of(), String.class);
+            jdbc.queryForList("SELECT report FROM %s".formatted(relation), Map.of(), String.class);
         }
     }
 
-    default void outputByJdbc(NamedParameterJdbcOperations jdbc, long workspaceId) {
+    default void reportByJdbc(NamedParameterJdbcOperations jdbc, long workspaceId) {
         jdbc.queryForList(
-                "/* attempt metadata */ SELECT j.output AS stored_output FROM review_job j WHERE j.workspace_id = :workspaceId",
+                "/* attempt metadata */ SELECT j.report AS stored_report FROM review j WHERE j.workspace_id = :workspaceId",
                 Map.of("workspaceId", workspaceId),
                 String.class);
     }
 
-    default void workspaceByJdbc(NamedParameterJdbcOperations jdbc, long jobId) {
+    default void workspaceByJdbc(NamedParameterJdbcOperations jdbc, UUID reviewId) {
         jdbc.queryForList(
-                "SELECT j.workspace_id FROM review_job j WHERE j.id = :jobId", Map.of("jobId", jobId), Long.class);
+                "SELECT j.workspace_id FROM review j WHERE j.id = :reviewId", Map.of("reviewId", reviewId), Long.class);
     }
 
-    default void copyRawOutputByJdbc(NamedParameterJdbcOperations jdbc, long workspaceId) {
+    default void copyRawReportByJdbc(NamedParameterJdbcOperations jdbc, long workspaceId) {
         jdbc.update(
-                "INSERT INTO scratch(copy) SELECT j.output FROM review_job j WHERE j.workspace_id = :workspaceId",
+                "INSERT INTO scratch(copy) SELECT j.report FROM review j WHERE j.workspace_id = :workspaceId",
                 Map.of("workspaceId", workspaceId));
     }
 }

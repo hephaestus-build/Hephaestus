@@ -282,18 +282,11 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
         jdbc.sql("DELETE FROM review_item WHERE review_id = :id")
                 .param("id", deleted)
                 .update();
-        jdbc.sql("DELETE FROM review_job WHERE review_id = :id")
-                .param("id", deleted)
-                .update();
         jdbc.sql("DELETE FROM review WHERE id = :id").param("id", deleted).update();
 
         assertThat(recorded(deleted)).isEmpty();
         assertThat(recorded(purged)).hasSize(1);
 
-        // A workspace with open work refuses the purge.
-        jdbc.sql("DELETE FROM review_job WHERE workspace_id = :ws")
-                .param("ws", workspace)
-                .update();
         lifecycle.purgeWorkspace(course.workspace().getWorkspaceSlug());
 
         assertThat(recorded(purged)).isEmpty();

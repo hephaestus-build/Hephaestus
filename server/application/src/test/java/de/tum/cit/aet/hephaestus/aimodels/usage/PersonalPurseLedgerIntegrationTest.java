@@ -377,9 +377,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @Test
-    void shouldKeepAPersonalCallOutOfAReviewSubjectsSelectionWhenItSharesAJobsUuid() {
+    void shouldKeepAPersonalCallOutOfAReviewSubjectsSelectionWhenItSharesAReviewsUuid() {
         var scenario = data.scenario();
-        UUID job = data.job(data.result(scenario, ResultOutcome.NOT_MET, Instant.now()));
+        UUID job = Objects.requireNonNull(
+                data.result(scenario, ResultOutcome.NOT_MET, Instant.now()).getReviewId());
         long payer = accountId(persistUser("purse-job-other-payer"));
         UUID call = personal(payer, "OPEN", "UNPRICED", null, "0.40", at(YearMonth.of(2031, 10), 2));
         jdbc.update("UPDATE llm_usage_event SET source_id = ? WHERE id = ?", job, call);

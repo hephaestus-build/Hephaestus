@@ -1,16 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -29,7 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -40,13 +34,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -184,26 +175,6 @@ public class ReviewAdmissionData {
                 .method(resultData.method())
                 .build());
         var job = UUID.randomUUID();
-        var input = Map.of(
-                "itemId",
-                scenario.item().getId(),
-                "assignments",
-                List.of(new ReviewAssignmentId(
-                        review.getId(),
-                        scenario.practice().getId(),
-                        scenario.item().getId())));
-        jdbc.sql(
-                        "INSERT INTO"
-                                + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)"
-                                + " VALUES(:id,:review,:ws,'RUNNING',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at)")
-                .param("id", job)
-                .param("run", RuntimeJobTestData.insertRun(jdbc, review.getWorkspaceId(), review.getId(), "RUNNING", 0))
-                .param("review", review.getId())
-                .param("ws", review.getWorkspaceId())
-                .param("trace", job.toString().replace("-", ""))
-                .param("at", Timestamp.from(now))
-                .param("input", json.writeValueAsString(input))
-                .update();
         var detail = copiesRecorded();
         resultData.freeze(review, developerId, scenario.practice());
         items.saveAndFlush(ReviewItem.builder()
@@ -223,33 +194,6 @@ public class ReviewAdmissionData {
     private ObjectNode copiesRecorded() {
         var complete = new HistoryCustody(true, false, List.of(), List.of(), List.of());
         return json.createObjectNode().set("custody", json.valueToTree(complete));
-    }
-
-    /** Freezes a cloud model of the workspace on the job, so that the rule about models has one to judge. */
-    @Transactional
-    public Pending onCloudModel(Pending pending) {
-        var snapshot = new ConfigSnapshot(
-                ConfigSnapshot.SCHEMA_VERSION,
-                new FrozenModel(
-                        LlmApiProtocol.OPENAI_RESPONSES,
-                        "https://models.example/v1",
-                        "model-1",
-                        UsageFundingSource.WORKSPACE,
-                        1L,
-                        2L,
-                        pending.review().getWorkspaceId(),
-                        DataHandlingTier.CLOUD,
-                        null,
-                        null,
-                        false),
-                16000,
-                1000,
-                600);
-        jdbc.sql("UPDATE review_job SET config_snapshot=CAST(:snapshot AS jsonb) WHERE id=:id")
-                .param("snapshot", json.writeValueAsString(snapshot.toJson(json)))
-                .param("id", pending.jobId())
-                .update();
-        return pending;
     }
 
     /** Adds another practice to the pending review, withheld for {@code reason} without running. */
@@ -317,18 +261,6 @@ public class ReviewAdmissionData {
                 .status(ReviewPracticeStatus.READY)
                 .method(pinned.getMethod())
                 .build());
-        jdbc.sql(
-                        "UPDATE review_job SET input=jsonb_set(input,'{assignments}',input->'assignments' || CAST(:id AS jsonb))"
-                                + " WHERE workspace_id=:ws AND id=:job")
-                .param(
-                        "id",
-                        json.writeValueAsString(List.of(new ReviewAssignmentId(
-                                pending.review().getId(),
-                                practice.getId(),
-                                scenario.item().getId()))))
-                .param("ws", pending.review().getWorkspaceId())
-                .param("job", pending.jobId())
-                .update();
         var detail = copiesRecorded();
         resultData.freeze(pending.review(), pending.developerId(), practice);
         items.saveAndFlush(ReviewItem.builder()
@@ -343,26 +275,9 @@ public class ReviewAdmissionData {
                 .build());
     }
 
+    /** Gives the pending review its open run. */
     @Transactional
-    public void running(Pending pending, int attempt) {
-        if (attempt < 0) throw new IllegalArgumentException("An attempt must be nonnegative.");
-        long workspaceId = pending.review().getWorkspaceId();
-        UUID previous = jdbc.sql("SELECT run_id FROM review_job WHERE workspace_id=:ws AND id=:id")
-                .param("ws", workspaceId)
-                .param("id", pending.jobId())
-                .query(UUID.class)
-                .single();
-        // The job's run as the claim of this attempt left it: leased under its number.
-        UUID run =
-                RuntimeJobTestData.insertRun(jdbc, workspaceId, pending.review().getId(), "RUNNING", attempt);
-        jdbc.sql(
-                        "UPDATE review_job SET status='RUNNING',completed_at=NULL,cancellation_reason=NULL,run_id=:run,attempt=:attempt WHERE workspace_id=:ws AND id=:id")
-                .param("run", run)
-                .param("attempt", attempt)
-                .param("ws", workspaceId)
-                .param("id", pending.jobId())
-                .update();
-        jdbc.sql("DELETE FROM agent_run WHERE id=:id").param("id", previous).update();
+    public void running(Pending pending) {
         resultData.openRun(pending.review());
     }
 
@@ -408,18 +323,6 @@ public class ReviewAdmissionData {
             if (item.getState() == ReviewItemState.LISTED) item.judge();
         }
         return admitted;
-    }
-
-    @Transactional
-    public void removeRuntime(Pending pending) {
-        jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
-                .param("ws", pending.review().getWorkspaceId())
-                .param("job", pending.jobId())
-                .update();
-        jdbc.sql("DELETE FROM review_job WHERE workspace_id=:ws AND id=:job")
-                .param("ws", pending.review().getWorkspaceId())
-                .param("job", pending.jobId())
-                .update();
     }
 
     public ResultCandidate candidate(Pending pending, ResultOutcome outcome) {

@@ -967,7 +967,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             CapturedTextProbe probe) {
         var pending =
                 admissions.pending(scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), developer, version);
-        admissions.running(pending, 1);
+        admissions.running(pending);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return admissions.admit(pending, probe, candidate).getFirst();
     }

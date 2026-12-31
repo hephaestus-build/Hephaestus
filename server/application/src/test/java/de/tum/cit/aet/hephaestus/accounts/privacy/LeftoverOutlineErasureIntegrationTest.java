@@ -291,8 +291,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A completed pull request review that copied the Outline person {@code subject} under {@link #COPY_TEAM}, with its
-     * result, delivered feedback that quotes the result, and the person's document in {@link #DOCUMENT_TEAM}. Job
-     * retention already removed the job, so only the copy custody keeps its id.
+     * result, delivered feedback that quotes the result, and the person's document in {@link #DOCUMENT_TEAM}. An
+     * earlier release worked on it with a job, and only the copy custody keeps the id of that job.
      */
     private Leftover leftover(String origin, String subject) {
         var scenario = data.scenario();
@@ -305,8 +305,8 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         var member = members.findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         workspaceId, result.getReviewId(), result.getPracticeId(), result.getItemId())
                 .orElseThrow();
-        UUID job = data.job(result);
-        member.setJobId(job);
+        UUID job = UUID.randomUUID();
+        member.setJobId(null);
         var detail = json.createObjectNode();
         new TransactionTemplate(transactions)
                 .executeWithoutResult(ignored -> custodies.record(
@@ -320,15 +320,6 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
                                 List.of(job))));
         member.setDetail(detail);
         members.saveAndFlush(member);
-        // Job retention removed the job, which clears the review item's pointer; the custody keeps the job id.
-        jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
-                .param("ws", workspaceId)
-                .param("job", job)
-                .update();
-        jdbc.sql("DELETE FROM review_job WHERE workspace_id=:ws AND id=:job")
-                .param("ws", workspaceId)
-                .param("job", job)
-                .update();
 
         // Delivered feedback that quotes the result.
         UUID feedback = UUID.randomUUID();

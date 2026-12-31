@@ -15,8 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
@@ -120,12 +118,6 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 
         currentEntityManager.persist(connection);
-        var node = mapper.readTree("{\"hash\":\"sha256:abc\",\"nested\":[1,true,null,\"雪\"]}");
-        var job = new ReviewJob();
-        RuntimeJobTestData.initialize(job, workspace.getId());
-        RuntimeJobTestData.persistParent(jdbc, job);
-        job.setConfigSnapshot(node);
-        currentEntityManager.persist(job);
         var definition = new GroupDefinition("Typed fixture", "Criteria.", null, null);
         var group = new PracticeGroup();
         group.setWorkspaceId(workspace.getId());
@@ -136,15 +128,11 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         currentEntityManager.persist(group);
         currentEntityManager.flush();
         var connectionId = connection.getId();
-        var jobId = job.getId();
         var groupId = group.getId();
         currentEntityManager.clear();
         assertThat(Objects.requireNonNull(currentEntityManager.find(Connection.class, connectionId))
                         .getConfig())
                 .isEqualTo(config);
-        assertThat(Objects.requireNonNull(currentEntityManager.find(ReviewJob.class, jobId))
-                        .getConfigSnapshot())
-                .isEqualTo(node);
         assertThat(Objects.requireNonNull(currentEntityManager.find(PracticeGroup.class, groupId))
                         .getCatalogBase())
                 .isEqualTo(definition);

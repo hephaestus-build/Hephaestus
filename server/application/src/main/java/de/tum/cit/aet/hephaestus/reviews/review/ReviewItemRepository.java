@@ -392,9 +392,6 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         """, nativeQuery = true)
     List<ReviewItem> findByWorkspaceIdAndReviewedItems(long workspaceId, UUID[] reviewIds, Long[] itemIds);
 
-    /** The assignments bound to the given jobs, from any of their reviews, in one read. */
-    List<ReviewItem> findByWorkspaceIdAndJobIdIn(long workspaceId, Collection<UUID> jobIds);
-
     /** The review item of each result of the review and of each named result, also when that item is gone. */
     @Query(value = """
         SELECT r.id AS "resultId",r.review_id AS "reviewId",r.practice_id AS "practiceId",r.item_id AS "itemId"

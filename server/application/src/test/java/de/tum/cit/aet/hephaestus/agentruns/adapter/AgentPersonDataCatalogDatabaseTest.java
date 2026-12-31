@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -22,7 +21,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -69,12 +67,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var sources = sources(jdbc);
         var ids = List.of(992109L);
-        var catalog = catalog(jdbc, sources);
-        var jobs = catalog.contributors().stream()
-                .filter(store -> store.store().equals("review_job"))
-                .findFirst()
-                .orElseThrow();
-        var child = "00000000-0000-0000-0000-000000992112";
+        var reviews = new ReviewPersonalSources(jdbc, sources);
         // The review mirror is gone. Its removed item still identifies its parent for erasure.
         assertThat(jdbc.getJdbcTemplate().queryForList("""
                 SELECT p.connection_id FROM item c
@@ -82,23 +75,9 @@ class AgentPersonDataCatalogDatabaseTest {
                 WHERE c.workspace_id=992101 AND c.id=5 AND c.removed_at IS NOT NULL
                   AND c.connection_id IS NULL AND c.source_tool IS NULL
                 """, Long.class)).containsExactly(992700L);
-        var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
-        assertThat(jobs.select(person).rows())
-                .containsExactlyInAnyOrderElementsOf(jobKeys(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
-        assertThat(jobs.select(new PersonScope(null, List.of(), List.of(), ids, ids, List.of()))
-                        .rows())
-                .isEmpty();
-        assertThat(jobs.select(new PersonScope(
-                                null,
-                                List.of(),
-                                List.of(),
-                                List.of(),
-                                List.of(),
-                                List.of(),
-                                List.of(UUID.fromString(child))))
-                        .rows())
-                .extracting(row -> row.columns().get("id"))
-                .containsExactly(child);
+        assertThat(reviews.reviewIds(null, ids, List.of(), List.of()))
+                .containsExactlyInAnyOrderElementsOf(reviewIds(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
+        assertThat(reviews.reviewIds(null, List.of(), ids, ids)).isEmpty();
 
         jdbc.getJdbcTemplate().update("""
                 INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at,connection_id,source_tool)
@@ -147,37 +126,13 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     @Test
-    void shouldExportAndEraseDeveloperJobsAndProductRowsAgainstTheCutoverSchema() throws Exception {
+    void shouldExportAndEraseAnswersAndProductRowsAgainstTheCutoverSchema() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        var noAcknowledgement = catalog(jdbc, sources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
-        var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
-        plain.update("""
-                UPDATE review_job SET capture='{"unreadIssues":[{"reference":"org/docs#7","reason":"NOT_OPENED"}]}'::jsonb
-                WHERE id=?
-                """, job);
-        var unacknowledgedStore = noAcknowledgement.contributors().stream()
-                .filter(store -> store.store().equals("review_job"))
-                .findFirst()
-                .orElseThrow();
-        var selected = unacknowledgedStore.select(person);
-        assertThat(selected.rows())
-                .extracting(row -> row.columns().get("id"))
-                .contains(job.toString())
-                .doesNotContain("00000000-0000-0000-0000-000000992112");
-        assertThat(PersonDataBundles.records(unacknowledgedStore, selected, person))
-                .allSatisfy(
-                        row -> assertThat(row.toString()).doesNotContain("unreadIssues", "org/docs#7", "NOT_OPENED"))
-                .anySatisfy(row -> assertThat(row.path("id").asString()).isEqualTo(job.toString()));
-        assertThatThrownBy(() -> unacknowledgedStore.prepareErasure(selected, person))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Evidence-copy erasure acknowledgement is unavailable");
-        assertThat(plain.queryForObject("SELECT id FROM review_job WHERE id=?", UUID.class, job))
-                .isEqualTo(job);
 
         var runs = mock(AgentRuns.class);
         var lateFeedback = mock(FeedbackResultErasure.class);
@@ -185,23 +140,14 @@ class AgentPersonDataCatalogDatabaseTest {
         var runtime = new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                List.of(mock(JobEvidence.class)),
                 runs,
                 new ReviewPersonalSources(jdbc, sources(jdbc)),
                 products,
                 new ReportPersonalSources(jdbc));
-        var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
         UUID ownAnswer = UUID.randomUUID();
         UUID anotherAnswer = UUID.randomUUID();
         long otherAccount = Objects.requireNonNull(plain.queryForObject(
                 "INSERT INTO account(display_name) VALUES ('Other asker') RETURNING id", Long.class));
-        var reviewer = new PersonScope(otherAccount, List.of(), List.of());
-        assertThat(unacknowledgedStore.select(reviewer).rows()).isEmpty();
-        plain.update("""
-                INSERT INTO review_person(workspace_id,review_id,account_id,role)
-                SELECT workspace_id,review_id,?,'REVIEWER' FROM review_job WHERE id=?
-                """, otherAccount, job);
-        assertThat(unacknowledgedStore.select(reviewer).rows()).containsExactlyElementsOf(jobKeys(111));
         String answer = """
                 INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
                 VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}')
@@ -235,13 +181,10 @@ class AgentPersonDataCatalogDatabaseTest {
                 .sorted(Comparator.comparingInt(
                         entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
-        assertThat(plain.queryForList("SELECT id FROM review_job WHERE id=?", UUID.class, job))
-                .isEmpty();
         assertThat(plain.queryForList(
                         "SELECT id FROM agent_run WHERE id IN (?, ?)", UUID.class, ownAnswer, anotherAnswer))
                 .containsExactly(anotherAnswer);
         verify(runs).cancelPersonalAnswers(992106L);
-        verify(runs).forget(eq(992101L), argThat(forgotten -> forgotten.contains(Objects.requireNonNull(run))));
         assertThat(plain.queryForList(
                         "SELECT id FROM result WHERE id=?",
                         UUID.class,
@@ -253,19 +196,6 @@ class AgentPersonDataCatalogDatabaseTest {
                         eq(992101L),
                         eq(Set.of()),
                         argThat(ids -> ids.contains(UUID.fromString("00000000-0000-0000-0000-000000992161"))));
-        assertThat(plain.queryForList(
-                        "SELECT id FROM review_job WHERE id=?",
-                        UUID.class,
-                        UUID.fromString("00000000-0000-0000-0000-000000992112")))
-                .containsExactly(UUID.fromString("00000000-0000-0000-0000-000000992112"));
-        var copying = runtime.contributors().stream()
-                .filter(store -> store.store().equals("review_job"))
-                .findFirst()
-                .orElseThrow()
-                .select(new PersonScope(null, List.of(), List.of(), List.of(), List.of(), List.of(992109L)));
-        assertThat(copying.rows())
-                .extracting(row -> row.columns().get("id"))
-                .contains("00000000-0000-0000-0000-000000992112");
     }
 
     @Test
@@ -276,25 +206,6 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var catalog = catalog(jdbc, sources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(), List.of(), List.of(), List.of(992109L));
-        var jobs = catalog.contributors().stream()
-                .filter(store -> store.store().equals("review_job"))
-                .findFirst()
-                .orElseThrow();
-        // The released history has results and feedback on 111 and 621, results on 601–606,
-        // a request on 602, the directly copied item 4 and its removed child 5 (112).
-        var subject = new PersonScope(992106L, List.of(), List.of());
-        assertThat(jobs.select(subject).rows())
-                .containsExactlyInAnyOrderElementsOf(jobKeys(111, 601, 602, 603, 604, 605, 606, 621));
-        assertThat(jobs.select(person).rows())
-                .containsExactlyInAnyOrderElementsOf(jobKeys(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
-        // Give each of the two remaining jobs a single reason to match, independent of copied work.
-        plain.update("UPDATE review SET requested_by_id=992106 WHERE id='00000000-0000-0000-0000-000000992113'");
-        plain.update("""
-            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body)
-            VALUES (gen_random_uuid(),992101,'00000000-0000-0000-0000-000000992112',992106,'PRACTICE_PAGE','READY','Advice')
-            """);
-        assertThat(jobs.select(subject)).isEqualTo(jobs.select(person));
-
         UUID report = UUID.randomUUID();
         UUID settled = UUID.randomUUID();
         UUID unused = UUID.randomUUID();
@@ -313,24 +224,25 @@ class AgentPersonDataCatalogDatabaseTest {
         UUID waiting = turn(plain, conversation);
         UUID personal = UUID.randomUUID();
         UUID otherCall = UUID.randomUUID();
-        UUID copiedJob = UUID.fromString("00000000-0000-0000-0000-000000992112");
+        UUID copiedReview = UUID.fromString("00000000-0000-0000-0000-000000992112");
+        UUID copiedRun = UUID.randomUUID();
         plain.update("""
             INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
-                call_state,payer_account_id,occurred_at,started_at)
-            VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
-                   (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,now(),now()),
-                   (gen_random_uuid(),992101,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,now(),now()),
-                   (gen_random_uuid(),992201,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,now(),now()),
-                   (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',NULL,now(),now()),
-                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',992106,now(),now()),
-                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',992107,now(),now())
-            """, settled, other, turn, turn, copiedJob, personal, otherCall, report);
+                call_state,review_id,payer_account_id,occurred_at,started_at)
+            VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
+                   (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
+                   (gen_random_uuid(),992101,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,NULL,now(),now()),
+                   (gen_random_uuid(),992201,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,NULL,now(),now()),
+                   (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',?,NULL,now(),now()),
+                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',NULL,992106,now(),now()),
+                   (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',NULL,992107,now(),now())
+            """, settled, other, turn, turn, copiedRun, copiedReview, personal, otherCall, report);
         var ledger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
                 .orElseThrow();
         var withoutAccount = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), person.scmArtifactIds());
-        var copiedSource = Map.of("source_id", copiedJob.toString(), "workspace_id", "992101");
+        var copiedSource = Map.of("source_id", copiedRun.toString(), "workspace_id", "992101");
         assertThat(ledger.select(withoutAccount).rows()).containsExactly(new PersonDataSelection.RowKey(copiedSource));
         var preview = ledger.select(person);
         assertThat(preview.rows())
@@ -366,7 +278,7 @@ class AgentPersonDataCatalogDatabaseTest {
         assertThat(plain.queryForList(
                         "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?,?)",
                         UUID.class,
-                        copiedJob,
+                        copiedRun,
                         turn,
                         settled,
                         report,
@@ -404,8 +316,9 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var catalog = catalog(jdbc, sources(jdbc));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
-        UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
-        Long workspace = plain.queryForObject("SELECT workspace_id FROM review_job WHERE id=?", Long.class, job);
+        // In migrated history the review has the ID of the job that produced its results.
+        UUID review = job;
+        long workspace = 992101;
         UUID attempt = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         plain.update("""
@@ -465,9 +378,6 @@ class AgentPersonDataCatalogDatabaseTest {
         var review = UUID.fromString("00000000-0000-0000-0000-000000992113");
         var otherReview = UUID.fromString("00000000-0000-0000-0000-000000992112");
         plain.update("UPDATE review SET requested_by_id=992106 WHERE id=?", review);
-        // One connection: the replica role skips the triggers that tie a job to its run.
-        plain.execute("SET session_replication_role=replica; DELETE FROM review_job WHERE review_id='" + review
-                + "'; RESET session_replication_role");
         UUID run = UUID.randomUUID();
         UUID ended = UUID.randomUUID();
         UUID open = UUID.randomUUID();
@@ -526,17 +436,15 @@ class AgentPersonDataCatalogDatabaseTest {
         return new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                List.of(),
                 mock(AgentRuns.class),
                 new ReviewPersonalSources(jdbc, sources),
                 products(jdbc, mapper, mock(FeedbackResultErasure.class)),
                 new ReportPersonalSources(jdbc));
     }
 
-    private static List<PersonDataSelection.RowKey> jobKeys(Integer... numbers) {
+    private static List<UUID> reviewIds(Integer... numbers) {
         return List.of(numbers).stream()
-                .map(number -> new PersonDataSelection.RowKey(
-                        Map.of("id", "00000000-0000-0000-0000-000000992" + number, "workspace_id", "992101")))
+                .map(number -> UUID.fromString("00000000-0000-0000-0000-000000992" + number))
                 .toList();
     }
 

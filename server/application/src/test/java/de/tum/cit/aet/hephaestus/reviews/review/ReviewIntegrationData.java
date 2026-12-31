@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
@@ -33,7 +32,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -681,19 +679,6 @@ public class ReviewIntegrationData {
                     .build());
         }
         var job = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at)
-            VALUES(:id,:review,:ws,'QUEUED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now())
-            """)
-                .param("id", job)
-                .param("run", RuntimeJobTestData.insertRun(jdbc, s.workspace().getId(), review.getId(), "QUEUED", 3))
-                .param("review", review.getId())
-                .param("ws", s.workspace().getId())
-                .param("trace", job.toString().replace("-", ""))
-                .param(
-                        "input",
-                        json.writeValueAsString(Map.of("itemId", s.item().getId(), "assignments", List.of())))
-                .update();
         // The first attempt bound every practice to the job; the attempts since ended the first `ended` of them.
         jdbc.sql("UPDATE review_item SET job_id=:job WHERE workspace_id=:ws AND review_id=:review")
                 .param("job", job)
@@ -836,49 +821,6 @@ public class ReviewIntegrationData {
         reviewItems.saveAndFlush(member);
     }
 
-    @Transactional
-    public UUID job(Result result) {
-        return job(result, null);
-    }
-
-    /** A completed job of the result's review, whose run became available at {@code availableAt}, or now. */
-    @Transactional
-    public UUID job(Result result, @Nullable Instant availableAt) {
-        return job(result, availableAt, 1);
-    }
-
-    @Transactional
-    public UUID job(Result result, @Nullable Instant availableAt, int attempt) {
-        return job(result.getWorkspaceId(), assignment(result), result.getRecordedAt(), availableAt, attempt);
-    }
-
-    /** Saved trials have a job and an assignment but no result. */
-    @Transactional
-    public UUID job(long workspace, ReviewAssignmentId assignment) {
-        return job(workspace, assignment, Instant.now(), null, 1);
-    }
-
-    private UUID job(
-            long workspace, ReviewAssignmentId assignment, Instant at, @Nullable Instant availableAt, int attempt) {
-        var id = UUID.randomUUID();
-        jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
-            VALUES(:id,:review,:ws,'COMPLETED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at,:at)
-            """)
-                .param("id", id)
-                .param(
-                        "run",
-                        RuntimeJobTestData.insertRun(
-                                jdbc, workspace, assignment.reviewId(), "COMPLETED", attempt, availableAt))
-                .param("review", assignment.reviewId())
-                .param("ws", workspace)
-                .param("trace", id.toString().replace("-", ""))
-                .param("input", jobInput(workspace, assignment))
-                .param("at", Timestamp.from(at))
-                .update();
-        return id;
-    }
-
     private static @Nullable ReviewStopReason stopReason(ReviewStatus status) {
         return switch (status) {
             case QUEUED, RUNNING, COMPLETE -> null;
@@ -949,46 +891,6 @@ public class ReviewIntegrationData {
     @Transactional
     public UUID waitingRun(Review review, Instant since) {
         return run(review.getWorkspaceId(), review.getId(), since, null, null);
-    }
-
-    /** An unfinished job of the result's review: QUEUED or RUNNING. */
-    @Transactional
-    public UUID activeJob(Result result, String status) {
-        var id = UUID.randomUUID();
-        UUID run = RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), status, 0);
-        jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
-            VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)
-            """)
-                .param("id", id)
-                .param("run", run)
-                .param("review", result.getReviewId())
-                .param("ws", result.getWorkspaceId())
-                .param("status", status)
-                .param("trace", id.toString().replace("-", ""))
-                .param("input", jobInput(result.getWorkspaceId(), assignment(result)))
-                .param("at", Timestamp.from(result.getRecordedAt()))
-                .param(
-                        "started",
-                        "RUNNING".equals(status) ? Timestamp.from(result.getRecordedAt()) : null,
-                        Types.TIMESTAMP)
-                .update();
-        return id;
-    }
-
-    /** The job input the worker reads: the review's item and its one assignment. */
-    private String jobInput(long workspace, ReviewAssignmentId assignment) {
-        return json.writeValueAsString(Map.of(
-                "itemId",
-                reviews.findByIdAndWorkspaceId(assignment.reviewId(), workspace)
-                        .orElseThrow()
-                        .getItemId(),
-                "assignments",
-                List.of(assignment)));
-    }
-
-    private static ReviewAssignmentId assignment(Result result) {
-        return new ReviewAssignmentId(result.getReviewId(), result.getPracticeId(), result.getItemId());
     }
 
     public static String memberToken(Scenario scenario) {

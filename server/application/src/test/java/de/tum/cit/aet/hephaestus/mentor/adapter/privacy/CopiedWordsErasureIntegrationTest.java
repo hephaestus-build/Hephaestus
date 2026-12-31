@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -101,9 +100,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private FeedbackCopiedIdentities copies;
 
     @Autowired
-    private HistoryCustodyQuery receipts;
-
-    @Autowired
     private ResultSourceAuthorization authorization;
 
     @Autowired
@@ -137,13 +133,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-words.example"));
         scenario = data.scenario(DefinitionTestFixtures.definition());
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
-        job = data.job(result);
+        job = UUID.randomUUID();
     }
 
     @Test
     void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
         recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
-        receipt("COMPLETE", SUBJECT);
 
         erase(person(job));
 
@@ -236,9 +231,8 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 "{\"custody\":{\"complete\":false,\"refused\":true,\"repositoryIds\":[],\"sourceJobIds\":[]}}"
             })
     void shouldDeleteAResultWithoutACompleteRecordWhoseOwnRowsNameThePerson(String detail) {
-        detail(result, job, detail);
+        detail(result, null, detail);
         copied(SUBJECT);
-        jdbc.update("DELETE FROM review_job WHERE id=?", job);
 
         erase(person());
 
@@ -254,16 +248,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         erase(person(job, source));
 
         assertThat(resultIsKept()).isTrue();
-    }
-
-    /** A job vouches for its results only when its receipt names everyone whose words it copied. */
-    @ParameterizedTest
-    @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldLetOnlyAJobWithACompleteReceiptVouchForItsResults(String dependencies) {
-        receipt(dependencies, SUBJECT);
-
-        assertThat(receipts.find(result.getWorkspaceId(), List.of(job)).complete())
-                .isEqualTo(dependencies.equals("COMPLETE"));
     }
 
     @Test
@@ -631,7 +615,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAResultReplacedWhenTheErasureDeletesTheNewerOne() {
         recorded(COMPLETE);
         var newer = data.result(scenario, ResultOutcome.MET, Instant.now());
-        record(newer, data.job(newer), COMPLETE);
+        record(newer, UUID.randomUUID(), COMPLETE);
         copied(newer, SUBJECT);
         String replaced = "SELECT count(*) FROM result r WHERE r.id=? AND " + ResultRepository.REPLACED;
         assertThat(count(replaced, result.getId())).isOne();
@@ -1347,7 +1331,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var developer =
                 new Scenario(work.workspace(), data.member(result.getWorkspaceId()), work.practice(), work.item());
         var other = data.result(developer, ResultOutcome.NOT_MET, Instant.now());
-        record(other, data.job(other), COMPLETE);
+        record(other, UUID.randomUUID(), COMPLETE);
         return other;
     }
 
@@ -1380,7 +1364,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return count("SELECT count(*) FROM result WHERE id=?", result.getId()) == 1;
     }
 
-    /** The person as the resolver finds them: their GitLab identity and the jobs whose receipts name them. */
+    /** The person as the resolver finds them: their GitLab identity and the earlier jobs that copied their words. */
     private PersonScope person(UUID... jobsNamingThem) {
         return new PersonScope(
                 null,
@@ -1514,22 +1498,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 detail,
                 of.getWorkspaceId(),
                 of.getId()));
-    }
-
-    /** A ready receipt of the job that names these people. */
-    private void receipt(String dependencies, String... subjects) {
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                job,
-                "{\"dependencies\":\"" + dependencies + "\",\"identities\":["
-                        + Arrays.stream(subjects)
-                                .map(subject -> "{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
-                                        + provider.getServerUrl() + "\",\"subject\":\"" + subject + "\"}")
-                                .collect(Collectors.joining(","))
-                        + "]}");
     }
 
     private void copied(String subject) {
