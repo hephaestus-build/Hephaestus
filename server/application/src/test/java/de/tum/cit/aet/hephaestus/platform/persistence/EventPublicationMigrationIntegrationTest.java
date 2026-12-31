@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestored
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.io.IOException;
@@ -69,6 +70,10 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.admitted", "reviews.contract.ResultsAdmitted")
+                    .listener(),
+            Identity.of("mentoring.feedback.thread.FeedbackThreadResolver.marked", "reviews.spi.ResultMarkChanged")
+                    .listener(),
             Identity.of("mentoring.feedback.CommandAnswers.on", "mentoring.feedback.CommentedReviewDecided")
                     .listener(),
             Identity.of("reviews.job.ReviewJobCompletionService.cancel", "reviews.spi.ReviewCancellationRequested")
@@ -224,6 +229,68 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                 }
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ConversationSlackReplies.changed", "ConversationTurnCompletion.billTakenBack"})
+    void shouldStopBeforeLosingAConversationEventOfThePreviousRelease(String listener) throws Exception {
+        var database = TestDatabaseCleanup.createDatabase(
+                "publication_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-move-all.xml");
+        var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
+        var change = fixtures("all").stream()
+                .filter(move -> method(move.before()).endsWith(listener))
+                .findFirst()
+                .orElseThrow();
+        var pending = insert(jdbc, change, false);
+
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "prod"))
+                .hasStackTraceContaining("Some conversation events still wait for the previous release (1)");
+        var moved = fixtures("module-names").stream()
+                .filter(move -> method(move.before()).endsWith(listener))
+                .findFirst()
+                .orElseThrow();
+        assertThat(pending.read(jdbc)).isEqualTo(moved.before());
+        String runtime = "SELECT id FROM databasechangelog WHERE filename LIKE '%-feat-runtime.xml'";
+        assertThat(jdbc.queryForList(runtime, String.class)).isEmpty();
+
+        // The previous release finished the event in the restored database.
+        jdbc.update("DELETE FROM event_publication WHERE id = ?", pending.id());
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        assertThat(jdbc.queryForList(runtime, String.class)).contains("1798604671463-0");
+    }
+
+    @Test
+    void shouldKeepOnlyPendingEventsWithLiveListenersAcrossTheRuntimeUpgrade() throws Exception {
+        var database = TestDatabaseCleanup.createDatabase("publication_before_runtime");
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-feat-runtime.xml");
+        var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
+        var waiting = new ArrayList<Row>();
+        for (var change : fixtures("module-names")) {
+            // The previous release must finish both conversation events before the upgrade.
+            boolean finished = method(change.before()).startsWith("de.tum.cit.aet.hephaestus.mentor.conversation.");
+            var row = insert(jdbc, change, finished);
+            if (!finished) waiting.add(row);
+        }
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+
+        var handlers = registeredHandlers();
+        int registered = 0;
+        for (var row : waiting) {
+            var target = row.change().after();
+            if (REMOVED.contains(target.listener())) {
+                // The runtime migration retires the command answers and feedback threads of the old review engine.
+                assertThat(jdbc.queryForList("SELECT id FROM event_publication WHERE id = ?", UUID.class, row.id()))
+                        .isEmpty();
+            } else {
+                assertThat(row.read(jdbc)).isEqualTo(target);
+                assertRegistered(target, handlers);
+                registered++;
+            }
+        }
+        assertThat(waiting).hasSize(15);
+        assertThat(registered).isEqualTo(12);
     }
 
     @Test
