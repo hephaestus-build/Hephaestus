@@ -5,13 +5,6 @@ import { Surface } from "./Surface";
 const meta = preview.meta({
 	component: Surface,
 	args: examples.Surface,
-	decorators: [
-		(Story) => (
-			<>
-				<Story />
-			</>
-		),
-	],
 });
 export const Default = meta.story();
 export const Compact = meta.story({ args: { register: "compact" } });

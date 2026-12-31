@@ -4,7 +4,6 @@ import type { DocumentSummary } from "@/integrations/outline/items/document/Docu
 
 export const mira = { id: "mira", name: "Mira Vale", color: "blue" } satisfies Person;
 export const sol = { id: "sol", name: "Sol Marin", color: "green" } satisfies Person;
-export const rue = { id: "rue", name: "Rue Bell", color: "pink" } satisfies Person;
 export const field = {
 	name: "Field notes",
 	description: "Routes we’ve walked, ridden or sailed.",
@@ -36,30 +35,8 @@ export const row = {
 } satisfies DocumentSummary;
 export const longTitle =
 	"Which entrance to use at East Quay while the footbridge and the riverside path are closed for repairs";
-export const before = "Be at the gate by 21:45.";
 export const after = "Be at the gate by 21:40. The boat leaves at 21:45.";
-export const question = {
-	anchor: before,
-	root: {
-		author: sol,
-		...posted(52),
-		text: "Is that the last time you can board, or the time the boat leaves?",
-	},
-	replies: [],
-};
-export const answer = {
-	...question,
-	replies: [
-		{
-			author: mira,
-			...posted(45),
-			text: "I checked the sign. They close the gate five minutes before they leave.",
-			edited: true,
-			reactions: [{ emoji: "👍", people: [sol, rue], mine: true }],
-		},
-		{ author: rue, ...posted(38), text: "I’ll put both times in the guide." },
-	],
-};
+export const question = "Is that the last time you can board, or the time the boat leaves?";
 function collectionTree(atQuay: boolean) {
 	const selected = { title: ferry.title, emoji: ferry.emoji, current: true };
 	return {
@@ -127,17 +104,6 @@ export const evidence = {
 	evidence: { kind: "passage", location: "East Quay / Last boarding", text: after },
 } satisfies NativeProps["facts"];
 
-export const crew = [
-	{ person: mira, role: "Creator" },
-	{ person: sol, role: "Last edited" },
-	{ person: rue, role: "Previously edited" },
-];
-export const notes = {
-	page: { ...ferry, change: { actor: mira.name, action: "published", time: "1 hour ago" } },
-	thread: answer,
-	heading: "Last boarding",
-	paragraph: "Meet the crew beside the ticket office.",
-} as const;
 export const excerpt = {
 	to: reference,
 	headings: ["East Quay", "Last boarding"],

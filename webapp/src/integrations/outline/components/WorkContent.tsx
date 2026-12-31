@@ -439,7 +439,7 @@ export function DocumentRevisions({
 	if (revisions.length === 0) {
 		return null;
 	}
-	const newestFirst = revisions.toSorted(chronological).toReversed();
+	const newestFirst = [...revisions].sort((a, b) => chronological(b, a));
 	return (
 		<Surface register="native" plain>
 			<section className="grid min-w-0 gap-2">

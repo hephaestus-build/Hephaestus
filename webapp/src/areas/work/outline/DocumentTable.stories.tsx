@@ -3,7 +3,7 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { documents } from "@/stories/outline-documents";
+import { documents, longDocument, manyDocuments } from "@/stories/outline-documents";
 import { DocumentTable } from "./DocumentTable";
 
 const paging = { hasMore: false, isLoadingMore: false, onLoadMore: fn() };
@@ -59,6 +59,35 @@ export const Failed = meta.story({
 	args: {
 		state: { status: "error", error: new Error("Failed"), pending: false, onRetry: fn() },
 	},
+});
+
+/** A list that the reader loaded three times keeps every document in one table. */
+export const ManyDocuments = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			documents: manyDocuments,
+			total: { count: 214, query: "" },
+			...paging,
+			hasMore: true,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("214 documents");
+		await expect(canvas.getByText("Route guide 60")).toBeVisible();
+	},
+});
+
+/** Long names wrap in their own cell, and the numbers keep their place. */
+export const LongTitles = meta.story({
+	args: { state: { status: "ready", documents: [longDocument, ...documents], ...paging } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/Which entrance to use at East Quay/u)).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const LongTitlesOnPhone = LongTitles.extend({
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
 });
 
 /** At 320 CSS pixels each document is a block, and no fact is lost. */

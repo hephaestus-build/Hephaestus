@@ -10,11 +10,6 @@ import { NativePreview } from "./Preview";
 const meta = preview.meta({
 	component: NativePreview,
 	args: examples.Preview,
-	render: (args) => (
-		<>
-			<NativePreview {...args} />
-		</>
-	),
 });
 
 const renderReference = () => (
