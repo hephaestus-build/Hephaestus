@@ -3,21 +3,21 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,20 +61,23 @@ public class GitLabSubIssueSyncService {
     private static final String DOCUMENT_NAME = "GetProjectWorkItemHierarchy";
     private static final int PAGE_SIZE = 50;
 
-    private final IssueRepository issueRepository;
-    private final RepositoryRepository repositoryRepository;
+    private final ItemIndexService items;
+    private final GitLabIssueRepository issueRepository;
+    private final ProjectRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabProjectAdmission admission;
     private final ApplicationEventPublisher events;
 
     public GitLabSubIssueSyncService(
-            IssueRepository issueRepository,
-            RepositoryRepository repositoryRepository,
+            ItemIndexService items,
+            GitLabIssueRepository issueRepository,
+            ProjectRepository repositoryRepository,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProjectAdmission admission,
             ApplicationEventPublisher events) {
+        this.items = items;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -90,7 +94,7 @@ public class GitLabSubIssueSyncService {
      * @param repository the repository to sync sub-issues for
      * @return sync result
      */
-    public SyncResult syncSubIssuesForRepository(Long scopeId, Repository repository) {
+    public SyncResult syncSubIssuesForRepository(Long scopeId, Project repository) {
         return admission
                 .capture(scopeId, repository)
                 .map(read -> syncSubIssuesForRepository(scopeId, repository, read))
@@ -98,17 +102,11 @@ public class GitLabSubIssueSyncService {
     }
 
     public SyncResult syncSubIssuesForRepository(
-            Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+            Long scopeId, Project repository, GitLabProjectAdmission.ProjectRead read) {
+        String projectPath = repository.getPathWithNamespace();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
 
-        // Issues only: GitLab keeps issue IIDs and merge-request IIDs in separate per-project
-        // namespaces (issue #5 and MR !5 coexist), and both live in the single-table `issue` table. The
-        // polymorphic list would collide the two in issueByIid (last-writer-wins) and let a merge request
-        // be mistaken for the issue of the same IID — writing a bogus parent onto the MR while the real
-        // issue never gets parented, and clearStaleParents clearing the real issue's legitimate parent.
-        // Sub-issue parenting is an issue-domain concept a merge request has no part in.
-        List<Issue> issues = issueRepository.findAllIssuesByRepositoryId(repository.getId());
+        List<GitLabIssue> issues = issueRepository.findLive(repository.getId());
         if (issues.isEmpty()) return SyncResult.completed(0);
 
         // Track which issues have a parent according to GitLab
@@ -154,9 +152,9 @@ public class GitLabSubIssueSyncService {
 
                 Integer linked = admission
                         .write(read, () -> {
-                            Map<Integer, Issue> issueByIid = new HashMap<>();
-                            for (Issue issue : issueRepository.findAllIssuesByRepositoryId(repository.getId())) {
-                                if (issue.getNumber() > 0) issueByIid.put(issue.getNumber(), issue);
+                            Map<Integer, GitLabIssue> issueByIid = new HashMap<>();
+                            for (GitLabIssue issue : issueRepository.findLive(repository.getId())) {
+                                if (issue.getIid() > 0) issueByIid.put(issue.getIid(), issue);
                             }
                             int count = 0;
                             for (Map<String, Object> node : nodes) {
@@ -202,7 +200,7 @@ public class GitLabSubIssueSyncService {
                     .write(
                             read,
                             () -> clearStaleParents(
-                                    issueRepository.findAllIssuesByRepositoryId(repository.getId()),
+                                    issueRepository.findLive(repository.getId()),
                                     issuesWithParentInGitLab,
                                     unknownHierarchyIssueIds,
                                     scopeId))
@@ -222,6 +220,8 @@ public class GitLabSubIssueSyncService {
                     : SyncResult.abortedError(totalLinked);
         } catch (SyncRunLostException lost) {
             throw lost;
+        } catch (CancellationException cancelled) {
+            throw cancelled;
         } catch (Exception e) {
             log.warn("Failed sub-issue sync: project={}", safeProjectPath, e);
             return SyncResult.abortedError(totalLinked);
@@ -238,10 +238,10 @@ public class GitLabSubIssueSyncService {
     @SuppressWarnings("unchecked")
     private int processWorkItemNode(
             Map<String, Object> node,
-            Map<Integer, Issue> issueByIid,
+            Map<Integer, GitLabIssue> issueByIid,
             Set<Long> issuesWithParentInGitLab,
             Set<Long> unknownHierarchyIssueIds,
-            Repository repository,
+            Project repository,
             Long scopeId) {
         String iidStr = node.get("iid") != null ? node.get("iid").toString() : null;
         if (iidStr == null) return 0;
@@ -253,7 +253,7 @@ public class GitLabSubIssueSyncService {
             return 0;
         }
 
-        Issue issue = issueByIid.get(iid);
+        GitLabIssue issue = issueByIid.get(iid);
         if (issue == null) return 0;
 
         // Extract hierarchy widget
@@ -292,12 +292,12 @@ public class GitLabSubIssueSyncService {
             return 0;
         }
         issuesWithParentInGitLab.add(issue.getId());
-        Issue parentIssue;
-        if (parentNamespacePath.equals(repository.getNameWithOwner())) {
+        GitLabIssue parentIssue;
+        if (parentNamespacePath.equals(repository.getPathWithNamespace())) {
             parentIssue = issueByIid.get(parentIid);
             if (parentIssue == null) {
                 parentIssue = issueRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), parentIid)
+                        .findByProject_IdAndIidAndDeletedAtIsNull(repository.getId(), parentIid)
                         .orElse(null);
             }
         } else {
@@ -312,8 +312,11 @@ public class GitLabSubIssueSyncService {
             if (issue.getParentIssue() == null
                     || !issue.getParentIssue().getId().equals(parentIssue.getId())) {
                 var previous = issue.getParentIssue();
+                issue = issueRepository.lockById(issue.getId()).orElse(null);
+                if (issue == null) return 0;
                 issue.setParentIssue(parentIssue);
                 issueRepository.saveAndFlush(issue);
+                items.refresh(issue.itemKind(), List.of(issue.getId()));
                 if (previous != null) publishProgress(previous, scopeId);
                 publishProgress(parentIssue, scopeId);
                 return 1;
@@ -327,15 +330,21 @@ public class GitLabSubIssueSyncService {
      * Clears stored parents absent from a complete inventory, except issues with unreadable hierarchy.
      */
     private int clearStaleParents(
-            List<Issue> issues, Set<Long> issuesWithParentInGitLab, Set<Long> unknownHierarchyIssueIds, Long scopeId) {
+            List<GitLabIssue> issues,
+            Set<Long> issuesWithParentInGitLab,
+            Set<Long> unknownHierarchyIssueIds,
+            Long scopeId) {
         int cleared = 0;
-        for (Issue issue : issues) {
+        for (GitLabIssue issue : issues) {
             if (issue.getParentIssue() != null
                     && !issuesWithParentInGitLab.contains(issue.getId())
                     && !unknownHierarchyIssueIds.contains(issue.getId())) {
                 var previous = Objects.requireNonNull(issue.getParentIssue());
+                issue = issueRepository.lockById(issue.getId()).orElse(null);
+                if (issue == null) continue;
                 issue.setParentIssue(null);
                 issueRepository.saveAndFlush(issue);
+                items.refresh(issue.itemKind(), List.of(issue.getId()));
                 publishProgress(previous, scopeId);
                 cleared++;
             }
@@ -347,11 +356,12 @@ public class GitLabSubIssueSyncService {
      * GitLab reports a link only through a sync and gives no date for it, so the time of the read counts: without it, no
      * link could start a review.
      */
-    private void publishProgress(Issue parent, Long scopeId) {
-        var context = EventContext.forSync(
-                scopeId, RepositoryRef.from(parent.getRepository()), IdentityProviderType.GITLAB, Instant.now());
+    private void publishProgress(GitLabIssue parent, Long scopeId) {
+        if (parent.getTitle() == null || parent.getDeletedAt() != null) return;
+        var context =
+                EventContext.forSync(scopeId, parent.getProject().ref(), IdentityProviderType.GITLAB, Instant.now());
         events.publishEvent(new ScmDomainEvent.IssueUpdated(
-                ScmEventPayload.IssueData.from(parent),
+                GitLabPayloads.issue(parent),
                 Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
                 context.occurredAt(),
                 context));
@@ -361,15 +371,15 @@ public class GitLabSubIssueSyncService {
      * Looks up an issue in a different repository on the current provider by namespace path and IID.
      */
     @Nullable
-    private Issue findCrossRepoIssue(String namespacePath, int iid, Repository currentRepo) {
-        Repository crossRepo = repositoryRepository
-                .findByNameWithOwnerAndProviderId(namespacePath, currentRepo.getProviderId())
+    private GitLabIssue findCrossRepoIssue(String namespacePath, int iid, Project currentRepo) {
+        Project crossRepo = repositoryRepository
+                .findByProviderIdAndPathWithNamespaceIgnoreCase(currentRepo.getProviderId(), namespacePath)
                 .orElse(null);
         if (crossRepo == null || crossRepo.getId().equals(currentRepo.getId())) {
             return null;
         }
         return issueRepository
-                .findByRepositoryIdAndNumber(crossRepo.getId(), iid)
+                .findByProject_IdAndIidAndDeletedAtIsNull(crossRepo.getId(), iid)
                 .orElse(null);
     }
 

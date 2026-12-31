@@ -13,18 +13,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,21 +40,6 @@ import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
-/**
- * Guards the polymorphic {@code List<Issue>} read hazard in sub-issue sync.
- *
- * <p>On GitLab, issue IIDs and merge-request IIDs are separate per-project namespaces (issue #5 and
- * MR !5 coexist), and both live in the single-table {@code issue} table under the discriminator. The
- * sub-issue sync keys every row by {@code getNumber()} (the IID) into {@code issueByIid}. A polymorphic
- * read makes issue #5 and MR !5 collide in that map (last-writer-wins on arbitrary result order): the
- * WorkItem node for issue #5 can then resolve to the merge-request row, {@code setParentIssue(parent)}
- * writes a bogus {@code parent_issue_id} onto the merge request, the real issue never gets parented,
- * and {@code clearStaleParents} (keyed on the MR's id) clears the real issue's legitimate parent as
- * "stale."
- *
- * <p>The type-scoped read {@code IssueRepository.findAllIssuesByRepositoryId} ({@code TYPE(i) = Issue})
- * keeps merge requests out of the map, so the parent stays on the issue and the MR is untouched.
- */
 @Tag("unit")
 class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
@@ -67,10 +51,10 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     private static final int PARENT_IID = 10;
 
     @Mock
-    private IssueRepository issueRepository;
+    private GitLabIssueRepository issueRepository;
 
     @Mock
-    private RepositoryRepository repositoryRepository;
+    private ProjectRepository repositoryRepository;
 
     @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
@@ -87,6 +71,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         service = new GitLabSubIssueSyncService(
+                mock(ItemIndexService.class),
                 issueRepository,
                 repositoryRepository,
                 graphQlClientProvider,
@@ -96,17 +81,15 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldParentTheIssueAndLeaveACollidingMergeRequestUntouched() {
-        Repository repository = TestEntities.repository(REPO_ID, "acme/widgets");
+    void shouldKeepParentWhenGitLabReportsTheSameLink() {
+        Project repository = project();
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
 
-        Issue parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
-        Issue childIssue = issue(CHILD_IID * 100L, CHILD_IID);
+        GitLabIssue parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
+        GitLabIssue childIssue = issue(CHILD_IID * 100L, CHILD_IID);
         childIssue.setParentIssue(parentIssue); // already parented locally; GitLab still reports the same parent
-        PullRequest collidingMr = TestEntities.pullRequest(CHILD_IID * 100L + 1, CHILD_IID, "MR " + CHILD_IID);
 
-        // Type-scoped read: the merge request never enters issueByIid.
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
+        when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
 
         // GitLab reports issue #5's parent as issue #10 (unchanged), via the WorkItem hierarchy widget.
         mockWorkItemResponse(workItemNode(CHILD_IID, PARENT_IID, "acme/widgets"));
@@ -115,24 +98,20 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(result).isEqualTo(SyncResult.completed(0));
         assertThat(requestedCursors).singleElement().isNull();
-        // The parent lands (stays) on the ISSUE row...
         assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
-        // ...and the merge request that happens to share IID 5 is never given a parent.
-        assertThat(collidingMr.getParentIssue()).isNull();
         // The relationship was unchanged and clearStaleParents cleared nothing, so nothing was written.
-        verify(issueRepository, never()).save(any());
-        // The colliding merge request is never even looked up as a parent-lookup fallback.
-        verify(issueRepository, never()).findByRepositoryIdAndNumber(anyLong(), any(Integer.class));
+        verify(issueRepository, never()).saveAndFlush(any());
+        verify(issueRepository, never()).findByProject_IdAndIidAndDeletedAtIsNull(anyLong(), any(Integer.class));
     }
 
     @Test
     void shouldPreserveStoredParentWithoutCleanupWhenHandlerAbortsFirstPage() {
-        var repository = TestEntities.repository(REPO_ID, "acme/widgets");
+        var repository = project();
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         var parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
         var childIssue = issue(CHILD_IID * 100L, CHILD_IID);
         childIssue.setParentIssue(parentIssue);
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
+        when(issueRepository.findLive(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
 
         mockSequentialResponses(mock(ClientGraphQlResponse.class));
         when(responseHandler.handle(any(), anyString(), any()))
@@ -145,13 +124,13 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         assertThat(requestedCursors).singleElement().isNull();
     }
 
-    private static Issue issue(long id, int number) {
-        Issue issue = new Issue();
+    private static GitLabIssue issue(long id, int number) {
+        GitLabIssue issue = new GitLabIssue();
         issue.setId(id);
-        issue.setNumber(number);
-        issue.setRepository(TestEntities.repository(REPO_ID, "acme/widgets"));
+        issue.setIid(number);
+        issue.setProject(project());
         issue.setTitle("Issue " + number);
-        issue.setState(Issue.State.OPEN);
+        issue.setState(GitLabIssue.State.OPENED);
         return issue;
     }
 
@@ -216,5 +195,13 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         lenient().doReturn(pageInfo).when(pageInfoField).toEntity(GitLabPageInfo.class);
         lenient().when(response.field("project.workItems.pageInfo")).thenReturn(pageInfoField);
         return response;
+    }
+
+    private static Project project() {
+        Project project = new Project();
+        project.setId(REPO_ID);
+        project.setPathWithNamespace("acme/widgets");
+        project.setProviderId(7L);
+        return project;
     }
 }
