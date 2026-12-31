@@ -11,24 +11,30 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +58,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String WORK = "/workspaces/{workspaceSlug}/work";
 
     @Autowired
+    private PersonSettings personSettings;
+
+    @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private SyncTargetProvider syncTargets;
 
     @Autowired
     private List<WorkActivityReader> activity;
@@ -81,7 +93,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         Place open = repository();
         Place closed = repository();
-        for (Place repository : new Place[] {open, closed}) {
+        for (Place repository : List.of(open, closed)) {
             connect(workspace, repository);
         }
         listed(workspace, open, reader);
@@ -242,7 +254,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connectActivitySource(workspace, provider);
         Place open = repository();
         Place closed = repository();
-        for (Place repository : new Place[] {open, closed}) {
+        for (Place repository : List.of(open, closed)) {
             connect(workspace, repository);
         }
         listed(workspace, open, reader);
@@ -250,10 +262,30 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         pull(workspace, open, reader, 1, "Draft", "2026-12-21T09:00:00Z", Map.of("draft", true));
         long asked = Long.parseLong(pull(workspace, open, reader, 2, "Asked", "2026-12-22T09:00:00Z", Map.of()));
-        String early =
-                pull(workspace, open, reader, 3, "Early", "2026-12-22T10:00:00Z", merged("2026-12-23T10:00:00Z"));
-        pull(workspace, open, reader, 4, "Late", "2026-12-28T10:00:00Z", merged("2026-12-28T12:00:00Z"));
-        pull(workspace, closed, reader, 5, "Unreadable", "2026-12-22T10:00:00Z", merged("2026-12-23T11:00:00Z"));
+        String early = pull(
+                workspace,
+                open,
+                reader,
+                3,
+                "Early",
+                "2026-12-22T10:00:00Z",
+                Map.of("state", "MERGED", "merged_at", time("2026-12-23T10:00:00Z")));
+        pull(
+                workspace,
+                open,
+                reader,
+                4,
+                "Late",
+                "2026-12-28T10:00:00Z",
+                Map.of("state", "MERGED", "merged_at", time("2026-12-28T12:00:00Z")));
+        pull(
+                workspace,
+                closed,
+                reader,
+                5,
+                "Unreadable",
+                "2026-12-22T10:00:00Z",
+                Map.of("state", "MERGED", "merged_at", time("2026-12-23T11:00:00Z")));
         jdbc.update("""
                 INSERT INTO github.requested_reviewer(pull_request_id,user_id,requested_at,requested_by_id)
                 SELECT source_id,?,CAST('2026-12-22T09:30:00Z' AS timestamptz),? FROM item WHERE id=?
@@ -385,8 +417,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as(search.getKey())
                     .isEqualTo(search.getValue().size());
         }
-        assertThat(titles(workspace, "/items?q=" + name(open))).hasSize(4);
-        assertThat(titles(workspace, "/items?q=" + name(closed))).isEmpty();
+        assertThat(titles(workspace, "/items?q=" + "repository-" + open.nativeId()))
+                .hasSize(4);
+        assertThat(titles(workspace, "/items?q=" + "repository-" + closed.nativeId()))
+                .isEmpty();
         // The name of a person must not lead to the time that their work waits.
         assertThat(asMap(asList(body(workspace, "/counts?type=github.pull_request&by=status&q=peer")
                                 .get("groups"))
@@ -482,11 +516,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // A connection whose monitor ended gives nobody access to the work.
         listed(workspace, one, shared, reader);
         assertThat(ids(workspace)).containsExactly(first);
-        jdbc.update(
-                "DELETE FROM github.connected_repository WHERE workspace_id=? AND connection_id=? AND native_id=?",
-                space,
-                one,
-                shared.nativeId());
+        jdbc.update("DELETE FROM github.connected_repository WHERE connection_id=?", one);
         assertThat(ids(workspace)).containsExactly(first);
         assertThat(jdbc.queryForObject(
                         "SELECT connection_id FROM item_source WHERE item_id=?", Long.class, Long.parseLong(first)))
@@ -504,10 +534,186 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(asList(body(workspace, opened + "&by=person").get("groups"))).isEmpty();
     }
 
-    private List<String> ids(Workspace workspace) {
-        return asList(body(workspace, "/items?tool=github").get("content")).stream()
+    /** Both connections read the same server. Each lets the reader open a different part of it. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCountEachPieceOfWorkOnceInTheOverviewOfTwoConnections(IdentityProviderType type) {
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
+        var people = Stream.of("grants-reader", "grants-peer", "grants-quiet")
+                .map(login ->
+                        userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider)))
+                .toList();
+        User reader = people.get(0);
+        User peer = people.get(1);
+        User quiet = people.get(2);
+        Workspace workspace = createWorkspace("work-grants", "Work grants", "work-grants", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        long space = Objects.requireNonNull(workspace.getId());
+        long one = WorkspaceTestFixtures.sourceId(space);
+        Place first = repository();
+        Place shared = repository();
+        for (Place place : List.of(first, shared)) connect(workspace, place);
+        String opened = "2026-12-22T09:00:00Z";
+        String inFirst = pull(workspace, first, reader, 1, "First", opened, Map.of());
+        String inShared = pull(workspace, shared, reader, 2, "Shared", opened, Map.of());
+
+        var connection = gitHub
+                ? new Connection(space, IntegrationKind.GITHUB, new GitHubAppConfig(space + 700_000, null))
+                : new Connection(space, IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 43L, null));
+        ConnectionFixtures.confirmRoot(
+                connection, new Connection.Root(gitHub ? 7_232L : 43L, AccountType.ORG, "readers", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        Place second = repository();
+        Place closed = repository();
+        for (Place place : List.of(shared, second, closed)) StoredWorkFixtures.connect(jdbc, space, two, place);
+        index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, shared.id(), null), two);
+        String inSecond = pull(workspace, second, reader, 3, "Second", opened, Map.of());
+        String unreadable = pull(workspace, closed, reader, 4, "Unreadable", opened, Map.of());
+        for (Place place : List.of(first, shared)) listed(workspace, one, place, reader);
+        for (Place place : List.of(shared, second)) listed(workspace, two, place, reader);
+        listed(workspace, two, closed);
+        if (!gitHub)
+            for (Place place : List.of(first, shared, second, closed)) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+
+        String commented = "2026-12-23T09:00:00Z";
+        var comments = List.of(
+                Map.entry(inFirst, quiet),
+                Map.entry(inShared, peer),
+                Map.entry(inShared, peer),
+                Map.entry(inShared, quiet),
+                Map.entry(unreadable, peer));
+        for (var comment : comments) {
+            if (gitHub)
+                codeComment(
+                        comment.getKey(),
+                        review(comment.getKey(), comment.getValue(), "COMMENTED", null, commented),
+                        null,
+                        comment.getValue(),
+                        commented);
+            else note(comment.getKey(), comment.getValue(), commented);
+        }
+        var membership = ensureMembership(workspace, quiet, WorkspaceRole.MEMBER);
+        long account = signedIn(reader);
+
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inFirst, inShared);
+
+        membership.setHidden(true);
+        workspaceMembershipRepository.saveAndFlush(membership);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inShared);
+
+        // Only the second connection still admits the reader to the shared work, and then none does.
+        listed(workspace, one, shared);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inShared, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED", inShared);
+        listed(workspace, two, shared);
+        overviewCounts(workspace, account, "PULL_REQUEST_OPENED", inFirst, inSecond);
+        overviewCounts(workspace, account, "CODE_COMMENTED");
+    }
+
+    /** The number, its days, its list, and the open work and the rows beside it are of exactly these items. */
+    private void overviewCounts(Workspace workspace, long account, String activity, String... items) {
+        var overview = as(workspace, account, "/overview?from=2026-12-21&to=2026-12-28");
+        var tool = asMap(asList(overview.get("tools")).getFirst());
+        var count = asList(tool.get("counts")).stream()
+                .map(WorkItemControllerIntegrationTest::asMap)
+                .filter(row -> activity.equals(row.get("activity")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(count).as(activity).containsEntry("total", items.length);
+        // All acts of one kind are of one day here.
+        assertThat(asList(count.get("buckets")).stream()
+                        .mapToInt(day ->
+                                ((Number) Objects.requireNonNull(asMap(day).get("count"))).intValue())
+                        .sum())
+                .as(activity)
+                .isEqualTo(items.length);
+        assertThat(listedIds(as(workspace, account, "/items?size=50&" + count.get("query"))))
+                .as(activity)
+                .containsExactlyInAnyOrder(items);
+        if (!activity.equals("PULL_REQUEST_OPENED")) return;
+        assertThat(listedIds(asMap(overview.get("items")))).containsExactlyInAnyOrder(items);
+        assertThat(asList(tool.get("open")).stream()
+                        .map(WorkItemControllerIntegrationTest::asMap)
+                        .filter(row -> !String.valueOf(row.get("type")).endsWith(".issue")))
+                .singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("total", items.length));
+    }
+
+    private static List<String> listedIds(Map<String, Object> page) {
+        return asList(page.get("content")).stream()
                 .map(row -> String.valueOf(asMap(row).get("id")))
                 .toList();
+    }
+
+    /** An old or stopped listing proves nothing: the reader can have lost the access since. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldShowWorkOnlyWhileTheLastCompleteListingOfItsReadersIsRecent(IdentityProviderType type) {
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
+        User reader = userRepository.save(
+                TestUserFactory.createUser(nativeIds.incrementAndGet(), "listing-reader", provider));
+        Workspace workspace = createWorkspace("work-listing", "Listing", "work-listing", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Place place = repository();
+        connect(workspace, place);
+        if (!gitHub) access(place, "PRIVATE", "PRIVATE", "PRIVATE");
+        String shown = pull(workspace, place, reader, 1, "Listed", "2026-12-22T09:00:00Z", Map.of());
+        long account = signedIn(reader);
+
+        listed(workspace, place, reader);
+        assertShown(workspace, account, shown);
+        WorkspaceTestFixtures.stoppedListing(jdbc, place.id());
+        assertShown(workspace, account);
+        listed(workspace, place, reader);
+        assertShown(workspace, account, shown);
+        WorkspaceTestFixtures.listReaders(jdbc, List.of(place.id()), Duration.ofHours(49));
+        assertShown(workspace, account);
+    }
+
+    private void assertShown(Workspace workspace, long account, String... items) {
+        String period = "from=2026-12-21&to=2026-12-28";
+        assertThat(listedIds(asMap(as(workspace, account, "/overview?" + period).get("items"))))
+                .containsExactly(items);
+        String type =
+                provider.getType() == IdentityProviderType.GITHUB ? "github.pull_request" : "gitlab.merge_request";
+        assertThat(listedIds(as(workspace, account, "/items?type=" + type))).containsExactly(items);
+        assertThat(asList(as(workspace, account, "/counts?by=type&type=" + type).get("groups")))
+                .hasSize(items.length);
+    }
+
+    @Test
+    void shouldRefuseWorkToAnonymousReadersAndToPeopleOutsideTheWorkspace() {
+        persistUser("testuser");
+        Workspace workspace = createWorkspace(
+                "work-outside", "Outside", "work-outside", AccountType.ORG, persistUser("work-outside-owner"));
+        String period = "from=2026-12-21&to=2026-12-28";
+        for (String path : List.of(
+                "/overview?" + period,
+                "/items?type=github.pull_request",
+                "/items/1",
+                "/counts?type=github.pull_request",
+                "/durations?measure=merge&" + period)) {
+            get(workspace, path).expectStatus().isNotFound().expectBody(Void.class);
+            http.get()
+                    .uri(WORK + path, Objects.requireNonNull(workspace.getWorkspaceSlug()))
+                    .exchange()
+                    .expectStatus()
+                    .value(status -> assertThat(status).as(path).isIn(401, 403))
+                    .expectBody(Void.class);
+        }
+    }
+
+    private List<String> ids(Workspace workspace) {
+        return listedIds(body(workspace, "/items?tool=github"));
     }
 
     @Test
@@ -528,9 +734,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "Failed checks",
                 "2026-12-22T09:00:00Z",
                 Map.of(
-                        "head_sha", "a".repeat(40),
-                        "head_pipeline_sha", "a".repeat(40),
-                        "head_pipeline_status", "failed"));
+                        "head_sha",
+                        "a".repeat(40),
+                        "head_pipeline_sha",
+                        "a".repeat(40),
+                        "head_pipeline_status",
+                        "failed",
+                        "head_pipeline_observed_at",
+                        time("2026-12-22T09:30:00Z")));
         long account = signedIn(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
@@ -544,27 +755,16 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         User peer =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-peer", provider));
-        long mergeRequest = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, Long.parseLong(change)));
         jdbc.update(
-                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) VALUES (?,?,?)",
-                mergeRequest,
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT source_id,?,? FROM item WHERE id=?",
                 peer.getId(),
-                time("2026-12-23T09:00:00Z"));
+                time("2026-12-23T09:00:00Z"),
+                Long.parseLong(change));
         String reviewed = "/items?of=activity&type=gitlab.merge_request&from=2026-12-21&to=2026-12-28";
         assertThat(asList(as(workspace, account, reviewed).get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "REVIEW_APPROVED"));
-        jdbc.update(
-                """
-                INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,author_id,body,new_path,new_line,created_at)
-                VALUES (?,?,?,?,'Name this value.','src/main.c',1,?)
-                """,
-                project.providerId(),
-                nativeIds.incrementAndGet(),
-                mergeRequest,
-                peer.getId(),
-                time("2026-12-24T09:00:00Z"));
+        note(change, peer, "2026-12-24T09:00:00Z");
         assertThat(asList(as(workspace, account, reviewed).get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "CODE_COMMENTED"));
@@ -604,16 +804,28 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "issue-reader", provider));
         Workspace workspace = createWorkspace("work-issue", "Work issue", "work-issue", AccountType.ORG, reader);
         connectActivitySource(workspace, provider);
-        Place repository = repository();
-        connect(workspace, repository);
+        Repository repository = repository();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
         listed(workspace, repository, reader);
         if (gitLab) access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
         long account = signedIn(reader);
-        long stored = closedIssue(repository, reader, 2, "A question", "2026-12-22T09:00:00Z")
-                .id();
+        var at = Instant.parse("2026-12-22T09:00:00Z");
+        var issue = new Issue();
+        issue.setNativeId(nativeIds.incrementAndGet());
+        issue.setProviderId(repository.getProviderId());
+        issue.setRepository(repository);
+        issue.setAuthor(reader);
+        issue.setNumber(2);
+        issue.setTitle("A question");
+        issue.setState(Issue.State.CLOSED);
+        issue.setCreatedAt(at);
+        issue.setUpdatedAt(at);
+        issue.setClosedAt(at);
+        long stored = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
-                new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
                 WorkspaceTestFixtures.sourceId(space));
         String id = Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, root.itemId()))
                 .itemId());
@@ -631,6 +843,52 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .exchange()
                 .expectStatus()
                 .isNotFound();
+    }
+
+    @Test
+    void shouldOpenAMergeRequestOnlyInItsWorkspaceAndOnlyForAReaderOfItsProject() {
+        provider = ensureGitLabProvider();
+        User reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-opener", provider));
+        Workspace workspace = createWorkspace("open-one", "Open one", "open-one", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Workspace other = createWorkspace("open-one-b", "Open one B", "open-one-b", AccountType.ORG, reader);
+        connectActivitySource(other, provider);
+        Place open = repository();
+        Place closed = repository();
+        for (Place project : List.of(open, closed)) {
+            connect(workspace, project);
+            access(project, "PRIVATE", "PRIVATE", "PRIVATE");
+        }
+        listed(workspace, open, reader);
+        listed(workspace, closed);
+        String shown = pull(workspace, open, reader, 9, "Restore the route");
+        String hidden = pull(workspace, closed, reader, 10, "Rotate the key");
+        User peer = userRepository.save(
+                TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
+        jdbc.update(
+                "INSERT INTO gitlab.approval(merge_request_id,user_id,approved_at) SELECT source_id,?,? FROM item WHERE id=?",
+                peer.getId(),
+                time("2026-12-23T09:00:00Z"),
+                Long.parseLong(shown));
+        note(shown, peer, "2026-12-24T09:00:00Z");
+        long account = signedIn(reader);
+
+        var detail = as(workspace, account, "/items/" + shown);
+        assertThat(asMap(detail.get("item"))).containsEntry("id", shown);
+        assertThat(detail.get("gitlab")).isNotNull();
+        assertThat(detail.get("github")).isNull();
+        // The reader is a member there too, so each 404 below is about the item.
+        assertThat(asList(as(other, account, "/items?tool=gitlab").get("content")))
+                .isEmpty();
+        for (var refused : List.of(Map.entry(workspace, hidden), Map.entry(other, shown), Map.entry(other, hidden))) {
+            http.get()
+                    .uri(WORK + "/items/" + refused.getValue(), refused.getKey().getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound();
+        }
     }
 
     @Test
@@ -735,7 +993,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connectActivitySource(workspace, provider);
         Place open = repository();
         Place closed = repository();
-        for (Place repository : new Place[] {open, closed}) {
+        for (Place repository : List.of(open, closed)) {
             connect(workspace, repository);
         }
         // The older work of the unreadable repository is not imported, and that is not told either.
@@ -960,6 +1218,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isNotFound()
                     .expectBody(Void.class);
         }
+
+        // Somebody who is no member of the workspace is hidden in the same way.
+        String outside = "github.account." + guest.getId();
+        personSettings.hide(Objects.requireNonNull(workspace.getId()), Objects.requireNonNull(guest.getId()), true);
+        for (String question : questions)
+            assertThat(answer(workspace, question, List.of("me", outside), outside))
+                    .as(question)
+                    .isEqualTo(answer(workspace, question, List.of("me"), outside));
+        get(workspace, "/overview?" + period + "&person=" + outside)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     /** The answer without its time and without the echo of one key, which only the reader told. */
@@ -1052,10 +1322,6 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         connect(workspace, repository);
         listed(workspace, repository, author);
         Timestamp end = time("2026-12-22T09:00:00Z");
-        var withoutHead = new HashMap<String, @Nullable Object>();
-        withoutHead.put("state", "CLOSED");
-        withoutHead.put("closed_at", end);
-        withoutHead.put("head_sha", null);
         pull(
                 workspace,
                 repository,
@@ -1073,7 +1339,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "closed_at",
                         end,
                         "merged_by_id",
-                        Objects.requireNonNull(maintainer.getId())));
+                        maintainer.getId()));
         pull(
                 workspace,
                 repository,
@@ -1081,9 +1347,16 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 2,
                 "Closed",
                 "2026-11-02T09:00:00Z",
-                Map.of("state", "CLOSED", "closed_at", end));
+                Map.of("state", "CLOSED", "closed_at", end, "head_sha", "a".repeat(40)));
         // A comment stored this one without its head, so nobody knows whether it was merged.
-        pull(workspace, repository, author, 3, "Closed or merged", "2026-11-02T09:00:00Z", withoutHead);
+        pull(
+                workspace,
+                repository,
+                author,
+                3,
+                "Closed or merged",
+                "2026-11-02T09:00:00Z",
+                Map.of("state", "CLOSED", "closed_at", end));
 
         String december = "?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28";
         assertThat(count(body(workspace, "/counts" + december).get("total"))).isEqualTo(2);
@@ -1114,14 +1387,32 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         codeComment(change, review(change, answering, "COMMENTED", null, at), comment, answering, at);
         review(change, dismissed, "DISMISSED", "Not yet", at);
         review(change, author, "COMMENTED", "My own work", at);
-        var issue = closedIssue(repository, author, 2, "Closed", at);
-        long stored = issue.id();
-        StoredWorkFixtures.change(jdbc, issue, Map.of("closed_by_id", Objects.requireNonNull(peer.getId())));
+        var closed = StoredWorkFixtures.work(jdbc, repository, false, 2, "Closed", null);
+        long stored = closed.id();
+        StoredWorkFixtures.change(
+                jdbc,
+                closed,
+                Map.of(
+                        "author_id",
+                        author.getId(),
+                        "state",
+                        "CLOSED",
+                        "created_at",
+                        time(at),
+                        "updated_at",
+                        time(at),
+                        "closed_at",
+                        time(at),
+                        "closed_by_id",
+                        peer.getId()));
         long space = Objects.requireNonNull(workspace.getId());
         long parent = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT parent_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(change)));
         index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, parent));
-        StoredWorkFixtures.message(jdbc, issue, answering.getId(), "Which release?", Instant.parse(at));
+        jdbc.update("""
+                INSERT INTO github.comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)
+                VALUES (?,?,?,?,'Which release?',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                """, repository.providerId(), nativeIds.incrementAndGet(), stored, answering.getId(), at, at);
 
         var names = Stream.of(author, peer, waiting, answering, dismissed)
                 .collect(Collectors.toMap(user -> "github.account." + user.getId(), User::getLogin));
@@ -1160,14 +1451,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
     }
 
-    /** Stores a review of the work. */
+    /** Stores a review of the pull request. */
     private long review(String item, User reviewer, String state, @Nullable String body, String at) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
                 INSERT INTO github.review(provider_id,native_id,pull_request_id,author_id,state,body,html_url,
                     is_dismissed,submitted_at,created_at,updated_at)
-                SELECT w.provider_id,?,w.id,?,?,?,'https://example.com/review',false,
-                    CAST(? AS timestamptz),CAST(? AS timestamptz),CAST(? AS timestamptz)
+                SELECT w.provider_id,?,w.id,?,?,?,'https://example.com/review',false,?,?,?
                 FROM item i JOIN github.pull_request w ON w.id=i.source_id WHERE i.id=? RETURNING id
                 """,
                 Long.class,
@@ -1175,27 +1465,46 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 reviewer.getId(),
                 state,
                 body,
-                at,
-                at,
-                at,
+                time(at),
+                time(at),
+                time(at),
                 Long.parseLong(item)));
     }
 
-    /** Stores a comment on the code in a thread of its own. */
+    /** Stores a comment on the code of the pull request, in a thread of its own. */
     private long codeComment(String item, long review, @Nullable Long answers, User author, String at) {
         long thread = Objects.requireNonNull(
                 jdbc.queryForObject("""
                 INSERT INTO github.review_thread(provider_id,native_id,pull_request_id,state)
-                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.id=i.source_id WHERE i.id=? RETURNING id
+                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN github.pull_request w ON w.id=i.source_id
+                WHERE i.id=? RETURNING id
                 """, Long.class, nativeIds.incrementAndGet(), Long.parseLong(item)));
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
                 INSERT INTO github.review_comment(provider_id,native_id,pull_request_id,review_id,in_reply_to_id,
                     thread_id,author_id,body,line,original_line,created_at,updated_at)
-                SELECT t.provider_id,?,t.pull_request_id,?,?,t.id,?,'Name this value.',1,1,
-                    CAST(? AS timestamptz),CAST(? AS timestamptz)
+                SELECT t.provider_id,?,t.pull_request_id,?,?,t.id,?,'Name this value.',1,1,?,?
                 FROM github.review_thread t WHERE t.id=? RETURNING id
-                """, Long.class, nativeIds.incrementAndGet(), review, answers, author.getId(), at, at, thread));
+                """,
+                Long.class,
+                nativeIds.incrementAndGet(),
+                review,
+                answers,
+                author.getId(),
+                time(at),
+                time(at),
+                thread));
+    }
+
+    /** Stores a note on the code of the merge request, in a thread of its own. */
+    private void note(String item, User author, String at) {
+        jdbc.update("""
+                WITH thread AS (INSERT INTO gitlab.discussion(provider_id,merge_request_id)
+                    SELECT w.provider_id,w.id FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id WHERE i.id=? RETURNING *)
+                INSERT INTO gitlab.note(provider_id,native_id,merge_request_id,discussion_id,author_id,body,new_path,new_line,
+                    created_at,updated_at)
+                SELECT provider_id,?,merge_request_id,id,?,'Name this value.','src/App.java',1,?,? FROM thread
+                """, Long.parseLong(item), nativeIds.incrementAndGet(), author.getId(), time(at), time(at));
     }
 
     private void access(Place project, String issues, String changes, String files) {
@@ -1281,17 +1590,20 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             int number,
             String title,
             String opened,
-            Map<String, ? extends @Nullable Object> facts) {
+            Map<String, Object> facts) {
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
                 new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
                 WorkspaceTestFixtures.sourceId(space));
-        var stored = StoredWorkFixtures.work(
-                jdbc, repository, true, number, title, null, author.getId(), Instant.parse(opened));
-        var changes = new HashMap<String, @Nullable Object>(facts);
-        changes.putIfAbsent("updated_at", Timestamp.from(Instant.parse(opened).plusSeconds(86_400)));
-        StoredWorkFixtures.change(jdbc, stored, changes);
-        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, stored.id(), root.itemId()));
+        var work = StoredWorkFixtures.work(jdbc, repository, true, number, title, null);
+        var values = new HashMap<String, @Nullable Object>();
+        values.put("author_id", author.getId());
+        values.put("created_at", time(opened));
+        values.put("updated_at", Timestamp.from(Instant.parse(opened).plusSeconds(86_400)));
+        values.put("head_sha", null);
+        values.putAll(facts);
+        StoredWorkFixtures.change(jdbc, work, values);
+        var item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work.id(), root.itemId()));
         return Long.toString(item.itemId());
     }
 
@@ -1300,60 +1612,33 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return StoredWorkFixtures.place(jdbc, provider, "readers/repository-" + nativeId, nativeId, "PRIVATE");
     }
 
-    private static String name(Place place) {
-        return place.path().substring(place.path().lastIndexOf('/') + 1);
-    }
-
-    private void connect(Workspace workspace, Place place) {
+    private void connect(Workspace workspace, Place repository) {
         long space = Objects.requireNonNull(workspace.getId());
-        StoredWorkFixtures.connect(jdbc, space, WorkspaceTestFixtures.sourceId(space), place);
-    }
-
-    private StoredWorkFixtures.Work closedIssue(Place place, User author, int number, String title, String at) {
-        var issue = StoredWorkFixtures.work(jdbc, place, false, number, title, null, author.getId(), Instant.parse(at));
-        StoredWorkFixtures.change(
-                jdbc, issue, Map.of("state", place.gitHub() ? "CLOSED" : "closed", "closed_at", time(at)));
-        return issue;
+        StoredWorkFixtures.connect(jdbc, space, WorkspaceTestFixtures.sourceId(space), repository);
     }
 
     private static Timestamp time(String at) {
         return Timestamp.from(Instant.parse(at));
     }
 
-    private static Map<String, Object> merged(String at) {
-        return Map.of("state", "MERGED", "merged", true, "merged_at", time(at));
-    }
-
     /** One sync of {@code target} listed exactly {@code readers}. */
-    private void listed(Workspace target, Place place, User... readers) {
-        listed(target, WorkspaceTestFixtures.sourceId(Objects.requireNonNull(target.getId())), place, readers);
+    private void listed(Workspace target, Place repository, User... readers) {
+        listed(target, WorkspaceTestFixtures.sourceId(Objects.requireNonNull(target.getId())), repository, readers);
     }
 
-    private void listed(Workspace target, long connection, Place place, User... readers) {
+    private void listed(Workspace target, long connection, Place repository, User... readers) {
         long space = Objects.requireNonNull(target.getId());
         long connected = Objects.requireNonNull(jdbc.queryForObject(
-                """
-                UPDATE %1$s SET visibility_class='RESTRICTED',proof_state='PROVEN',proof_reason='READERS_LISTED',
-                    readers_synced_at=statement_timestamp(),%2$s
-                WHERE workspace_id=? AND connection_id=? AND native_id=? RETURNING id
-                """.formatted(place.connectedTable(), WorkspaceTestFixtures.withCurrentAccess(place.connectedTable())),
+                "SELECT id FROM " + repository.connectedTable()
+                        + " WHERE workspace_id=? AND connection_id=? AND native_id=?",
                 Long.class,
                 space,
                 connection,
-                place.nativeId()));
-        String table = place.gitHub() ? "github.repository_access" : "gitlab.project_access";
-        String column = place.gitHub() ? "connected_repository_id" : "connected_project_id";
-        WorkspaceTestFixtures.inWorkspace(jdbc, space, bound -> {
-            bound.update("DELETE FROM " + table + " WHERE " + column + "=?", connected);
-            for (var reader : readers)
-                bound.update(
-                        "INSERT INTO " + table + "(workspace_id," + column + ",provider_id,reader_native_id)"
-                                + " VALUES (?,?,?,?)",
-                        space,
-                        connected,
-                        place.providerId(),
-                        reader.getNativeId());
-        });
+                repository.nativeId()));
+        syncTargets.recordRepositoryReaders(
+                syncTargets.beginReadersProof(space, connected, repository.nativeId(), repository.providerId()),
+                new ReaderListing.Listed(
+                        Arrays.stream(readers).map(User::getNativeId).collect(Collectors.toSet())));
     }
 
     private WebTestClient.ResponseSpec get(Workspace workspace, String path) {

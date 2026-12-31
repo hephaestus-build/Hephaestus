@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilest
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -135,17 +137,48 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         when(data.updatedAt()).thenReturn(VERSION.toString());
         when(data.diffHeadSha()).thenReturn(HEAD);
         when(data.headPipeline()).thenReturn(GitLabHeadPipeline.NOT_CAPTURED);
-        when(data.syncReviewers()).thenReturn(List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, null)));
+        when(data.syncReviewers())
+                .thenReturn(List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, "REQUESTED_CHANGES")));
+        // GitLab names one reason of several, and here it is not the request for changes.
+        when(data.detailedMergeStatus()).thenReturn("CONFLICT");
         when(data.syncApprovers()).thenReturn(List.of(gone));
+        when(data.approved()).thenReturn(true);
 
         var result = processor.processFromSync(data, ProcessingContext.forSync(1L, project));
 
         assertThat(result.item()).isSameAs(pr);
         assertThat(pr.getTitle()).isEqualTo("Add tests");
+        assertThat(pr.getApproved())
+                .as("GitLab counts the approval, and Hephaestus names nobody")
+                .isTrue();
+        assertThat(GitLabGeneralWords.reviewDecision(
+                        pr.getDetailedMergeStatus(), pr.isChangesRequested(), pr.getApproved()))
+                .as("a request for changes stands, also over an approval, when nobody may name who made it")
+                .isEqualTo(ReviewDecision.CHANGES_REQUESTED);
         verify(pullRequests, atLeastOnce()).saveAndFlush(pr);
         verify(users, never()).findOrCreateUser(gone, PROVIDER_ID);
         verify(reviewers, never()).save(any());
         verify(approvals, never()).save(any());
+    }
+
+    @Test
+    void shouldEndARequestForChangesOnlyWhenGitLabSaysThatNoReviewerMakesOne() {
+        pr.setChangesRequested(true);
+        when(users.isErased(any(), eq(PROVIDER_ID))).thenReturn(true);
+        var gone = listed(user(8L));
+
+        // GitLab before 18.6 gives no state.
+        readiness.updateSyncReviewers(
+                List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, null)), pr, context());
+        assertThat(pr.isChangesRequested()).isTrue();
+
+        readiness.updateSyncReviewers(
+                List.of(new GitLabMergeRequestProcessor.SyncReviewerData(gone, "APPROVED")), pr, context());
+        assertThat(pr.isChangesRequested()).isFalse();
+    }
+
+    private ProcessingContext context() {
+        return ProcessingContext.forSync(1L, pr.getProject());
     }
 
     @Test

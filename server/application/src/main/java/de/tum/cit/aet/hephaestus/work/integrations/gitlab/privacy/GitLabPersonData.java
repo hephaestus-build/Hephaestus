@@ -164,7 +164,7 @@ class GitLabPersonData implements PersonDataCatalog.WorkStores, ToolPersonRows {
                         "gitlab.merge_request",
                         "merge_request",
                         "author_id",
-                        "id,provider_id,native_id,project_id,iid,title,description,web_url,state,draft,approved,detailed_merge_status,source_branch,target_branch,head_sha,base_sha,start_sha,merge_commit_sha,author_id,milestone_id,additions,deletions,changed_files,commits,user_notes_count,head_pipeline_sha,head_pipeline_status,head_pipeline,created_at,updated_at,merged_at,closed_at,last_sync_at,deleted_at",
+                        "id,provider_id,native_id,project_id,iid,title,description,web_url,state,draft,approved,detailed_merge_status,changes_requested,source_branch,target_branch,head_sha,base_sha,start_sha,merge_commit_sha,author_id,milestone_id,additions,deletions,changed_files,commits,user_notes_count,head_pipeline_sha,head_pipeline_status,head_pipeline,created_at,updated_at,merged_at,closed_at,last_sync_at,deleted_at",
                         "id",
                         "author_id=NULL,title='Erased work',description=NULL,web_url=NULL,head_pipeline=NULL,authored_text_erased=TRUE",
                         true));

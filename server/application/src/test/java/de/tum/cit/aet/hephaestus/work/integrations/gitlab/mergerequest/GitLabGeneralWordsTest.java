@@ -55,22 +55,16 @@ class GitLabGeneralWordsTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "checking,false,true,true,",
-        "approvals_syncing,false,true,true,",
-        ",false,,true,",
-        "requested_changes,false,true,true,CHANGES_REQUESTED",
-        ",true,true,true,CHANGES_REQUESTED",
-        ",false,true,true,APPROVED",
-        ",false,true,false,REVIEW_REQUIRED",
-        ",false,false,true,REVIEW_REQUIRED"
+        "checking,false,true,",
+        "approvals_syncing,false,true,",
+        ",false,,",
+        "requested_changes,false,true,CHANGES_REQUESTED",
+        ",true,true,CHANGES_REQUESTED",
+        ",false,true,APPROVED",
+        ",false,false,REVIEW_REQUIRED"
     })
     void review(
-            @Nullable String status,
-            boolean changes,
-            @Nullable Boolean approved,
-            boolean standing,
-            @Nullable ReviewDecision expected) {
-        assertThat(GitLabGeneralWords.reviewDecision(status, changes, approved, standing))
-                .isEqualTo(expected);
+            @Nullable String status, boolean changes, @Nullable Boolean approved, @Nullable ReviewDecision expected) {
+        assertThat(GitLabGeneralWords.reviewDecision(status, changes, approved)).isEqualTo(expected);
     }
 }

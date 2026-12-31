@@ -801,7 +801,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         boolean headMoved = headCaptured && previousHead != null && !previousHead.equals(mergeRequest.getHeadSha());
         boolean reviewsCurrent = headCaptured && mergeRequest.takesReviewSnapshotAt(context.observedAt());
         if (reviewsCurrent) {
-            recordReviewSnapshot(mergeRequest, settling ? null : data.approved(), data.detailedMergeStatus());
+            recordReviewSnapshot(
+                    mergeRequest, settling ? null : data.approved(), data.syncApprovers(), data.detailedMergeStatus());
             // Only the accepted read may store its pair of base and head. An older page cannot replace it.
             // The writer clears the base when the head or the target changes.
             String head = mergeRequest.getHeadSha();
@@ -929,12 +930,14 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private boolean updateRequestedReviewers(
             List<GitLabMergeRequestReviewerDTO> reviewerDtos, MergeRequest mergeRequest, ProcessingContext context) {
         Map<User, @Nullable String> listed = new LinkedHashMap<>();
+        var states = new ArrayList<@Nullable String>();
         for (var dto : reviewerDtos) {
+            states.add(dto.state());
             // An erased person is asked for no review again (#6188).
             if (gitLabUserService.erased(context.providerId(), dto.id())) continue;
             User user = findOrCreateUser(dto.user(), context.providerId());
             if (user != null) listed.put(user, dto.state());
         }
-        return readiness.replaceReviewers(mergeRequest, listed, context.observedAt());
+        return readiness.replaceReviewers(mergeRequest, listed, states, context.observedAt());
     }
 }

@@ -50,21 +50,16 @@ public final class GitLabGeneralWords {
     }
 
     /**
-     * A standing request for changes decides, over any approval. Without one the merge request is approved only when
-     * somebody approved it and GitLab says that the approval rules are met: GitLab says that also of a project that
-     * requires no approval, when nobody gave one.
+     * A standing request for changes decides, over any approval.
      *
-     * @param approved GitLab's answer, null while GitLab works it out or did not say it
+     * @param approved {@link MergeRequest#getApproved}, null while GitLab works it out or did not say it
      */
     public static @Nullable ReviewDecision reviewDecision(
-            @Nullable String detailedMergeStatus,
-            boolean reviewerRequestedChanges,
-            @Nullable Boolean approved,
-            boolean standingApproval) {
+            @Nullable String detailedMergeStatus, boolean reviewerRequestedChanges, @Nullable Boolean approved) {
         if ("checking".equals(detailedMergeStatus) || "approvals_syncing".equals(detailedMergeStatus)) return null;
         if (reviewerRequestedChanges || "requested_changes".equals(detailedMergeStatus))
             return ReviewDecision.CHANGES_REQUESTED;
         if (approved == null) return null;
-        return approved && standingApproval ? ReviewDecision.APPROVED : ReviewDecision.REVIEW_REQUIRED;
+        return approved ? ReviewDecision.APPROVED : ReviewDecision.REVIEW_REQUIRED;
     }
 }

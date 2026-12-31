@@ -10,13 +10,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * What happened on GitHub's work, from the tables that hold the work.
+ * What happened on GitHub's work, from GitHub's own tables.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class GitHubWorkActivityReader implements WorkActivityReader {
-
     /**
      * A review without a text of its own that holds only answers: the answers are counted as code comments, and GitHub
      * makes such a review for each of them.

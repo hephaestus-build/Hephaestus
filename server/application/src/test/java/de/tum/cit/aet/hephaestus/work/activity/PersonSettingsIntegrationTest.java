@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,58 +31,90 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     private Workspace workspace = new Workspace();
-    private User machine = new User();
+    private long machine;
+    private User person = new User();
 
     @BeforeEach
-    void setUp() {
-        String slug = "automation-" + UUID.randomUUID();
-        workspace = createWorkspace(slug, "Automation", slug, AccountType.ORG, persistUser("owner-" + slug));
-        machine = persistUser("machine-" + slug);
+    void aWorkspaceWithAMachine() {
+        workspace = createWorkspace(
+                "person-settings",
+                "Person settings",
+                "person-settings",
+                AccountType.ORG,
+                persistUser("settings-owner"));
+        person = persistUser("settings-machine");
+        machine = Objects.requireNonNull(person.getId());
     }
 
     @Test
-    void shouldMarkAnAccountAsAutomationInBothDirectionsAndAuditEachChange() {
-        settings.markAutomated(workspace.getId(), machine.getId(), true);
-        assertThat(settings.automated(workspace.getId())).containsExactly(machine.getId());
+    void shouldMarkAndUnmarkAutomationOnlyInItsWorkspaceAndRecordEachChangeOnce() {
+        Workspace other = createWorkspace(
+                "person-settings-b",
+                "Other settings",
+                "person-settings-b",
+                AccountType.ORG,
+                persistUser("other-owner"));
 
-        settings.markAutomated(workspace.getId(), machine.getId(), true);
-        settings.markAutomated(workspace.getId(), machine.getId(), false);
+        settings.markAutomated(workspace.getId(), machine, true);
+        settings.markAutomated(workspace.getId(), machine, true);
+
+        assertThat(settings.automated(workspace.getId())).containsExactly(machine);
+        assertThat(settings.automated(other.getId())).isEmpty();
+        assertThat(recordedChanges()).isEqualTo(1);
+
+        settings.markAutomated(workspace.getId(), machine, false);
 
         assertThat(settings.automated(workspace.getId())).isEmpty();
+        assertThat(recordedChanges()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRecordWhenSomebodyWhoIsNoMemberIsHiddenAndShownAgain() {
+        settings.hide(workspace.getId(), machine, true);
+        settings.hide(workspace.getId(), machine, false);
+
         assertThat(jdbc.queryForList(
-                        "SELECT entity_type FROM config_audit_event WHERE workspace_id = ? AND entity_id = ?",
+                        "SELECT old_value || new_value FROM config_audit_event WHERE workspace_id=?"
+                                + " AND entity_type='WORKSPACE_VISIBILITY' ORDER BY id",
                         String.class,
-                        workspace.getId(),
-                        machine.getId().toString()))
-                .containsExactly("ACTIVITY_AUTOMATION", "ACTIVITY_AUTOMATION");
+                        workspace.getId()))
+                .containsExactly(
+                        "{\"contributorHidden\":false}{\"contributorHidden\":true}",
+                        "{\"contributorHidden\":true}{\"contributorHidden\":false}");
     }
 
     @ParameterizedTest
     @EnumSource(
             value = PersonDataRequest.State.class,
             names = {"ERASING", "FAILED"})
-    void shouldRefuseANewMarkFromTheAdmissionOfAnErasureToItsEnd(PersonDataRequest.State state) {
+    void shouldRefuseAMarkFromTheAdmissionOfAnErasureUntilItsEnd(PersonDataRequest.State state) {
         long administrator = Objects.requireNonNull(
                 persistInstanceAdmin("Erasure administrator").getId());
-        UUID requestId = personData
-                .preview(
-                        administrator,
-                        null,
-                        List.of(new PersonIdentity(
-                                machine.getProviderId(), machine.getNativeId().toString(), null)))
+        var identity =
+                new PersonIdentity(person.getProviderId(), person.getNativeId().toString(), null);
+        var request = personData
+                .preview(administrator, null, List.of(identity))
                 .request()
                 .getId();
-        personData.requestErasure(requestId, administrator, true, false);
-        jdbc.update("UPDATE person_data_request SET state = ? WHERE id = ?", state.name(), requestId);
+        personData.requestErasure(request, administrator, true, false);
+        jdbc.update("UPDATE person_data_request SET state=? WHERE id=?", state.name(), request);
 
-        assertThatThrownBy(() -> settings.markAutomated(workspace.getId(), machine.getId(), true))
+        assertThatThrownBy(() -> settings.markAutomated(workspace.getId(), machine, true))
                 .isInstanceOf(EntityNotFoundException.class);
         assertThat(settings.automated(workspace.getId())).isEmpty();
 
-        if (state == PersonDataRequest.State.FAILED) personData.requestErasure(requestId, administrator, true, false);
-        personData.run(requestId);
-
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        if (state == PersonDataRequest.State.FAILED) personData.requestErasure(request, administrator, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(settings.automated(workspace.getId())).isEmpty();
+    }
+
+    private long recordedChanges() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM config_audit_event WHERE workspace_id=? AND entity_type='ACTIVITY_AUTOMATION'"
+                        + " AND entity_id=?",
+                Long.class,
+                workspace.getId(),
+                String.valueOf(machine)));
     }
 }

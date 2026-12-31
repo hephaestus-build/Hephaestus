@@ -110,7 +110,9 @@ public class ConnectedProjects implements ToolRepositories {
                     project.setProviderId(providerId);
                     project.setPathWithNamespace(path);
                     project.setNativeId(nativeId);
-                    return monitor(connected.saveAndFlush(project));
+                    var saved = connected.saveAndFlush(project);
+                    connected.readIncompleteWorkFirst(workspaceId, saved.getId());
+                    return monitor(saved);
                 });
     }
 

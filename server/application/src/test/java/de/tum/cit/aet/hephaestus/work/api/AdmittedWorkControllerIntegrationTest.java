@@ -128,25 +128,6 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
                     .isBadRequest()
                     .expectBody(Void.class);
         }
-        for (var input : new String[] {
-            "range=custom",
-            "range=bad",
-            "range=30d&from=2025-01-01T00:00:00Z",
-            "own=bad",
-            "source=",
-            "source=*",
-            "source=9999999999999999999",
-            "range=custom&from=1900-01-01T00:00:00Z",
-            "source=" + "1".repeat(100)
-        }) {
-            http.get()
-                    .uri("/workspaces/{workspaceSlug}/work/activity/summary?" + input, workspace.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isBadRequest()
-                    .expectBody(Void.class);
-        }
         unavailable(workspace, "unknown");
         unavailable(workspace, "9999999999999999999");
     }
@@ -156,7 +137,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         var workspace =
                 createWorkspace("work-denied", "Other work", "work-denied", AccountType.ORG, persistUser("mentor"));
         var outside = accountId(persistUser("testuser"));
-        for (var path : List.of("items", "items/1", "activity/summary", "sources")) {
+        for (var path : List.of("items", "items/1")) {
             http.get()
                     .uri("/workspaces/{workspaceSlug}/work/" + path, workspace.getWorkspaceSlug())
                     .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + outside))

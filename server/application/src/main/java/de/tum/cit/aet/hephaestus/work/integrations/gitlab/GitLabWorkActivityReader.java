@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * What happened on GitLab's work, from the tables that hold the work.
+ * What happened on GitLab's work, from GitLab's own tables.
  */
 @Component
 @ConditionalOnServerRole
@@ -20,8 +20,7 @@ class GitLabWorkActivityReader implements WorkActivityReader {
      * One row for each act: item, kind, person and time. A merge and a close belong to the person who did them. If
      * GitLab did not say who that was, the act has no person; any other act without a person is left out. A review of
      * one's own work is no review. Reviews and code comments speak about the files, so they need access to them.
-     * GitLab knows approvals and requests for changes, and an approval that was taken back is none. A discussion is
-     * counted by its notes, and never as a review.
+     * GitLab knows approvals and requests for changes; a discussion is counted by its notes, and never as a review.
      */
     private static final String ACTS = """
             SELECT a.item_id,'ISSUE_OPENED' AS kind,w.author_id AS person,w.created_at AS at
@@ -55,14 +54,14 @@ class GitLabWorkActivityReader implements WorkActivityReader {
               AND (a.files OR (n.new_path IS NULL AND n.old_path IS NULL))
             UNION ALL
             SELECT a.item_id,'REVIEW_APPROVED',r.user_id,r.approved_at
-            FROM readable a JOIN gitlab.approval r ON r.merge_request_id=a.source_id AND r.withdrawn_at IS NULL
+            FROM readable a JOIN gitlab.approval r ON r.merge_request_id=a.source_id
             JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND a.files AND r.user_id IS DISTINCT FROM w.author_id
+            WHERE a.kind='scm.pull_request' AND a.files AND r.withdrawn_at IS NULL AND r.user_id IS DISTINCT FROM w.author_id
             UNION ALL
             SELECT a.item_id,'REVIEW_CHANGES_REQUESTED',r.user_id,r.state_changed_at
-            FROM readable a JOIN gitlab.reviewer r ON r.merge_request_id=a.source_id AND r.state='REQUESTED_CHANGES'
+            FROM readable a JOIN gitlab.reviewer r ON r.merge_request_id=a.source_id
             JOIN gitlab.merge_request w ON w.id=a.source_id
-            WHERE a.kind='scm.pull_request' AND a.files AND r.user_id IS DISTINCT FROM w.author_id
+            WHERE a.kind='scm.pull_request' AND a.files AND r.state='REQUESTED_CHANGES' AND r.user_id IS DISTINCT FROM w.author_id
             """;
 
     private final ScmActs acts;
