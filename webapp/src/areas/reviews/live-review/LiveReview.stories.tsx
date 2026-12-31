@@ -142,6 +142,51 @@ export const FinishedWithProblems = meta.story({
 	},
 });
 
+/** The review ended before it could look at the work. It says nothing about the work. */
+export const Failed = meta.story({
+	args: {
+		state: ready({ ...exampleReview({ at: 0, state: "queued" }), state: "failed" }),
+		cancel: undefined,
+	},
+	play: async ({ canvas }) => {
+		const summary = within(canvas.getByRole("region", { name: "Summary" }));
+		await expect(summary.getByText("Failed")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await expect(canvas.queryByText(/Not met/u)).toBeNull();
+	},
+});
+
+const retryRuns = fn();
+
+const notLoaded = () => {
+	const review = exampleReview();
+	return { ...review, checks: [], runs: review.runs.map((run) => ({ ...run, steps: [] })) };
+};
+
+/** The review was read and the history of its runs was not: the page keeps what it knows. */
+export const RunsNotLoaded = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			review: notLoaded(),
+			runsFailure: {
+				read: false,
+				error: { status: 500 },
+				pending: false,
+				onRetry: retryRuns,
+			},
+		},
+		cancel: undefined,
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("region", { name: "Summary" })).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the workflow runs")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Review results" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /^Retry/u }));
+		await expect(retryRuns).toHaveBeenCalledOnce();
+	},
+});
+
 /** Every practice that applies is met. */
 export const AllMet = meta.story({
 	args: { state: ready(exampleReview({ allMet: true })) },

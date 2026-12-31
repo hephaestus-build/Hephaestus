@@ -124,21 +124,45 @@ export function useLiveReview({ workspaceSlug, reviewId, own, run }: LiveReviewA
 	});
 
 	const failed = journals.find((journal) => journal.isError) ?? pages.find((page) => page.isError);
+	// A run whose history was never read says nothing about its practices: without it, each one
+	// would read as waiting or skipped.
+	const unread = new Set(
+		shown.flatMap((row, index) =>
+			journals[index]?.data === undefined &&
+			(journals[index]?.isError === true || pages[index]?.isError === true)
+				? [row.run]
+				: [],
+		),
+	);
 	let state: LiveReviewState = { status: "loading" };
 	let histories: ReturnType<typeof liveReview>["histories"] = new Map();
-	if (query.isError || failed) {
+	if (query.isError) {
 		state = {
 			status: "error",
-			error: query.error ?? failed?.error,
+			error: query.error,
 			pending: query.isFetching,
 			onRetry: () => {
 				void query.refetch();
-				void failed?.refetch();
 			},
 		};
 	} else if (review !== undefined && shown.length > 0) {
 		const built = liveReview({ review, feeds, results, costs: !own });
-		state = { status: "ready", review: built.data };
+		state = {
+			status: "ready",
+			review: {
+				...built.data,
+				checks: built.data.checks.filter((check) => !unread.has(check.run)),
+				runs: built.data.runs.map((item) => (unread.has(item.id) ? { ...item, steps: [] } : item)),
+			},
+			runsFailure: failed && {
+				read: unread.size === 0,
+				error: failed.error,
+				pending: failed.isFetching,
+				onRetry: () => {
+					void failed.refetch();
+				},
+			},
+		};
 		({ histories } = built);
 	}
 	return {
