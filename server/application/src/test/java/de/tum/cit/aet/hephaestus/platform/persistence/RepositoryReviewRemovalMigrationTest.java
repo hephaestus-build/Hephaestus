@@ -29,6 +29,8 @@ class RepositoryReviewRemovalMigrationTest {
         var owner = PostgreSQLTestContainer.asOwner(database);
         PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-runtime.xml");
         execute(owner, seed("seed"));
+        // No connection reads this repository, so an earlier change set of the upgrade ended its items.
+        execute(owner, "UPDATE item SET removed_at=now() WHERE workspace_id=974450");
         execute(owner, """
             WITH pin AS (
                 SELECT '[{"slot":"review","kind":"CHAT","model":{"options":{"practiceModelCalls":36,"practiceOutputTokens":48000}}}]'::jsonb AS models

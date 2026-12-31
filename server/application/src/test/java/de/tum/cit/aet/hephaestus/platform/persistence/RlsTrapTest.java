@@ -34,8 +34,8 @@ class RlsTrapTest extends BaseIntegrationTest {
                 VALUES (?, 'RLS trap', ?, 'ORG', 'ACTIVE') RETURNING id
                 """, Long.class, slug, slug));
         long item = Objects.requireNonNull(fixture.queryForObject("""
-                INSERT INTO item(workspace_id, source_tool, kind, source_id)
-                VALUES (?, 'GITHUB', 'scm.pull_request', ?) RETURNING id
+                INSERT INTO item(workspace_id, kind, source_tool, source_id)
+                VALUES (?, 'scm.pull_request', 'GITHUB', ?) RETURNING id
                 """, Long.class, workspace, workspace));
         fixture.update("""
                 INSERT INTO review(id, workspace_id, item_id, item_kind, kind, item_version, origin, status, ordered_at, version_kind, audience)
