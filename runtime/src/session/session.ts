@@ -666,10 +666,11 @@ export class Session extends Erasable<Env> {
 	private tools(java: Java) {
 		const desk = this.desk(java);
 		const { storage, journal } = desk;
-		const all: ToolRegistration[] = [
-			...shared(desk),
-			...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
-		];
+		// The server opens a source in the name of a person, and a work session has none. It asks for another look.
+		const all: ToolRegistration[] =
+			java.person === undefined
+				? [...shared(desk).filter((tool) => tool.name !== "read"), ...work.tools(desk)]
+				: [...shared(desk), ...mentor.tools(desk)];
 		// A look counts from its start: the answer of a call can be lost.
 		return all.map((tool) =>
 			sightless.has(tool.name)
