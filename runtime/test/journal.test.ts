@@ -477,9 +477,12 @@ await test("a source that is gone takes the words of a call without an answer wi
 	journal.sending(turn, "left", { text: "Copied" });
 	journal.call(turn, "say", "stays", { text: "Copied too" });
 	const at = new Date().toISOString();
-	const from = "2026-01-01T00:00:00Z";
 	journal.apply(
-		{ at, cause: { source: "event", id: "u", at }, body: { kind: "uncopy", from, to: at } },
+		{
+			at,
+			cause: { source: "event", id: "u", at },
+			body: { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at },
+		},
 		"u",
 	);
 	// The tool of the old transcript still runs. It learns nothing more, and sends nothing more.
@@ -494,48 +497,52 @@ await test("a source that is gone takes the words of a call without an answer wi
 		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
 	);
 });
+const answerStays = (looked: (journal: Journal, position: number) => void) => {
+	const journal = new Journal(store(), "mentor:1/7", standing);
+	const at = new Date().toISOString();
+	const message = {
+		conversation: "main",
+		surface: { kind: "app" },
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "What did you see?",
+		attachments: [],
+	} as const;
+	const cause = { source: "event", id: "e", at } as const;
+	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = journal.pending();
+	assert.ok(turn);
+	looked(journal, turn.position);
+	const now = journal.turn(turn.position);
+	assert.ok(now);
+	journal.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
+	const body = {
+		kind: "uncopy",
+		from: "2026-01-01T00:00:00Z",
+		to: new Date().toISOString(),
+		items: ["pr1"],
+	} as const;
+	journal.apply({ at, cause, body }, "gone");
+	return journal.messages("main").some((one) => one.text === "The answer");
+};
+const showing = (items?: string[]) => (journal: Journal, position: number) => {
+	journal.looks(position, "one");
+	journal.looked(position, "one", items);
+};
+// One look that names nothing leaves the whole answer without names.
+const partlyNamed = (journal: Journal, position: number) => {
+	showing(["pr2"])(journal, position);
+	showing()(journal, position);
+	showing(["pr2"])(journal, position);
+};
 await test("the end of an item keeps what rests only on other items", () => {
-	const ask = (looked: (journal: Journal, position: number) => void) => {
-		const journal = new Journal(store(), "mentor:1/7", standing);
-		const at = new Date().toISOString();
-		const message = {
-			conversation: "main",
-			surface: { kind: "app" },
-			sender: "7",
-			nativeId: "asked",
-			revision: "1",
-			at,
-			text: "What did you see?",
-			attachments: [],
-		} as const;
-		const cause = { source: "event", id: "e", at } as const;
-		journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
-		const [turn] = journal.pending();
-		assert.ok(turn);
-		looked(journal, turn.position);
-		const from = "2026-01-01T00:00:00Z";
-		const now = journal.turn(turn.position);
-		assert.ok(now);
-		journal.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
-		const body = { kind: "uncopy", from, to: new Date().toISOString(), items: ["pr1"] } as const;
-		journal.apply({ at, cause, body }, "gone");
-		return journal.messages("main").some((one) => one.text === "The answer");
-	};
-	const call = (items?: string[]) => (journal: Journal, position: number) => {
-		journal.looks(position, "one");
-		journal.looked(position, "one", items);
-	};
-	assert.equal(ask(call([])), true);
-	assert.equal(ask(call(["pr2"])), true);
-	assert.equal(ask(call(["pr2", "pr1"])), false);
-	assert.equal(ask(call()), false);
-	// One look that names nothing leaves the whole answer without names.
-	const both = (journal: Journal, position: number) => {
-		call(["pr2"])(journal, position);
-		call()(journal, position);
-		call(["pr2"])(journal, position);
-	};
-	assert.equal(ask(both), false);
+	assert.equal(answerStays(showing([])), true);
+	assert.equal(answerStays(showing(["pr2"])), true);
+	assert.equal(answerStays(showing(["pr2", "pr1"])), false);
+	assert.equal(answerStays(showing()), false);
+	assert.equal(answerStays(partlyNamed), false);
 });
 await test("a session that shows nothing of what ends keeps its open turns and its transcripts", () => {
 	const kv = store();

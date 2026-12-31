@@ -92,7 +92,7 @@ class RestoredWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest
 
     @AfterEach
     void clearRestore() {
-        jdbc.update("DELETE FROM restore_barrier");
+        jdbc.update("DELETE FROM restore_barrier WHERE id = 1");
         jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOn(jdbc);
     }

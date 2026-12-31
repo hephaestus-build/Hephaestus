@@ -135,7 +135,7 @@ const linked = z.looseObject({ links: z.array(z.object({ kind: z.string(), id: z
 // The tools that show nothing of other work. `history` names the looks of each message that it shows.
 const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 // The tools of a work session whose answer is about its own item only.
-const own = new Set(["act", "leave", "another_look"]);
+const onlyOwnItem = new Set(["act", "leave", "another_look"]);
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -555,7 +555,7 @@ export class Session extends Erasable<Env> {
 										key,
 										{
 											...message.data,
-											links: message.data.links.map(({ kind, id }) => ({ kind, id })),
+											links: message.data.links.map((link) => ({ kind: link.kind, id: link.id })),
 										},
 									],
 								]
@@ -684,7 +684,12 @@ export class Session extends Erasable<Env> {
 		}
 	}
 	private desk(java: Java) {
-		return { storage: this.ctx.storage, journal: this.journal, java, showed: new Map() };
+		return {
+			storage: this.ctx.storage,
+			journal: this.journal,
+			java,
+			showed: new Map<string, readonly string[]>(),
+		};
 	}
 	private tools(java: Java, { operations }: Model) {
 		const desk = this.desk(java);
@@ -714,7 +719,7 @@ export class Session extends Erasable<Env> {
 					try {
 						return await run();
 					} finally {
-						const items = own.has(tool.name)
+						const items = onlyOwnItem.has(tool.name)
 							? [parts(java.address).subject]
 							: desk.showed.get(api.callId);
 						desk.showed.delete(api.callId);
@@ -1025,7 +1030,9 @@ export class Session extends Erasable<Env> {
 			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
 			const repeated = repeat(this.desk(java), turn);
 			this.repeats.add(repeated);
-			await repeated.finally(() => this.repeats.delete(repeated));
+			await repeated.finally(() => {
+				this.repeats.delete(repeated);
+			});
 			const content = await this.input(turn, java, sizes);
 			if (content === undefined || !journal.current(turn)) {
 				return;

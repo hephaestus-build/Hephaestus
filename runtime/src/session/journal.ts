@@ -1250,13 +1250,15 @@ export class Journal {
 	// The transcripts are a cache. Drop them, and let every open turn start again.
 	reset() {
 		// An answer on its way to a tool still ends in this turn, and a deletion finds it by what it used.
-		const used = this.pending()
-			.filter((turn) =>
-				turn.calls.some(
-					(call) => call.op === "reply" && call.sent === true && call.result === undefined,
-				),
-			)
-			.map((turn) => `pi:uses:${turn.position}`);
+		const used = new Set(
+			this.pending()
+				.filter((turn) =>
+					turn.calls.some(
+						(call) => call.op === "reply" && call.sent === true && call.result === undefined,
+					),
+				)
+				.map((turn) => `pi:uses:${turn.position}`),
+		);
 		// The new transcript can repeat what a call showed before a stop of the process.
 		for (const { position } of this.pending()) {
 			for (const [, from] of this.kv.list<string>({ prefix: looking(position) })) {
@@ -1264,7 +1266,7 @@ export class Journal {
 			}
 		}
 		for (const [id] of this.kv.list({ prefix: "pi:" })) {
-			if (!used.includes(id)) {
+			if (!used.has(id)) {
 				this.kv.delete(id);
 			}
 		}
