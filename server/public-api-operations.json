@@ -602,19 +602,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/facets",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/me",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me/by-source",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/people",
 		"access": "internal"
 	},
 	{
@@ -1212,26 +1200,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/channels",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/readers-notice",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/candidates",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/opt-outs",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/scopes",
 		"access": "internal"
 	},
@@ -1433,10 +1401,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/repositories/selection",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
 		"access": "internal"
 	},
 	{
@@ -1977,14 +1941,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/repositories",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/slack/channels",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/slack/channels/readers-notice",
 		"access": "internal"
 	},
 	{

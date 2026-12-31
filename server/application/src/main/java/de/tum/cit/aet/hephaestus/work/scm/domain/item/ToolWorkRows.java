@@ -47,14 +47,8 @@ public interface ToolWorkRows {
     /** Of these commits only the stored ones. An erased author gives {@code erased} and no account. */
     List<CommitAuthor> commitAuthors(long sourceId, Collection<String> shas);
 
-    /**
-     * What happened, latest first, as the rows say it now. It is not a complete history: of a state that came back, such as
-     * a second close, a tool can keep only the last one.
-     */
-    List<Event> history(ItemKind kind, long sourceId, int maximum);
-
-    /** The comments on lines of a pull request, latest first. */
-    List<Reply> replies(long sourceId, int maximum);
+    /** What happened to the work and what was said on its lines. */
+    ToolWorkHistory happened();
 
     record Account(
             long id,
@@ -144,48 +138,4 @@ public interface ToolWorkRows {
 
     record CommitAuthor(
             String sha, boolean erased, @Nullable Account account) {}
-
-    /**
-     * @param id names the row, such as {@code review:12}
-     * @param kind a name of {@code ActivityKind}
-     * @param threadId the discussion on lines that a comment belongs to
-     * @param decision the state of a review that still counts
-     */
-    record Event(
-            String id,
-            String kind,
-            Instant at,
-            @Nullable Account actor,
-            @Nullable String body,
-            @Nullable String path,
-            @Nullable Integer line,
-            @Nullable String threadId,
-            @Nullable String decision,
-            @Nullable String url) {}
-
-    /**
-     * @param threadId the tool's id of the discussion, which the Mentor reads too, or the id of the row if the tool gave
-     *     none; null until the discussion of the comment is known
-     * @param root whether the comment started its discussion
-     * @param side LEFT or RIGHT
-     */
-    record Reply(
-            @Nullable String threadId,
-            @Nullable Boolean resolved,
-            @Nullable Boolean outdated,
-            long id,
-            Instant at,
-            String body,
-            @Nullable String url,
-            Account author,
-            boolean root,
-            @Nullable String path,
-            @Nullable String side,
-            @Nullable String startSide,
-            @Nullable String sha,
-            @Nullable Integer line,
-            @Nullable Integer startLine,
-            @Nullable String originalSha,
-            @Nullable Integer originalLine,
-            @Nullable Integer originalStartLine) {}
 }

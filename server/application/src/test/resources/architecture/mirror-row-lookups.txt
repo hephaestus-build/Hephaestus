@@ -123,6 +123,14 @@ work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#cl
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#onDeletedInTool -> RepositoryRepository#findByNativeIdAndProviderId | NO_REQUEST the deletion event of the provider names the project; only items of the receiving workspace are removed
 work.scm.domain.item.ScmRepositoryItemLifecycle#stop -> RepositoryRepository#findById | HELD the workspace holds the item of the repository; only the ID at the provider goes into that item
+work.scm.domain.item.StoredWorkRows#work -> StoredWorkRowsRepository#work | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#people -> StoredWorkRowsRepository#people | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#labels -> StoredWorkRowsRepository#labels | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#reviewers -> StoredWorkRowsRepository#reviewers | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#requestedTeams -> StoredWorkRowsRepository#requestedTeams | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#commitAuthors -> StoredWorkRowsRepository#commitAuthors | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#history -> StoredWorkRowsRepository#history | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
+work.scm.domain.item.StoredWorkRows#replies -> StoredWorkRowsRepository#replies | HELD the only caller, ScmWorkDetail#read, first gets the preview of the item for this workspace and account
 work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace

@@ -4,13 +4,15 @@ import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight
 import {
 	SettingField as SettingFieldPattern,
 	type SettingFieldProps as SettingFieldPatternProps,
+	SettingSwitch as SettingSwitchPattern,
+	type SettingSwitchProps as SettingSwitchPatternProps,
+} from "@/components/patterns/forms/SettingField";
+import {
 	SettingGroup,
 	type SettingGroupProps,
 	SettingRow,
 	type SettingRowProps,
 	SettingSkeleton as SettingSkeletonPattern,
-	SettingSwitch as SettingSwitchPattern,
-	type SettingSwitchProps as SettingSwitchPatternProps,
 } from "@/components/patterns/forms/SettingGroup";
 import type { SettingId } from "@/lib/commands/settings-pages";
 
