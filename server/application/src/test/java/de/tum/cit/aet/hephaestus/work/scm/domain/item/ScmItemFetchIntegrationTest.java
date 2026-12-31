@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHi
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -99,6 +100,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
@@ -128,6 +130,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -1406,6 +1409,76 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
 
         assertThat(read).containsOnlyKeys(LinkedWorkItemContentSource.KIND);
+    }
+
+    @Test
+    void shouldReadTheCommitsAndTheNamedIssuesOfAMergeRequest() {
+        mirrorHolds(true);
+        String address = UUID.randomUUID() + "@example.com";
+        var fixture = fixture();
+        var pullRef = pullRequestItem(fixture);
+        var author = author(pullRef);
+        author.setEmail(address);
+        users.saveAndFlush(author);
+        jdbc.update("UPDATE issue SET body='See #7 and #9' WHERE id=?", pullRef.sourceId());
+        long issue = Objects.requireNonNull(issueItem(fixture).sourceId());
+        doAnswer(call -> {
+                    call.<Consumer<CommitSignature>>getArgument(3)
+                            .accept(new CommitSignature("a".repeat(40), address, address, "Fixes #11"));
+                    return null;
+                })
+                .when(git)
+                .forEachCommitSignature(any(), anyString(), anyString(), any());
+        doAnswer(call -> {
+                    call.<Consumer<CommitDetails>>getArgument(3)
+                            .accept(new CommitDetails(
+                                    "a".repeat(40),
+                                    "Fixes #11",
+                                    null,
+                                    "Ada",
+                                    address,
+                                    Instant.EPOCH,
+                                    "Ada",
+                                    address,
+                                    Instant.EPOCH,
+                                    0,
+                                    0,
+                                    0,
+                                    List.of(),
+                                    List.of("b".repeat(40)),
+                                    "Fixes #11"));
+                    return null;
+                })
+                .when(git)
+                .forEachCommitBetween(any(), anyString(), anyString(), any());
+        var pinned = sources.pin(pullRef, null);
+
+        var mentions = sources.issueMentions(pinned, true).orElseThrow();
+        assertThat(mentions.commits()).isTrue();
+        assertThat(mentions.numbers()).containsExactly(7, 9, 11);
+        assertThat(mentions.occurrences())
+                .extracting(IssueMentions.Occurrence::field)
+                .containsExactly("body", "body");
+        // Issue 7 and merge request 7 are different work on GitLab.
+        long repository = fixture.repository().getId();
+        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), false))
+                .extracting(Issue::getId)
+                .containsExactly(issue);
+        assertThat(issues.findAllByRepositoryIdAndNumberIn(repository, mentions.numbers(), true))
+                .extracting(Issue::getId)
+                .containsExactlyInAnyOrder(issue, pullRef.sourceId());
+
+        var commits = new ArrayList<String>();
+        assertThat(sources.readCommits(
+                        pinned, commit -> commits.add(commit.path("message").asString())))
+                .isTrue();
+        assertThat(commits).containsExactly("Fixes #11");
+
+        // A person of the commits is not known any more: nobody can tell who must agree.
+        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
+                .isFalse();
+        assertThat(commits).hasSize(1);
     }
 
     private CaptureRequest diffRequest() {

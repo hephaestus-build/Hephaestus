@@ -39,16 +39,13 @@ final class IssueReferences {
 
     private record Reference(String path, String reference, boolean closing) {}
 
-    private record Occurrence(String field, int start, int end, int number, boolean local) {}
-
-    private final List<Occurrence> occurrences = new ArrayList<>();
+    private final List<IssueMentions.Occurrence> occurrences = new ArrayList<>();
     private final Set<Integer> numbers = new LinkedHashSet<>();
     private final Map<String, Reference> links = new LinkedHashMap<>();
     private final String own;
     private final String host;
 
-    IssueReferences(ScmCaptureContext context) {
-        var work = context.work();
+    IssueReferences(ScmCapturedWork work) {
         own = work.repositoryPath();
         var url = work.url();
         var match = HOST.matcher(url == null ? "" : url);
@@ -132,7 +129,7 @@ final class IssueReferences {
     private void add(@Nullable String field, int start, int end, long number, boolean local) {
         if (number <= 0 || number > Integer.MAX_VALUE) return;
         if (local) numbers.add((int) number);
-        if (field != null) occurrences.add(new Occurrence(field, start, end, (int) number, local));
+        if (field != null) occurrences.add(new IssueMentions.Occurrence(field, start, end, (int) number, local));
     }
 
     private void collectLinks(@Nullable String field, String text, int start, int end) {
@@ -157,6 +154,16 @@ final class IssueReferences {
                     new Reference(path, reference, match.group("closing") != null),
                     (first, next) -> first.closing() ? first : next);
         }
+    }
+
+    IssueMentions mentions(boolean commits) {
+        return new IssueMentions(
+                numbers,
+                occurrences,
+                links.values().stream()
+                        .map(link -> new IssueMentions.Elsewhere(link.reference(), link.closing()))
+                        .toList(),
+                commits);
     }
 
     // Store positions instead of copying words from another source into this one.
