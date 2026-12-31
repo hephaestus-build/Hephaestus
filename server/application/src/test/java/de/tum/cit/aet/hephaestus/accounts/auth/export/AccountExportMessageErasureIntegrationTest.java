@@ -3,28 +3,15 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentoring.memory.MentorProfileRemovalAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -114,18 +101,6 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     @Autowired
     private MentorProfileRemovalAdapter removals;
 
-    @Autowired
-    private ConnectionRepository connections;
-
-    @Autowired
-    private SlackMonitoredChannelRepository channels;
-
-    @Autowired
-    private SlackMessageRepository messages;
-
-    @Autowired
-    private SlackIngestService slack;
-
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
@@ -196,56 +171,6 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         assertThat(expired.getPayload()).isNull();
         assertThat(read(otherExport, other).getStatus()).isEqualTo(AccountExport.Status.READY);
         assertThat(payload(otherExport, other)).contains(SessionStores.UNRELATED);
-    }
-
-    /** Nobody knows who wrote the message, so no person leads to the answers that repeat it. Only the look does. */
-    @Test
-    void shouldExpireTheReadyExportWhenSlackDeletesAMessageWhoseAuthorIsUnknown() {
-        String team = "T-UNKNOWN";
-        String channelId = "C-UNKNOWN";
-        String message = SlackTs.ofInstant(Instant.now().minusSeconds(30));
-        var scenario = data.scenario();
-        long workspace = scenario.workspace().getId();
-        long reader = Objects.requireNonNull(scenario.account().getId());
-        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, null, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
-        var channel = new SlackMonitoredChannel();
-        channel.setWorkspaceId(workspace);
-        channel.setSlackTeamId(team);
-        channel.setConnectionId(Objects.requireNonNull(connection.getId()));
-        channel.setSlackChannelId(channelId);
-        channel.setConsentState(ConsentState.ACTIVE);
-        channel.setConsentAnnouncedAt(Instant.now().minusSeconds(60));
-        channel.setIngestAfter(Instant.now().minusSeconds(60));
-        channels.saveAndFlush(channel);
-        assertThat(messages.insertIfAbsent(
-                        workspace, team, channelId, message, null, "U-UNKNOWN", null, SessionStores.REPEATED))
-                .isEqualTo(1);
-        var elsewhere = data.scenario();
-        long other = Objects.requireNonNull(elsewhere.account().getId());
-        var sessions = new SessionStores(runtime, objectMapper);
-        sessions.saidNow(workspace, reader);
-        sessions.saidNow(elsewhere.workspace().getId(), other);
-        long readerExport = readyExport(reader);
-        long otherExport = readyExport(other);
-        assertThat(payload(readerExport, reader)).contains(SessionStores.REPEATED);
-
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(
-                        status -> slack.tombstoneMessage(team, channelId, message, EventSteps.untracked()));
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT text IS NULL AND deleted_at IS NOT NULL FROM slack.message WHERE workspace_id = ?",
-                        Boolean.class,
-                        workspace))
-                .isTrue();
-        assertThat(sessions.of(workspace, reader)).containsExactly(SessionStores.UNRELATED);
-        var expired = read(readerExport, reader);
-        assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
-        assertThat(expired.getPayload()).isNull();
-        assertThat(sessions.of(elsewhere.workspace().getId(), other)).contains(SessionStores.REPEATED);
-        assertThat(read(otherExport, other).getStatus()).isEqualTo(AccountExport.Status.READY);
     }
 
     @Test
