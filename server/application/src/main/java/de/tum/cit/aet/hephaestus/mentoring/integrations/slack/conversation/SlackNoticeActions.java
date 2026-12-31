@@ -84,16 +84,14 @@ public class SlackNoticeActions {
     /**
      * The session removed an answer: one that waits is not sent, and one that Slack can have is taken out of the direct
      * message. The call that brings the answer can still be on its way, so an unknown one is refused later.
-     *
-     * @param canArrive whether an answer of this person can go to Slack at all. An answer in the app is unknown here too
      */
     @Transactional
-    public void takeBackAnswer(long workspaceId, long account, String name, boolean canArrive, Instant deletedAt) {
+    public void takeBackAnswer(long workspaceId, long account, String name, Instant deletedAt) {
         actions.lockName(workspaceId, LOCK + name);
         var answer = actions.newestOfAccount(workspaceId, account, SlackMessageAdapter.NOTICE, ":" + name)
                 .orElse(null);
         if (answer != null) takeBack(workspaceId, account, answer, answer.idempotencyKey(), deletedAt);
-        else if (canArrive) replies.refuseMentorAnswer(workspaceId, account, name);
+        else replies.refuseMentorAnswer(workspaceId, account, name);
     }
 
     /** The key keeps its original owner across a verified claim. The subject follows the claim. */

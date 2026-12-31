@@ -88,8 +88,11 @@ class MentorCallbacks implements SessionCallbacks {
         return Objects.requireNonNull(transactions.execute(status -> {
             // The call checks the session and holds the person before the outbox is read.
             var answer = calls.invoke(caller, "together", body);
-            String message = SessionCalls.text(body.path("request"), "message");
-            replies.ifAvailable(tool -> tool.removed(b.workspace(), b.account(), message));
+            var request = body.path("request");
+            if (request.path("tool").asBoolean(false)) {
+                String message = SessionCalls.text(request, "message");
+                replies.ifAvailable(tool -> tool.removed(b.workspace(), b.account(), message));
+            }
             return answer;
         }));
     }

@@ -233,12 +233,13 @@ Before the post, `MentorSlack.current` checks the connection, the person and the
 The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
 An answer without a receipt stays uncertain and is never posted again.
 
-An answer that waits in the outbox repeats no work, no result and no feedback, because [a turn in a direct message reads none](#a-direct-message).
+An answer that waits in the outbox repeats no work, no result and no feedback, because a turn in a direct message reads none.
 So the erasure of such a source does not withdraw it.
 
 When a message leaves the session, the session sends `removed` with its name to the server.
 It does so for the message and for each answer that could have read it.
-`MentorSlack.removed` finds the answer in the outbox by the number in its name.
+The field `tool` marks an answer that a tool can have or that waits to go there.
+`MentorSlack.removed` finds that answer in the outbox by the number in its name.
 An answer that waits is withdrawn. An answer that Slack can have gets a removal, if it is less than 24 hours old.
 
 The call that brings an answer can arrive after its `removed`.

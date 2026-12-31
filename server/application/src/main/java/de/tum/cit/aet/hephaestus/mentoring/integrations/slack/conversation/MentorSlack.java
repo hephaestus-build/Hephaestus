@@ -253,9 +253,6 @@ public class MentorSlack implements SessionReplies {
     public void removed(long workspace, long account, String message) {
         String name = SlackNoticeActions.answerName(account, message);
         if (name == null) return;
-        boolean linked = teams.findActive(workspace)
-                .flatMap(team -> identities.resolveSlackUserId(account, team.teamId()))
-                .isPresent();
-        delivery.takeBackAnswer(workspace, account, name, linked, clock.instant());
+        delivery.takeBackAnswer(workspace, account, name, clock.instant());
     }
 }

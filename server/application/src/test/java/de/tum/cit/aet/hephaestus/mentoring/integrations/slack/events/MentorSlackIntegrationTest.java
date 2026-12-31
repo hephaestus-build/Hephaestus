@@ -625,7 +625,8 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         body.putObject("request")
                 .put("session", "mentor:" + workspace + "/" + person)
                 .put("conversation", "main")
-                .put("message", message);
+                .put("message", message)
+                .put("tool", true);
         var door = context.getBeansOfType(SessionCallbacks.class).values().stream()
                 .filter(callbacks -> callbacks.kind().equals("mentor"))
                 .findFirst()

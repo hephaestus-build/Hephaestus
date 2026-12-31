@@ -27,8 +27,8 @@ public interface SessionReplies {
     JsonNode reply(long workspaceId, long accountId, Reply reply);
 
     /**
-     * The session no longer has the message. If it is an answer that this port sent, it is not sent any more, or it goes
-     * from the tool. An answer that arrives after this call is refused. A second call changes nothing.
+     * The session no longer has an answer that a tool can have or that waits. It is not sent any more, or it goes from
+     * the tool. An answer that arrives after this call is refused. A second call changes nothing.
      */
     void removed(long workspaceId, long accountId, String message);
 }
