@@ -198,11 +198,11 @@ export function ReviewPracticeTable({
 						<CurrentList key={name} currentId={openedId} render={<TableBody />}>
 							<TableRow variant="static">
 								{/* `border-t`: a body's last row drops its border, so the line above a group is
-								    the heading's. */}
+								    the heading's. In a stacked row it covers the row's padding. */}
 								<th
 									scope="rowgroup"
 									colSpan={COLUMN_COUNT}
-									className="border-t bg-sidebar px-2 py-1.5 text-left text-xs font-medium text-muted-foreground"
+									className="border-t bg-sidebar px-2 py-1.5 text-left text-xs font-medium text-muted-foreground @max-2xl/table:col-span-full @max-2xl/table:-mx-4 @max-2xl/table:-my-3 @max-2xl/table:px-4"
 								>
 									{/* The group's name at the size a feedback card's head names it (text-sm), not the
 									    row heading's small print. */}
@@ -295,7 +295,11 @@ function ResultRow({
 			itemId={result.id}
 			render={
 				<TableRow
-					className={cn("group/row", observationLink !== undefined && "cursor-pointer")}
+					// In a stacked row the accent bar runs along the row, not along its heading alone.
+					className={cn(
+						"group/row @max-2xl/table:relative",
+						observationLink !== undefined && "cursor-pointer",
+					)}
 					// Every way to the observation passes through its link, the row's forwarded press too.
 					onClickCapture={(event) => {
 						if (
@@ -330,7 +334,10 @@ function ResultRow({
 			<TableHead
 				scope="row"
 				variant="body"
-				className={cn(OPEN_ROW_BAR, "align-middle font-normal whitespace-normal")}
+				className={cn(
+					OPEN_ROW_BAR,
+					"align-middle font-normal whitespace-normal @max-2xl/table:static",
+				)}
 			>
 				<span className="flex min-w-0 flex-col items-start gap-1">
 					{/* The group heads the rows above; the row names the practice with its group's icon. */}
@@ -344,7 +351,7 @@ function ResultRow({
 					{/* Where the observation came from: a review before this one recorded it. */}
 				</span>
 			</TableHead>
-			<TableCell className="align-middle whitespace-normal">
+			<TableCell label="Outcome" className="align-middle whitespace-normal">
 				{/* An admin's mark belongs with the outcome it qualifies. */}
 				<span className="flex flex-col items-start gap-1">
 					<ResultOutcome outcome={result.outcome} plain={plainState} />
@@ -354,7 +361,7 @@ function ResultRow({
 				</span>
 			</TableCell>
 			<TableCell className="text-right align-middle whitespace-normal">
-				<span className="ml-auto flex max-w-lg min-w-0 flex-col items-end gap-1 text-sm text-pretty">
+				<span className="ml-auto flex max-w-lg min-w-0 flex-col items-end gap-1 text-sm text-pretty @max-2xl/table:ml-0 @max-2xl/table:items-start">
 					{/* Where the observation opens in its practice, the link is the cell: the practice level
 					    shows its words, problems and next steps. */}
 					{observationLink === undefined && (
@@ -410,7 +417,7 @@ function PracticesFrame({
 }) {
 	return (
 		<div className="shrink-0 overflow-hidden rounded-xl border bg-background">
-			<Table aria-label={TABLE_LABEL} aria-busy={busy || undefined} className="min-w-152">
+			<Table stacked aria-label={TABLE_LABEL} aria-busy={busy || undefined} className="min-w-152">
 				<TableHeader>
 					<TableRow>
 						{/* The practice names the row, as the admin trace table orders it; the outcome follows in

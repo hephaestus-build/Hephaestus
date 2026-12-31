@@ -72,6 +72,29 @@ it("shows only operational facts for Mentor activity, even when a response conta
 	expect(table.queryByText(/Personal words|Private workflow|Private conversation/u)).toBeNull();
 	expect(table.getByRole("link", { name: "Open Run" }).getAttribute("href")).toBe(route);
 });
+it("offers no other page before the first run", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 0, totalElements: 0, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await screen.findByText("No runs yet.", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+});
+it("keeps the way back from a later page that is empty", async () => {
+	server.use(
+		http.get("*/workspaces/acme/runs", () =>
+			HttpResponse.json({ page: 0, totalPages: 2, totalElements: 26, content: [] }),
+		),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(root);
+	await userEvent.click(await screen.findByRole("button", { name: "Next" }, ROUTE_RENDER_WAIT));
+	await screen.findByText("No runs on this page.");
+	expect(screen.getByRole("button", { name: "Previous" })).toHaveProperty("disabled", false);
+});
 it("loads every page of steps and opens the stored detail from the recorded version", async () => {
 	const step = {
 		position: 1,

@@ -50,6 +50,15 @@ export const Completed = meta.story({
 		await expect(canvas.getByRole("link", { name: "Open Run" })).toBeVisible();
 	},
 });
+/** The title takes the width beside the state, so a usual title keeps to one line. */
+export const Closed = meta.story({
+	args: { selected: undefined },
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("button", { expanded: false });
+		const time = trigger.querySelector("time");
+		await expect(time?.parentElement?.clientWidth).toBeGreaterThan(trigger.clientWidth / 2);
+	},
+});
 export const Loading = meta.story({ args: { reviews: loading } });
 export const Unavailable = meta.story({ args: { reviews: error } });
 export const Empty = meta.story({
@@ -95,6 +104,7 @@ export const Failed = meta.story({
 			status: "ready",
 			data: {
 				...trace,
+				review: { ...review, feedbackAfterReview: { work: "NO_FEEDBACK" } },
 				results: [],
 				live: { ...trace.live, status: "FAILED", practices: [] },
 			},
@@ -108,6 +118,7 @@ export const Failed = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByText("There is no observation to show.")).toBeVisible();
 		await expect(canvas.queryByText(/Not met/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("heading", { name: "Feedback" })).not.toBeInTheDocument();
 	},
 });
 /** The page lists calls while the review is still running. */
