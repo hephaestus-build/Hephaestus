@@ -32,8 +32,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * The workspaces where the sessions of other people can repeat this person's work. A session keeps its words in the
  * runtime, and it does not record whose work it looked at. So the store holds no rows: its selection names each
- * workspace with the time of the person's first work there, and its step tells the sessions to end what they wrote after
- * a look since then. The selection keeps that time, because the other steps erase what shows it.
+ * workspace with the time of the first work there that is the person's or names them. Its step tells the sessions to
+ * end what they wrote after a look since then. The selection keeps that time, because the other steps erase what shows
+ * it.
  */
 @Component
 @OwnerScope.StoredOwnerOperation
@@ -48,7 +49,10 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
             SELECT min(first) FROM (
                 SELECT min(i.created_at) AS first FROM item i
                 WHERE i.workspace_id=:workspace AND (
-                    (i.kind IN ('scm.issue','scm.pull_request') AND i.source_id=ANY(:changes))
+                    (i.kind IN ('scm.issue','scm.pull_request') AND (i.source_id=ANY(:changes) OR i.source_id IN (
+                        SELECT a.issue_id FROM issue_assignee a WHERE a.user_id=ANY(:users)
+                        UNION ALL SELECT q.pull_request_id FROM pull_request_requested_reviewers q
+                        WHERE q.user_id=ANY(:users))))
                     OR (i.kind='docs.document' AND i.source_id=ANY(:documents))
                     OR (i.kind='scm.repository' AND i.source_id IN (
                         SELECT c.repository_id FROM git_commit c WHERE c.author_id=ANY(:users) OR c.committer_id=ANY(:users)

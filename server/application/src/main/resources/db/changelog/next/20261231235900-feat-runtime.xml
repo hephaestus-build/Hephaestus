@@ -2506,8 +2506,6 @@ CREATE TABLE public.session (
     account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
     state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
-    -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
-    retention_due timestamp with time zone,
     -- What the session wrote after a look in this time must end. NULL means that nothing waits.
     copies_gone_from timestamp with time zone,
     copies_gone_to timestamp with time zone,
@@ -2555,10 +2553,14 @@ BEGIN
         RETURN;
     END IF;
     -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
-    INSERT INTO public.session (address, workspace_id, account_id, state, created_at)
-    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at
+    -- What the other session must still end moves with its words.
+    INSERT INTO public.session AS stays (address, workspace_id, account_id, state, created_at, copies_gone_from, copies_gone_to)
+    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at,
+        s.copies_gone_from, s.copies_gone_to
     FROM public.session s WHERE s.account_id = subject_id
-    ON CONFLICT (address) DO NOTHING;
+    ON CONFLICT (address) DO UPDATE SET
+        copies_gone_from = LEAST(stays.copies_gone_from, excluded.copies_gone_from),
+        copies_gone_to = GREATEST(stays.copies_gone_to, excluded.copies_gone_to);
     RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
 END $$;
 REVOKE ALL ON FUNCTION public.take_sessions(text, bigint, bigint) FROM PUBLIC;
