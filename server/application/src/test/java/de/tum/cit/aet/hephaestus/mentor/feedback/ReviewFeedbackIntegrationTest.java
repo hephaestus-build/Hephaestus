@@ -245,6 +245,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.issue"),
                 ReviewStatus.PARTIAL,
@@ -252,7 +253,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 false,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(developerId),
-                false));
+                false,
+                null));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:NOT_WRITTEN");
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
@@ -264,6 +266,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         tell(new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
@@ -271,7 +274,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId, colleague)),
                 Set.of(developerId),
-                true));
+                true,
+                null));
 
         assertThat(ofPerson(developerId)).containsExactly("SILENT:OBSERVATIONS_ONLY");
         assertThat(ofPerson(colleague)).containsExactly("SILENT:NOTHING_TO_SAY");
@@ -334,6 +338,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 everythingMet,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
@@ -341,7 +346,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId)),
                 Set.of(),
-                false)));
+                false,
+                null)));
 
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK").isEqualTo(ofWork(everythingMet));
     }
@@ -405,6 +411,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         inTransaction(() -> ended.reviewEnded(new ReviewEnded.End(
                 workspace.getId(),
                 second,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 ReviewStatus.COMPLETE,
@@ -412,7 +419,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 true,
                 new TreeSet<>(List.of(developerId, erased)),
                 Set.of(),
-                false)));
+                false,
+                null)));
         assertThat(owner.queryForList(
                         "SELECT audience || coalesce(':' || account_id, '') FROM review_feedback WHERE review_id = ?",
                         String.class,
@@ -664,6 +672,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         return new ReviewEnded.End(
                 workspace.getId(),
                 reviewId,
+                itemId,
                 false,
                 new ItemKind("scm.pull_request"),
                 status,
@@ -671,7 +680,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 completedAndSealed,
                 new TreeSet<>(List.of(people)),
                 notMet,
-                false);
+                false,
+                null);
     }
 
     private void tell(ReviewEnded.End end) {

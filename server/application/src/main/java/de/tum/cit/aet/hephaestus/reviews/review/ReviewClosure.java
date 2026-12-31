@@ -94,6 +94,7 @@ public class ReviewClosure {
         ended.reviewEnded(new ReviewEnded.End(
                 workspace,
                 id,
+                review.getItemId(),
                 review.getAudience() == ReviewAudience.BOARD,
                 items.find(workspace, review.getItemId())
                         .map(item -> item.kind())
@@ -103,7 +104,8 @@ public class ReviewClosure {
                 completedAndSealed,
                 people,
                 notMet,
-                completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL));
+                completedAndSealed && review.getOrigin() == ReviewOrigin.BACKFILL,
+                review.command().orElse(null)));
     }
 
     /**
