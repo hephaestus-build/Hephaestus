@@ -110,12 +110,12 @@ class TryPracticeTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         UUID id = trials.start(workspaceId, start, account, key);
-        TrialDTO trial = awaitEnd(workspaceId, id, account, Instant.now().plusSeconds(waitSeconds));
+        TrialDTO trial = awaitEnd(id, account, Instant.now().plusSeconds(waitSeconds));
         return output.result(trial, account);
     }
 
-    private TrialDTO awaitEnd(long workspaceId, UUID id, long account, Instant deadline) {
-        var trial = trials.get(workspaceId, id, account);
+    private TrialDTO awaitEnd(UUID id, long account, Instant deadline) {
+        var trial = output.read(id, account);
         while (!trial.status().isTerminal() && Instant.now().isBefore(deadline)) {
             try {
                 Thread.sleep(POLL);
@@ -123,7 +123,7 @@ class TryPracticeTool implements McpTool {
                 Thread.currentThread().interrupt();
                 break;
             }
-            trial = trials.get(workspaceId, id, account);
+            trial = output.read(id, account);
         }
         return trial;
     }

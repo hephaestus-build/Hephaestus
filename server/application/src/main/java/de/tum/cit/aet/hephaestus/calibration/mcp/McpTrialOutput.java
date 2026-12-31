@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +28,20 @@ class McpTrialOutput {
         this.trials = trials;
         this.access = access;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
+    }
+
+    /**
+     * Reads a trial while a tool waits for it. A reader who lost the admin role during the wait reads the trial as
+     * unknown, so the role is checked then, and the refusal is the one at entry.
+     */
+    TrialDTO read(UUID trial, long account) {
+        var workspace = WorkspaceContextHolder.getContext();
+        try {
+            return trials.get(workspace.id(), trial, account);
+        } catch (EntityNotFoundException unknown) {
+            access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
+            throw unknown;
+        }
     }
 
     McpSchema.CallToolResult result(TrialDTO trial, long account) {
