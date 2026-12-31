@@ -70,6 +70,22 @@ const always = new Map<string, object>([
 	["resolve", { state: "unavailable" }],
 	["dispatch", { state: "send" }],
 	["settle", { recorded: true }],
+	[
+		"offers",
+		{
+			offers: [
+				{
+					name: "comment",
+					words: "Write one comment on the item.",
+					inputs: [
+						{ name: "text", words: "What people read", required: false },
+						{ name: "notes", words: "Texts at places of the change", required: false },
+					],
+					own: [],
+				},
+			],
+		},
+	],
 ]);
 const operations = ["brief", "close", "follow", "open", "say", "send", "start", "task", "whoKnows"];
 export class World extends AsyncDisposableStack {
@@ -223,21 +239,6 @@ export class World extends AsyncDisposableStack {
 							id: "p1",
 							title: "Errors are handled on purpose",
 							criteria: "Each error has an owner",
-						},
-					],
-				};
-			}
-			case "offers": {
-				return {
-					offers: [
-						{
-							name: "comment",
-							words: "Write one comment on the item.",
-							inputs: [
-								{ name: "text", words: "What people read", required: false },
-								{ name: "notes", words: "Texts at places of the change", required: false },
-							],
-							own: [],
 						},
 					],
 				};
