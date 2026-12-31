@@ -3,42 +3,42 @@ import type { ReactNode } from "react";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import type { LevelFactList } from "@/components/patterns/details/drawer/LevelFacts";
-import { PlacePicture, type WherePlace } from "@/integrations/places/Where";
+import { StructurePicture, type WherePlace } from "@/integrations/places/Where";
 import { formatNumber } from "@/lib/numbers";
 import { rendersContent } from "@/lib/react-node";
 
 import { counted, levelMarkSkeleton } from "./level-mark";
-import { PlacePath, type PlacePathPlace } from "./PlacePath";
+import { StructurePath, type StructurePathEntry } from "./StructurePath";
 
-/** What a place is, the same on a level and on a page. */
-export interface PlaceIdentity {
-	/** The name and the picture of the place, with its tool's mark. */
-	place: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
-	/** The tool's own word for this kind of place: "Repository", "Subgroup", "Channel". */
+/** What a structure of a tool is, the same on a level and on a page. */
+export interface StructureIdentity {
+	/** The name and the picture, with the tool's mark. */
+	structure: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
+	/** The tool's own word for this kind of thing: "Repository", "Subgroup", "Channel". */
 	kind: string;
-	/** The places around it, outermost first, each with a link to its level. */
-	parents?: PlacePathPlace[];
+	/** What holds it, outermost first, each with a link to its level. */
+	parents?: StructurePathEntry[];
 	/** The tool's own state in the tool's words, as badges: "Archived", "Private". */
 	state?: ReactNode;
-	/** How many people work in the place. */
+	/** How many people work in it. */
 	people?: number;
-	/** How much work is open in the place. */
+	/** How much work is open in it. */
 	openWork?: number;
 	lastEvent?: Date;
 }
 
-export function placeMark({ place }: PlaceIdentity, loading: boolean) {
+export function structureMark({ structure }: StructureIdentity, loading: boolean) {
 	return loading ? (
 		levelMarkSkeleton()
 	) : (
 		<span className="flex size-10 shrink-0 items-center justify-center">
-			<PlacePicture place={place} size="lg" />
+			<StructurePicture structure={structure} size="lg" />
 		</span>
 	);
 }
 
 /** After the name: the state, then on a line of its own what the place is and where it sits. */
-export function placeStanding({ kind, parents = [], state }: PlaceIdentity) {
+export function structureStanding({ kind, parents = [], state }: StructureIdentity) {
 	return (
 		<>
 			{rendersContent(state) && state}
@@ -48,7 +48,7 @@ export function placeStanding({ kind, parents = [], state }: PlaceIdentity) {
 					<>
 						<span className="shrink-0">in</span>
 						<div className="min-w-0 flex-1">
-							<PlacePath places={parents} />
+							<StructurePath parents={parents} />
 						</div>
 					</>
 				)}
@@ -57,7 +57,7 @@ export function placeStanding({ kind, parents = [], state }: PlaceIdentity) {
 	);
 }
 
-export function placeFacts({ people, openWork, lastEvent }: PlaceIdentity): LevelFactList {
+export function structureFacts({ people, openWork, lastEvent }: StructureIdentity): LevelFactList {
 	return [
 		people === undefined
 			? undefined

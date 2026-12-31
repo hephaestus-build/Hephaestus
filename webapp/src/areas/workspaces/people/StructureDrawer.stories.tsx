@@ -1,12 +1,12 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { placeLevel } from "@/integrations/levels/level-kinds";
+import { structureLevel } from "@/integrations/levels/level-kinds";
 import { allPlaces } from "@/integrations/places/people";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, withDirectory, rosterFor } from "./people-examples";
 import { PeopleTable } from "./PeopleDirectory";
-import { PlaceDrawer } from "./PlaceDrawer";
+import { StructureDrawer } from "./StructureDrawer";
 
 const places = allPlaces(atlas.places);
 function group(key: string) {
@@ -15,14 +15,14 @@ function group(key: string) {
 		throw new Error(key);
 	}
 	return {
-		place,
+		structure: place,
 		places,
 		roster: rosterFor(atlas)(key),
 	};
 }
 const team = group("github.team.11-2");
 const meta = preview.meta({
-	component: PlaceDrawer,
+	component: StructureDrawer,
 	tags: ["drawer-level"],
 	decorators: [withDirectory],
 	parameters: {
@@ -37,8 +37,8 @@ const meta = preview.meta({
 		onSelect: fn(),
 	},
 	render: (args) => (
-		<InLevelStack path={args.path} entry={placeLevel(args.place?.key ?? "unavailable")}>
-			{(level) => <PlaceDrawer {...args} {...level} />}
+		<InLevelStack path={args.path} entry={structureLevel(args.structure?.key ?? "unavailable")}>
+			{(level) => <StructureDrawer {...args} {...level} />}
 		</InLevelStack>
 	),
 });
@@ -97,7 +97,7 @@ export const ErrorState = meta.story({
 });
 export const MembersNotVisible = meta.story({
 	args: {
-		place: { ...group("gitlab.group.21-2").place, membersVisible: false, members: [] },
+		structure: { ...group("gitlab.group.21-2").structure, membersVisible: false, members: [] },
 		roster: undefined,
 	},
 	play: async () => {
@@ -107,6 +107,6 @@ export const MembersNotVisible = meta.story({
 	},
 });
 export const Unavailable = meta.story({
-	args: { place: undefined, roster: undefined },
+	args: { structure: undefined, roster: undefined },
 });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
