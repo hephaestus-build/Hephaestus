@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -30,7 +31,7 @@ class RepositoryReadersMeterTest {
     private static final String KEPT_OUT = "acme/kept-out";
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final RepositoryToMonitorRepository monitors = mock(RepositoryToMonitorRepository.class);
+    private final ToolRepositoryAccess tool = mock(ToolRepositoryAccess.class);
 
     @Test
     void shouldNotReportTheWaitOfARepositoryThatTheSyncListsKeepOut() {
@@ -84,13 +85,13 @@ class RepositoryReadersMeterTest {
         SyncSchedulerProperties properties = mock(SyncSchedulerProperties.class);
         when(properties.filters())
                 .thenReturn(new SyncSchedulerProperties.FilterProperties(Set.of(), allowedRepositories));
-        when(monitors.findReadersProofs()).thenReturn(List.of(proofs));
+        when(tool.proofs()).thenReturn(List.of(proofs));
         var accounts = mock(WorkspaceProviderAccounts.class);
         when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
         var sources = mock(ConnectionStatus.class);
         when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
-                        monitors,
+                        List.of(tool),
                         accounts,
                         sources,
                         new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),

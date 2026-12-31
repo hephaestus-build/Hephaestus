@@ -15,4 +15,7 @@ public interface AccountSettings {
 
     /** Hides the person of an account that no current member linked. Returns false if there is nobody to hide. */
     boolean hideAccount(long workspaceId, String accountKey, boolean hidden);
+
+    /** Shows a hidden person who is not a current member again, by their Hephaestus account. */
+    void showPerson(long workspaceId, long accountId);
 }

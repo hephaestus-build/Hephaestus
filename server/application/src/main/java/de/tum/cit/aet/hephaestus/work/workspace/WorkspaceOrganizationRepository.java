@@ -16,6 +16,11 @@ public interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrg
             nativeQuery = true)
     Optional<Long> workspaceOf(long organizationId);
 
+    @Query(
+            value = "SELECT organization_id FROM workspace_organization WHERE workspace_id = :workspaceId",
+            nativeQuery = true)
+    List<Long> linkedTo(long workspaceId);
+
     record Link(long workspaceId, long organizationId) {}
 
     @WorkspaceAgnostic("A sync asks for the organization IDs of the given workspace and connection pairs")

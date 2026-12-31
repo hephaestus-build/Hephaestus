@@ -14,8 +14,8 @@ import {
 	type ReviewOrder,
 	reviewRangeStart,
 	type ReviewTimeframe,
-} from "@/areas/reviews/practice-profile/practice-profile-search";
-import type { ProfileReviewListState } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
+} from "@/areas/reviews/standing/practice-profile-search";
+import type { ProfileReviewListState } from "@/areas/reviews/standing/ProfileReviewsLevel";
 import {
 	feedbackPending,
 	type ReviewStatus,

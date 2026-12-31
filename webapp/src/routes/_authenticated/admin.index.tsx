@@ -13,7 +13,7 @@ import {
 	adminListAuthEventsOptions,
 	adminListWorkspacesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { SilentModeStatusCard } from "@/areas/delivery/admin/instance/SilentModeStatusCard";
+import { SilentModeStatusCard } from "@/areas/actions/admin/instance/SilentModeStatusCard";
 import {
 	InstanceConfigurationReadinessCard,
 	type InstanceConfigurationReadinessCardState,

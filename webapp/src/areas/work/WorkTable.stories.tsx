@@ -2,7 +2,13 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { groupOptions, issueGroups, typeGroups, weekGroups } from "@/stories/work-groups";
+import {
+	groupOptions,
+	issueGroups,
+	statusGroups,
+	typeGroups,
+	weekGroups,
+} from "@/stories/work-groups";
 
 import { WorkTable } from "./WorkTable";
 
@@ -12,7 +18,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		groupBy: "type",
-		options: groupOptions.slice(1),
+		options: groupOptions.slice(1, 2),
 		state: { status: "ready", groups: typeGroups },
 		itemLink: (id, type, ids) => (
 			<a href={`#work-${id}`} data-type={type} data-order={ids.join(",")} />
@@ -47,9 +53,8 @@ export const SameWordInTwoTools = meta.story({
 	args: { state: { status: "ready", groups: issueGroups } },
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "Work" }));
-		await expect(
-			table.getAllByRole("button").map((group) => group.getAttribute("aria-label")),
-		).toStrictEqual(["Issues, GitHub", "Issues, GitLab"]);
+		await expect(table.getByRole("button", { name: "Issues, GitHub" })).toBeVisible();
+		await expect(table.getByRole("button", { name: "Issues, GitLab" })).toBeVisible();
 		await expect(table.getByText("GitHub")).toBeVisible();
 		await expect(table.getByText("GitLab")).toBeVisible();
 	},
@@ -57,10 +62,28 @@ export const SameWordInTwoTools = meta.story({
 
 /** The groups of one tool need no name of the tool. */
 export const OneTool = meta.story({
-	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) }, toolName: "GitHub" },
+	args: { state: { status: "ready", groups: issueGroups.slice(0, 1) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Issues" })).toBeVisible();
 		await expect(canvas.queryByText("GitHub")).toBeNull();
+	},
+});
+
+/** The work of one type also groups by status, in the words of its tool. */
+export const ByStatus = meta.story({
+	args: {
+		groupBy: "status",
+		options: groupOptions,
+		state: { status: "ready", groups: statusGroups },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Status", current: "page" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Status" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Review requested" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Pull requests 3" })).toHaveAttribute(
+			"href",
+			"#list:status=draft&type=github.pull_request",
+		);
 	},
 });
 
@@ -87,14 +110,14 @@ export const Now = meta.story({
 	},
 });
 
-/** A connection did not answer in full, there are more groups than the read gives, and a refresh failed. */
+/** Two tools did not answer in full, there are more groups than the read gives, and a refresh failed. */
 export const NotComplete = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			groups: typeGroups,
 			cut: true,
-			incomplete: ["connection:880000013"],
+			incomplete: [{ tool: "GITHUB" }, { tool: "GITLAB", name: "code.example.org" }],
 			refreshFailure: { error: new Error("Unavailable"), onRetry, pending: false },
 		},
 	},
@@ -102,21 +125,22 @@ export const NotComplete = meta.story({
 		await expect(canvas.getByText("We could not refresh work")).toBeVisible();
 		await expect(canvas.getByText("Only the first groups are shown.")).toBeVisible();
 		await expect(
-			canvas.getByText("Some work can be missing, because not every tool answered in full."),
+			canvas.getByText(
+				"GitHub and GitLab (code.example.org) did not answer in full, so some work can be missing.",
+			),
 		).toBeVisible();
 		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},
 });
 
-/** The page shows one tool, so the sentence names it. */
+/** The reader has one server of the tool, so its name is enough. */
 export const OneToolNotComplete = meta.story({
 	args: {
-		state: { status: "ready", groups: typeGroups, incomplete: ["connection:880000013"] },
-		toolName: "GitLab",
+		state: { status: "ready", groups: typeGroups, incomplete: [{ tool: "GITLAB" }] },
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Some work can be missing, because GitLab did not answer in full."),
+			canvas.getByText("GitLab did not answer in full, so some work can be missing."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/connection:/u)).toBeNull();
 	},

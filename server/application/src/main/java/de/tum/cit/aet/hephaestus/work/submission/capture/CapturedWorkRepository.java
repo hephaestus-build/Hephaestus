@@ -22,7 +22,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             JOIN captured_work w ON w.workspace_id = v.workspace_id AND w.id = v.work_id
             JOIN item i ON i.workspace_id = w.workspace_id AND i.source_id = w.id AND i.kind = w.kind
             WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND w.kind = :kind
-              AND i.connection_id IS NULL AND i.parent_id IS NULL AND i.removed_at IS NULL
+              AND i.source_tool IS NULL AND i.parent_id IS NULL AND i.removed_at IS NULL
               AND v.expires_at > clock_timestamp()
             """;
 
@@ -57,6 +57,14 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             WHERE board_position <= :#{#window.pageSize()} ORDER BY board_position, position
             """)
     List<Submission> activity(long workspaceId, long accountId, String kind, Window window);
+
+    record Stored(
+            long itemId, UUID version, @Nullable String title, String extent, Instant capturedAt, Instant expiresAt) {}
+
+    @NativeQuery("SELECT i.id, v.id, v.title, v.extent, v.captured_at, v.expires_at " + LIVE_SUBMISSIONS + """
+            ORDER BY v.captured_at DESC, v.sequence_number DESC
+            """)
+    List<Stored> submissions(long workspaceId, long accountId, String kind);
 
     record Sent(UUID version, Instant capturedAt) {}
 

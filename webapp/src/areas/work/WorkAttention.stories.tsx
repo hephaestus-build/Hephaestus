@@ -1,6 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { apiPull, openPull } from "@/integrations/items/token-examples";
+import { apiPull, mirror, openPull } from "@/integrations/items/token-examples";
 import { withStandardPage } from "@/stories/decorators";
 import { merge } from "@/stories/integrations/examples";
 import { minutesBefore } from "@/stories/story-clock";
@@ -8,21 +8,23 @@ import { minutesBefore } from "@/stories/story-clock";
 import { itemOfLatest } from "./work-rows";
 import { WorkAttention } from "./WorkAttention";
 
-const [review, failed, changed] = [openPull, apiPull, merge].map((reference, index) =>
-	itemOfLatest({
-		id: reference.id,
-		type: "",
-		reference,
-		at: minutesBefore(5 + index * 30),
-	}),
+const [review, failed, changed, approved] = [openPull, apiPull, merge, mirror].map(
+	(reference, index) =>
+		itemOfLatest({
+			id: reference.id,
+			type: "",
+			reference,
+			at: minutesBefore(5 + index * 30),
+		}),
 );
-if (!review || !failed || !changed) {
+if (!review || !failed || !changed || !approved) {
 	throw new Error("Missing work");
 }
 const items = [
 	{ ...review, reason: "requests" as const, reviewRequestedAt: minutesBefore(90) },
 	{ ...failed, reason: "failed" as const },
 	{ ...changed, reason: "changes" as const },
+	{ ...approved, reason: "approved" as const },
 ];
 const onRetry = fn();
 
@@ -40,8 +42,11 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const list = within(canvas.getByRole("region", { name: "Needs your attention" }));
-		await expect(list.getAllByRole("listitem")).toHaveLength(3);
-		await expect(await list.findByText("Review requested")).toBeVisible();
+		await expect(list.getAllByRole("listitem")).toHaveLength(4);
+		// The view of each tool loads with the first row that needs it.
+		await expect(
+			await list.findByText("Review requested", undefined, { timeout: 3000 }),
+		).toBeVisible();
 		// The list is in the order of what waits, not of time.
 		await expect(list.queryByText("Last change")).toBeNull();
 		await expect(list.queryByRole("link", { name: /^Show all/u })).toBeNull();
@@ -50,7 +55,9 @@ export const Default = meta.story({
 
 /** The list holds the first work of each part. A part with more has a link to all of it. */
 export const More = meta.story({
-	args: { state: { status: "ready", attention: { items, more: ["reviews", "returned"] } } },
+	args: {
+		state: { status: "ready", attention: { items, more: ["reviews", "returned", "approved"] } },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Show all review requests" })).toHaveAttribute(
 			"href",
@@ -59,6 +66,10 @@ export const More = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: "Show all work with requested changes or failed checks" }),
 		).toHaveAttribute("href", "#returned");
+		await expect(canvas.getByRole("link", { name: "Show all approved work" })).toHaveAttribute(
+			"href",
+			"#approved",
+		);
 	},
 });
 

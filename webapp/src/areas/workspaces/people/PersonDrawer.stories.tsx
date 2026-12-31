@@ -25,7 +25,7 @@ const meta = preview.meta({
 	args: {
 		workspaceSlug: "atlas",
 		person: atlas.people[0],
-		places: atlas.places,
+		structures: atlas.structures,
 		path: { behind: [{ depth: 0, label: "People" }], onClose: fn() },
 		nested: false,
 	},
@@ -66,7 +66,7 @@ export const AccessLoading = meta.story({
 	args: { access: <WorkspaceMemberAccess {...controls} state={{ status: "loading" }} /> },
 });
 
-export const Empty = meta.story({ args: { person: emptyPerson, places: [] } });
+export const Empty = meta.story({ args: { person: emptyPerson, structures: [] } });
 export const Loading = meta.story({ args: { person: undefined, state: { status: "loading" } } });
 export const ErrorState = meta.story({
 	name: "Error",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseStructureKey } from "@/integrations/places/people";
+import { parseStructureKey } from "@/integrations/people/structure";
 
 import { chosenIn, peopleSearch, searchFor } from "./people-address";
 

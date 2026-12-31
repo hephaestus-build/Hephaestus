@@ -30,14 +30,25 @@ import tools.jackson.databind.node.ObjectNode;
     "slack_thread",
     "slack_message",
     "slack_participant_consent",
+    "slack_channel_member",
     "slack_channel_consent_event",
     "slack_monitored_channel"
 })
-@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
+@ErasesColumns({
+    "slack_message.author_slack_user_id",
+    "slack_participant_consent.slack_user_id",
+    "slack_channel_member.slack_user_id"
+})
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
+
+    /** A Slack user ID identifies a person only within its team. */
+    private static final String SLACK_USER = """
+        EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("teamId" text,subject text)
+          WHERE t.slack_team_id=i."teamId" AND t.slack_user_id=i.subject)
+        """;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -74,6 +85,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                     }
                 },
                 participantConsent(),
+                channelMember(),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -94,23 +106,19 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         ""));
     }
 
-    /** A Slack user ID identifies a person only within its team. */
     private JdbcPersonDataStore participantConsent() {
         return new JdbcPersonDataStore(
                 jdbc,
                 mapper,
                 "slack_participant_consent",
                 "slack_participant_consent",
-                """
-                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("teamId" text,subject text)
-                  WHERE t.slack_team_id=i."teamId" AND t.slack_user_id=i.subject)
-                """,
+                SLACK_USER,
                 "workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at",
                 "workspace_id,slack_team_id,slack_user_id",
                 "") {
             @Override
             public PersonDataSelection select(PersonScope person) {
-                return selectUsing(Map.of("slackUsers", mapper.writeValueAsString(slackUsers(person))));
+                return selectUsing(slackUserBinding(person));
             }
 
             @Override
@@ -124,6 +132,40 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 return super.erase(participantKeys(selection, frozenScope), frozenScope);
             }
         };
+    }
+
+    /**
+     * The channels that the person is in. Slack can say so again until the removal closes the identity, so the step
+     * takes the rows that match now too. An export gives only the selected rows that are still there.
+     */
+    private JdbcPersonDataStore channelMember() {
+        String key = "workspace_id,connection_id,slack_team_id,slack_channel_id,slack_user_id";
+        return new JdbcPersonDataStore(
+                jdbc, mapper, "slack_channel_member", "slack_channel_member", SLACK_USER, key, key, "") {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(slackUserBinding(person));
+            }
+
+            @Override
+            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                return exportMatchingScope(selection, slackUserBinding(frozenScope));
+            }
+
+            @Override
+            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                return eraseIncludingCurrentMatches(selection, slackUserBinding(frozenScope));
+            }
+
+            @Override
+            public boolean selectionMustStayUnchanged() {
+                return false;
+            }
+        };
+    }
+
+    private Map<String, Object> slackUserBinding(PersonScope person) {
+        return Map.of("slackUsers", mapper.writeValueAsString(slackUsers(person)));
     }
 
     private List<PersonIdentity> slackUsers(PersonScope person) {

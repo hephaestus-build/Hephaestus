@@ -9,7 +9,7 @@ import {
 	listConnectionCollectionsOptions,
 	updateConnectionCollectionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { removedWork } from "@/areas/connections/lib/removed-work";
+import { removalState } from "@/areas/connections/lib/removed-work";
 import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
@@ -68,8 +68,10 @@ export function useConnectionCollections({
 		onSuccess: ({ state }) => {
 			toast.success(state === "paused" ? "Collection paused" : "Collection resumed");
 		},
-		onError: (error) => {
-			toast.error("Couldn’t update the collection", { description: problemDetailOf(error) });
+		onError: (error, { body }) => {
+			toast.error(`Couldn’t ${body.paused ? "pause" : "resume"} the collection`, {
+				description: problemDetailOf(error),
+			});
 		},
 		onSettled: () => {
 			setPendingId(undefined);
@@ -111,7 +113,7 @@ export function useConnectionCollections({
 		onError: (error) => {
 			// The collection changed after the dialog read it. The dialog stays and reads it again.
 			if (problemStatusOf(error) === 409) {
-				toast.error("This collection changed. Check what the removal erases, then remove it.");
+				toast.error("This collection changed. Review the updated list before removing it.");
 				void queryClient.invalidateQueries({ queryKey: detailOptions.queryKey });
 				return;
 			}
@@ -123,9 +125,7 @@ export function useConnectionCollections({
 		},
 	});
 	const version = detail.data?.collection.version;
-	// The server names what a removal erases by the type of work. The words are the tools' own.
-	const { tools, state: toolsState } = useWorkspaceTools();
-	const wordsPending = toolsState.status === "loading" && detail.isSuccess;
+	const workspaceTools = useWorkspaceTools();
 
 	const [addOpen, setAddOpen] = useState(false);
 	if (addOpen && !enabled) {
@@ -151,13 +151,7 @@ export function useConnectionCollections({
 		onPause: (collection: { nativeId: string }) => setPaused(collection, true),
 		onResume: (collection: { nativeId: string }) => setPaused(collection, false),
 		endingId,
-		ending: wordsPending
-			? ({ status: "loading" } as const)
-			: panelState(detail, ({ ending: { keeps, removes } }) => ({
-					status: "ready" as const,
-					keeps,
-					removes: removedWork(tools, removes),
-				})),
+		ending: removalState(detail, workspaceTools),
 		onEndingChange: (collection: { nativeId: string } | undefined) => {
 			setEndingId(collection?.nativeId);
 		},

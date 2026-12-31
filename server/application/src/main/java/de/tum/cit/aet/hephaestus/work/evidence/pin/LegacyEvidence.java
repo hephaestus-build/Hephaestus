@@ -128,7 +128,7 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
             var boards = jdbc.query(
                     """
                 SELECT v.work_id,v.account_id FROM item i JOIN captured_version v ON v.workspace_id=i.workspace_id AND v.work_id=i.source_id
-                WHERE i.workspace_id=? AND i.id=? AND i.connection_id IS NULL AND i.removed_at IS NULL
+                WHERE i.workspace_id=? AND i.id=? AND i.source_tool IS NULL AND i.removed_at IS NULL
                     AND v.id=?
                 """,
                     (rs, n) -> new Submission(rs.getLong(1), rs.getLong(2)),
@@ -143,8 +143,9 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
         } else {
             var imports = jdbc.query(
                     """
-                SELECT i.connection_id,i.source_tool FROM item i
-                WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL AND i.connection_id IS NOT NULL
+                SELECT s.connection_id,i.source_tool FROM item i
+                JOIN item_source s ON s.item_id=i.id AND s.workspace_id=i.workspace_id
+                WHERE i.workspace_id=? AND i.id=? AND i.removed_at IS NULL
                 """,
                     (rs, n) -> {
                         long id = rs.getLong(1);

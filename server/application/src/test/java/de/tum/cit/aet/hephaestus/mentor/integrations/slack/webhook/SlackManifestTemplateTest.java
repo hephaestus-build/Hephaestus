@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackTokensRevokedEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelLifecycleService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelMemberService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.onboarding.SlackAppHomeService;
@@ -113,7 +114,8 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 channels.slackChannelDeleted(lifecycle),
                 channels.slackGroupDeleted(lifecycle),
                 channels.slackChannelRename(lifecycle),
-                channels.slackGroupRename(lifecycle));
+                channels.slackGroupRename(lifecycle),
+                channels.slackMemberLeft(mock(SlackChannelMemberService.class)));
         return handlers.stream().map(h -> h.eventName()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
