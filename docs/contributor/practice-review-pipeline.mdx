@@ -910,7 +910,14 @@ The digest stays in the evidence that a conversation or an agent reads.
 ## Write feedback [#compose-feedback]
 
 A reader names one person and one place: on the work or on the practice page.
-`ResultAdmission` publishes `ResultsAdmitted` for each stored result.
+A review stores results. It writes no feedback.
+It publishes three facts, each in the transaction that stores what the fact is about:
+
+- `ReviewStarted`, when the review of an item starts.
+- `ResultsAdmitted`, once for each target that closes.
+  It carries the result, or the reason that the target has none.
+- `ReviewEnded`, once when the review closes, with the comment that asked for the review.
+
 `AdmittedResults` puts what the result found into the feedback plan of the item, in the same transaction.
 The plan then wakes the session of the item, and the Mentor of each person who gets a private entry.
 A trial gives no feedback, and a backfill can finish with its observations alone.

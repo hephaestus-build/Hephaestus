@@ -94,7 +94,6 @@ A server that stops between the commit and the count loses that count.
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `practice_review_run_age_seconds` | Gauge | None | Maximum age of an active run since its last progress or scheduled wake, whichever is later. Zero if no run is overdue. |
-| `practice_review_feedback_failed_total` | Counter | `reason` | Reviews with at least one failure to write feedback. The reasons are `LIMIT`, `TIME` and `WORKFLOW_FAILED`. |
 | `practice_review_ended_total` | Counter | `status`, `reason` | Reviews that ended |
 | `practice_review_items_ended_total` | Counter | `state`, `reason` | The items of the reviews that ended, by their last state |
 | `practice_review_occasion_failures_total` | Counter | None | Pending events that the server could not check |
@@ -161,7 +160,7 @@ The servers count each change into a settled state, when the change commits.
 | --- | --- | --- | --- |
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. `practice_review_feedback_failed_total` counts reviews where feedback could not be written |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time a stored piece of feedback reaches a settled state. A developer's answer can count as `not_sent_again` with `nothing_new` or `repeats_delivered_note`. The `feedback.copy.settled` log line uses the same reason. |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
 

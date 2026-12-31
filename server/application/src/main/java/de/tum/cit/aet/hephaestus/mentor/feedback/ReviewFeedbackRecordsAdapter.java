@@ -101,25 +101,14 @@ public class ReviewFeedbackRecordsAdapter implements ReviewEnded, BoardFeedbackP
                     review,
                     ReviewFeedbackAudience.PERSON,
                     person,
-                    end.notWritten().contains(person)
-                            ? SilenceReason.NOT_WRITTEN
-                            : end.notMet().contains(person) ? unwritten(end) : silence(end));
+                    end.notMet().contains(person) ? unwritten(end) : silence(end));
         }
-        silent(
-                workspace,
-                review,
-                ReviewFeedbackAudience.WORK,
-                null,
-                end.workNotWritten() ? SilenceReason.NOT_WRITTEN : silence(end));
+        silent(workspace, review, ReviewFeedbackAudience.WORK, null, silence(end));
     }
 
     /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
     private static SilenceReason unwritten(End end) {
-        if (end.feedbackUnavailable() != null)
-            return switch (end.feedbackUnavailable()) {
-                case MODEL_UNAVAILABLE -> SilenceReason.MODEL_UNAVAILABLE;
-                case OBSERVATIONS_ONLY -> SilenceReason.OBSERVATIONS_ONLY;
-            };
+        if (end.resultsOnly()) return SilenceReason.OBSERVATIONS_ONLY;
         if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
         if (end.status() == ReviewStatus.COMPLETE) return SilenceReason.NO_FEEDBACK;
         return silence(end);

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -81,6 +82,7 @@ class RunOutcomes {
             if (text(body, "kind").equals("end")) {
                 end(run, position);
                 gaps(
+                        locked.review(),
                         locked.targets(),
                         RuntimeProtocol.gap(
                                 text(body, "state"), body.path("reason").asString("")));
@@ -119,6 +121,7 @@ class RunOutcomes {
                 }
             } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
             target.close(hash, stored, result, reason, clock.instant());
+            if (result == null) tellWithoutResult(review, target);
             if (locked.targets().stream().filter(target::sameWork).allMatch(t -> t.getClosedAt() != null))
                 items.lockAssignment(
                                 review.getWorkspaceId(), review.getId(), target.getPracticeId(), target.getItemId())
@@ -155,7 +158,7 @@ class RunOutcomes {
             case STALE_ROLLOUT_REVISION -> "INELIGIBLE";
             default -> "STOPPED";
         };
-        gaps(targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review.getId()), gap);
+        gaps(review, targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review.getId()), gap);
     }
 
     /** Only an absent, unacknowledged run can start again. Never issue a second purchase to repair a lost run. */
@@ -168,7 +171,7 @@ class RunOutcomes {
             default -> {
                 String reason = "absent".equals(state) ? "UNAVAILABLE" : RuntimeProtocol.gap(state, "");
                 end(run, run.getLastPosition());
-                gaps(locked.targets(), reason);
+                gaps(locked.review(), locked.targets(), reason);
                 seal(locked.review());
             }
         }
@@ -185,6 +188,7 @@ class RunOutcomes {
         } else if (run.getStartAckAt() != null) return;
         end(run, run.getLastPosition());
         gaps(
+                review,
                 targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
                         .filter(t -> t.getRunId().equals(runId))
                         .toList(),
@@ -198,7 +202,7 @@ class RunOutcomes {
         payments.stopWaiting(run.getWorkspaceId(), run.getRunId());
     }
 
-    private void gaps(List<ReviewTarget> selected, String reason) {
+    private void gaps(Review review, List<ReviewTarget> selected, String reason) {
         for (var target : selected) {
             if (target.getClosedAt() != null) continue;
             var body = object().put("kind", "unchecked")
@@ -207,18 +211,34 @@ class RunOutcomes {
             var coverage = body.putArray("coverage").addObject().put("step", "end");
             for (var key : List.of("receipts", "read", "presented", "omitted")) coverage.putArray(key);
             target.close(digest(body), body, null, reason, clock.instant());
+            tellWithoutResult(review, target);
         }
         if (selected.isEmpty()) return;
         // Each caller gives every target of a run, and one run has all targets of a practice.
-        var review = selected.getFirst();
         items
-                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
-                        review.getWorkspaceId(), review.getReviewId())
+                .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(review.getWorkspaceId(), review.getId())
                 .stream()
                 .filter(item -> item.getState() != ReviewItemState.WITHHELD)
                 .filter(item -> selected.stream()
                         .anyMatch(t -> t.getPracticeId() == item.getPracticeId() && t.getItemId() == item.getItemId()))
                 .forEach(this::ended);
+    }
+
+    /** The admission tells a target with a result. A test tells nobody. */
+    private void tellWithoutResult(Review review, ReviewTarget target) {
+        if (review.getKind() == ReviewKind.TRIAL) return;
+        events.publishEvent(new ResultsAdmitted(
+                target.getWorkspaceId(),
+                target.getItemId(),
+                target.getReviewId(),
+                target.getRunId(),
+                List.of(),
+                List.of(new ResultsAdmitted.WithoutResult(
+                        target.getPracticeId(),
+                        target.getPracticeVersionId(),
+                        target.getPerson(),
+                        target.getRole(),
+                        Objects.requireNonNullElse(target.getReason(), "CHECKED")))));
     }
 
     /** The run is done with a practice of an item when it closed each person of it, with or without a result. */

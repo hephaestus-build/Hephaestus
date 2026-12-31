@@ -1475,24 +1475,6 @@ tests:
               summary: At least five kept Git mirrors were evicted in one hour; the volume is too small for the monitored repositories
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a failed feedback step fires when it first records a failure
-    interval: 1m
-    input_series:
-      - series: 'practice_review_feedback_failed_total{job="hephaestus",instance="server:9090"}'
-        values: "0 0 1x10"
-    alert_rule_test:
-      - eval_time: 1m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts: []
-      - eval_time: 3m
-        alertname: HephaestusReviewFeedbackFailed
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-            exp_annotations:
-              summary: A review saved its observations but could not write feedback
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   # Server A reconciles every minute; server B stops at minute 10.
   - name: a server whose evidence reconcile stopped fires, a reconciling server does not
     interval: 1m

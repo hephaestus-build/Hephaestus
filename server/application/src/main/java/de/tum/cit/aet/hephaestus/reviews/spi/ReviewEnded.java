@@ -20,7 +20,7 @@ public interface ReviewEnded {
     /** A change of engine stopped any remaining composition. The caller bound its workspace. */
     void stopOpenFeedback(long workspaceId, UUID reviewId);
 
-    /** No review exists for this comment. The answer to a comment whose review ran follows from {@link #reviewEnded}. */
+    /** No review exists for this comment. {@link End#comment} names the comment whose review ran. */
     void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason);
 
     /**
@@ -28,17 +28,17 @@ public interface ReviewEnded {
      *
      * @param forBoard whether the review is of a board, whose results name no person
      * @param itemKind the kind of the reviewed item, or null when the item cannot be read any more
-     * @param completedAndSealed the job completed normally and sealed its results, even if some practices had none
+     * @param completedAndSealed the runs of the review ended and gave at least one result, even if some practices had none
      * @param people the accounts that its practices are about, without the practices that name nobody or several people
      *     and those that selection left out
      * @param notMet the accounts whose results in this review say that a practice was not met
-     * @param notWritten the accounts whose feedback could not be written
-     * @param workNotWritten whether writing feedback on the work failed
-     * @param feedbackUnavailable why this review did not try to write feedback, if known
+     * @param resultsOnly whether the review checked earlier work, so nobody gets feedback from its results
+     * @param comment the comment that asked for the review, or null
      */
     record End(
             long workspaceId,
             UUID reviewId,
+            long itemId,
             boolean forBoard,
             @Nullable ItemKind itemKind,
             ReviewStatus status,
@@ -46,14 +46,8 @@ public interface ReviewEnded {
             boolean completedAndSealed,
             SortedSet<Long> people,
             Set<Long> notMet,
-            Set<Long> notWritten,
-            boolean workNotWritten,
-            @Nullable FeedbackUnavailable feedbackUnavailable) {}
-
-    enum FeedbackUnavailable {
-        OBSERVATIONS_ONLY,
-        MODEL_UNAVAILABLE
-    }
+            boolean resultsOnly,
+            ReviewRequest.@Nullable CommentAnswer comment) {}
 
     /**
      * Why no review started, as everybody who can read the work may learn it. The choice of a person is private, so it

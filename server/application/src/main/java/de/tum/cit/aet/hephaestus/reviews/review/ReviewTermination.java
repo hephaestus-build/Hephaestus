@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -33,7 +32,6 @@ public class ReviewTermination {
     private final ReviewItemRepository memberships;
     private final ReviewReadinessEdge readinessEdge;
     private final ReviewClosure closure;
-    private final ReviewFeedbackWriting feedback;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -67,15 +65,6 @@ public class ReviewTermination {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
                         workspaceId, reviewId, List.of(ReviewItemState.JUDGED)))
             reason = ReviewStopReason.EXECUTION_INCOMPLETE;
-        if ((status == ReviewStatus.COMPLETE || status == ReviewStatus.PARTIAL)
-                && completion.completedAndSealed()
-                && ReviewFeedbackWriting.isOpen(review)
-                && memberships.existsByWorkspaceIdAndReviewIdAndStateIn(
-                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED))) {
-            if (completion.reason() == ReviewStopReason.AUTHORITY_CHANGED
-                    || completion.reason() == ReviewStopReason.PRACTICES_DISABLED) feedback.modelUnavailable(review);
-            else feedback.record(review, FeedbackWriting.FAILED, false);
-        }
         closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
@@ -180,6 +181,17 @@ class RunOutcomesTest {
                 .isFalse();
     }
 
+    private ResultsAdmitted withoutResult(
+            ReviewTarget closed, long practice, long version, long person, String reason) {
+        return new ResultsAdmitted(
+                7,
+                9,
+                review.getId(),
+                closed.getRunId(),
+                List.of(),
+                List.of(new ResultsAdmitted.WithoutResult(practice, version, person, "AUTHOR", reason)));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"UNSUPPORTED", "WITHHELD", "UNAVAILABLE", "INCOMPLETE"})
     void shouldKeepTheFirstReadFailureWhenNoResultWasPossible(String reason) {
@@ -195,6 +207,7 @@ class RunOutcomesTest {
                 .as("the practice ended without a result")
                 .isNotNull();
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(target, 5, 6, 13L, reason));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -490,6 +503,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "NO_RESULT"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -542,6 +556,7 @@ class RunOutcomesTest {
                         any(),
                         eq(true));
         verifyNoInteractions(admission);
+        verify(events).publishEvent(withoutResult(other, 5, 6, 15L, "WORKFLOW_FAILED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verifyNoMoreInteractions(events);
     }
@@ -576,6 +591,8 @@ class RunOutcomesTest {
             assertThat(target.getReason()).isNull();
         }
         verifyNoInteractions(admission, closure);
+        verify(events).publishEvent(withoutResult(other, 8, 10, 15L, replaced ? "SUPERSEDED" : "STOPPED"));
+        if (replaced) verify(events).publishEvent(withoutResult(target, 5, 6, 13L, "SUPERSEDED"));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));
         verify(events).publishEvent(new RunUpdates.Change(7, sibling.getRunId()));
         verifyNoMoreInteractions(events);

@@ -120,13 +120,13 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
         var end = new ReviewEnded.End(
                 workspace,
                 review,
+                Objects.requireNonNull(course.item().getId()),
                 true,
                 null,
                 ReviewStatus.COMPLETE,
                 null,
                 true,
                 new TreeSet<>(),
-                Set.of(),
                 Set.of(),
                 false,
                 null);
