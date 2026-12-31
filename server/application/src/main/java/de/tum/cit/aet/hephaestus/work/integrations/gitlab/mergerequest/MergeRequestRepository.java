@@ -148,4 +148,14 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
             @Param("projectId") long projectId,
             @Param("nativeIds") Collection<Long> nativeIds,
             @Param("before") Instant before);
+
+    /** Hidden rows count too: what GitLab counted before they were deleted is not missing. */
+    long countByProject_Id(long projectId);
+
+    /** Whether a merge request of the project has discussions that are not read whole. */
+    @Query("""
+            SELECT COUNT(m) > 0 FROM MergeRequest m WHERE m.project.id = :projectId AND m.deletedAt IS NULL
+                AND (m.discussionsReadWhole = FALSE OR m.discussionsReadWhole IS NULL)
+            """)
+    boolean existsUnfinishedDiscussions(@Param("projectId") long projectId);
 }

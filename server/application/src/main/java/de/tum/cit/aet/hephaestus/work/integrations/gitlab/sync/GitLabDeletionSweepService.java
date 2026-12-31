@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncTarget;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -52,9 +52,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Deletion reconciliation for GitLab issues and merge requests — the half of "sync" that upserts
- * cannot do. The GitLab counterpart of {@code GitHubDeletionSweepService}, reusing the same shared,
- * integration-agnostic tombstone infrastructure ({@code Issue#deletedAt},
- * {@code IssueRepository#tombstone{Issues,PullRequests}ByRepositoryIdAndNumbers}).
+ * cannot do. The GitLab counterpart of {@code GitHubDeletionSweepService}. {@link GitLabListedItems} writes the rows.
  *
  * <p>Every GitLab sync path is upsert-only, so an issue or merge request removed upstream survives
  * locally forever. It is worse than for GitHub: GitLab emits <em>no issue- or merge-request-deletion
@@ -66,8 +64,7 @@ import org.springframework.stereotype.Service;
  * <p>The method is a set difference. For each project it enumerates the complete upstream IID set with
  * a number-only GraphQL query ({@code GetProjectIssueNumbers} / {@code GetProjectMergeRequestNumbers},
  * a fraction of the complexity of the content queries), diffs it against the live local numbers
- * (GitLab stores each issue/MR under the repository keyed by its per-project {@code iid}, which is the
- * {@code Issue.number} the mirror persists), and tombstones the remainder. It follows the
+ * (the per-project {@code iid} of each stored row), and tombstones the remainder. It follows the
  * {@code removeStale*} precedent already established for repositories, labels and milestones rather
  * than inventing a second shape for the same idea.
  *

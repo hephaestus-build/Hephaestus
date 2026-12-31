@@ -142,4 +142,7 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE GitLabIssue i SET i.parentIssue = NULL WHERE i.parentIssue.id = :parentId")
     int releaseChildren(@Param("parentId") long parentId);
+
+    /** Whether GitLab's count of the notes of an issue is not known. */
+    boolean existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(long projectId);
 }
