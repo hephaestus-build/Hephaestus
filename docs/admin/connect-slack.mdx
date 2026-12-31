@@ -99,11 +99,11 @@ After that, the server ignores the client ID and secret of the chart for account
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
-   Then the channel shows **Monitoring**, and Hephaestus reads its messages.
+   Then Hephaestus reads its messages, and the channel shows **Active** after the first import.
    It also reads earlier messages within the [message retention period](./data-retention.mdx).
    It leaves out the earlier messages of people who are no longer in the channel.
    If Slack cannot confirm the announcement, the channel shows **Activation failed**.
-   Select **Retry activation** in the actions menu of the channel.
+   Select **Activate…** for the channel, then **Retry activation**.
 
 Hephaestus starts a history sync when an admin activates a channel.
 If a server stops during that sync, another server can continue the job.

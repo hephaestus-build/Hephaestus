@@ -15,10 +15,10 @@ import type {
 	ProductFeedbackSharing,
 	SlackUserPreferences,
 	ConnectionDetail,
+	ConnectionChannel,
 	ConnectionSummary,
 	ConnectionSyncStatus,
 	ConnectionCollection,
-	SlackMonitoredChannel,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -552,30 +552,33 @@ const connections = integrations.map(
 		}) satisfies Wire<ConnectionSummary>,
 );
 
+const slackChannel = {
+	nativeId: "C0DEV",
+	channelId: "s1",
+	name: "dev",
+	reference: exampleWireReference({
+		provider: "SLACK",
+		kind: "chat.channel",
+		id: "C0DEV",
+		nativeLabel: "#dev",
+		title: "dev",
+	}),
+	state: "reading",
+	consent: "active",
+	consentAnnouncedAt: CREATED,
+	archived: false,
+	readersNotice: "not_posted",
+	can: ["pause", "post_readers_notice", "end"],
+	version: "s1.1",
+} satisfies Wire<ConnectionChannel>;
+
 const slackChannels = [
+	slackChannel,
 	{
-		id: "s1",
-		slackChannelId: "C0DEV",
-		slackTeamId: "T0ACME",
-		reference: exampleWireReference({
-			provider: "SLACK",
-			kind: "chat.channel",
-			id: "C0DEV",
-			nativeLabel: "#dev",
-			title: "dev",
-		}),
-		consentState: "ACTIVE",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
-	},
-	{
-		id: "s2",
-		slackChannelId: "C0OPS",
-		slackTeamId: "T0ACME",
+		...slackChannel,
+		nativeId: "C0OPS",
+		channelId: "s2",
+		name: "ops",
 		reference: exampleWireReference({
 			provider: "SLACK",
 			kind: "chat.channel",
@@ -583,15 +586,12 @@ const slackChannels = [
 			nativeLabel: "#ops",
 			title: "ops",
 		}),
-		consentState: "PAUSED",
-		consentAnnouncedAt: CREATED,
-		pauseReason: null,
-		archived: false,
-		readersNotice: "NOT_POSTED",
-		readersNoticeAt: null,
-		createdAt: CREATED,
+		state: "paused",
+		consent: "paused",
+		can: ["resume", "end"],
+		version: "s2.1",
 	},
-] satisfies Wire<SlackMonitoredChannel>[];
+] satisfies Wire<ConnectionChannel>[];
 
 const outlineCollections = [
 	{
@@ -967,22 +967,22 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
 			HttpResponse.json({ missingScopes: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json(slackChannels)),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/opt-outs", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () =>
-			HttpResponse.json([
-				{
-					slackChannelId: "C0NEW",
-					reference: exampleWireReference({
-						provider: "SLACK",
-						kind: "chat.channel",
-						id: "C0NEW",
-						nativeLabel: "#design",
-						title: "design",
-					}),
-					member: true,
-				},
-			]),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels", () =>
+			HttpResponse.json({ channels: slackChannels }),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/opt-outs", () =>
+			HttpResponse.json([]),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/available", () =>
+			HttpResponse.json({
+				channels: [{ nativeId: "C0NEW", name: "design", privateChannel: false }],
+			}),
+		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/channels/:nativeId", () =>
+			HttpResponse.json({
+				channel: slackChannel,
+				ending: { removes: [], keeps: ["The messages stay in Slack."] },
+			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 			HttpResponse.json({ collections: outlineCollections }),

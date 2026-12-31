@@ -354,6 +354,8 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 			} satisfies IntegrationCatalogEntry,
 		],
 		"/connections/7/token": () => ({ accepted: true }),
+		"/connections/7/channels": () => ({ channels: [] }),
+		"/connections/7/opt-outs": () => [],
 		// No sync reads a paused collection, so it must not keep the page at 5 seconds.
 		"/connections/7/collections": () => ({
 			collections: [
@@ -438,8 +440,8 @@ it.each([
 	{
 		kind: "SLACK",
 		usePage: useSlackIntegration,
-		syncing: [...SYNC_LISTS, "/slack/channels"],
-		idle: ["/slack/scopes", "/slack/channels/candidates", "/slack/channels/opt-outs"],
+		syncing: [...SYNC_LISTS, "/connections/7/channels"],
+		idle: ["/slack/scopes", "/connections/7/opt-outs"],
 		layout: [CATALOG],
 	},
 	{

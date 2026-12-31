@@ -101,6 +101,8 @@ export interface ConnectionEntry {
 	state: string;
 	/** One sentence from the server, for a entry that waits, failed or is gone. */
 	reason?: string;
+	/** A second fact about the entry, beside what its state says. */
+	note?: { text: string; destructive?: boolean };
 	updatedAt?: Date;
 	/** Percent of the older work, while it is imported. */
 	progress?: number;
@@ -138,6 +140,10 @@ export interface WorkspaceConnectionEntriesProps {
 	pendingId?: string;
 	onPause?: (entry: ConnectionEntry) => void;
 	onResume?: (entry: ConnectionEntry) => void;
+	/** Opens the step that starts an entry which waits for it. */
+	onActivate?: (entry: ConnectionEntry) => void;
+	/** Present where an entry has a history of its changes. */
+	onViewHistory?: (entry: ConnectionEntry) => void;
 	/** Lets this connection, and no other that reads the entry, write the reviews of its work. */
 	onAct?: (entry: ConnectionEntry) => void;
 	/** The entry that the removal dialog is open for, and what the server says about its removal. */
@@ -153,6 +159,8 @@ function EntryRow({
 	pending,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
 	onAct,
 	onRemove,
 }: {
@@ -162,10 +170,12 @@ function EntryRow({
 	pending: boolean;
 	onPause: () => void;
 	onResume: () => void;
+	onActivate: () => void;
+	onViewHistory?: () => void;
 	onAct: () => void;
 	onRemove: () => void;
 }) {
-	const { name, path, url, state, reason, updatedAt, progress, can } = entry;
+	const { name, path, url, state, reason, note, updatedAt, progress, can } = entry;
 	const label = path ?? name;
 	const of = <span className="sr-only">{label}</span>;
 	return (
@@ -176,6 +186,11 @@ function EntryRow({
 					<StatusBadge def={stateDef(state, tool, kind)} />
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
+				{note !== undefined && (
+					<ItemDescription className={note.destructive ? "text-destructive" : undefined}>
+						{note.text}
+					</ItemDescription>
+				)}
 				{state === "importing" && progress !== undefined && (
 					<div className="flex items-center gap-2">
 						<Progress value={progress} className="h-1 w-24" aria-label={`Import of ${label}`} />
@@ -189,6 +204,11 @@ function EntryRow({
 				)}
 			</ItemContent>
 			<ItemActions>
+				{can.includes("activate") && (
+					<Button variant="outline" size="sm" pending={pending} onClick={onActivate}>
+						Activate… {of}
+					</Button>
+				)}
 				{can.includes("pause") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onPause}>
 						Pause {of}
@@ -202,6 +222,11 @@ function EntryRow({
 				{can.includes("act") && (
 					<Button variant="outline" size="sm" pending={pending} onClick={onAct}>
 						Review from this connection {of}
+					</Button>
+				)}
+				{onViewHistory !== undefined && (
+					<Button variant="ghost" size="sm" onClick={onViewHistory}>
+						History {of}
 					</Button>
 				)}
 				{can.includes("end") && (
@@ -256,6 +281,8 @@ export function WorkspaceConnectionEntries({
 	pendingId,
 	onPause,
 	onResume,
+	onActivate,
+	onViewHistory,
 	onAct,
 	ending,
 	onEndingChange,
@@ -316,6 +343,8 @@ export function WorkspaceConnectionEntries({
 									pending={pendingId === entry.nativeId}
 									onPause={() => onPause?.(entry)}
 									onResume={() => onResume?.(entry)}
+									onActivate={() => onActivate?.(entry)}
+									onViewHistory={onViewHistory && (() => onViewHistory(entry))}
 									onAct={() => onAct?.(entry)}
 									onRemove={() => onEndingChange(entry)}
 								/>

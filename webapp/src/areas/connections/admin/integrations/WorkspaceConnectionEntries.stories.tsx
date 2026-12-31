@@ -134,6 +134,41 @@ export const ReviewedElsewhere = meta.story({
 	},
 });
 
+/** A channel waits for its activation, and keeps a history of its consent. */
+export const Channels = meta.story({
+	args: {
+		noun: { one: "channel", many: "channels" },
+		tool: "Slack",
+		entries: [
+			entry("#announcements", {
+				path: undefined,
+				name: "#announcements",
+				url: undefined,
+				state: "waiting",
+				note: { text: "Not activated" },
+				updatedAt: undefined,
+				can: ["activate", "end"],
+			}),
+			entry("#standup", {
+				path: undefined,
+				name: "#standup",
+				url: undefined,
+				note: { text: "Couldn’t post notice", destructive: true },
+				can: ["pause", "end"],
+			}),
+		],
+		onActivate: fn(),
+		onViewHistory: fn(),
+	},
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Activate… #announcements" }));
+		await expect(args.onActivate).toHaveBeenCalled();
+		await userEvent.click(canvas.getByRole("button", { name: "History #standup" }));
+		await expect(args.onViewHistory).toHaveBeenCalled();
+		await expect(canvas.getByText("Couldn’t post notice")).toBeVisible();
+	},
+});
+
 /** From eight entries on, a search narrows the list. */
 export const ManyEntries = meta.story({
 	args: {
