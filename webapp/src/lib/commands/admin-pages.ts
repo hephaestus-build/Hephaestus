@@ -223,7 +223,14 @@ export function instanceEntries(chromeWorkspace?: string): NavigationEntry[] {
 					id: "instance-settings",
 					tab: "General",
 					link: settings,
-					keywords: ["instance settings", "silent mode", "public address", "email", "passkeys"],
+					keywords: [
+						"instance settings",
+						"silent mode",
+						"emergency stop",
+						"public address",
+						"email",
+						"passkeys",
+					],
 				},
 				{
 					id: "login-providers",

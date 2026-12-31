@@ -353,6 +353,107 @@ describe("silent mode", () => {
 	});
 });
 
+const EMERGENCY_STOP = "*/admin/settings/emergency-stop";
+const STOPPED_BANNER = "Hephaestus is stopped: no reviews run and nothing is sent";
+const RESUME = "Resume Hephaestus…";
+
+const stopState = (change: number, isEngaged: boolean) => ({
+	engaged: isEngaged,
+	etag: `"stop-${change}"`,
+	stoppedAt: changedAt(change),
+});
+
+async function confirmResume(user: User) {
+	await user.click(await screen.findByRole("button", { name: RESUME }, ROUTE_RENDER_WAIT));
+	const dialog = await screen.findByRole("alertdialog", { name: "Resume Hephaestus?" });
+	await user.click(within(dialog).getByRole("button", { name: "Resume Hephaestus" }));
+}
+
+describe("the emergency stop", () => {
+	it("stops without a read of the state, and shows the stop when the reads after it fail", async () => {
+		const user = userEvent.setup();
+		serve("get", SILENT_MODE, never);
+		serve("get", EMERGENCY_STOP, never);
+		const stops = serve("put", EMERGENCY_STOP, failed(503, { title: "The stop did not arrive." }));
+		renderRouteAt("/admin/settings");
+		await user.click(
+			await screen.findByRole("button", { name: "Stop Hephaestus…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("alertdialog", { name: "Stop Hephaestus?" });
+		const confirm = within(dialog).getByRole("button", { name: "Stop Hephaestus" });
+		await user.click(confirm);
+		await screen.findByText("The stop did not arrive.");
+		expect(dialog).toHaveProperty("isConnected", true);
+
+		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
+		stops.answer = ok(stopState(1, true));
+		await user.click(confirm);
+		await screen.findByText(STOPPED_BANNER);
+		await screen.findByText("Stopped");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(stops.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
+			[null, undefined],
+			[null, undefined],
+		]);
+	});
+
+	it("resumes only from the state that was read, and leaves silent mode on", async () => {
+		const user = userEvent.setup();
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const reads = serve("get", EMERGENCY_STOP, ok(stopState(1, true)));
+		const releases = serve("delete", EMERGENCY_STOP, () => {
+			reads.answer = ok(stopState(2, true));
+			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
+		});
+		renderRouteAt("/admin/settings");
+
+		await screen.findByText(STOPPED_BANNER, undefined, ROUTE_RENDER_WAIT);
+		// The stop covers silent mode: one banner, and no way to turn silent mode off.
+		expect(screen.queryByText(BANNER)).toBeNull();
+		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
+
+		await confirmResume(user);
+		await screen.findByText(/The emergency stop changed/u);
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		releases.answer = signInAgain;
+		await confirmResume(user);
+		await dismissConfirmAccess();
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+		releases.answer = () => {
+			reads.answer = ok(stopState(3, false));
+			return HttpResponse.json(stopState(3, false));
+		};
+		await confirmResume(user);
+		await screen.findByText(/Silent mode is still on, so nothing is sent/u);
+		await screen.findByText(BANNER);
+		expect(screen.queryByText(STOPPED_BANNER)).toBeNull();
+		await screen.findByRole("button", { name: TURN_OFF });
+		expect(releases.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual([
+			'"stop-1"',
+			'"stop-2"',
+			'"stop-2"',
+		]);
+	});
+
+	it("stays visible on another admin page", async () => {
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		serve("get", EMERGENCY_STOP, ok(stopState(1, true)));
+		renderRouteAt("/admin/users");
+		await screen.findByText(STOPPED_BANNER, undefined, ROUTE_RENDER_WAIT);
+	});
+
+	it("claims neither live nor silent while the stop could not be read", async () => {
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		serve("get", EMERGENCY_STOP, failed(503));
+		renderRouteAt("/admin/settings");
+		await screen.findByText("We could not load instance settings", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("Unknown");
+		expect(screen.queryByRole("button", { name: TURN_OFF })).toBeNull();
+	});
+});
+
 const USAGE = "*/admin/settings/public-usage";
 const USAGE_SWITCH = "Publish statistics";
 

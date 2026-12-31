@@ -6,15 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-	ArchiveRestore,
-	Building2,
-	ChartColumn,
-	Globe,
-	KeyRound,
-	Mail,
-	Volume2,
-} from "lucide-react";
+import { ArchiveRestore, Building2, ChartColumn, Gauge, Globe, KeyRound, Mail } from "lucide-react";
 import { useState } from "react";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
@@ -24,6 +16,7 @@ import { toast } from "@/lib/toast";
 
 import {
 	adminConfirmPublicAddressMutation,
+	adminGetEmergencyStopOptions,
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
 	adminGetPublicAddressOptions,
@@ -32,29 +25,31 @@ import {
 	adminGetSilentModeOptions,
 	adminHoldProviderChangesMutation,
 	adminHoldRestoreSendsMutation,
+	adminReleaseEmergencyStopMutation,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
 	adminSendTestEmailMutation,
 	adminStopRestoreChecksMutation,
+	adminTurnOnEmergencyStopMutation,
 	getEmailStatusOptions,
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicUsagePolicyQueryKey,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
+import type { EmergencyStop, PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
 import {
 	InstanceOperatorStatementCard,
 	type InstanceOperatorStatementState,
 } from "@/areas/accounts/admin/instance/InstanceOperatorStatementCard";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
+import { OperatingModeCard } from "@/areas/actions/admin/instance/OperatingModeCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
 	type RestoreChange,
 	type RestoreChangeOutcome,
 } from "@/areas/actions/admin/instance/RestoreBarrierCard";
-import { SilentModeCard } from "@/areas/actions/admin/instance/SilentModeCard";
 import {
 	PublicAddressCard,
 	type PublicAddressCardState,
@@ -128,8 +123,15 @@ function WorkspaceSettingsPage() {
 	const silentModeOptions = adminGetSilentModeOptions();
 	const silentModeQuery = useQuery(silentModeOptions);
 	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
-	const refreshSilentMode = async () =>
-		queryClient.invalidateQueries({ queryKey: silentModeOptions.queryKey });
+	const stopOptions = adminGetEmergencyStopOptions();
+	const stopQuery = useQuery(stopOptions);
+	useQueryReadRefusal(stopOptions.queryKey, stopQuery.isError, stopQuery.error);
+	// A stop turns silent mode on, and holds it on, so a change of one reads both.
+	const refreshOperatingMode = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: silentModeOptions.queryKey }),
+			queryClient.invalidateQueries({ queryKey: stopOptions.queryKey }),
+		]);
 
 	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
@@ -154,7 +156,7 @@ function WorkspaceSettingsPage() {
 						: "Silent mode is off. Workspace feedback and messages can go out again.",
 				);
 			}
-			void refreshSilentMode();
+			void refreshOperatingMode();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -162,7 +164,7 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			void refreshSilentMode();
+			void refreshOperatingMode();
 			toast.error(
 				problemStatusOf(error) === 412
 					? "Silent mode changed. Check the current state, then try again."
@@ -170,6 +172,38 @@ function WorkspaceSettingsPage() {
 			);
 		},
 	});
+
+	const stopChange = {
+		onSuccess: async (data: EmergencyStop) => {
+			// A read started before the change can still return the earlier state.
+			await queryClient.cancelQueries({ queryKey: stopOptions.queryKey });
+			const readError = queryClient.getQueryState(stopOptions.queryKey)?.error;
+			if (readError == null || problemIsRetryable(readError)) {
+				queryClient.setQueryData(stopOptions.queryKey, data);
+			}
+			toast.success(
+				data.engaged
+					? "Hephaestus is stopped. Silent mode is on too."
+					: "Hephaestus works again. Silent mode is still on, so nothing is sent.",
+			);
+			void refreshOperatingMode();
+		},
+		onError: (error: unknown) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
+			void refreshOperatingMode();
+			toast.error(
+				problemStatusOf(error) === 412
+					? "The emergency stop changed. Check the current state, then try again."
+					: problemDetailOf(error, "We could not change the emergency stop. Try again."),
+			);
+		},
+	};
+	const stopAllMutation = useMutation({ ...adminTurnOnEmergencyStopMutation(), ...stopChange });
+	const resumeMutation = useMutation({ ...adminReleaseEmergencyStopMutation(), ...stopChange });
 
 	const emailState = panelState(useQuery(getEmailStatusOptions()), (email) => ({
 		status: "ready" as const,
@@ -415,30 +449,39 @@ function WorkspaceSettingsPage() {
 		silentModeQuery.isError && !problemIsRetryable(silentModeQuery.error)
 			? undefined
 			: silentModeQuery.data;
-	// The brake does not wait for the first read, because a read that hangs never fails.
+	const stop =
+		stopQuery.isError && !problemIsRetryable(stopQuery.error) ? undefined : stopQuery.data;
+	const modeQueries = [silentModeQuery, stopQuery];
+	const failedModeQuery = modeQueries.find(({ isError }) => isError);
+	const modeRefused = modeQueries.some(
+		({ isError, error }) => isError && !problemIsRetryable(error),
+	);
+	// The brakes do not wait for the first read, because a read that hangs never fails.
 	const body = (
 		<div className="space-y-4">
-			{silentModeQuery.isError ? (
+			{failedModeQuery ? (
 				<QueryErrorAlert
-					error={silentModeQuery.error}
+					error={failedModeQuery.error}
 					title={
-						silentMode === undefined
+						silentMode === undefined || stop === undefined
 							? "We could not load instance settings"
 							: "We could not verify the current instance settings"
 					}
 					retrySubject="instance settings"
-					{...readRetry(silentModeQuery)}
+					{...readRetry(failedModeQuery)}
 				/>
 			) : null}
-			{silentMode !== undefined ||
-			!silentModeQuery.isError ||
-			problemIsRetryable(silentModeQuery.error) ? (
-				<SilentModeCard
+			{modeRefused ? null : (
+				<OperatingModeCard
 					readerId={getUserId()}
 					silentMode={silentMode}
-					reading={silentModeQuery.isPending}
+					stop={stop}
+					reading={modeQueries.some(({ isPending }) => isPending)}
 					pending={silentModeMutation.isPending}
-					releaseDisabled={silentMode === undefined || silentModeQuery.isError}
+					stopPending={stopAllMutation.isPending || resumeMutation.isPending}
+					releaseDisabled={
+						silentMode === undefined || stop === undefined || failedModeQuery !== undefined
+					}
 					onEngage={(reason, onSaved) =>
 						silentModeMutation.mutate({ body: { engaged: true, reason } }, { onSuccess: onSaved })
 					}
@@ -457,8 +500,24 @@ function WorkspaceSettingsPage() {
 							);
 						}
 					}}
+					onStop={(close) => stopAllMutation.mutate({}, { onSuccess: close })}
+					onResume={(close) => {
+						if (stop !== undefined) {
+							resumeMutation.mutate(
+								{ headers: { "If-Match": stop.etag } },
+								{
+									onSuccess: close,
+									onError: (error) => {
+										if (stepUpChallengeOf(error)) {
+											close();
+										}
+									},
+								},
+							);
+						}
+					}}
 				/>
-			) : null}
+			)}
 		</div>
 	);
 
@@ -466,13 +525,18 @@ function WorkspaceSettingsPage() {
 		<PageLayout width="sections">
 			<PageHeader
 				title={PAGE_LABELS["instance-settings"]}
-				description="Manage delivery, public statistics, and access for this server."
+				description="Manage reviews, delivery, public statistics, and access for this server."
 			/>
 
 			<SettingsSections
 				cards
 				sections={[
-					{ id: "silent-mode", label: "Silent mode", icon: <Volume2 aria-hidden />, content: body },
+					{
+						id: "silent-mode",
+						label: "Operating mode",
+						icon: <Gauge aria-hidden />,
+						content: body,
+					},
 					{
 						id: "held-sends",
 						label: "Sends held after a restore",
