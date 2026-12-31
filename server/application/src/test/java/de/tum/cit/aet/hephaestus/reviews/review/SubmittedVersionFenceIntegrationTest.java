@@ -41,9 +41,6 @@ class SubmittedVersionFenceIntegrationTest extends AbstractResultAdmissionIntegr
     private ItemRepository items;
 
     @Autowired
-    private ReviewRepository reviews;
-
-    @Autowired
     private JdbcClient jdbc;
 
     @Autowired
