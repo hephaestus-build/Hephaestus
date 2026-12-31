@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -161,7 +162,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @EnumSource(Kind.class)
     void shouldSayWhyACaseIsNotSavedWhenItsToolDoesNotConfirmTheAccess(Kind kind) throws Exception {
         var tried = tried(kind);
-        when(sources.captureCase(any(), any(), any())).thenReturn(Optional.empty());
+        doReturn(Optional.empty()).when(sources).captureCase(any(), any(), any());
 
         post(tried)
                 .expectStatus()
@@ -175,10 +176,12 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     @Test
     void shouldKeepNoCopyOfACaseThatIsNotStored() throws Exception {
         var tried = tried(Kind.THREAD);
-        when(sources.captureCase(any(), any(), any())).thenAnswer(call -> {
-            endAccess(Kind.THREAD, tried);
-            return Optional.of(copy(call.getArgument(0), call.getArgument(2)));
-        });
+        doAnswer(call -> {
+                    endAccess(Kind.THREAD, tried);
+                    return Optional.of(copy(call.getArgument(0), call.getArgument(2)));
+                })
+                .when(sources)
+                .captureCase(any(), any(), any());
 
         post(tried).expectStatus().isEqualTo(409).expectBody(Void.class);
         assertThat(storedCases(tried)).isZero();

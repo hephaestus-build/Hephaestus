@@ -16,8 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.host.AbstractHostSessionIntegrationTest
 import de.tum.cit.aet.hephaestus.reviews.host.dto.HostBoardReviewStartedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.host.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -26,7 +24,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostSessionClient;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -41,24 +38,11 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.node.JsonNodeFactory;
 
 /** A submitted version whose time ends while a run reviews it (ADR 0165). Every write of a run goes through its authority. */
 class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest {
     @Autowired
     private RunAuthority authority;
-
-    @Autowired
-    private ReviewRunRepository runs;
-
-    @Autowired
-    private ReviewTargetRepository targets;
-
-    @Autowired
-    private ReviewRepository reviews;
-
-    @Autowired
-    private ReviewRequestTransactions writes;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -147,26 +131,13 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
         assertThat(settled).as("the bill of a call that was already open").isEqualTo(2);
     }
 
-    /** An open run of the review with one target, as the selection of a server with a runtime stores it. */
+    /** The run that the request stored: this server has a runtime. */
     private UUID run(UUID reviewId) {
-        return writes.writeOfWorkspace(workspaceId, () -> {
-            var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-            var run = runs.save(new ReviewRun(
-                    workspaceId,
-                    reviewId,
-                    JsonNodeFactory.instance.objectNode(),
-                    JsonNodeFactory.instance.arrayNode(),
-                    null,
-                    Instant.now()));
-            targets.save(new ReviewTarget(
-                    run,
-                    Objects.requireNonNull(practice.getId()),
-                    Objects.requireNonNull(practice.getCurrentVersion().getId()),
-                    review.getItemId(),
-                    null,
-                    null));
-            return run.getRunId();
-        });
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT run_id FROM review_assignment WHERE workspace_id=? AND review_id=?",
+                UUID.class,
+                workspaceId,
+                reviewId));
     }
 
     private UUID submitted() {

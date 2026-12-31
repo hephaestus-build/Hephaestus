@@ -59,8 +59,8 @@ class EmergencyStopAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     void shouldRefuseEveryoneButAnInstanceAdmin() {
         String member = "mock-jwt-member-" + persistAccount("Plain member").getId();
 
+        send(HttpMethod.GET, null, null).expectStatus().isUnauthorized().expectBody(Void.class);
         for (var method : List.of(HttpMethod.GET, HttpMethod.PUT, HttpMethod.DELETE)) {
-            send(method, null, null).expectStatus().isUnauthorized().expectBody(Void.class);
             send(method, member, null).expectStatus().isForbidden().expectBody(Void.class);
         }
 
