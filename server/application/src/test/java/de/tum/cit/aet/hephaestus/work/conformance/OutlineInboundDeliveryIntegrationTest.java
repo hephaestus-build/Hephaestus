@@ -232,7 +232,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         assertThat(connectionsWithEvents(first)).containsExactlyInAnyOrder(first.getId(), second.getId());
     }
 
-    private List<Long> connectionsWithEvents(Connection connection) {
+    private List<@Nullable Long> connectionsWithEvents(Connection connection) {
         return jdbc.queryForList(
                 "SELECT connection_id FROM provider_event WHERE workspace_id = ?",
                 Long.class,
