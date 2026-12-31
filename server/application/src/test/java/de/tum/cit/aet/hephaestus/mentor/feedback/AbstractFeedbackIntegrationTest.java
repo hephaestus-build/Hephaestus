@@ -86,7 +86,6 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         repository.setNameWithOwner("feedback-org/restore");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
-        repository.setPushedAt(AT);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setPrivate(true);
         var stored = repositories.saveAndFlush(repository);

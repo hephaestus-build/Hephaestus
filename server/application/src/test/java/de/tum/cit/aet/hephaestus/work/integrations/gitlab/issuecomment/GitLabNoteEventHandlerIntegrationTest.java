@@ -743,8 +743,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentAuthorCorrected.class, repositoryId))
                     .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentEdited.class, repositoryId))
-                    .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, repositoryId))
                     .isEmpty();
         }
@@ -2165,7 +2163,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setDefaultBranch("main");
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);

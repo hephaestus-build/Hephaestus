@@ -31,8 +31,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjec
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.RepositoryReads;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

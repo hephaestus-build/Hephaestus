@@ -124,7 +124,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -321,8 +320,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -343,8 +340,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/1",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -374,8 +369,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null, // null dueOn
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/2",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -416,8 +409,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/10",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -464,8 +455,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     null,
                     "https://example.com",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt
@@ -552,8 +541,6 @@ class GitHubMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                     "open",
                     Instant.parse("2026-01-14T08:00:00Z"),
                     "https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3",
-                    0,
-                    0,
                     Instant.now(),
                     Instant.now(),
                     null // closedAt

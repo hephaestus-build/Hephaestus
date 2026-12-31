@@ -78,11 +78,6 @@ public class Membership {
     @Column(name = "get_started_hidden_at")
     private @Nullable Instant getStartedHiddenAt;
 
-    /** Whether the member answered the public activity question. The pages are removed, so nothing reads it. */
-    @ColumnDefault("false")
-    @Column(name = "public_activity_seen", nullable = false)
-    private boolean publicActivitySeen;
-
     @Column(name = "joined_at", nullable = false)
     private Instant joinedAt = Instant.now();
 

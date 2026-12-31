@@ -952,7 +952,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         row.setHtmlUrl(GITLAB + "/" + workspace.getWorkspaceSlug() + "/source");
         row.setDefaultBranch("main");
         row.setVisibility(Repository.Visibility.PUBLIC);
-        row.setPushedAt(Instant.now());
         row.setCreatedAt(Instant.now());
         row.setUpdatedAt(Instant.now());
         row = repositories.saveAndFlush(row);

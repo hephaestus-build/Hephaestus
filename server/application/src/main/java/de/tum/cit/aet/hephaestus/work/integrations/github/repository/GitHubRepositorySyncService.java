@@ -31,9 +31,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
-import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -309,8 +309,6 @@ public class GitHubRepositorySyncService {
             patch.put("created_at", repoData.getCreatedAt().toInstant().toString());
         if (repoData.getUpdatedAt() != null)
             patch.put("updated_at", repoData.getUpdatedAt().toInstant().toString());
-        if (repoData.getPushedAt() != null)
-            patch.put("pushed_at", repoData.getPushedAt().toInstant().toString());
         var branch = repoData.getDefaultBranchRef();
         patch.put("default_branch", branch == null ? "main" : branch.getName());
         patch.put("last_sync_at", read.requestedAt().toString());

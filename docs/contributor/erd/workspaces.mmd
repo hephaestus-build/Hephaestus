@@ -29,7 +29,6 @@ erDiagram
         BOOLEAN hidden "NOT NULL"
         BOOLEAN review_selected "NOT NULL"
         BIGINT onboarding_seen_revision
-        BOOLEAN public_activity_seen "NOT NULL"
         TIMESTAMPTZ joined_at "NOT NULL"
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
@@ -53,10 +52,7 @@ erDiagram
         BOOLEAN practices_enabled "NOT NULL"
         BOOLEAN practice_review_event_enabled "NOT NULL"
         BOOLEAN practice_review_request_enabled "NOT NULL"
-        BOOLEAN public_activity_enabled "NOT NULL"
-        BOOLEAN public_activity_search_engines "NOT NULL"
         BOOLEAN admin_passkey_required "NOT NULL"
-        BOOLEAN public_activity_contributors_without_account "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
         BIGINT personal_account_id FK,UK
         BIGINT authority_generation "NOT NULL"

@@ -24,7 +24,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     author {
                         ...ActorFields
                     }
-                    authorAssociation
                 }
             }
             reviews(first: $first) {
@@ -41,7 +40,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     submittedAt
                     createdAt
                     updatedAt
-                    authorCanPushToRepository
                     commit {
                         oid
                     }
@@ -66,7 +64,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                     startDiffSide
                     isResolved
                     isOutdated
-                    isCollapsed
                     resolvedBy {
                         ...UserFields
                     }
@@ -90,7 +87,6 @@ query GetPullRequestDiscussion($owner: String!, $name: String!, $number: Int!, $
                             updatedAt
                             state
                             url
-                            authorAssociation
                             author {
                                 ...ActorFields
                             }

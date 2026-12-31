@@ -135,7 +135,6 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
@@ -479,7 +478,7 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         var connection = new GHPullRequestReviewCommentConnection();
         connection.setNodes(List.of(reply));
         var dto = new GitHubReviewThreadDTO(
-                "PRRT_original", "README.md", 1, null, "RIGHT", null, false, false, false, null, connection);
+                "PRRT_original", "README.md", 1, null, "RIGHT", null, false, false, null, connection);
         transactions.executeWithoutResult(
                 status -> assertThat(sync.processThread(dto, testPullRequest, 1L, SyncResult.Status.COMPLETED)
                                 .comments())

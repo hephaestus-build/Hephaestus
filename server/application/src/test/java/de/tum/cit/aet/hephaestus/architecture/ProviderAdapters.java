@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 final class ProviderAdapters {
     private ProviderAdapters() {}
 
-    static final Set<IntegrationKind> KINDS = DeclaredCapabilitiesTest.shipped(IntegrationManifest.class).stream()
+    static final Set<IntegrationKind> KINDS = ToolImplementationsTest.shipped(IntegrationManifest.class).stream()
             .map(IntegrationManifest::kind)
             .collect(Collectors.toUnmodifiableSet());
     static final Set<String> TOOLS = KINDS.stream().map(IntegrationKind::path).collect(Collectors.toUnmodifiableSet());

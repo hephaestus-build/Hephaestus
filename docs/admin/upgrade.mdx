@@ -1657,7 +1657,7 @@ Do the recovery even if you found no erasure, because it also holds the sends th
    Add `postgresql.majorVersion=18` to your site values, and use `server.stopped=true` and `migration.enabled=true`.
    Wait until the migration Job is `Complete`.
    Then stay on that release, because the earlier release cannot use the migrated database.
-4. Close the public pages, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
+4. Close the Statistics page, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 5. Continue with step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation), and do all its later steps.
    After a copy and after a link, use the `start` time in `receipt.txt` of the final archive as the recovery point.
    No server wrote between that time and the upgrade to PostgreSQL 19.

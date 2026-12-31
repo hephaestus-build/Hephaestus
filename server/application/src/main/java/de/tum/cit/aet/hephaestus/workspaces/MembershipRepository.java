@@ -247,10 +247,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined,
+            get_started_hidden_at,joined_at,left_at,last_left_at,never_joined,
             listed_by_connection_ids,joined_directly)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined,
+            get_started_hidden_at,joined_at,left_at,last_left_at,never_joined,
             listed_by_connection_ids,joined_directly
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
@@ -263,7 +263,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             review_selected=membership.review_selected OR EXCLUDED.review_selected,
             onboarding_seen_revision=GREATEST(membership.onboarding_seen_revision,EXCLUDED.onboarding_seen_revision),
             get_started_hidden_at=LEAST(membership.get_started_hidden_at,EXCLUDED.get_started_hidden_at),
-            public_activity_seen=membership.public_activity_seen OR EXCLUDED.public_activity_seen,
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
@@ -410,8 +409,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @Modifying
     @Query(value = """
         INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
-                                public_activity_seen, joined_at, joined_directly)
-        VALUES (:workspaceId, :accountId, :role, :source, false, false, false, CURRENT_TIMESTAMP, true)
+                                joined_at, joined_directly)
+        VALUES (:workspaceId, :accountId, :role, :source, false, false, CURRENT_TIMESTAMP, true)
         ON CONFLICT (workspace_id, account_id) DO NOTHING
         """, nativeQuery = true)
     int insertJoinedByLink(
@@ -453,9 +452,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             UPDATE membership SET role = :role, joined_at = CURRENT_TIMESTAMP, left_at = NULL,
                 joined_directly = :joinedDirectly
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND never_joined)
-        INSERT INTO membership (workspace_id, account_id, role, hidden, review_selected, public_activity_seen, joined_at,
+        INSERT INTO membership (workspace_id, account_id, role, hidden, review_selected, joined_at,
                                 joined_directly)
-        VALUES (:workspaceId, :accountId, :role, :hidden, false, false, CURRENT_TIMESTAMP, :joinedDirectly)
+        VALUES (:workspaceId, :accountId, :role, :hidden, false, CURRENT_TIMESTAMP, :joinedDirectly)
         ON CONFLICT (workspace_id, account_id) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(

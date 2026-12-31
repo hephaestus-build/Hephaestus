@@ -15,9 +15,6 @@ import com.slack.api.model.Message;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
@@ -71,7 +68,7 @@ import tools.jackson.databind.node.BooleanNode;
 @Service
 @OutboundEgressGateway
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
-public class SlackMessageService implements CapabilityImplementation {
+public class SlackMessageService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackMessageService.class);
     private static final JsonMapper MEMBERSHIP_JSON = JsonMapper.builder()
@@ -115,16 +112,6 @@ public class SlackMessageService implements CapabilityImplementation {
         this.egressGuard = egressGuard;
         this.metrics = metrics;
         this.time = time;
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
-    }
-
-    @Override
-    public Capability capability() {
-        return Capability.MESSAGING;
     }
 
     /**
