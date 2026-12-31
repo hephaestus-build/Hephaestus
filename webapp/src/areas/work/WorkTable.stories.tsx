@@ -146,7 +146,7 @@ export const OneToolNotComplete = meta.story({
 	},
 });
 
-const filter = <button type="button">Any role</button>;
+const filters = <button type="button">Any role</button>;
 const action = <button type="button">Copy as text</button>;
 
 export const StillImporting = meta.story({
@@ -169,9 +169,9 @@ export const StillImportingWithWork = meta.story({
 	},
 });
 
-/** The filter of the table and the action on its work stand above it. */
-export const WithFilterAndAction = meta.story({
-	args: { options: groupOptions, filter, action },
+/** The filters of the table and the action on its work stand above it. */
+export const WithFiltersAndAction = meta.story({
+	args: { options: groupOptions, filters, action },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
@@ -179,17 +179,17 @@ export const WithFilterAndAction = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { filter, action, state: { status: "ready", groups: [] } },
+	args: { filters, action, state: { status: "ready", groups: [] } },
 	play: async ({ canvas }) => {
-		// The filter can be why nothing is here, so it stays. There is nothing to act on.
+		// A filter can be why nothing is here, so they stay. There is nothing to act on.
 		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 	},
 });
 
-/** The filter stays under the reader's focus while the work of their choice loads. */
+/** The filters stay under the reader's focus while the work of their choice loads. */
 export const Loading = meta.story({
-	args: { filter, action, state: { status: "loading" } },
+	args: { filters, action, state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();

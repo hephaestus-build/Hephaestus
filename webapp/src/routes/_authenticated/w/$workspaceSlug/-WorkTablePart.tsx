@@ -8,8 +8,8 @@ import { useWorkTable } from "@/areas/work/hooks/use-work-table";
 import { listedStatuses, workFilterChoices } from "@/areas/work/work-filters";
 import { groupLink, groupOf, groupsOf } from "@/areas/work/work-pages";
 import { tableQuestion } from "@/areas/work/work-question";
-import { WorkRoleFilter } from "@/areas/work/WorkRoleFilter";
 import { WorkTable } from "@/areas/work/WorkTable";
+import { WorkTableFilters } from "@/areas/work/WorkTableFilters";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel, listLevel } from "@/integrations/levels/level-kinds";
@@ -94,19 +94,18 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 					}))}
 				state={state}
 				importing={importing}
-				filter={
-					hasPerson && (
-						<WorkRoleFilter
-							tools={tools}
-							search={search}
-							onChange={(next) => {
-								void setSearch((previous) => ({ ...previous, role: next }), {
-									state: true,
-									replace: true,
-								});
-							}}
-						/>
-					)
+				filters={
+					<WorkTableFilters
+						tools={tools}
+						search={search}
+						hasPerson={hasPerson}
+						onChange={(patch) => {
+							void setSearch((previous) => ({ ...previous, ...patch }), {
+								state: true,
+								replace: true,
+							});
+						}}
+					/>
 				}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}

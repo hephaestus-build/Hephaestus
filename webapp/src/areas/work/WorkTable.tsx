@@ -34,8 +34,8 @@ export interface WorkTableProps extends Links {
 	state: WorkTableState;
 	/** The names of the tools of the list whose first import still runs. The table says so, also when it is empty. */
 	importing?: readonly string[];
-	/** Narrows this table and nothing else of the page. It stays while the table reads the next work. */
-	filter?: ReactNode;
+	/** They narrow this table and nothing else of the page, and stay while it reads the next work. */
+	filters?: ReactNode;
 	/** An action on the work of all groups, such as its copy as text. It leaves with the last group. */
 	action?: ReactNode;
 }
@@ -159,13 +159,13 @@ function GroupRow({
 }
 
 /** The work of the page in groups, in the order of the server. Expand a group to read its latest work. */
-export function WorkTable({ filter, action, ...table }: WorkTableProps) {
+export function WorkTable({ filters, action, ...table }: WorkTableProps) {
 	const { groupBy, options, state } = table;
 	return (
 		<div data-agent-hidden className="min-w-0 space-y-3">
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
+			<div className="flex flex-wrap items-center gap-2 empty:hidden">
+				{filters}
 				<GroupBy options={options} groupBy={groupBy} />
-				{filter}
 				{state.status === "ready" && state.groups.length > 0 && action !== undefined && (
 					<div className="ml-auto">{action}</div>
 				)}
