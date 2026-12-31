@@ -129,7 +129,7 @@ export const LastPostFailed = meta.story({
 	args: { channels: [standup, { ...design, readersNotice: "FAILED" }] },
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await expectSettledVisible(dialog.getByText("Last post failed"));
+		await expectSettledVisible(dialog.getByText("Previous attempt failed"));
 	},
 });
 

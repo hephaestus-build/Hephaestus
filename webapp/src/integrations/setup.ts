@@ -19,7 +19,6 @@ export interface ScmSettings {
 	organization: string;
 	accountName: string;
 	afterReconnect: string;
-	keepsStoppedWork: boolean;
 	checksExpiry: boolean;
 }
 
