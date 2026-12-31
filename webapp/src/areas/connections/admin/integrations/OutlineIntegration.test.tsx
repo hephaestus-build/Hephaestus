@@ -10,11 +10,12 @@ import {
 	getConnectionTokenStateQueryKey,
 	listConnectionCollectionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConnectionCollection, IntegrationCatalogEntry } from "@/api/types.gen";
+import type { ConnectionCollection, IntegrationCatalogEntry, Tool } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Wire } from "@/lib/dates";
+import { WorkspaceToolsContext } from "@/lib/workspace-tools";
 import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
 
@@ -35,7 +36,9 @@ function renderContainer() {
 	});
 	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
-			<OutlineIntegrationTestContainer />
+			<WorkspaceToolsContext value={{ tools: outlineTools, state: { status: "ready" } }}>
+				<OutlineIntegrationTestContainer />
+			</WorkspaceToolsContext>
 		</QueryClientProvider>,
 	);
 	return { queryClient, unmount };
@@ -144,7 +147,7 @@ const decisions = {
 } satisfies Wire<ConnectionCollection>;
 
 const ENDING = {
-	removes: ["docs.document"],
+	removes: ["outline.document"],
 	keeps: ["The collection and its documents stay in Outline."],
 };
 /** The tool's words for its work, as the workspace's tools give them. */
@@ -160,10 +163,17 @@ const outlineTools = [
 				key: "outline.document",
 				kind: "docs.document",
 				name: { one: "document", many: "documents" },
+				part: { one: "comment", many: "comments" },
+				group: "Documents",
+				events: [],
+				onWork: [],
+				peopleRoles: [],
+				roles: [],
+				statuses: [],
 			},
 		],
 	},
-];
+] satisfies Tool[];
 
 /**
  * The same collection as the sync API reports it: one Documents class with its own watermark. This is
@@ -247,7 +257,6 @@ function useConnectedHandlers(collectionsRef: { current: unknown[] }) {
 		http.get("*/workspaces/demo/connections/7/collections", () =>
 			HttpResponse.json({ collections: collectionsRef.current }),
 		),
-		http.get("*/workspaces/demo/tools", () => HttpResponse.json(outlineTools)),
 		http.get("*/workspaces/demo/connections/7/sync/resources", () =>
 			HttpResponse.json(engineeringResource),
 		),
@@ -511,7 +520,7 @@ describe("Outline integration — remove with confirm", () => {
 			http.get("*/workspaces/demo/connections/7/collections/col-eng", () =>
 				HttpResponse.json({
 					collection: engineering,
-					ending: { ...ENDING, removes: ["docs.document", "docs.sketch"] },
+					ending: { ...ENDING, removes: ["outline.document", "outline.sketch"] },
 				}),
 			),
 		);
