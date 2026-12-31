@@ -3,7 +3,7 @@ import type { Java } from "#src/contract/boundary.ts";
 import { WorkflowError } from "./channel.ts";
 import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
 import { id, type Start } from "./schema.ts";
-import { bounded, type Host, policy, sha } from "./transport.ts";
+import { bounded, type Host, policy, sha, within } from "./transport.ts";
 
 const binding = z.strictObject({ id, digest: id });
 export const grant = z.union([
@@ -231,22 +231,19 @@ export async function model(
 		const info = { ...attempt, lease };
 		const raw = await host.step.do(`provider-${key}`, purchasePolicy, async (ctx) => {
 			await host.active();
+			const limit = Math.max(1, Math.min(providerTimeoutMs, host.deadline - Date.now()));
 			return JSON.stringify(
-				await purchase(
-					host.env.MODELS,
-					host.binding.workspace,
-					res,
-					messages,
-					async () => permission(host, key, info, res.expires),
-					async (url, init) =>
-						host.env.PROVIDER.fetch(url, {
-							...init,
-							signal: AbortSignal.timeout(
-								Math.max(1, Math.min(providerTimeoutMs, host.deadline - Date.now())),
-							),
-						}),
-					ctx.attempt > 1,
-					tool,
+				await within(limit, async (signal) =>
+					purchase(
+						host.env.MODELS,
+						host.binding.workspace,
+						res,
+						messages,
+						async () => permission(host, key, info, res.expires),
+						async (url, init) => host.env.PROVIDER.fetch(url, { ...init, signal }),
+						ctx.attempt > 1,
+						tool,
+					),
 				),
 			);
 		});
