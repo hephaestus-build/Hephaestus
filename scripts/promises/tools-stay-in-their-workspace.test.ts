@@ -276,6 +276,24 @@ const testCaseIn = async ({ client, values }: Place) => {
 	return asString(saved.id, "test case");
 };
 
+const textOf = (answers: ReadonlyMap<string, string>) => [...answers.values()].join("\n");
+
+/** Each tool whose answer changed, with the text around the first change. */
+function changes(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>) {
+	return [...after].flatMap(([tool, text]) => {
+		const old = before.get(tool) ?? "";
+		if (text === old) {
+			return [];
+		}
+		let first = 0;
+		while (first < text.length && text[first] === old[first]) {
+			first += 1;
+		}
+		const start = Math.max(0, first - 300);
+		return [{ tool, before: old.slice(start, start + 900), after: text.slice(start, start + 900) }];
+	});
+}
+
 void test("an AI client stays in its workspace", async (t) => {
 	const [other, own] = await Promise.all([everyRecordWithClient(), everyRecordWithClient()]);
 	/** Two people of the own workspace who also work in the other one, as an admin and as a member. */
@@ -354,7 +372,7 @@ void test("an AI client stays in its workspace", async (t) => {
 			valueOf: (chosen, { name }, one) => chosen[kinds.get(`${name} ${one.name}`) ?? ""],
 		};
 	};
-	/** What the reads show that need no argument. */
+	/** What each read shows that needs no argument, by the name of its tool. */
 	const overview = async (client: AiClient) => {
 		const reads = tools.filter(
 			({ method, name, body }) =>
@@ -366,7 +384,12 @@ void test("an AI client stays in its workspace", async (t) => {
 			[],
 		);
 		// The queue says when it was read.
-		return answers.map(({ text }) => text.replaceAll(/"asOf":"[^"]*"/gu, "")).join("\n");
+		return new Map(
+			answers.map(({ text }, index) => [
+				reads[index]?.name ?? "",
+				text.replaceAll(/"asOf":"[^"]*"/gu, ""),
+			]),
+		);
 	};
 	const marks = {
 		practice: JSON.stringify(other.values.practice),
@@ -377,13 +400,13 @@ void test("an AI client stays in its workspace", async (t) => {
 		person: JSON.stringify(other.people.colleague.name),
 	};
 	const before = await overview(theirs);
-	assert.deepEqual(found(marks, before), Object.keys(marks), "a search would not find all");
+	assert.deepEqual(found(marks, textOf(before)), Object.keys(marks), "a search would not find all");
 
 	for (const role of ["admin", "member"] as const) {
 		const person = inBoth[role];
 		await t.test(`it finds nothing of a workspace where its person is ${role}`, async () => {
 			const client = await AiClient.of(person, own.workspace);
-			assert.deepEqual(found(marks, await overview(client)), []);
+			assert.deepEqual(found(marks, textOf(await overview(client))), []);
 			const helper = await AiClient.of(helpers[role], own.workspace);
 			for (const [asker, as, forOne] of [
 				[client, person, true],
@@ -410,7 +433,11 @@ void test("an AI client stays in its workspace", async (t) => {
 				assert.deepEqual(hidden, []);
 				assert.equal(await asker.statusAt(other.workspace), 401);
 			}
-			assert.equal(await overview(theirs), before, "a call changed the other workspace");
+			assert.deepEqual(
+				changes(before, await overview(theirs)),
+				[],
+				"the other workspace changed during the calls",
+			);
 		});
 	}
 

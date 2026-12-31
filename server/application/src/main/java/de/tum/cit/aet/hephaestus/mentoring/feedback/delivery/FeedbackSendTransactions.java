@@ -102,17 +102,24 @@ public class FeedbackSendTransactions {
         if (action == FeedbackSendAction.POST
                 && actions.holds(owner)
                 && children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)) {
-            if (children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
-                copies.withholdPlanned(workspaceId, feedbackId, FeedbackStopReason.DELIVERY_UNCONFIRMED.name());
-            // An earlier release planned a comment again that no read had found. It can have been on the work, and
-            // withheld would say that Hephaestus never sent it.
-            else if (children.stream()
-                    .anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED && copy.getWriteStartedAt() != null))
-                copies.failUnstarted(workspaceId, feedbackId, false);
-            else store.withhold(row.get(), FeedbackStopReason.DEADLINE_PASSED);
+            endPlanned(row.get(), children);
             children = copies.lockByFeedbackId(workspaceId, feedbackId);
         }
         return new Attempt(row.get(), action, children, owner.attempt());
+    }
+
+    /** Ends the planned copies of a feedback, because no send posts them any more. */
+    private void endPlanned(Feedback row, List<FeedbackCopy> children) {
+        long workspaceId = row.getWorkspaceId();
+        UUID feedbackId = row.getId();
+        if (children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
+            copies.withholdPlanned(workspaceId, feedbackId, FeedbackStopReason.DELIVERY_UNCONFIRMED.name());
+        // An earlier release planned a comment again that no read had found. It can have been on the work, and
+        // withheld would say that Hephaestus never sent it.
+        else if (children.stream()
+                .anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED && copy.getWriteStartedAt() != null))
+            copies.failUnstarted(workspaceId, feedbackId, false);
+        else store.withhold(row, FeedbackStopReason.DEADLINE_PASSED);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -335,6 +342,12 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
         if (state != ActionState.DONE) project(row.get(), children, unresolved, true, false);
         if (unresolved) return;
+        // A restore check can prove only an earlier write, before any claim ended the planned copies beside it. A check
+        // that found this send leaves them, because they can be on the work already.
+        if (state == ActionState.DONE
+                && !foundDuringRestore
+                && children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED))
+            endPlanned(row.get(), children);
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (asksForCorrection(row.get(), settled)) sendQueue.follow(row.get());
     }
