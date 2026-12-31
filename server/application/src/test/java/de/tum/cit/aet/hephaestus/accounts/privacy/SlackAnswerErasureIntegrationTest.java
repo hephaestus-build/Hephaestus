@@ -1778,7 +1778,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private String sendKey(Asked asked) {
         return "slack_notice:" + workspace.getId() + ":" + TEAM + ":" + asked.channel() + ":" + asked.slackTs()
-                + ":mentor:" + developer + ":1";
+                + ":mentor:" + developer + ":1:" + developer + "/1";
     }
 
     private String copyOf(Asked asked) {

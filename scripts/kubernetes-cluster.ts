@@ -1963,7 +1963,7 @@ async function slackSnapshot(
 	const workspace = `${base}/workspaces/${ROLL_WORKSPACE}`;
 	const rows = await ownerPage(`${workspace}/conversation/entries`, token, signal);
 	const requestId = slackRequestId(ts);
-	const question = rows.find((row) => row.requestId === requestId && row.surface === "SLACK");
+	const question = rows.find((row) => row.requestId === requestId && row.surface === "TOOL");
 	if (!question) {
 		return null;
 	}

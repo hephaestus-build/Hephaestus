@@ -121,7 +121,7 @@ it("never tells a developer who asked in Slack to leave the app", () => {
 	const asked = new Date("2026-10-12T09:00:00Z");
 	vi.setSystemTime(new Date(asked.getTime() + 60_000));
 	render(
-		<ConversationTurnStatus turn={{ createdAt: asked, status: "RUNNING", surface: "SLACK" }} />,
+		<ConversationTurnStatus turn={{ createdAt: asked, status: "RUNNING", surface: "TOOL" }} />,
 	);
 	act(() => {
 		vi.advanceTimersByTime(1000);
