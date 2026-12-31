@@ -132,21 +132,18 @@ class StoredTransitionQualificationTest {
                     SELECT status = 'CANCELLED' AND stop_reason = 'AUTHORITY_CHANGED'
                     FROM review WHERE id = '00000000-0000-4000-8000-000000997103'"""),
             new StoredTransition(
-                    "connected_repository UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)",
-                    """
+                    "connected_repository UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)", """
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
                         INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
                         VALUES(997110,997110,'GITHUB','997110','ACTIVE','https://github.com','https://github.com',997110,'{"mode":"GITHUB_APP"}');
                     INSERT INTO github.connected_repository(id,workspace_id,connection_id,provider_id,generated_paths,name_with_owner,native_id,
                             proof_connection_id,proof_access_generation)
-                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""",
-                    """
+                        VALUES(997110,997110,997110,(SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'),'[]','course/w997110',997110,997110,1)""", """
                     UPDATE github.connected_repository
                     SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
                         visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
-                    WHERE id = 997110 AND workspace_id = 997110""",
-                    """
+                    WHERE id = 997110 AND workspace_id = 997110""", """
                     SELECT visibility_class = 'RESTRICTED' AND proof_state = 'PROVEN' AND proof_reason = 'READERS_LISTED'
                     FROM github.connected_repository WHERE id = 997110"""),
             new StoredTransition(
