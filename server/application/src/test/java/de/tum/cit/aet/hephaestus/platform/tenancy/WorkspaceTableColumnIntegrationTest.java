@@ -29,6 +29,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
     private static final Set<String> GLOBAL_WITHOUT_ENTITY = Set.of(
             "account_public_activity_hidden_by_default",
             "auth_rate_limit_bucket",
+            // What git knows of a repository, once for the instance: only the tool's ID of it, no name and no content.
+            "git_repository",
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",

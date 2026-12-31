@@ -3,11 +3,14 @@ package de.tum.cit.aet.hephaestus.architecture;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import jakarta.persistence.AssociationOverride;
+import jakarta.persistence.AssociationOverrides;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.Table;
 import java.lang.annotation.Annotation;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +34,10 @@ final class TableOwners {
             Map.entry("review_person", "reviews"),
             Map.entry("review_attempt_input", "reviews"),
             Map.entry("person_evidence_copy", "reviews"),
+            Map.entry("git_repository", "work"),
+            Map.entry("github.pull_request_commit", "work"),
+            Map.entry("github.stopped_repository", "work"),
+            Map.entry("github.workspace_team", "work"),
             Map.entry("item_connection", "work"),
             Map.entry("item_stale", "work"),
             // The Slack tables of channels and messages belong to Work, whose package this still is.
@@ -52,6 +59,7 @@ final class TableOwners {
             String name = module.getIdentifier().toString();
             for (JavaClass type : module.getBasePackage().stream().toList()) {
                 if (type.isAnnotatedWith(Entity.class)) owners.put(table(type), name);
+                for (JoinTable table : overriddenTables(type)) owners.put(named(table.schema(), table.name()), name);
                 for (JavaField field : type.getFields())
                     associationTable(field, JoinTable.class, table -> named(table.schema(), table.name()))
                             .ifPresent(table -> owners.put(table, name));
@@ -67,6 +75,16 @@ final class TableOwners {
         }
         owners.remove("");
         return owners;
+    }
+
+    /** The join tables that an entity gives to the associations of its mapped superclass. */
+    private static List<JoinTable> overriddenTables(JavaClass entity) {
+        var overrides = entity.isAnnotatedWith(AssociationOverrides.class)
+                ? List.of(entity.getAnnotationOfType(AssociationOverrides.class).value())
+                : entity.isAnnotatedWith(AssociationOverride.class)
+                        ? List.of(entity.getAnnotationOfType(AssociationOverride.class))
+                        : List.<AssociationOverride>of();
+        return overrides.stream().map(AssociationOverride::joinTable).toList();
     }
 
     private static <A extends Annotation> Optional<String> associationTable(
