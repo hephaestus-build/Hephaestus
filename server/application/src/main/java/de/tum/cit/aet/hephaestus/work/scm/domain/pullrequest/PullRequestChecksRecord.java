@@ -25,6 +25,16 @@ public final class PullRequestChecksRecord {
         return render(head, pull.getHeadCheckState(), pull.getHeadCheckSha(), merge, pull.getHeadCheckRuns());
     }
 
+    /**
+     * For a tool that names no single runs.
+     *
+     * @param stateHead the commit that {@code state} is about
+     */
+    public static ObjectNode current(
+            String head, @Nullable CheckState state, @Nullable String stateHead, @Nullable String merge) {
+        return render(head, state, stateHead, merge, null);
+    }
+
     /** A retained occasion supplies its own status; today's mirror never joins it. */
     public static ObjectNode retained(ObjectNode record) {
         ObjectNode checks = JsonNodeFactory.instance.objectNode();

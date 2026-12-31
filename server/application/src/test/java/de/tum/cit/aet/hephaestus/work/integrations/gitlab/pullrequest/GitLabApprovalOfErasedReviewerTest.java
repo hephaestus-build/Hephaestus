@@ -1,22 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.atLeastOnce;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import jakarta.persistence.EntityManager;
-import org.springframework.test.util.ReflectionTestUtils;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -26,17 +17,25 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestWriter;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItems;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
     private static final long PROVIDER_ID = 2L;
@@ -83,8 +83,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        readiness =
-                new GitLabMergeRequestReadiness(pullRequests, approvals, reviewers, users, events, removals, items);
+        readiness = new GitLabMergeRequestReadiness(pullRequests, approvals, reviewers, users, events, removals, items);
         gitLab = new IdentityProvider();
         gitLab.setId(PROVIDER_ID);
         gitLab.setType(IdentityProviderType.GITLAB);
@@ -119,10 +118,19 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         when(pullRequests.saveAndFlush(pr)).thenReturn(pr);
         var writer = new MergeRequestWriter(pullRequests);
         ReflectionTestUtils.setField(writer, "entityManager", mock(EntityManager.class));
-        var processor = new GitLabMergeRequestProcessor(users, mock(UserRepository.class), pullRequests, writer,
-                readiness, mock(GitLabMilestoneProcessor.class), mock(GitLabLabelProcessor.class),
-                mock(GitLabIssueRepository.class), events, mock(GitLabItemIdentity.class),
-                mock(GitLabDeletedItems.class), items);
+        var processor = new GitLabMergeRequestProcessor(
+                users,
+                mock(UserRepository.class),
+                pullRequests,
+                writer,
+                readiness,
+                mock(GitLabMilestoneProcessor.class),
+                mock(GitLabLabelProcessor.class),
+                mock(GitLabIssueRepository.class),
+                events,
+                mock(GitLabItemIdentity.class),
+                mock(GitLabDeletedItems.class),
+                items);
         var data = mock(GitLabMergeRequestProcessor.SyncMergeRequestData.class);
         when(data.globalId()).thenReturn("gid://gitlab/MergeRequest/" + MR);
         when(data.iid()).thenReturn("5");

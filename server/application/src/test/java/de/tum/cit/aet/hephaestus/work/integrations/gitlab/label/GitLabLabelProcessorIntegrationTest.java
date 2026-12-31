@@ -22,9 +22,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired private GitLabLabelRepository labels;
-    @Autowired private ProjectRepository projects;
-    @Autowired private TransactionTemplate transactions;
+    @Autowired
+    private GitLabLabelRepository labels;
+
+    @Autowired
+    private ProjectRepository projects;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private final GitLabProjectAdmission admission = mock(GitLabProjectAdmission.class);
     private GitLabProjectAdmission.ProjectRead read;
@@ -52,8 +57,8 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(processor.replace(current, null, project)).isFalse();
             var first = current.iterator().next();
             assertThat(first.getDescription()).isNull();
-            var listed = new GitLabLabelDTO(123L, false, "defect", "#00ff00", "A defect",
-                    "2026-01-15T10:00:00Z", "2026-01-15T11:00:00Z");
+            var listed = new GitLabLabelDTO(
+                    123L, false, "defect", "#00ff00", "A defect", "2026-01-15T10:00:00Z", "2026-01-15T11:00:00Z");
             assertThat(processor.process(listed, project, read)).isTrue();
             assertThat(processor.process(listed, project, read)).isTrue();
             labels.flush();
@@ -90,10 +95,12 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(processor.removeUnlisted(project, Set.of(7L), read)).isZero();
             when(admission.hold(read)).thenReturn(false);
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L)).isPresent();
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L))
+                    .isPresent();
             when(admission.hold(read)).thenReturn(true);
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isOne();
-            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L)).isEmpty();
+            assertThat(labels.findByProviderIdAndNativeId(project.getProviderId(), 7L))
+                    .isEmpty();
             assertThat(processor.removeUnlisted(project, Set.of(), read)).isZero();
         });
     }

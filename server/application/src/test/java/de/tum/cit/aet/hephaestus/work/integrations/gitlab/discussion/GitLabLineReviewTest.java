@@ -59,8 +59,14 @@ class GitLabLineReviewTest extends BaseUnitTest {
         when(discussions.find(12L, "discussion")).thenReturn(Optional.of(discussion));
         var notes = mock(NoteRepository.class);
         var events = new ArrayList<Object>();
-        var processor = new GitLabNoteProcessor(users, mock(UserRepository.class), notes, discussions,
-                mock(GitLabDeletedItems.class), mock(ItemIndexService.class), events::add);
+        var processor = new GitLabNoteProcessor(
+                users,
+                mock(UserRepository.class),
+                notes,
+                discussions,
+                mock(GitLabDeletedItems.class),
+                mock(ItemIndexService.class),
+                events::add);
         var saved = new ArrayList<Note>();
         when(notes.save(any(Note.class))).thenAnswer(call -> {
             Note note = call.getArgument(0);
@@ -68,14 +74,17 @@ class GitLabLineReviewTest extends BaseUnitTest {
             saved.add(note);
             return note;
         });
-        when(notes.findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(81L)).thenAnswer(call ->
-                saved.stream().findFirst());
+        when(notes.findFirstByDiscussion_IdOrderByCreatedAtAscNativeIdAsc(81L))
+                .thenAnswer(call -> saved.stream().findFirst());
         var position = new NotePosition("File.java", "File.java", null, 3, "head", null);
-        var data = new GitLabNoteProcessor.NoteData(151L, "Check the boundary", null, 121L,
-                Instant.EPOCH, Instant.EPOCH, "discussion", position, "head");
+        var data = new GitLabNoteProcessor.NoteData(
+                151L, "Check the boundary", null, 121L, Instant.EPOCH, Instant.EPOCH, "discussion", position, "head");
         var result = processor.storeDelivered(data, request, null, ProcessingContext.forWebhook(1L, project, "create"));
         assertThat(result.outcome()).isEqualTo(GitLabNoteProcessor.Outcome.STORED);
-        return events.stream().filter(ReviewSubmitted.class::isInstance).map(ReviewSubmitted.class::cast).toList();
+        return events.stream()
+                .filter(ReviewSubmitted.class::isInstance)
+                .map(ReviewSubmitted.class::cast)
+                .toList();
     }
 
     private static User user(long id) {

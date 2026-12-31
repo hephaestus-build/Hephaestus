@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 public record StoredLineComment(
         long id,
         long nativeId,
-        @Nullable Thread thread,
+        @Nullable InThread thread,
         @Nullable Parent parent,
         String path,
         @Nullable Integer line,
@@ -35,7 +35,7 @@ public record StoredLineComment(
     }
 
     /** @param key the id that the tool gives the thread */
-    public record Thread(long id, @Nullable String key, boolean resolved) {}
+    public record InThread(long id, @Nullable String key, boolean resolved) {}
 
     /** The comment that this one answers. */
     public record Parent(

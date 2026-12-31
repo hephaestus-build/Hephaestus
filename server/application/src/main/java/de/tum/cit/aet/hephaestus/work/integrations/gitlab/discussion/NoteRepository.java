@@ -53,4 +53,37 @@ public interface NoteRepository extends JpaRepository<Note, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Note n WHERE n.id IN :ids AND (n.mergeRequest.id = :workId OR n.issue.id = :workId)")
     int deleteListed(@Param("workId") long workId, @Param("ids") Collection<Long> ids);
+
+    long countByIssue_Id(long issueId);
+
+    /** The notes on the work itself, on no line of the changes. */
+    @Query("""
+            SELECT n FROM Note n LEFT JOIN FETCH n.author
+            WHERE (n.issue.id = :workId OR n.mergeRequest.id = :workId) AND n.newPath IS NULL AND n.oldPath IS NULL
+            """)
+    List<Note> findOnWork(@Param("workId") long workId);
+
+    @Query("""
+            SELECT n FROM Note n LEFT JOIN FETCH n.author LEFT JOIN FETCH n.discussion d LEFT JOIN FETCH d.resolvedBy
+            WHERE n.mergeRequest.id = :mergeRequestId AND (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL)
+            """)
+    List<Note> findOnChanges(@Param("mergeRequestId") long mergeRequestId);
+
+    /**
+     * The first note of a discussion on the changes. It stands for a review unless the author of the merge request wrote
+     * it, or its author was erased: then nobody can say any more whose review it was.
+     */
+    String STARTING = """
+            SELECT n FROM Note n JOIN FETCH n.author writer JOIN FETCH n.discussion d JOIN FETCH n.mergeRequest m
+            LEFT JOIN FETCH m.author owner
+            WHERE (n.newPath IS NOT NULL OR n.oldPath IS NOT NULL) AND (owner IS NULL OR owner.id <> writer.id)
+                AND NOT EXISTS (SELECT 1 FROM Note earlier WHERE earlier.discussion = d AND (earlier.createdAt < n.createdAt
+                    OR (earlier.createdAt = n.createdAt AND earlier.nativeId < n.nativeId)))
+            """;
+
+    @Query(STARTING + " AND d.id IN :discussionIds")
+    List<Note> findStarting(@Param("discussionIds") Collection<Long> discussionIds);
+
+    @Query(STARTING + " AND m.id = :mergeRequestId")
+    List<Note> findStartingOn(@Param("mergeRequestId") long mergeRequestId);
 }

@@ -7,16 +7,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import org.springframework.transaction.support.TransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -28,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A sync that names an erased author whom the mirror never held (#6208). Each author lookup stores that person's empty
@@ -121,16 +121,22 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         erase();
 
-        var data = new GitLabNoteProcessor.NoteData(4001L, "The note's words",
-                "https://gitlab.example.com/acme/widgets/-/issues/5#note_4001", AUTHOR,
-                Instant.parse(CREATED), Instant.parse(CREATED), null, null, null);
+        var data = new GitLabNoteProcessor.NoteData(
+                4001L,
+                "The note's words",
+                "https://gitlab.example.com/acme/widgets/-/issues/5#note_4001",
+                AUTHOR,
+                Instant.parse(CREATED),
+                Instant.parse(CREATED),
+                null,
+                null,
+                null);
         var author = new GitLabUserLookup(AUTHOR_GID, "sam", "Sam Example", null, null, null, false);
-        var result = transactions.execute(status -> notes.storeRead(
-                data, parent, author, false, context().event(), CommentRead.UNCONFIRMED));
+        var result = transactions.execute(
+                status -> notes.storeRead(data, parent, author, false, context().event(), CommentRead.UNCONFIRMED));
 
         assertThat(result).isEqualTo(new GitLabNoteProcessor.Result(GitLabNoteProcessor.Outcome.WITHHELD, null));
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM gitlab.note WHERE issue_id=?", Long.class, parent.getId()))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.note WHERE issue_id=?", Long.class, parent.getId()))
                 .isZero();
         assertEmptyAuthorRow();
     }

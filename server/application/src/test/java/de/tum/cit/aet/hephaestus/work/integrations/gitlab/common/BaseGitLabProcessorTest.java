@@ -242,8 +242,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
 
     private static class TestProcessor extends BaseGitLabProcessor {
 
-        TestProcessor(
-                GitLabUserService gitLabUserService, UserRepository userRepository) {
+        TestProcessor(GitLabUserService gitLabUserService, UserRepository userRepository) {
             super(gitLabUserService, userRepository);
         }
 
@@ -270,6 +269,5 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
         boolean callUpdateAssignees(List<GitLabWebhookUser> dtos, Set<User> assignees) {
             return updateAssignees(dtos, assignees, 1L);
         }
-
     }
 }

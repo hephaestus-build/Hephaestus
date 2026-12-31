@@ -11,16 +11,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Discussion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.Note;
-import jakarta.persistence.EntityManager;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +33,7 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
     private static final long REVIEWER = 4242L;
     private static final long MERGE_REQUEST = 777L;
     private static final String DISCUSSION = "gid://gitlab/Discussion/6209a";
+
     @Autowired
     private EntityManager entities;
 
@@ -112,8 +113,10 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
         });
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc).insert("pull_request_review",
-                    review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
+            new SchemaRowSeeder(jdbc)
+                    .insert(
+                            "pull_request_review",
+                            review(996905L, 996905L, gitHubId, gitHubReviewer.getId(), "APPROVED"));
         });
 
         var preview = service.preview(
@@ -126,13 +129,21 @@ class PersonGitLabReviewIdIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.approval", Long.class))
                 .containsExactly(colleague.getId());
-        assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.reviewer", Long.class)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.note WHERE native_id=6209 AND author_id IS NULL"
-                + " AND authored_text_erased AND coalesce(body,'')=''", Long.class)).isOne();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.discussion WHERE native_id=? AND resolved_by_id IS NULL",
-                Long.class, DISCUSSION)).isOne();
-        assertThat(jdbc.queryForObject("SELECT native_id FROM pull_request_review WHERE id=996905 AND author_id IS NULL",
-                Long.class)).isEqualTo(996905L);
+        assertThat(jdbc.queryForList("SELECT user_id FROM gitlab.reviewer", Long.class))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM gitlab.note WHERE native_id=6209 AND author_id IS NULL"
+                                + " AND authored_text_erased AND coalesce(body,'')=''",
+                        Long.class))
+                .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM gitlab.discussion WHERE native_id=? AND resolved_by_id IS NULL",
+                        Long.class,
+                        DISCUSSION))
+                .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT native_id FROM pull_request_review WHERE id=996905 AND author_id IS NULL", Long.class))
+                .isEqualTo(996905L);
     }
 
     private void approve(MergeRequest request, User user) {

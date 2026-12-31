@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
         "Merge requests are shared by the workspaces of one GitLab server; a caller proves its connection first")
 public interface ReviewerRepository extends JpaRepository<Reviewer, Reviewer.Id> {
     List<Reviewer> findByMergeRequest_Id(long mergeRequestId);
+
+    boolean existsByMergeRequest_IdAndState(long mergeRequestId, Reviewer.State state);
 }

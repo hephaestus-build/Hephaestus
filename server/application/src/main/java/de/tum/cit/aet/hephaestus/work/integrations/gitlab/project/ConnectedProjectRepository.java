@@ -29,4 +29,18 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
             @Param("projectId") long projectId);
 
     boolean existsByWorkspaceIdAndConnectionIdAndNativeId(long workspaceId, long connectionId, long nativeId);
+
+    /** As {@link #findIdCovering}, of a project that is available now and whose readers have a current proof. */
+    @Query(value = """
+            SELECT EXISTS (SELECT FROM gitlab.connected_project c
+                JOIN gitlab.project p ON p.provider_id = c.provider_id AND p.native_id = c.native_id
+                    AND p.path_with_namespace = c.path_with_namespace
+                JOIN gitlab.project_proof proof ON proof.monitor_id = c.id AND proof.workspace_id = c.workspace_id
+                WHERE c.workspace_id = :workspaceId AND c.connection_id = :connectionId AND p.id = :projectId
+                    AND c.unavailable_since IS NULL AND proof.is_current)
+            """, nativeQuery = true)
+    boolean existsAvailable(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("projectId") long projectId);
 }

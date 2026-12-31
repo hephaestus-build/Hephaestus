@@ -23,12 +23,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -97,8 +97,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
-                .thenThrow(conflict);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenThrow(conflict);
 
         assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, parent()))
                 .isSameAs(conflict);
@@ -111,8 +110,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var failure = new IllegalStateException("ordinary failure");
-        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
-                .thenThrow(failure);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenThrow(failure);
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, parent())).isZero();
         assertThat(scriptedResponses).hasSize(1);
@@ -147,8 +145,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), issue)).isOne();
 
-        verify(issues, never())
-                .recordDiscussions(anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
         verify(issues).recordDiscussions(8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 
@@ -158,8 +155,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
-                .thenReturn(new GitLabDiscussionWriter.Stored(0, 0));
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenReturn(new GitLabDiscussionWriter.Stored(0, 0));
 
         service.syncNotesForIssue(SCOPE_ID, repository(), issue);
 
@@ -169,11 +165,9 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
         scriptedResponses.add(page(false));
-        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
-                .thenReturn(new GitLabDiscussionWriter.Stored(1, 0));
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenReturn(new GitLabDiscussionWriter.Stored(1, 0));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), parent()))
-                .isOne();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), parent())).isOne();
 
         verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
@@ -219,11 +213,9 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         original.setNativeId(89L);
         scriptedResponses.add(page(false));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), original))
-                .isZero();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), original)).isZero();
 
-        verify(writer, never())
-                .store(any(), eq(8L), eq(SCOPE_ID));
+        verify(writer, never()).store(any(), eq(8L), eq(SCOPE_ID));
         verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 

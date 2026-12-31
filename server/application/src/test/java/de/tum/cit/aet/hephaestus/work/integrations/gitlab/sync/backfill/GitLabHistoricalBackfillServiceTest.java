@@ -25,14 +25,14 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -178,7 +178,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         prepareAdminRepair(List.of(completedTarget(7L)));
         when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L)).thenReturn(true);
+        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L))
+                .thenReturn(true);
 
         service.repairCompletedRepositories(SCOPE_ID, handle);
 
@@ -190,7 +191,8 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         prepareAdminRepair(List.of(completedTarget(7L)));
         when(pullRequests.countByProject_Id(42L)).thenReturn(100L);
         when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenReturn(100);
-        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L)).thenReturn(true);
+        when(issues.existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(42L))
+                .thenReturn(true);
         when(syncTargetProvider.restartCompletedBackfill(SCOPE_ID, 7L, 100, 100L, true))
                 .thenReturn(Optional.empty());
 

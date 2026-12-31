@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteRemoval;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -25,16 +23,18 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabNoteReconciliationService.Outcome;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabNoteRemoval;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.NoteRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.DiscussionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabNoteReconciliationService.Outcome;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -95,14 +95,17 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         repository.setNativeId(4001L);
         read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWrite(WORKSPACE, repository)).thenReturn(true);
-        when(issues.findLive(500L)).thenReturn(LongStream.rangeClosed(1, PARENTS).mapToObj(number -> {
-            var parent = new GitLabIssue();
-            parent.setId(number);
-            parent.setIid((int) number);
-            parent.setNativeId(100 + number);
-            parent.setProject(repository);
-            return parent;
-        }).toList());
+        when(issues.findLive(500L))
+                .thenReturn(LongStream.rangeClosed(1, PARENTS)
+                        .mapToObj(number -> {
+                            var parent = new GitLabIssue();
+                            parent.setId(number);
+                            parent.setIid((int) number);
+                            parent.setNativeId(100 + number);
+                            parent.setProject(repository);
+                            return parent;
+                        })
+                        .toList());
     }
 
     @Test
@@ -158,8 +161,13 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         service(notes).reconcileRepository(WORKSPACE, repository, null);
 
         verify(removal, times(PARENTS - 1)).remove(any(), any(), any(), eq(WORKSPACE), any());
-        verify(removal, never()).remove(argThat(parent -> parent.getId() == duringTheRenewal.get()),
-                any(), any(), eq(WORKSPACE), any());
+        verify(removal, never())
+                .remove(
+                        argThat(parent -> parent.getId() == duringTheRenewal.get()),
+                        any(),
+                        any(),
+                        eq(WORKSPACE),
+                        any());
     }
 
     @Test
@@ -273,9 +281,18 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     }
 
     private GitLabNoteReconciliationService service(GitLabNoteClient notes) {
-        return new GitLabNoteReconciliationService(links, admission, mock(DeletedComments.class), issues,
-                mock(MergeRequestRepository.class), comments, mock(DiscussionRepository.class), notes, removal,
-                transactions, Clock.systemUTC());
+        return new GitLabNoteReconciliationService(
+                links,
+                admission,
+                mock(DeletedComments.class),
+                issues,
+                mock(MergeRequestRepository.class),
+                comments,
+                mock(DiscussionRepository.class),
+                notes,
+                removal,
+                transactions,
+                Clock.systemUTC());
     }
 
     private record StoredNote(long getId, long getNativeId) implements NoteRepository.Listed {

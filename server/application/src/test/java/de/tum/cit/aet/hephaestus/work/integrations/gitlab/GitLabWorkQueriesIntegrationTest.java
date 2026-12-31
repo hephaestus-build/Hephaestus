@@ -38,16 +38,35 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired private GitLabWorkPeople people;
-    @Autowired private GitLabOwnWork own;
-    @Autowired private GitLabChangeEvidence evidence;
-    @Autowired private ProjectRepository projects;
-    @Autowired private ConnectedProjectRepository followed;
-    @Autowired private MergeRequestRepository requests;
-    @Autowired private GitLabIssueRepository issues;
-    @Autowired private DiscussionRepository discussions;
-    @Autowired private NoteRepository notes;
-    @Autowired private ItemIndexService index;
+    @Autowired
+    private GitLabWorkPeople people;
+
+    @Autowired
+    private GitLabOwnWork own;
+
+    @Autowired
+    private GitLabChangeEvidence evidence;
+
+    @Autowired
+    private ProjectRepository projects;
+
+    @Autowired
+    private ConnectedProjectRepository followed;
+
+    @Autowired
+    private MergeRequestRepository requests;
+
+    @Autowired
+    private GitLabIssueRepository issues;
+
+    @Autowired
+    private DiscussionRepository discussions;
+
+    @Autowired
+    private NoteRepository notes;
+
+    @Autowired
+    private ItemIndexService index;
 
     private long space;
     private long connection;
@@ -111,12 +130,16 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void theFirstLineNoteNamesTheReviewer() {
         var changes = List.of(request.getId());
         var reviewers = List.of(reviewer.getId());
-        assertThat(people.roles(changes, EnumSet.of(Part.REVIEW))).singleElement()
+        assertThat(people.roles(changes, EnumSet.of(Part.REVIEW)))
+                .singleElement()
                 .satisfies(role -> assertThat(role.userId()).isEqualTo(reviewer.getId()));
         assertThat(people.itemsNaming(reviewers)).contains(request.getId());
-        assertThat(people.stored(changes)).singleElement().satisfies(row -> assertThat(row.change()).isTrue());
+        assertThat(people.stored(changes))
+                .singleElement()
+                .satisfies(row -> assertThat(row.change()).isTrue());
         assertThat(people.reviewsOf(changes)).containsExactly(discussion.getId());
-        assertThat(people.reviews(List.of(discussion.getId()))).singleElement()
+        assertThat(people.reviews(List.of(discussion.getId())))
+                .singleElement()
                 .satisfies(row -> assertThat(row.changeId()).isEqualTo(request.getId()));
         assertThat(people.changesWrittenBy(reviewers)).isEmpty();
         assertThat(people.changesWithErasedCommitAuthor(changes)).isEmpty();
@@ -125,18 +148,23 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Test
     void evidenceBelongsToTheImport() {
-        long root = index.importRoot(new ItemRegistration(space, ScmItemEvents.REPOSITORY, project.getId(), null, null),
-                connection).itemId();
+        long root = index.importRoot(
+                        new ItemRegistration(space, ScmItemEvents.REPOSITORY, project.getId(), null, null), connection)
+                .itemId();
         long change = request.getId();
-        long item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change, root, null)).itemId();
+        long item = index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, change, root, null))
+                .itemId();
         assertThat(evidence.work(space, connection, item, "GITLAB", false)).isPresent();
         assertThat(evidence.work(space, connection + 1, item, "GITLAB", false)).isEmpty();
         assertThat(evidence.boundedComments(space, connection, change)).isTrue();
-        assertThat(evidence.thread(space, connection, change, discussion.getId())).singleElement()
+        assertThat(evidence.thread(space, connection, change, discussion.getId()))
+                .singleElement()
                 .satisfies(row -> assertThat(row.commentId()).isEqualTo(note.getId()));
-        assertThat(evidence.thread(space + 1, connection, change, discussion.getId())).isEmpty();
+        assertThat(evidence.thread(space + 1, connection, change, discussion.getId()))
+                .isEmpty();
         long secret = issue(project, 2, true);
-        long hidden = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, secret, root, null)).itemId();
+        long hidden = index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, secret, root, null))
+                .itemId();
         assertThat(evidence.work(space, connection, hidden, "GITLAB", true)).isEmpty();
     }
 
@@ -146,17 +174,27 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long shown = issue(project, 1, false);
         long secret = issue(project, 2, true);
         long outside = issue(other, 3, false);
-        var reader = new Reader(provider, IntegrationKind.GITLAB, List.of(author.getId()),
-                Map.of(new Source(connection, project.getId()), Feature.ALL,
-                        new Source(connection, other.getId()), Feature.ALL));
+        var reader = new Reader(
+                provider,
+                IntegrationKind.GITLAB,
+                List.of(author.getId()),
+                Map.of(
+                        new Source(connection, project.getId()),
+                        Feature.ALL,
+                        new Source(connection, other.getId()),
+                        Feature.ALL));
         var limits = new IssueLimits(5, 5, 5);
         var now = Instant.now();
         assertThat(own.tools()).containsExactly(IntegrationKind.GITLAB);
-        assertThat(own.counts(space, reader, now.minusSeconds(120), now.minusSeconds(60), now).openIssues())
+        assertThat(own.counts(space, reader, now.minusSeconds(120), now.minusSeconds(60), now)
+                        .openIssues())
                 .isEqualTo(1L);
-        assertThat(own.recentIssues(space, reader, 5)).extracting(row -> row.work().id()).containsExactly(shown);
+        assertThat(own.recentIssues(space, reader, 5))
+                .extracting(row -> row.work().id())
+                .containsExactly(shown);
         assertThat(own.activity(space, reader, now.minusSeconds(60), 5, 5).issues())
-                .extracting(row -> row.id()).containsExactly(shown);
+                .extracting(row -> row.id())
+                .containsExactly(shown);
         assertThat(own.issue(space, reader, shown, limits)).isPresent();
         assertThat(own.issue(space, reader, secret, limits)).isEmpty();
         assertThat(own.issue(space, reader, outside, limits)).isEmpty();
@@ -164,7 +202,9 @@ class GitLabWorkQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(own.pendingReviewRequests(space, reader)).isEmpty();
         long change = request.getId();
         assertThat(own.openChanges(space, reader, 5)).hasSize(1);
-        assertThat(own.recentChanges(space, reader, 5)).extracting(row -> row.work().id()).containsExactly(change);
+        assertThat(own.recentChanges(space, reader, 5))
+                .extracting(row -> row.work().id())
+                .containsExactly(change);
         assertThat(own.change(space, reader, change)).isPresent();
         assertThat(own.latestReviews(reader, change, 5)).hasSize(1);
         assertThat(own.comments(change, 0, 5)).isEmpty();

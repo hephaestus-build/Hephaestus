@@ -326,7 +326,7 @@ public class GitLabDiscussionSyncService {
                 List nodesRaw = response.field(discussionsPath + ".nodes").toEntityList(Map.class);
                 @SuppressWarnings("unchecked")
                 List<Map<String, Object>> nodes = ((List<Map<String, Object>>) nodesRaw)
-.stream().map(node -> withAllNotes(client, node)).toList();
+                        .stream().map(node -> withAllNotes(client, node)).toList();
                 var head = response.field("project.mergeRequest.diffHeadSha");
                 onPage.accept(nodes, head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null);
 
