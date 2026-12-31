@@ -113,9 +113,10 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
         @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             if (selection.rows().isEmpty()) return List.of();
-            var selected = new HashSet<>(selection.rows());
+            var selected = new HashSet<>();
+            selection.rows().forEach(row -> selected.add(identity(row)));
             return rows("person_plan_rows", frozenScope).stream()
-                    .filter(row -> selected.contains(key(row)))
+                    .filter(row -> selected.contains(identity(key(row))))
                     .map(this::shown)
                     .toList();
         }
@@ -143,6 +144,11 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
             return new PersonDataSelection.RowKey(values);
         }
 
+        /** The columns of a selected row that never change. */
+        protected Map<String, String> identity(PersonDataSelection.RowKey row) {
+            return row.columns();
+        }
+
         private JsonNode shown(JsonNode row) {
             ObjectNode shown = mapper.createObjectNode();
             exported.forEach(column -> shown.set(column, row.required(column)));
@@ -160,6 +166,14 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
                     "send_intent",
                     "workspace_id,item_id,intent_key,only_settled",
                     "item_id,workspace_id,intent_key,kind,state,reason,receipt,settled_at");
+        }
+
+        /** A claim after the selection can add the person to a send that they only settled. */
+        @Override
+        protected Map<String, String> identity(PersonDataSelection.RowKey row) {
+            var identity = new LinkedHashMap<>(row.columns());
+            identity.remove("only_settled");
+            return identity;
         }
 
         @Override

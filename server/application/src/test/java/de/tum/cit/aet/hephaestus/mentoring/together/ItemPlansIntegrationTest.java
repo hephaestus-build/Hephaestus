@@ -387,7 +387,7 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(wokenBy(() -> sends.uncertain(ws, item, "w1"))).containsExactly(work);
 
-        assertThat(sends.find(ws, "w1").orElseThrow().intent().state()).isEqualTo(Intent.State.UNCERTAIN);
+        assertThat(sends.hold(ws, item, "w1").orElseThrow().state()).isEqualTo(Intent.State.UNCERTAIN);
         assertThat(entry(P1, maya, Place.WORK))
                 .extracting(Entry::state, Entry::held, Entry::unsure)
                 .containsExactly(Entry.State.SAYING, "w1", true);

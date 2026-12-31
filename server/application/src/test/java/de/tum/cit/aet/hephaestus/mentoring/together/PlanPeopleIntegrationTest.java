@@ -255,28 +255,49 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("w1");
     }
 
-    /** The note of the erased person is missing, and the note of the other one is there. */
+    /** Only the note of the erased person, who stood between the two others, is missing on the work. */
     @Test
     void shouldSettleTheOthersByTheirOwnPartsAfterAPersonOfTheSendIsErased() {
-        review(found(P1, People.person(maya)), found(P2, People.person(jonas)));
-        assertThat(sendNotes("w1", key(P1, maya, Place.WORK), key(P2, jonas, Place.WORK)))
-                .isInstanceOf(Done.class);
-        sends.attempt(ws, item, "w1");
-        sends.uncertain(ws, item, "w1");
+        long lena = sendToThree();
 
         eraseFromSends(maya);
 
         assertThat(sends.hold(ws, item, "w1").orElseThrow())
                 .extracting(Intent::covers, Intent::parts)
-                .containsExactly(List.of(key(P2, jonas, Place.WORK)), List.of(List.of("n1")));
-        sends.receipt(ws, item, "w1", "comment-1", List.of("n0"));
+                .containsExactly(
+                        List.of(key(P1, jonas, Place.WORK), key(P3, lena, Place.WORK)),
+                        List.of(List.of("n0"), List.of("n2")));
+        sends.receipt(ws, item, "w1", "comment-1", List.of("n1"));
         assertThat(plans.picture(ws, item).entries())
-                .filteredOn(entry -> entry.key().equals(key(P2, jonas, Place.WORK)))
+                .filteredOn(entry ->
+                        entry.key().place() == Place.WORK && !entry.key().equals(key(P2, maya, Place.WORK)))
                 .extracting(Entry::state, Entry::receipt)
-                .containsExactly(tuple(Entry.State.SAID, "comment-1"));
-        assertThat(sendNotes("w2", key(P2, jonas, Place.WORK)))
+                .containsExactly(tuple(Entry.State.SAID, "comment-1"), tuple(Entry.State.SAID, "comment-1"));
+        assertThat(sendNotes("w2", key(P3, lena, Place.WORK)))
                 .as("nothing is sent a second time")
                 .isInstanceOf(Answer.Refused.class);
+    }
+
+    /** An empty text for each person says that nobody knows which part of the comment told whom. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSettleASendOfTheUpgradeForThePeopleWhoAreLeft(boolean sent) {
+        long lena = sendToThree();
+        owner.update("UPDATE send_intent SET parts = ARRAY['','',''] WHERE item_id = ?", item);
+
+        eraseFromSends(maya);
+        assertThat(sends.hold(ws, item, "w1").orElseThrow().parts()).isEqualTo(List.of(List.of(), List.of()));
+        sends.settle(ws, item, "w1", jonas, sent);
+
+        assertThat(plans.picture(ws, item).entries())
+                .extracting(Entry::key, Entry::state)
+                .contains(
+                        tuple(key(P1, jonas, Place.WORK), sent ? Entry.State.SAID : Entry.State.PLANNED),
+                        tuple(key(P3, lena, Place.WORK), sent ? Entry.State.SAID : Entry.State.PLANNED));
+        assertThat(sends.hold(ws, item, "w1").orElseThrow())
+                .extracting(Intent::state, Intent::receipt)
+                .containsExactly(
+                        sent ? Intent.State.CONFIRMED : Intent.State.NOT_ATTEMPTED, sent ? "seen by a person" : null);
     }
 
     /** One comment tells the unclaimed account and its person the same problem, each in a note of its own. */
@@ -450,6 +471,18 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         String.join(". ", words.values()),
                         List.of(),
                         words));
+    }
+
+    /** Sends one comment with a note for jonas, one for maya and one for a third person, and nobody can prove it. */
+    private long sendToThree() {
+        long lena = accountId(persistUser("people-lena"));
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id = ?", lena);
+        review(found(P1, People.person(jonas)), found(P2, People.person(maya)), found(P3, People.person(lena)));
+        assertThat(sendNotes("w1", key(P1, jonas, Place.WORK), key(P2, maya, Place.WORK), key(P3, lena, Place.WORK)))
+                .isInstanceOf(Done.class);
+        sends.attempt(ws, item, "w1");
+        sends.uncertain(ws, item, "w1");
+        return lena;
     }
 
     /** As {@link #send}, with one note for each entry: the first is told by the part n0. */

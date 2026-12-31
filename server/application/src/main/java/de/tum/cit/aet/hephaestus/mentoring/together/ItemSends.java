@@ -187,7 +187,7 @@ public class ItemSends {
                 .filter(row -> row.getItemId() == itemId)
                 .isEmpty()) return Optional.empty();
         PlanLock.Step step = locks.lock(workspaceId, itemId);
-        // An erasure can delete the send before the lock. Its key does not start a new one.
+        // An erasure deleted the send before the lock. This call starts no new one: the sender reads the plan again.
         return Optional.of(intentRows
                 .find(workspaceId, itemId, key)
                 .map(known -> again(step, known))
