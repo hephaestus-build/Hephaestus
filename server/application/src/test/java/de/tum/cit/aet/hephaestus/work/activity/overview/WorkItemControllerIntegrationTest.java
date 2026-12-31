@@ -892,7 +892,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         for (Workspace target : List.of(workspace, other)) {
             String day = "2026-12-22T09:00:00Z";
             // The second workspace has the same work of its own.
-            boolean first = target == workspace;
+            boolean first = target.equals(workspace);
             if (first) {
                 pull(target, app, peer, 1, "Member", day, work -> {});
                 pull(target, app, outsider, 2, "Outsider", day, work -> {});
@@ -1033,7 +1033,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, repository.getNameWithOwner(), repository.getNativeId()));
             listed(workspace, repository, reader);
             access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
-            pull(workspace, repository, reader, 1, repository == project ? "Inside" : "Outside", day, work -> {});
+            pull(workspace, repository, reader, 1, repository.equals(project) ? "Inside" : "Outside", day, work -> {});
         }
         long organization = organization(workspace);
         long group = team(organization, null, "VISIBLE");
