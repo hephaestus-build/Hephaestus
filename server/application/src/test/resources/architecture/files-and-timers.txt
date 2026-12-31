@@ -8,7 +8,6 @@ disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders | Review evidence
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Copy | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedCheckouts | Source copies and repository files.

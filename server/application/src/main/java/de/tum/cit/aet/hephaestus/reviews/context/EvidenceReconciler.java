@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,13 +27,13 @@ public class EvidenceReconciler {
 
     private final ReentrantLock passes = new ReentrantLock();
 
-    private final FabricLayout layout;
+    private final EvidenceCopies copies;
     private final Clock clock;
     private final AtomicLong lastSuccess = new AtomicLong();
     private final Counter failures;
 
-    public EvidenceReconciler(FabricLayout layout, Clock clock, MeterRegistry meters) {
-        this.layout = layout;
+    public EvidenceReconciler(EvidenceCopies copies, Clock clock, MeterRegistry meters) {
+        this.copies = copies;
         this.clock = clock;
         Gauge.builder(AgentMetrics.EVIDENCE_RECONCILE_LAST_SUCCESS, lastSuccess, AtomicLong::get)
                 .description("When this server last removed every evidence copy without an owner")
@@ -62,7 +62,7 @@ public class EvidenceReconciler {
 
     private int remaining() {
         try {
-            return layout.spool().reconcile();
+            return copies.removeAbandoned();
         } catch (RuntimeException failure) {
             log.warn("Evidence reconcile failed: error={}", failure.getClass().getSimpleName(), failure);
             return 1;
