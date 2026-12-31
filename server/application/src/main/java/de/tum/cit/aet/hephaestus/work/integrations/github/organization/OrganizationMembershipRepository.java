@@ -42,13 +42,13 @@ public interface OrganizationMembershipRepository
 
     /**
      * Stores the membership of a person whose role the provider does not name: a stored role stays, and a new membership
-     * gets {@code MEMBER}. Returns the row count like the role upsert.
+     * has none. Returns the row count like the role upsert.
      */
     @Modifying
     @Transactional
     @Query(value = """
         INSERT INTO github.organization_member (organization_id, user_id, role)
-        VALUES (:orgId, :userId, 'MEMBER')
+        VALUES (:orgId, :userId, NULL)
         ON CONFLICT (organization_id, user_id)
         DO UPDATE SET role = organization_member.role
         """, nativeQuery = true)

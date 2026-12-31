@@ -170,6 +170,9 @@ UPDATE milestone SET native_id = NULL WHERE native_id <= 0;
 ALTER TABLE label ALTER COLUMN native_id DROP NOT NULL, DROP CONSTRAINT uq_label_provider_native_id;
 UPDATE label SET native_id = NULL WHERE native_id <= 0;
 ALTER TABLE repository DROP COLUMN feature_access_read_at, DROP COLUMN issues_access, DROP COLUMN merge_requests_access, DROP COLUMN repository_access;
+-- The earlier releases stored MEMBER for a person whose role GitHub did not name. A person without a role keeps the rights of a member.
+ALTER TABLE organization_membership ALTER COLUMN role DROP NOT NULL;
+UPDATE organization_membership SET role = NULL WHERE role = 'MEMBER' AND native_role IS NULL;
 ALTER TABLE organization_membership DROP COLUMN expires_at, DROP COLUMN granted_by_group_id, DROP COLUMN membership_origin, DROP COLUMN native_role;
 ALTER TABLE team_membership DROP COLUMN expires_at, DROP COLUMN granted_by_group_id, DROP COLUMN membership_origin, DROP COLUMN native_role;
 ALTER TABLE pull_request_requested_reviewers DROP COLUMN review_state;
