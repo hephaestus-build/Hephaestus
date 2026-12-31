@@ -60,28 +60,28 @@ class ProjectsTest {
 
         projects.storeListed(project("private", GROUP), 2L, 7L, UNMONITORED);
 
-        assertThat(patch()).containsEntry("group_id", 8L).containsEntry("owned_by_person", false);
+        assertThat(patch()).containsEntry("group_id", 8L);
     }
 
     @Test
-    void shouldStoreAPersonAsTheOwnerWhenGitLabNamesNoGroupForTheProject() {
+    void shouldStoreNoGroupWhenGitLabNamesNoneForTheProject() {
         projects.store(project("private", null), 2L, UNMONITORED);
 
-        assertThat(patch()).containsEntry("group_id", null).containsEntry("owned_by_person", true);
+        assertThat(patch()).containsEntry("group_id", null);
     }
 
     @Test
-    void shouldChangeNoOwnerWhenAListLeavesTheGroupOut() {
+    void shouldKeepTheGroupWhenAListLeavesItOut() {
         projects.storeListed(project("private", null), 2L, null, UNMONITORED);
 
-        assertThat(patch()).doesNotContainKeys("group_id", "owned_by_person");
+        assertThat(patch()).doesNotContainKey("group_id");
     }
 
     @Test
     void shouldStoreTheListedGroupAsTheHolderOfItsOwnProjects() {
         projects.storeListed(project("private", null), 2L, 7L, UNMONITORED);
 
-        assertThat(patch()).containsEntry("group_id", 7L).containsEntry("owned_by_person", false);
+        assertThat(patch()).containsEntry("group_id", 7L);
     }
 
     @ParameterizedTest

@@ -182,7 +182,6 @@ public class WorkspaceScopedTables {
             "gitlab.note",
             "gitlab.project",
             "gitlab.project_member",
-            "gitlab.project_path",
             "gitlab.reviewer",
             "issue",
             "issue_assignee",

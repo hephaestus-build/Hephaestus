@@ -61,7 +61,6 @@ enum TableScope {
                         "gitlab.note",
                         "gitlab.project",
                         "gitlab.project_member",
-                        "gitlab.project_path",
                         "gitlab.reviewer",
                         "github_installation",
                         "github_webhook_redelivery_position",

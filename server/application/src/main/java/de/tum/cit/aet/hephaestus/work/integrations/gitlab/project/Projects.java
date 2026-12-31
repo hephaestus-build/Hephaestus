@@ -31,9 +31,6 @@ public class Projects {
 
     private static final Logger log = LoggerFactory.getLogger(Projects.class);
 
-    /** For the store only: whether the project lies in the namespace of a person. */
-    static final String OWNED_BY_PERSON = "owned_by_person";
-
     private final ProjectObservationStore observations;
     private final Groups groups;
 
@@ -48,14 +45,13 @@ public class Projects {
         var holder = new HashMap<String, @Nullable Object>();
         if (project != null && project.group() == null) {
             holder.put("group_id", null);
-            holder.put(OWNED_BY_PERSON, true);
         }
         return store(project, providerId, holder, read);
     }
 
     /**
-     * Stores a project of a list of a group. GitLab can leave the group of a project out of a list, which proves no move
-     * and no owner.
+     * Stores a project of a list of a group. GitLab can leave the group of a project out of a list, which proves no
+     * move.
      *
      * @param directlyIn the group whose own projects were listed, or null for a list that also holds those below it
      * @return as {@link #store}
@@ -66,7 +62,6 @@ public class Projects {
         var holder = new HashMap<String, @Nullable Object>();
         if (directlyIn != null) {
             holder.put("group_id", directlyIn);
-            holder.put(OWNED_BY_PERSON, false);
         }
         return store(project, providerId, holder, read);
     }
@@ -99,7 +94,6 @@ public class Projects {
                 return null;
             }
             patch.put("group_id", groups.store(providerId, group).getId());
-            patch.put(OWNED_BY_PERSON, false);
         }
         patch.put("description", project.description());
         patch.put("archived", Boolean.TRUE.equals(project.archived()));

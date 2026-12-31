@@ -212,7 +212,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "gitlab.merge_request_commit",
             "gitlab.merge_request_label",
             "gitlab.project",
-            "gitlab.project_path",
             "gitlab.stopped_project",
             "gitlab.workspace_group",
             "gitlab.workspace_group_settings",
