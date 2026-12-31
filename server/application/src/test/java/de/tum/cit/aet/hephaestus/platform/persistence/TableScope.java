@@ -88,7 +88,6 @@ enum TableScope {
                         "release_activation",
                         "repository",
                         "repository_collaborator",
-                        "repository_path",
                         "restore_barrier",
                         "review_history",
                         "shedlock",
