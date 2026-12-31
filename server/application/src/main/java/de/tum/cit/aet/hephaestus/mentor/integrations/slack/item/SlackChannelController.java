@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,12 +47,15 @@ public class SlackChannelController {
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "listSlackChannelMembers",
-            summary = "List the people of the workspace who are in a Slack channel, by name")
+            summary = "List the people of the workspace who are in a Slack channel, by name",
+            description = "Takes q, a part of a name of the person or of an account of theirs.")
     public ResponseEntity<SlackChannelMembersDTO> listSlackChannelMembers(
-            WorkspaceContext workspace, @PathVariable String channelId) {
+            WorkspaceContext workspace,
+            @PathVariable String channelId,
+            @RequestParam(required = false) @Nullable String q) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(channels.map(all -> all.members(workspace.id(), CurrentAccount.requireId(), channelId))
+                .body(channels.map(all -> all.members(workspace.id(), CurrentAccount.requireId(), channelId, q))
                         .orElseThrow(() -> new EntityNotFoundException("Channel", channelId)));
     }
 

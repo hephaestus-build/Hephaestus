@@ -248,7 +248,8 @@ public class PeopleService {
         return person.name().toLowerCase(Locale.ROOT);
     }
 
-    static boolean matches(PersonDTO person, String words) {
+    /** Whether a name of the person or of an account of theirs contains these lower-case words. */
+    public static boolean matches(PersonDTO person, String words) {
         return names(person).anyMatch(name -> name.toLowerCase(Locale.ROOT).contains(words));
     }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.item;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.work.people.PersonDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -39,24 +40,33 @@ public record SlackChannelDTO(
 
     @Schema(
             name = "SlackChannelMembers",
-            description = "The people of the workspace who linked their Slack account and are in the channel")
+            description = "The people of the workspace who linked their Slack account and are in the channel, by name")
     public record SlackChannelMembersDTO(
             @Nullable @Schema(description = "Absent if the members are not known. The list is then empty")
             Instant readAt,
 
-            @NonNull List<SlackChannelMemberDTO> members) {}
+            @NonNull List<SlackChannelMemberDTO> content) {}
 
     @Schema(name = "SlackChannelMember")
     public record SlackChannelMemberDTO(
-            @NonNull String personKey,
-            @Nullable String name,
-            @Nullable String avatarUrl) {}
+            @NonNull PersonDTO person,
+
+            @NonNull @Schema(description = "The person's Slack accounts that are in the channel. At least one")
+            List<SlackChannelMembershipDTO> memberships) {}
+
+    @Schema(name = "SlackChannelMembership")
+    public record SlackChannelMembershipDTO(
+            @NonNull @Schema(description = "The key of one of the person's accounts")
+            String accountKey) {}
 
     @Schema(
             name = "SlackMemberships",
             description = "One Slack account of a person, with the channels in which you can see that it is a member")
     public record SlackMembershipsDTO(
             @NonNull String personKey,
+
+            @NonNull @Schema(description = "The key of this account among the person's accounts")
+            String accountKey,
 
             @NonNull
             @Schema(description = "Ids of channels. An empty list does not say that the account is in no channel")

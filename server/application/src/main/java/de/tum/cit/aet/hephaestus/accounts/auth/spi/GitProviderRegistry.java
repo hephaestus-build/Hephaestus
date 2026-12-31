@@ -47,4 +47,9 @@ public interface GitProviderRegistry {
             @Nullable String displayName,
             @Nullable String avatarUrl,
             @Nullable String profileUrl) {}
+
+    /** The id of the reference that names a linked account: its mirrored profile, or else the link itself. */
+    static String referenceId(AccountIdentityQuery.IdentityView identity, @Nullable IdentityProfile profile) {
+        return profile == null ? "identity:" + identity.identityId() : Long.toString(profile.actorId());
+    }
 }

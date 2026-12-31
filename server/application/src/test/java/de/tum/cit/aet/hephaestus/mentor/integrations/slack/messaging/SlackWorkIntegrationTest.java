@@ -367,7 +367,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String members = CHANNELS + "/" + channelId + "/members";
         get(silent, members)
                 .expectBody()
-                .jsonPath("$.members")
+                .jsonPath("$.content")
                 .isEmpty()
                 .jsonPath("$.readAt")
                 .doesNotExist();
@@ -379,6 +379,22 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String both = MEMBERSHIPS + "?person=me&person=member." + author + "&person=member.999999&person=x";
         assertThat(memberships(silent, both))
                 .containsExactlyInAnyOrder("member." + silent + " " + channelId, "member." + author + " " + channelId);
+        // A row is the person as the list of people gives them, with the account that is in the channel.
+        get(silent, members + "?q=MENT")
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].person.key")
+                .isEqualTo("member." + author)
+                .jsonPath("$.content[0].person.membership")
+                .doesNotExist()
+                .jsonPath("$.content[0].person.links")
+                .doesNotExist()
+                .jsonPath("$.content[0].memberships.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].memberships[0].accountKey")
+                .value(key -> assertThat(accountKeys(silent, both)).contains((String) key));
+        assertThat(keys(silent, members + "?q=nobody")).isEmpty();
         get(silent, MEMBERSHIPS).expectStatus().isBadRequest();
         setHidden(ws, author, true);
         assertThat(keys(silent, members)).containsExactly("member." + silent);
@@ -560,9 +576,9 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(body)
-                .path("members")
+                .path("content")
                 .valueStream()
-                .map(row -> row.path("personKey").asString())
+                .map(row -> row.path("person").path("key").asString())
                 .toList();
     }
 
@@ -583,6 +599,15 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         .valueStream()
                                         .map(JsonNode::asString)
                                         .toList()))
+                .toList();
+    }
+
+    private List<String> accountKeys(long account, String path) {
+        var body = get(account, path).expectBody(JsonNode.class).returnResult().getResponseBody();
+        return Objects.requireNonNull(body)
+                .valueStream()
+                .map(row -> row.path("accountKey").asString())
+                .filter(key -> key.startsWith("slack.account."))
                 .toList();
     }
 
