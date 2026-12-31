@@ -35,7 +35,6 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.node.ObjectNode;
 
 /** The issues, merge requests and reviews that evidence reads of GitLab. */
@@ -56,25 +55,21 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<StoredIssue> issue(long id) {
         return issues.findForEvidence(id).map(this::stored);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<StoredChange> change(long id) {
         return mergeRequests.findForEvidence(id).map(this::stored);
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<StoredIssue> closedBy(long changeId) {
         return issues.findClosedBy(changeId).stream().map(this::stored).toList();
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<StoredIssue> issues(long repositoryId, Collection<Integer> numbers) {
         return issues.findNumbered(repositoryId, numbers).stream()
                 .map(this::stored)
