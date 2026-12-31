@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.time.Instant;
@@ -31,7 +31,7 @@ class GitHubReviewCommandsTest extends BaseUnitTest {
             new BotCommandReceivedEvent(IntegrationKind.GITHUB, 1L, 88L, 3L, 90001L, 4406174L, "team/project#2");
 
     private final PullRequestItems items = mock(PullRequestItems.class);
-    private final RepositoryMonitorQuery monitors = mock(RepositoryMonitorQuery.class);
+    private final RepositoryMonitors monitors = mock(RepositoryMonitors.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final GitHubReviewCommands commands = new GitHubReviewCommands(new ReviewCommandPublisher(
             Optional.of(mock(StoredEvents.class)), mock(Removals.class), items, events, monitors));

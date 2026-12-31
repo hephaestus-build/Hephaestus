@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.WrittenCommit;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -23,28 +24,24 @@ final class ScmContextJson {
     }
 
     /** Names an item whose words the document at {@code file} holds, and its repository. */
-    static void nameItem(ConversationContextRequest.Sources sources, Issue item, String file) {
-        sources.scmItem(item.getId(), file);
-        Repository repository = item.getRepository();
-        if (repository != null && repository.getId() != null) sources.repository(repository.getId(), file);
+    static void nameItem(ConversationContextRequest.Sources sources, Work item, String file) {
+        sources.scmItem(item.id(), file);
+        Long repository = item.repositoryId();
+        if (repository != null) sources.repository(repository, file);
     }
 
     /** @return whether the body was clipped */
-    static boolean putComment(
-            ArrayNode into,
-            @Nullable User workAuthor,
-            @Nullable User author,
-            String body,
-            @Nullable Instant createdAt,
-            @Nullable String url) {
+    static boolean putComment(ArrayNode into, @Nullable Person workAuthor, Comment comment, String body) {
+        Person author = comment.author();
+        Instant createdAt = comment.createdAt();
         ObjectNode c = into.addObject();
-        c.put("author", author == null ? null : author.getLogin());
+        c.put("author", author == null ? null : author.login());
         c.put("authorRelation", authorRelation(workAuthor, author));
-        if (author != null && author.getType() == User.Type.BOT) {
+        if (author != null && author.bot()) {
             c.put("bot", true);
         }
         c.put("createdAt", createdAt == null ? null : createdAt.toString());
-        c.put("url", url);
+        c.put("url", comment.url());
         // Not in the ledger yet carrying the marker: Hephaestus's note under an unmatched ref, or a person quoting one.
         if (body.contains(WorkspaceScmProjection.HEPHAESTUS_MARKER)) {
             c.put("quotesHephaestusMarker", true);
@@ -52,10 +49,18 @@ final class ScmContextJson {
         return putBody(c, body);
     }
 
+    static void putCommit(ObjectNode into, WrittenCommit commit) {
+        Instant authoredAt = commit.authoredAt();
+        into.put("sha", commit.sha().substring(0, Math.min(7, commit.sha().length())));
+        into.put("headline", commit.headline());
+        into.put("url", commit.url());
+        into.put("authoredAt", authoredAt == null ? null : authoredAt.toString());
+    }
+
     /** Whether {@code author} wrote the work itself, by stored identity; unknown when either identity is missing. */
-    private static String authorRelation(@Nullable User workAuthor, @Nullable User author) {
-        Long workAuthorId = workAuthor == null ? null : workAuthor.getId();
-        Long authorId = author == null ? null : author.getId();
+    private static String authorRelation(@Nullable Person workAuthor, @Nullable Person author) {
+        Long workAuthorId = workAuthor == null ? null : workAuthor.id();
+        Long authorId = author == null ? null : author.id();
         if (workAuthorId == null || authorId == null) {
             return "UNKNOWN";
         }

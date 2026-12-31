@@ -22,14 +22,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.SharedToolRepositories;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots.Organizations;
@@ -89,8 +89,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
-        var monitors = new WorkspaceRepositoryMonitorsAdapter(
-                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository, links), mock());
+        var monitors = new RepositoryMonitors(
+                List.of(new SharedToolRepositories(repositoryToMonitorRepository, mock(), mock())));
         eraser = new ScmWorkspaceContentEraser(
                 links,
                 roots,
@@ -116,7 +116,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     private void connectedWith(Workspace workspace, List<RepositoryToMonitor> monitors) {
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         when(repositoryToMonitorRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(monitors);
-        when(sources.repositoryIds(WORKSPACE_ID, null))
+        when(repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(WORKSPACE_ID, null))
                 .thenReturn(LongStream.rangeClosed(101L, 100L + monitors.size())
                         .boxed()
                         .toList());
@@ -191,7 +191,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @Test
     void erase_releasesTheRepositoryItemsItKeptForStoppedProjectsBeforeTheOrphanCheck() {
         workspaceWithMonitors("acme/alpha");
-        when(sources.repositoryIds(WORKSPACE_ID, null)).thenReturn(List.of(101L, 300L));
+        when(sources.repositoryIds(WORKSPACE_ID, null)).thenReturn(List.of(300L, 101L));
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
@@ -242,7 +242,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         when(links.release(WORKSPACE_ID, 7L)).thenReturn(List.of(17L));
         when(organizations.find(17L)).thenReturn(Optional.of(organization(17L, "acme")));
         when(sources.repositoryIds(WORKSPACE_ID, 7L)).thenReturn(List.of(101L));
-        when(sources.organizationIds(WORKSPACE_ID)).thenReturn(List.of(18L));
+        when(links.linkedTo(WORKSPACE_ID)).thenReturn(List.of(18L));
         when(sources.repositoryIds(WORKSPACE_ID, null)).thenReturn(List.of(102L));
         when(teamRepository.findIdsWithoutOrganizationLinkedTo(3L, new Long[] {17L}, new Long[] {101L}))
                 .thenReturn(List.of(201L, 202L));

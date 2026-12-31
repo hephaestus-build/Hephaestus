@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
+import de.tum.cit.aet.hephaestus.work.spi.ToolPersonRows;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -48,6 +49,9 @@ import tools.jackson.databind.ObjectMapper;
 class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
+
+    @Autowired
+    private List<ToolPersonRows> tools;
 
     @Autowired
     private ScmPersonDataCatalog catalog;
@@ -336,7 +340,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, requestRows, transactions, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
@@ -358,7 +362,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
         var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
+                jdbc, catalog, itemEventCatalog, tools, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
         long userId = restoredUser(nativeId);
         long organization = organization();

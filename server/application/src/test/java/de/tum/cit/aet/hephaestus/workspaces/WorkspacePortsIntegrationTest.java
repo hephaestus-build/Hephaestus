@@ -7,19 +7,19 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -50,10 +50,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     WorkspaceRoots roots;
 
     @Autowired
-    WorkspaceRepositoryMonitors monitors;
-
-    @Autowired
-    RepositoryMonitorCommands monitorCommands;
+    RepositoryMonitors monitors;
 
     @Autowired
     RepositoryToMonitorRepository monitorRows;
@@ -160,15 +157,15 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         long monitorId = monitorRows.save(monitor).getId();
         var transaction = new TransactionTemplate(transactions);
 
-        assertThatThrownBy(() -> transaction.executeWithoutResult(
-                        status -> monitorCommands.rename(other, monitorId, "acme/stolen")))
-                .isInstanceOf(NoSuchElementException.class);
-        transaction.executeWithoutResult(status -> monitorCommands.rename(own.getId(), monitorId, "acme/renamed"));
+        assertThatThrownBy(() ->
+                        transaction.executeWithoutResult(status -> monitors.rename(other, monitorId, "acme/stolen")))
+                .isInstanceOf(EntityNotFoundException.class);
+        transaction.executeWithoutResult(status -> monitors.rename(own.getId(), monitorId, "acme/renamed"));
 
-        assertThat(monitors.monitors(own.getId()))
-                .extracting(RepositoryToMonitor::getNameWithOwner)
+        assertThat(monitors.ofWorkspace(own.getId()))
+                .extracting(RepositoryMonitor::path)
                 .containsExactly("acme/renamed");
-        assertThat(monitors.monitors(other)).isEmpty();
+        assertThat(monitors.ofWorkspace(other)).isEmpty();
     }
 
     @Test
@@ -176,26 +173,26 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         var own = connectedWorkspace().getId();
         var other = connectedWorkspace().getId();
         var transaction = new TransactionTemplate(transactions);
-        long first = Objects.requireNonNull(transaction.execute(status -> monitorCommands.add(
-                        own, WorkspaceTestFixtures.sourceId(own), "acme/first-" + own, own + 910_000L)))
-                .getId();
-        long kept = Objects.requireNonNull(transaction.execute(status -> monitorCommands.add(
+        long first = Objects.requireNonNull(transaction.execute(status ->
+                        monitors.add(own, WorkspaceTestFixtures.sourceId(own), "acme/first-" + own, own + 910_000L)))
+                .id();
+        long kept = Objects.requireNonNull(transaction.execute(status -> monitors.add(
                         other, WorkspaceTestFixtures.sourceId(other), "acme/kept-" + other, other + 920_000L)))
-                .getId();
-        transaction.executeWithoutResult(status ->
-                monitorCommands.add(own, WorkspaceTestFixtures.sourceId(own), "acme/second-" + own, own + 930_000L));
+                .id();
+        transaction.executeWithoutResult(
+                status -> monitors.add(own, WorkspaceTestFixtures.sourceId(own), "acme/second-" + own, own + 930_000L));
 
-        transaction.executeWithoutResult(status -> monitorCommands.remove(other, first));
-        assertThat(monitors.monitors(own)).hasSize(2);
-        transaction.executeWithoutResult(status -> monitorCommands.remove(own, first));
-        assertThat(monitors.monitors(own))
-                .extracting(RepositoryToMonitor::getNameWithOwner)
+        transaction.executeWithoutResult(status -> monitors.remove(other, first));
+        assertThat(monitors.ofWorkspace(own)).hasSize(2);
+        transaction.executeWithoutResult(status -> monitors.remove(own, first));
+        assertThat(monitors.ofWorkspace(own))
+                .extracting(RepositoryMonitor::path)
                 .containsExactly("acme/second-" + own);
-        transaction.executeWithoutResult(status -> monitorCommands.clear(own, null));
+        transaction.executeWithoutResult(status -> monitors.clear(own, null));
 
-        assertThat(monitors.monitors(own)).isEmpty();
-        assertThat(monitors.monitors(other))
-                .extracting(RepositoryToMonitor::getId)
+        assertThat(monitors.ofWorkspace(own)).isEmpty();
+        assertThat(monitors.ofWorkspace(other))
+                .extracting(RepositoryMonitor::id)
                 .containsExactly(kept);
     }
 

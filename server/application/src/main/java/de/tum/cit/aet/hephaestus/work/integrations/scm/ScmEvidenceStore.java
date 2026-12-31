@@ -1,37 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.integrations.scm;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.KindNames;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import java.time.Instant;
+import de.tum.cit.aet.hephaestus.work.spi.ToolChangeEvidence;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
 
-interface ScmEvidenceStore extends Repository<Issue, Long> {
-    record Work(
-            long id,
-            long providerId,
-            long repositoryId,
-            String repositoryPath,
-            @Nullable String repoUrl,
-            @Nullable String url,
-            int number,
-            String title,
-            boolean draft,
-            @Nullable String base,
-            @Nullable String head,
-            @Nullable String sha,
-            @Nullable Instant observedAt,
-            @Nullable String checks,
-            @Nullable String state,
-            @Nullable String checked,
-            @Nullable String merge,
-            @Nullable Boolean whole,
-            @Nullable String notes,
-            @Nullable Instant discussionAt) {}
+/** The tools that still store their work in the shared tables. The last tool with its own tables removes this interface. */
+interface ScmEvidenceStore extends Repository<Issue, Long>, ToolChangeEvidence {
+    @Override
+    default Optional<Work> work(long workspaceId, long connectionId, long itemId, String tool, boolean header) {
+        return findWork(workspaceId, itemId, connectionId, tool, ScmItemAccess.KINDS, header);
+    }
 
     @NativeQuery("""
         SELECT w.id,w.provider_id,r.id AS repository_id,r.name_with_owner,r.html_url,w.html_url,w.number,
@@ -51,9 +35,19 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
           AND (i.kind<>:#{#kinds.review()} OR EXISTS (SELECT 1 FROM pull_request_review pr WHERE pr.id=i.source_id
              AND pr.provider_id=w.provider_id AND pr.pull_request_id=w.id))
         """)
-    Optional<Work> work(long workspaceId, long itemId, long connectionId, String tool, KindNames kinds, boolean header);
+    Optional<Work> findWork(
+            long workspaceId, long itemId, long connectionId, String tool, KindNames kinds, boolean header);
 
-    /** No partial index can establish an occurrence in the ordered comment record. */
+    @Override
+    default boolean boundedComments(long workspaceId, long connectionId, long changeId) {
+        return haveBoundedComments(workspaceId, connectionId, changeId, ScmItemAccess.KINDS.pullRequest());
+    }
+
+    @Override
+    default List<ThreadState> thread(long workspaceId, long connectionId, long changeId, long threadId) {
+        return findThread(workspaceId, connectionId, changeId, ScmItemAccess.KINDS.pullRequest(), threadId);
+    }
+
     @NativeQuery("""
         SELECT count(*) BETWEEN 1 AND 48 AND sum(bytes)<=131072 AND bool_and(allowed IS TRUE)
         FROM (
@@ -73,15 +67,7 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
           LIMIT 49
         ) windowed
         """)
-    boolean boundedComments(long workspaceId, long connectionId, long id, String pull);
-
-    record ThreadState(
-            long commentId,
-            String state,
-            @Nullable Instant changedAt,
-            @Nullable Integer startLine,
-            @Nullable String originalCommit,
-            @Nullable String url) {}
+    boolean haveBoundedComments(long workspaceId, long connectionId, long id, String pull);
 
     @NativeQuery("""
         SELECT c.id,t.state,t.resolution_changed_at,c.start_line,c.original_commit_id,c.html_url
@@ -90,5 +76,5 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
         JOIN pull_request_review_comment c ON c.thread_id=t.id AND c.pull_request_id=w.id AND c.provider_id=w.provider_id
         WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id AND t.id=:threadId AND NOT c.authored_text_erased AND
         """ + PullRequestReviewCommentRepository.SUBMITTED)
-    List<ThreadState> thread(long workspaceId, long connectionId, long id, String pull, long threadId);
+    List<ThreadState> findThread(long workspaceId, long connectionId, long id, String pull, long threadId);
 }

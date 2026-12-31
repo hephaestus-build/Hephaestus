@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryHoldings;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ExcludedRepositoryWithdrawalService {
     private static final Logger log = LoggerFactory.getLogger(ExcludedRepositoryWithdrawalService.class);
 
-    private final RepositoryMonitorQuery monitors;
+    private final RepositoryMonitors monitors;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup identityProviders;
     private final ItemIndexService items;

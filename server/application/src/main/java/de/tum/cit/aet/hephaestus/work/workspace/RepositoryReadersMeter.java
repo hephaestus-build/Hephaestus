@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
@@ -41,7 +42,7 @@ public class RepositoryReadersMeter {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryReadersMeter.class);
 
-    private final RepositoryToMonitorRepository monitors;
+    private final List<ToolRepositoryAccess> tools;
     private final WorkspaceScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionStatus sources;
@@ -51,12 +52,12 @@ public class RepositoryReadersMeter {
     private final AtomicReference<Double> waitingSeconds = new AtomicReference<>(Double.NaN);
 
     public RepositoryReadersMeter(
-            RepositoryToMonitorRepository monitors,
+            List<ToolRepositoryAccess> tools,
             WorkspaceProviderAccounts accounts,
             ConnectionStatus sources,
             WorkspaceScopeFilter scopeFilter,
             MeterRegistry meterRegistry) {
-        this.monitors = monitors;
+        this.tools = tools;
         this.accounts = accounts;
         this.sources = sources;
         this.scopeFilter = scopeFilter;
@@ -79,7 +80,7 @@ public class RepositoryReadersMeter {
         Set<Long> active;
         Map<Long, String> paths;
         try {
-            proofs = monitors.findReadersProofs();
+            proofs = tools.stream().flatMap(tool -> tool.proofs().stream()).toList();
             active = accounts.activeSourceAccounts().stream()
                     .map(SourceAccount::id)
                     .collect(Collectors.toSet());

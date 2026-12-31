@@ -41,8 +41,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -82,8 +81,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ReviewScopeRepositoryRepository.class,
             ActiveConnections.class,
             MonitoredRepositoryQuery.class,
-            RepositoryMonitorCommands.class,
-            RepositoryMonitorQuery.class,
+            RepositoryMonitors.class,
             MembershipReviewSelection.class,
             ReviewSettingsRepository.class,
             HistoryCustodyQuery.class,

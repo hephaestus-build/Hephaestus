@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -59,7 +59,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
     private ScriptedGitHub gitHub;
 
     @Autowired
-    private RepositoryMonitorCommands monitors;
+    private RepositoryMonitors monitors;
 
     @Autowired
     private TransactionTemplate transactions;

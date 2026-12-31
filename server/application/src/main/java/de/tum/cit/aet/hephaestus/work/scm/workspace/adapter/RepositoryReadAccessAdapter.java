@@ -5,17 +5,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Monitor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReadRule.Proof;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositoryAccess.AvailableMonitor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,15 +38,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class RepositoryReadAccessAdapter implements RepositoryReadAccess {
-    private final RepositoryRepository repositories;
-    private final RepositoryVisibilityConfirmations confirmations;
+    private final RepositoryMonitors repositories;
+    private final List<ToolRepositoryAccess> tools;
     private final PublicRepositoryVisibility visibility;
-    private final RepositoryCollaboratorRepository collaborators;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
     private final Clock clock;
 
-    private record MonitoredRepository(
+    private record ReadableRepository(
             long id,
             AvailableMonitor selection,
             Monitor monitor,
@@ -100,7 +97,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     .findFirst()
                     .orElse(null);
             if (linked == null || linked.nativeIds().size() != 1) return Optional.empty();
-            Set<MonitoredRepository> permitted = new HashSet<>();
+            Set<ReadableRepository> permitted = new HashSet<>();
             confirm(workspaceId, rows, linked, proof, permitted);
             if (!permitted.contains(row)) return Optional.empty();
             reader += "/" + linked.nativeIds().iterator().next();
@@ -136,14 +133,14 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                                 .toList(),
                         accountIds)
                 .stream()
-                .map(MonitoredRepository::id)
+                .map(ReadableRepository::id)
                 .collect(Collectors.toSet());
     }
 
     @Override
     public Set<Long> confirmedFor(long workspaceId, long accountId) {
         return confirmed(workspaceId, monitored(workspaceId), () -> List.of(accountId)).stream()
-                .map(MonitoredRepository::id)
+                .map(ReadableRepository::id)
                 .collect(Collectors.toSet());
     }
 
@@ -153,11 +150,11 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                 .filter(row -> row.selection().connectionId() == connectionId)
                 .toList();
         return confirmed(workspaceId, rows, accountIds).stream()
-                .map(MonitoredRepository::monitorId)
+                .map(ReadableRepository::monitorId)
                 .collect(Collectors.toSet());
     }
 
-    private List<MonitoredRepository> monitored(long workspaceId) {
+    private List<ReadableRepository> monitored(long workspaceId) {
         return monitored(workspaceId, Feature.ALL);
     }
 
@@ -173,40 +170,32 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         return result;
     }
 
-    private List<MonitoredRepository> monitored(long workspaceId, Set<Feature> required) {
-        Map<Long, AvailableMonitor> available = confirmations.availableMonitors(workspaceId).stream()
+    private List<ReadableRepository> monitored(long workspaceId, Set<Feature> required) {
+        Map<Long, AvailableMonitor> available = tools.stream()
+                .flatMap(tool -> tool.availableMonitors(workspaceId).stream())
                 .collect(Collectors.toMap(AvailableMonitor::id, Function.identity()));
         Instant now = clock.instant();
         Instant oldest = now.minus(Duration.ofMillis(Math.round(visibility.maxAgeSeconds() * 1000)));
-        List<MonitoredRepository> monitored = new ArrayList<>();
-        for (RepositoryRepository.MonitoredRepositoryRow row : repositories.findMonitoredRepositories(workspaceId)) {
-            AvailableMonitor monitor = available.get(row.getMonitorId());
-            if (monitor == null || monitor.connectionId() != row.getConnectionId()) continue;
+        List<ReadableRepository> monitored = new ArrayList<>();
+        for (var row : repositories.repositories(workspaceId)) {
+            AvailableMonitor monitor = available.get(row.monitorId());
+            if (monitor == null || monitor.connectionId() != row.connectionId()) continue;
             var facts = new Monitor(
-                    row.getProviderId(),
-                    row.getPublicOnProvider(),
+                    row.providerId(),
+                    row.publicOnProvider(),
                     monitor.confirmedPublic(),
-                    row.getPrivateOnProvider(),
-                    row.getReadersListedAt(),
+                    row.privateOnProvider(),
+                    row.collaboratorsListedAt(),
                     oldest,
                     now);
             if (!monitor.featureLevelsRequired()) {
-                monitored.add(new MonitoredRepository(row.getId(), monitor, facts, Feature.ALL, null));
+                monitored.add(new ReadableRepository(row.id(), monitor, facts, Feature.ALL, null));
                 continue;
             }
-            var readAt = row.getFeatureAccessReadAt();
+            var readAt = row.levels().readAt();
             if (readAt == null || !readAt.isAfter(oldest) || readAt.isAfter(now)) continue;
-            var enabled = EnumSet.noneOf(Feature.class);
-            var members = EnumSet.noneOf(Feature.class);
-            for (var feature : Feature.values()) {
-                var level = switch (feature) {
-                    case ISSUES -> row.getIssuesAccess();
-                    case CHANGES -> row.getMergeRequestsAccess();
-                    case FILES -> row.getRepositoryAccess();
-                };
-                if (level == FeatureAccess.ENABLED) enabled.add(feature);
-                if (level == FeatureAccess.PRIVATE) members.add(feature);
-            }
+            var enabled = new HashSet<>(row.levels().everyone());
+            var members = new HashSet<>(row.levels().members());
             // A mixed read needs one proof covering all requested kinds. Lists retain the two grants separately.
             if (!required.isEmpty()) {
                 if (enabled.containsAll(required)) members.clear();
@@ -216,27 +205,26 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     if (!members.containsAll(required)) continue;
                 }
             }
-            if (!enabled.isEmpty())
-                monitored.add(new MonitoredRepository(row.getId(), monitor, facts, enabled, readAt));
+            if (!enabled.isEmpty()) monitored.add(new ReadableRepository(row.id(), monitor, facts, enabled, readAt));
             if (!members.isEmpty()) {
                 var named = new Monitor(
-                        row.getProviderId(),
+                        row.providerId(),
                         false,
                         false,
-                        row.getPrivateOnProvider(),
-                        row.getReadersListedAt(),
+                        row.privateOnProvider(),
+                        row.collaboratorsListedAt(),
                         oldest,
                         now);
-                monitored.add(new MonitoredRepository(row.getId(), monitor, named, members, readAt));
+                monitored.add(new ReadableRepository(row.id(), monitor, named, members, readAt));
             }
         }
         return monitored;
     }
 
-    private Set<MonitoredRepository> confirmed(
-            long workspaceId, List<MonitoredRepository> monitored, Supplier<List<Long>> accountIds) {
-        Set<MonitoredRepository> confirmed = new HashSet<>();
-        List<MonitoredRepository> named = new ArrayList<>();
+    private Set<ReadableRepository> confirmed(
+            long workspaceId, List<ReadableRepository> monitored, Supplier<List<Long>> accountIds) {
+        Set<ReadableRepository> confirmed = new HashSet<>();
+        List<ReadableRepository> named = new ArrayList<>();
         for (var repository : monitored) {
             switch (ItemReadRule.proof(repository.monitor())) {
                 case PUBLIC -> {
@@ -259,10 +247,10 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
 
     private void confirm(
             long workspaceId,
-            List<MonitoredRepository> named,
+            List<ReadableRepository> named,
             Readers reader,
             Proof proof,
-            Set<MonitoredRepository> confirmed) {
+            Set<ReadableRepository> confirmed) {
         long provider = reader.links().providerId();
         var onProvider = named.stream()
                 .filter(row -> row.monitor().providerId() == provider && ItemReadRule.proof(row.monitor()) == proof)
@@ -270,19 +258,17 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         if (onProvider.isEmpty()) return;
         // The workspace listing names monitors. The collaborator mirror names repositories.
         Set<Long> found = switch (proof) {
-            case LISTED_READERS ->
-                Set.copyOf(confirmations.listingEveryReader(
-                        workspaceId,
-                        provider,
-                        onProvider.stream().map(MonitoredRepository::monitorId).collect(Collectors.toSet()),
-                        reader.nativeIds()));
-            case STORED_COLLABORATORS ->
-                Set.copyOf(collaborators.findReadByAll(
-                        onProvider.stream().map(MonitoredRepository::id).toList(),
-                        provider,
-                        reader.nativeIds(),
-                        Permission.readingWork(reader.type()),
-                        reader.nativeIds().size()));
+            case LISTED_READERS -> {
+                var monitors =
+                        onProvider.stream().map(ReadableRepository::monitorId).collect(Collectors.toSet());
+                yield asked(tool -> tool.listingEveryReader(workspaceId, provider, monitors, reader.nativeIds()));
+            }
+            case STORED_COLLABORATORS -> {
+                var repositoryIds =
+                        onProvider.stream().map(ReadableRepository::id).toList();
+                yield asked(tool ->
+                        tool.readByEveryCollaborator(repositoryIds, provider, reader.type(), reader.nativeIds()));
+            }
             case PUBLIC, NONE -> throw new IllegalArgumentException("Expected a listing of readers");
         };
         for (var row : onProvider) {
@@ -293,6 +279,10 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     found.contains(proof == Proof.LISTED_READERS ? row.monitorId() : row.id()));
             if (ScmItemSourceAccess.READS.decide(facts).allowed()) confirmed.add(row);
         }
+    }
+
+    private Set<Long> asked(Function<ToolRepositoryAccess, Set<Long>> question) {
+        return tools.stream().flatMap(tool -> question.apply(tool).stream()).collect(Collectors.toSet());
     }
 
     /**

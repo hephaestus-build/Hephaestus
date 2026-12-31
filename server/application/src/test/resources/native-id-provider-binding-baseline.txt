@@ -8,9 +8,6 @@ src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installa
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
 
-# src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java:207 rm.native_id=
-src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java | rm.native_id= | 1dc0a4fba3d9a7aa3144bc789ae5d318bca81aa0cfac499606dfc7bdc10047eb
-
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java:65 u.native_id =
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributorRepository.java | u.native_id = | cc89e9970065212e13587a77d3e7d57b6fd10a97eeab682c8ff71b65f202eb05
 

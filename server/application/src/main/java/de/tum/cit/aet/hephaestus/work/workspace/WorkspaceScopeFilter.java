@@ -108,10 +108,9 @@ public class WorkspaceScopeFilter {
      * Whether a workspace of {@code account} may monitor this repository. The organization filter applies to that
      * account for a repository inside it, which may be a nested group, and to the repository's first segment otherwise.
      */
-    public boolean mayMonitor(@Nullable String account, ActiveConnection source, RepositoryToMonitor monitor) {
-        String nameWithOwner = monitor.getNameWithOwner();
+    public boolean mayMonitor(@Nullable String account, ActiveConnection source, String nameWithOwner, long nativeId) {
         return listsAllow(account, nameWithOwner)
-                && !isExcluded(exclusionsFor(source.kind(), source.serverUrl()), nameWithOwner, monitor.getNativeId());
+                && !isExcluded(exclusionsFor(source.kind(), source.serverUrl()), nameWithOwner, nativeId);
     }
 
     /**

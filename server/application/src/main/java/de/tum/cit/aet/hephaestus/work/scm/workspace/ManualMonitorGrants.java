@@ -8,10 +8,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.HashMap;
 import java.util.List;
@@ -25,20 +24,17 @@ import org.springframework.stereotype.Component;
 @Component
 @WorkspaceAgnostic("Coordinates workspace repository mapping grants against their own provider authority")
 public class ManualMonitorGrants {
-    private final RepositoryMonitorCommands monitorCommands;
-    private final RepositoryMonitorSources monitorSources;
+    private final RepositoryMonitors monitors;
     private final ConnectionLocks connections;
     private final ApplicationEventPublisher eventPublisher;
     private final Map<IntegrationKind, RepositoryIdentityLookup> repositoryIdentityLookups;
 
     ManualMonitorGrants(
-            RepositoryMonitorCommands monitorCommands,
-            RepositoryMonitorSources monitorSources,
+            RepositoryMonitors monitors,
             ConnectionLocks connections,
             ApplicationEventPublisher eventPublisher,
             List<RepositoryIdentityLookup> repositoryIdentityLookupList) {
-        this.monitorCommands = monitorCommands;
-        this.monitorSources = monitorSources;
+        this.monitors = monitors;
         this.connections = connections;
         this.eventPublisher = eventPublisher;
         Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new HashMap<>();
@@ -71,10 +67,10 @@ public class ManualMonitorGrants {
     }
 
     /** Adds the monitor inside the caller's transaction and announces what it reads. */
-    public RepositoryToMonitor grant(long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
-        RepositoryToMonitor saved;
+    public RepositoryMonitor grant(long workspaceId, long connectionId, String nameWithOwner, long nativeId) {
+        RepositoryMonitor saved;
         try {
-            saved = monitorCommands.add(workspaceId, connectionId, nameWithOwner, nativeId);
+            saved = monitors.add(workspaceId, connectionId, nameWithOwner, nativeId);
         } catch (DataIntegrityViolationException exception) {
             if (DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_path")
                     || DataIntegrityViolationConstraints.hasName(exception, "uk_monitor_native")) {
@@ -82,8 +78,8 @@ public class ManualMonitorGrants {
             }
             throw exception;
         }
-        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
-                workspaceId, connectionId, monitorSources.sourceRepositoryIds(saved.getId())));
+        eventPublisher.publishEvent(
+                new RepositoryMonitoringChangedEvent(workspaceId, connectionId, monitors.repositoryIds(saved.id())));
         return saved;
     }
 }

@@ -1,33 +1,32 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.AskedReviewer;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Change;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ChangeContent;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ChangedFile;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ClosingIssue;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.CodeThread;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Review;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ThreadComment;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Work;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,15 +35,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -107,10 +104,10 @@ public class MergeReadinessContentSource implements ContentSource {
 
     private static final int SCAN_PAGE = 50;
 
-    private final ConversationContextQueryRepository queryRepository;
+    private static final String DISMISSED = PullRequestReview.State.DISMISSED.name();
+
     private final ScmConversationWorkQuery work;
-    private final PullRequestReviewRepository reviewRepository;
-    private final IssueCommentRepository commentRepository;
+    private final OwnWork own;
     private final ObjectMapper objectMapper;
     private final IntegrationManifestRegistry manifests;
     private final DeliveredPullRequestCommentLookup deliveredComments;
@@ -181,17 +178,14 @@ public class MergeReadinessContentSource implements ContentSource {
 
     /**
      * The document, telling {@code repositories} the pull request's repository. Its closing issues are of the same
-     * repository ({@link ConversationContextQueryRepository}), so they add none.
+     * repository ({@link ToolOwnWork#closingIssues}), so they add none.
      */
     private ObjectNode inspectPayload(
             long workspaceId, long developerId, long pullRequestId, LongConsumer repositories) {
         return build(workspaceId, developerId, (root, actors) -> {
             var matches = actors.stream()
-                    .flatMap(scope ->
-                            queryRepository
-                                    .findAuthoredPullRequestOnInstance(workspaceId, scope, pullRequestId)
-                                    .stream()
-                                    .map(pull -> new Match(scope, pull)))
+                    .flatMap(reader -> own.of(reader).change(workspaceId, reader, pullRequestId).stream()
+                            .map(pull -> new Match(reader, pull)))
                     .toList();
             if (matches.size() != 1) {
                 root.put("status", "NOT_FOUND");
@@ -202,45 +196,40 @@ public class MergeReadinessContentSource implements ContentSource {
                 return;
             }
             var match = matches.getFirst();
-            Repository repository = match.pull().getRepository();
-            if (repository != null && repository.getId() != null) repositories.accept(repository.getId());
-            root.putArray("pullRequests").add(describe(workspaceId, match.scope(), match.pull(), true));
+            Long repository = match.pull().work().repositoryId();
+            if (repository != null) repositories.accept(repository);
+            root.putArray("pullRequests").add(describe(workspaceId, match.reader(), match.pull(), true));
             root.putArray("notLoaded");
         });
     }
 
-    private record Match(ScmConversationWorkQuery.Actors scope, PullRequest pull) {}
+    private record Match(Reader reader, Change pull) {}
 
     ObjectNode buildPayload(Long workspaceId, Long developerId) {
         return build(workspaceId, developerId, (root, actors) -> {
             int limit = MAX_DETAILED + MAX_LISTED;
-            var open =
-                    ScmConversationWorkQuery.recent(
-                            actors,
-                            limit + 1,
-                            scope -> queryRepository
-                                    .findOpenAuthoredPullRequestsOnInstance(
-                                            workspaceId, scope, PageRequest.of(0, limit + 1))
-                                    .stream()
-                                    .map(pull -> new Match(scope, pull))
-                                    .toList(),
-                            match -> match.pull().getUpdatedAt());
+            var open = own.recent(
+                    actors,
+                    limit + 1,
+                    (tool, reader) -> tool.openChanges(workspaceId, reader, limit + 1).stream()
+                            .map(pull -> new Match(reader, pull))
+                            .toList(),
+                    match -> match.pull().work().updatedAt());
             ArrayNode detailed = root.putArray("pullRequests");
             ArrayNode notLoaded = root.putArray("notLoaded");
             for (int i = 0; i < Math.min(open.size(), MAX_DETAILED + MAX_LISTED); i++) {
                 if (i < MAX_DETAILED) {
                     detailed.add(describe(
-                            workspaceId, open.get(i).scope(), open.get(i).pull(), false));
+                            workspaceId, open.get(i).reader(), open.get(i).pull(), false));
                 } else {
-                    notLoaded.add(indexEntry(open.get(i).pull()));
+                    notLoaded.add(indexEntry(open.get(i).pull().work()));
                 }
             }
             root.put("notLoadedTruncated", open.size() > MAX_DETAILED + MAX_LISTED);
         });
     }
 
-    private ObjectNode build(
-            Long workspaceId, Long developerId, BiConsumer<ObjectNode, List<ScmConversationWorkQuery.Actors>> fill) {
+    private ObjectNode build(Long workspaceId, Long developerId, BiConsumer<ObjectNode, List<Reader>> fill) {
         ObjectNode root = objectMapper.createObjectNode();
         // When this was read from the stored copy; nothing stored proves the provider has not changed since.
         root.put("readAt", Instant.now().toString());
@@ -283,14 +272,14 @@ public class MergeReadinessContentSource implements ContentSource {
         return root;
     }
 
-    private ObjectNode indexEntry(PullRequest pr) {
+    private ObjectNode indexEntry(Work pr) {
         return objectMapper
                 .createObjectNode()
-                .put("pullRequestId", pr.getId())
-                .put("resource", resourceOf(pr.getId()))
-                .put("number", pr.getNumber())
-                .put("title", pr.getTitle())
-                .put("url", pr.getHtmlUrl());
+                .put("pullRequestId", pr.id())
+                .put("resource", resourceOf(pr.id()))
+                .put("number", pr.number())
+                .put("title", pr.title())
+                .put("url", pr.url());
     }
 
     private ObjectNode indexEntry(JsonNode detail) {
@@ -307,67 +296,57 @@ public class MergeReadinessContentSource implements ContentSource {
      * @param change whether to add what changed — reviewers asked, labels, refs, commits and files — as one detail
      *     does
      */
-    private ObjectNode describe(
-            long workspaceId, ScmConversationWorkQuery.Actors actors, PullRequest pr, boolean change) {
+    private ObjectNode describe(long workspaceId, Reader reader, Change pr, boolean change) {
+        ToolOwnWork tool = own.of(reader);
+        Work work = pr.work();
+        var kind = Objects.requireNonNull(reader.kind());
         // Only a whole provider read can establish what is absent from a discussion.
-        var kind = Objects.requireNonNull(actors.kind());
-        boolean notReadWhole =
-                ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
-                        != null;
+        boolean notReadWhole = !pr.discussionWhole();
         ObjectNode node = objectMapper.createObjectNode();
-        node.put("pullRequestId", pr.getId());
-        node.put("resource", resourceOf(pr.getId()));
-        node.put("number", pr.getNumber());
-        node.put("title", pr.getTitle());
-        node.put("url", pr.getHtmlUrl());
-        node.put("state", pr.getState().name());
-        node.put("isDraft", pr.isDraft());
-        if (pr.mergeKnown()) {
-            node.put("isMerged", pr.isMerged());
+        node.put("pullRequestId", work.id());
+        node.put("resource", resourceOf(work.id()));
+        node.put("number", work.number());
+        node.put("title", work.title());
+        node.put("url", work.url());
+        node.put("state", work.state());
+        node.put("isDraft", work.draft());
+        if (pr.merged() != null) {
+            node.put("isMerged", pr.merged());
         }
-        if (pr.getMergedAt() != null) {
-            node.put("mergedAt", pr.getMergedAt().toString());
-        }
-        User merger = pr.getMergedBy();
+        RecentAuthoredWorkContentSource.putInstant(node, "mergedAt", work.mergedAt());
+        Person merger = pr.mergedBy();
         if (merger != null) {
-            node.put("mergedBy", merger.getLogin());
-            if (merger.getType() == User.Type.BOT) {
+            node.put("mergedBy", merger.login());
+            if (merger.bot()) {
                 node.put("mergedByBot", true);
             }
         }
-        if (pr.getBody() != null && !pr.getBody().isBlank()) {
-            ScmContextJson.putText(node, "description", pr.getBody());
+        if (pr.body() != null && !pr.body().isBlank()) {
+            ScmContextJson.putText(node, "description", pr.body());
         }
         // Webhooks advance it without re-reading merge state, so the fields below can be older.
-        Instant written = pr.getLastSyncAt();
-        node.put("recordUpdatedAt", written == null ? "UNKNOWN" : written.toString());
-        Boolean mergeable = pr.getMergeable();
+        node.put("recordUpdatedAt", textOrUnknown(pr.writtenAt()));
+        Boolean mergeable = pr.mergeable();
         node.put("mergeable", mergeable == null ? "UNKNOWN" : mergeable ? "YES" : "NO");
-        node.put("mergeStateStatus", nameOrUnknown(pr.getMergeStateStatus()));
-        node.put("reviewDecision", approval(pr.getReviewDecision()));
-        node.put("headSha", pr.getHeadRefOid());
-        node.put("checks", nameOrUnknown(pr.getHeadCheckState()));
+        node.put("mergeStateStatus", textOrUnknown(pr.mergeState()));
+        node.put("reviewDecision", approval(pr.reviewDecision()));
+        node.put("headSha", pr.headSha());
+        node.put("checks", textOrUnknown(pr.checks()));
         node.put("checksFor", checksFor(pr));
-        node.put("checksSha", pr.getHeadCheckSha());
+        node.put("checksSha", pr.checksSha());
         node.put("checksObserved", checksObserved(pr));
-        Instant checkedAt = pr.getHeadCheckObservedAt();
-        node.put("checksObservedAt", checkedAt == null ? "UNKNOWN" : checkedAt.toString());
+        node.put("checksObservedAt", textOrUnknown(pr.checksObservedAt()));
         if (change) {
-            putChange(node, pr, kind);
+            putChange(node, pr, tool.content(workspaceId, reader, work.id(), MAX_COMMITS, MAX_FILE_CHANGES_READ));
         }
 
-        List<PullRequestReview> recent = reviewRepository.findRecentByPullRequestIdWithAuthor(
-                pr.getId(),
-                IntegrationKind.GITLAB.equals(kind),
-                Set.of(PullRequestReview.State.PENDING),
-                PageRequest.of(0, MAX_REVIEWS_READ));
+        List<Review> recent = tool.latestReviews(reader, work.id(), MAX_REVIEWS_READ);
         ArrayNode reviews = node.putArray("latestReviews");
-        Set<Long> seen = new HashSet<>();
+        Set<Person> seen = new HashSet<>();
         boolean reviewsCut = recent.size() == MAX_REVIEWS_READ;
-        // Standing GitLab approvals precede review history; this order is not approval chronology.
-        for (PullRequestReview review : recent) {
-            User reviewer = review.getAuthor();
-            if (reviewer == null || !seen.add(reviewer.getId())) {
+        for (Review review : recent) {
+            Person reviewer = review.reviewer();
+            if (reviewer == null || !seen.add(reviewer)) {
                 continue;
             }
             if (reviews.size() == MAX_REVIEWERS) {
@@ -375,141 +354,124 @@ public class MergeReadinessContentSource implements ContentSource {
                 break;
             }
             ObjectNode entry = reviews.addObject();
-            entry.put("reviewer", reviewer.getLogin());
-            if (reviewer.getType() == User.Type.BOT) {
+            entry.put("reviewer", reviewer.login());
+            if (reviewer.bot()) {
                 entry.put("bot", true);
             }
             // GitHub keeps a dismissed review's original state beside the flag; a dismissed approval approves nothing.
-            if (review.isDismissed() && review.getState() != PullRequestReview.State.DISMISSED) {
-                entry.put("state", PullRequestReview.State.DISMISSED.name());
-                entry.put("dismissedState", review.getState().name());
+            if (review.dismissed() && !DISMISSED.equals(review.state())) {
+                entry.put("state", DISMISSED);
+                entry.put("dismissedState", review.state());
             } else {
-                entry.put("state", review.getState().name());
+                entry.put("state", review.state());
             }
-            Instant submittedAt = review.getSubmittedAt();
-            if (submittedAt != null) {
-                entry.put("submittedAt", submittedAt.toString());
-            }
-            entry.put("url", review.getHtmlUrl());
-            entry.put("commit", review.getCommitId());
+            RecentAuthoredWorkContentSource.putInstant(entry, "submittedAt", review.submittedAt());
+            entry.put("url", review.url());
+            entry.put("commit", review.commit());
             entry.put(
                     "commitFor",
                     ScmManifest.find(manifests, kind)
-                            .map(manifest -> manifest.reviewCommitFor(review.getCommitId(), pr.getHeadRefOid()))
+                            .map(manifest -> manifest.reviewCommitFor(review.commit(), pr.headSha()))
                             .orElse("UNKNOWN"));
-            if (review.getBody() != null && !review.getBody().isBlank()) {
-                reviewsCut |= ScmContextJson.putBody(entry, review.getBody());
+            if (review.body() != null && !review.body().isBlank()) {
+                reviewsCut |= ScmContextJson.putBody(entry, review.body());
             }
         }
         node.put("latestReviewsStatus", reviewsCut || notReadWhole ? "TRUNCATED" : "COMPLETE");
 
-        var posted = deliveredComments.findForPullRequest(workspaceId, pr.getId(), ScmItemEvents.PULL_REQUEST);
-        List<IssueComment> notes = new ArrayList<>();
-        boolean notesUnread = scan(page -> commentRepository.findRecentByIssueIdWithAuthor(pr.getId(), page), note -> {
+        var posted = deliveredComments.findForPullRequest(workspaceId, work.id(), ScmItemEvents.PULL_REQUEST);
+        List<Comment> notes = new ArrayList<>();
+        boolean notesUnread = scan(page -> tool.comments(work.id(), page, SCAN_PAGE), note -> {
             // An erased comment keeps its row and no body.
-            if (!posted.general().contains(note.getNativeId())
-                    && note.getBody() != null
-                    && !note.getBody().isBlank()) {
+            if (!posted.general().contains(note.nativeId())
+                    && note.body() != null
+                    && !note.body().isBlank()) {
                 notes.add(note);
             }
             return notes.size() <= MAX_NOTES;
         });
         boolean notesCut = notesUnread || notes.size() > MAX_NOTES;
         ArrayNode noteArray = node.putArray("generalNotes");
-        // Newest first from the query; listed oldest first.
-        for (IssueComment note :
-                notes.subList(0, Math.min(notes.size(), MAX_NOTES)).reversed()) {
-            notesCut |= ScmContextJson.putComment(
-                    noteArray,
-                    pr.getAuthor(),
-                    note.getAuthor(),
-                    Objects.requireNonNull(note.getBody()),
-                    note.getCreatedAt(),
-                    note.getHtmlUrl());
+        // Newest first from the tool; listed oldest first.
+        for (Comment note : notes.subList(0, Math.min(notes.size(), MAX_NOTES)).reversed()) {
+            notesCut |= ScmContextJson.putComment(noteArray, work.author(), note, Objects.requireNonNull(note.body()));
         }
         node.put("generalNotesStatus", notesCut || notReadWhole ? "TRUNCATED" : "COMPLETE");
 
         // A thread's rows arrive together; one holding only Hephaestus's own comments is never kept.
-        Map<PullRequestReviewThread, List<PullRequestReviewComment>> others = new LinkedHashMap<>();
-        Set<PullRequestReviewThread> repliedTo = new HashSet<>();
-        boolean threadsUnread =
-                scan(page -> queryRepository.findThreadCommentsUnresolvedFirst(pr.getId(), actors, page), comment -> {
-                    PullRequestReviewThread thread = comment.getThread();
-                    if (thread == null) {
-                        return true;
-                    }
-                    if (posted.inline().contains(comment.getNativeId())) {
-                        if (posted.inlineFeedback().contains(comment.getNativeId())) repliedTo.add(thread);
-                        return true;
-                    }
-                    if (!others.containsKey(thread) && others.size() == MAX_THREADS) {
-                        others.put(thread, List.of());
-                        return false;
-                    }
-                    // The thread of an erased comment stays: while it is open, it still waits for a resolution.
-                    var kept = others.computeIfAbsent(thread, t -> new ArrayList<>());
-                    if (comment.getBody() != null) {
-                        kept.add(comment);
-                    }
-                    return true;
-                });
+        Map<CodeThread, List<ThreadComment>> others = new LinkedHashMap<>();
+        Set<CodeThread> repliedTo = new HashSet<>();
+        boolean threadsUnread = scan(page -> tool.threadComments(reader, work.id(), page, SCAN_PAGE), row -> {
+            CodeThread thread = row.thread();
+            long nativeId = row.comment().nativeId();
+            if (posted.inline().contains(nativeId)) {
+                if (posted.inlineFeedback().contains(nativeId)) repliedTo.add(thread);
+                return true;
+            }
+            if (!others.containsKey(thread) && others.size() == MAX_THREADS) {
+                others.put(thread, List.of());
+                return false;
+            }
+            // The thread of an erased comment stays: while it is open, it still waits for a resolution.
+            var kept = others.computeIfAbsent(thread, t -> new ArrayList<>());
+            if (row.comment().body() != null) {
+                kept.add(row);
+            }
+            return true;
+        });
         boolean threadsCut = threadsUnread || others.size() > MAX_THREADS;
         ArrayNode threads = node.putArray("threads");
-        for (Map.Entry<PullRequestReviewThread, List<PullRequestReviewComment>> kept :
+        for (Map.Entry<CodeThread, List<ThreadComment>> kept :
                 others.entrySet().stream().limit(MAX_THREADS).toList()) {
-            PullRequestReviewThread thread = kept.getKey();
-            List<PullRequestReviewComment> comments = kept.getValue();
+            CodeThread thread = kept.getKey();
+            List<ThreadComment> comments = kept.getValue();
             ObjectNode entry = threads.addObject();
-            entry.put("state", thread.getState().name());
-            User resolver = thread.getResolvedBy();
-            if (resolver != null) {
-                entry.put("resolvedBy", resolver.getLogin());
+            entry.put("state", thread.state());
+            if (thread.resolvedBy() != null) {
+                entry.put("resolvedBy", thread.resolvedBy());
             }
-            entry.put("path", thread.getPath());
-            entry.put("line", thread.getLine());
-            entry.put("outdated", thread.getOutdated());
+            entry.put("path", thread.path());
+            entry.put("line", thread.line());
+            entry.put("outdated", thread.outdated());
             if (repliedTo.contains(thread)) {
                 entry.put("repliesToHephaestusNote", true);
             }
-            String hunk = comments.isEmpty() ? null : comments.getFirst().getDiffHunk();
+            String hunk = comments.isEmpty() ? null : comments.getFirst().diffHunk();
             if (change && hunk != null && !hunk.isBlank()) {
                 // The lines the thread's first comment was written on, as the provider stored them.
                 ScmContextJson.putText(entry, "diffHunk", hunk, MAX_HUNK_CHARS);
             }
             threadsCut |= comments.size() > MAX_THREAD_COMMENTS;
             ArrayNode shown = entry.putArray("comments");
-            for (PullRequestReviewComment comment :
-                    comments.subList(0, Math.min(comments.size(), MAX_THREAD_COMMENTS))) {
+            for (ThreadComment row : comments.subList(0, Math.min(comments.size(), MAX_THREAD_COMMENTS))) {
                 threadsCut |= ScmContextJson.putComment(
                         shown,
-                        pr.getAuthor(),
-                        comment.getAuthor(),
-                        Objects.requireNonNull(comment.getBody()),
-                        comment.getCreatedAt(),
-                        comment.getHtmlUrl());
+                        work.author(),
+                        row.comment(),
+                        Objects.requireNonNull(row.comment().body()));
             }
         }
         node.put("threadsStatus", threadsCut || notReadWhole ? "TRUNCATED" : "COMPLETE");
 
-        List<Issue> closing = queryRepository.findClosingIssuesOfAuthoredPullRequest(
-                workspaceId, actors, pr.getId(), PageRequest.of(0, MAX_CLOSING_ISSUES + 1));
+        List<ClosingIssue> closing = tool.closingIssues(workspaceId, reader, work.id(), MAX_CLOSING_ISSUES + 1);
         boolean closingCut = closing.size() > MAX_CLOSING_ISSUES;
         ArrayNode closes = node.putArray("closingIssues");
-        for (Issue issue : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_ISSUES))) {
+        for (ClosingIssue closed : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_ISSUES))) {
+            Work issue = closed.work();
             ObjectNode entry = closes.addObject();
-            entry.put("issueId", issue.getId());
-            entry.put("number", issue.getNumber());
-            entry.put("title", issue.getTitle());
-            entry.put("url", issue.getHtmlUrl());
-            entry.put("state", issue.getState().name());
+            entry.put("issueId", issue.id());
+            entry.put("number", issue.number());
+            entry.put("title", issue.title());
+            entry.put("url", issue.url());
+            entry.put("state", issue.state());
             entry.put("relation", CLOSING_RELATION);
-            if (issue.getBody() != null && !issue.getBody().isBlank()) {
-                closingCut |= ScmContextJson.putBody(entry, issue.getBody());
+            if (closed.body() != null && !closed.body().isBlank()) {
+                closingCut |= ScmContextJson.putBody(entry, closed.body());
             }
         }
         // Every closing issue is in the pull request's repository, so one question covers those that were left out.
-        Repository repository = pr.getRepository();
-        boolean confirmed = repository != null && actors.issues().contains(repository.getId());
+        boolean confirmed = work.repositoryId() != null
+                && reader.repositories(Feature.ISSUES).contains(work.repositoryId());
         node.put("closingIssuesStatus", !confirmed ? "UNKNOWN" : closingCut ? "TRUNCATED" : "COMPLETE");
         return node;
     }
@@ -521,84 +483,60 @@ public class MergeReadinessContentSource implements ContentSource {
      * says whether the list can be whole; an absent file is never inferred. Sums per file over the commits, not the
      * provider's diff, and no code.
      */
-    private void putChange(ObjectNode node, PullRequest pr, IntegrationKind kind) {
-        RecentAuthoredWorkContentSource.putRepository(node, pr);
-        node.put("baseRef", pr.getBaseRefName());
-        node.put("headRef", pr.getHeadRefName());
-        RecentAuthoredWorkContentSource.putDates(node, pr);
-        RecentAuthoredWorkContentSource.putLabels(node, pr);
-        Set<Long> awaiting = queryRepository.findAwaitingReviewerIds(pr.getId());
+    private void putChange(ObjectNode node, Change pr, ChangeContent content) {
+        RecentAuthoredWorkContentSource.putRepository(node, pr.work());
+        node.put("baseRef", pr.baseRef());
+        node.put("headRef", pr.headRef());
+        RecentAuthoredWorkContentSource.putDates(node, pr.work());
+        RecentAuthoredWorkContentSource.putStrings(node, "labels", content.labels());
         ArrayNode reviewers = node.putArray("requestedReviewers");
-        pr.getRequestedReviewers().stream()
-                .sorted(Comparator.comparing(request -> request.getUser().getLogin()))
-                .forEach(request -> {
-                    ObjectNode entry = reviewers.addObject();
-                    entry.put("login", request.getUser().getLogin());
-                    entry.put(
-                            "awaitingVerdict",
-                            (!IntegrationKind.GITLAB.equals(kind) && request.getReviewState() == null)
-                                    || awaiting.contains(request.getUser().getId()));
-                    RequestedReviewer.ReviewState state = request.getReviewState();
-                    if (state != null) {
-                        entry.put("reviewState", state.name());
-                    }
-                });
-        ArrayNode teams = node.putArray("requestedTeams");
-        pr.getRequestedTeams().stream()
-                .map(request -> request.getTeam().getName())
-                .sorted()
-                .forEach(teams::add);
-        Instant reviewersObservedAt = pr.getReviewersObservedAt();
-        node.put("reviewersObservedAt", reviewersObservedAt == null ? "UNKNOWN" : reviewersObservedAt.toString());
-
-        if (pr.countsKnown()) {
-            node.put("commitsOnProvider", pr.getCommits());
-            node.put("changedFilesOnProvider", pr.getChangedFiles());
+        for (AskedReviewer reviewer : content.reviewers()) {
+            ObjectNode entry = reviewers.addObject();
+            entry.put("login", reviewer.login());
+            entry.put("awaitingVerdict", reviewer.awaited());
+            if (reviewer.state() != null) {
+                entry.put("reviewState", reviewer.state());
+            }
         }
-        List<Commit> commits = queryRepository.findCommitsOfPullRequest(pr.getId(), PageRequest.of(0, MAX_COMMITS + 1));
+        RecentAuthoredWorkContentSource.putStrings(node, "requestedTeams", content.teams());
+        node.put("reviewersObservedAt", textOrUnknown(content.reviewersObservedAt()));
+
+        Integer commitsOnProvider = pr.commits();
+        if (commitsOnProvider != null) {
+            node.put("commitsOnProvider", commitsOnProvider);
+            node.put("changedFilesOnProvider", pr.changedFiles());
+        }
         ArrayNode commitArray = node.putArray("commits");
-        for (Commit commit : commits.subList(0, Math.min(commits.size(), MAX_COMMITS))) {
-            ObjectNode entry = commitArray.addObject();
-            entry.put(
-                    "sha",
-                    commit.getSha().substring(0, Math.min(7, commit.getSha().length())));
-            entry.put("headline", commit.getMessage());
-            entry.put("url", commit.getHtmlUrl());
-            Instant authoredAt = commit.getAuthoredAt();
-            entry.put("authoredAt", authoredAt == null ? null : authoredAt.toString());
-        }
-        node.put("commitsTruncated", commits.size() > MAX_COMMITS);
+        content.commits().stream()
+                .limit(MAX_COMMITS)
+                .forEach(commit -> ScmContextJson.putCommit(commitArray.addObject(), commit));
+        node.put("commitsTruncated", content.commits().size() > MAX_COMMITS);
 
-        ConversationContextQueryRepository.CommitCoverage coverage =
-                queryRepository.countCommitsOfPullRequest(pr.getId());
         Map<String, ObjectNode> files = new LinkedHashMap<>();
-        List<CommitFileChange> changes = coverage.getCaptured() == 0
-                ? List.of()
-                : queryRepository.findFileChangesOfPullRequest(
-                        pr.getId(), PageRequest.of(0, MAX_FILE_CHANGES_READ + 1));
+        List<ChangedFile> changes = content.files();
         boolean filesCut = changes.size() > MAX_FILE_CHANGES_READ;
-        for (CommitFileChange fileChange : changes.subList(0, Math.min(changes.size(), MAX_FILE_CHANGES_READ))) {
+        for (ChangedFile fileChange : changes.subList(0, Math.min(changes.size(), MAX_FILE_CHANGES_READ))) {
             ObjectNode file = files.computeIfAbsent(
-                    fileChange.getFilename(),
+                    fileChange.path(),
                     path -> objectMapper
                             .createObjectNode()
                             .put("path", path)
                             .put("additions", 0)
                             .put("deletions", 0));
-            file.put("changeType", fileChange.getChangeType().name());
-            file.put("additions", file.path("additions").asInt() + fileChange.getAdditions());
-            file.put("deletions", file.path("deletions").asInt() + fileChange.getDeletions());
+            file.put("changeType", fileChange.changeType());
+            file.put("additions", file.path("additions").asInt() + fileChange.additions());
+            file.put("deletions", file.path("deletions").asInt() + fileChange.deletions());
         }
         ArrayNode fileArray = node.putArray("files");
         files.values().stream().limit(MAX_FILES).forEach(fileArray::add);
         filesCut |= files.size() > MAX_FILES;
         node.put(
                 "filesCoverage",
-                coverage.getCaptured() == 0
+                content.capturedCommits() == 0
                         ? "NOT_CAPTURED"
-                        : coverage.getCaptured() == coverage.getStored()
-                                        && pr.countsKnown()
-                                        && coverage.getStored() >= pr.getCommits()
+                        : content.capturedCommits() == content.storedCommits()
+                                        && commitsOnProvider != null
+                                        && content.storedCommits() >= commitsOnProvider
                                         && !filesCut
                                 ? "COMPLETE"
                                 : "PARTIAL");
@@ -610,9 +548,9 @@ public class MergeReadinessContentSource implements ContentSource {
      *
      * @return whether the budget ran out with rows possibly unread — the caller then cannot claim a complete list
      */
-    private static <T> boolean scan(Function<Pageable, List<T>> page, Predicate<T> visitor) {
+    private static <T> boolean scan(IntFunction<List<T>> page, Predicate<T> visitor) {
         for (int read = 0; read < SCAN_BUDGET; read += SCAN_PAGE) {
-            List<T> rows = page.apply(PageRequest.of(read / SCAN_PAGE, SCAN_PAGE));
+            List<T> rows = page.apply(read / SCAN_PAGE);
             for (T row : rows) {
                 if (!visitor.test(row)) {
                     return false;
@@ -626,8 +564,8 @@ public class MergeReadinessContentSource implements ContentSource {
     }
 
     /** Whether the recorded check state belongs to the commit the pull request now points at. */
-    private static String checksFor(PullRequest pr) {
-        return commitFor(pr.getHeadCheckSha(), pr.getHeadRefOid());
+    private static String checksFor(Change pr) {
+        return commitFor(pr.checksSha(), pr.headSha());
     }
 
     /** Whether {@code commit} is the head the pull request now points at; unknown where either is not recorded. */
@@ -640,12 +578,11 @@ public class MergeReadinessContentSource implements ContentSource {
 
     // Missing or skipped GitLab pipelines establish no failure or CI configuration.
     // Check results from another head cannot describe the reviewed head.
-    private static String checksObserved(PullRequest pr) {
-        CheckState state = pr.getHeadCheckState();
-        if (state == null || !"CURRENT_HEAD".equals(checksFor(pr))) {
+    private static String checksObserved(Change pr) {
+        if (pr.checks() == null || !"CURRENT_HEAD".equals(checksFor(pr))) {
             return "NOT_CAPTURED";
         }
-        return switch (state) {
+        return switch (CheckState.valueOf(pr.checks())) {
             case NO_PIPELINE -> "NO_PIPELINE_REPORTED";
             case SKIPPED -> "SKIPPED_PIPELINE_REPORTED";
             case NONE -> "NONE_REPORTED";
@@ -657,18 +594,18 @@ public class MergeReadinessContentSource implements ContentSource {
      * The provider's approval state in the words a developer reads: a conversation answer repeats this field to them.
      * {@code REVIEW_REQUIRED} says only that the approvals do not meet the requirement, not how many people approved.
      */
-    private static String approval(@Nullable ReviewDecision decision) {
+    private static String approval(@Nullable String decision) {
         if (decision == null) {
             return "UNKNOWN";
         }
-        return switch (decision) {
+        return switch (ReviewDecision.valueOf(decision)) {
             case APPROVED -> "approved";
             case CHANGES_REQUESTED -> "changes requested";
             case REVIEW_REQUIRED -> "not approved yet";
         };
     }
 
-    private static String nameOrUnknown(@Nullable Enum<?> value) {
-        return value == null ? "UNKNOWN" : value.name();
+    private static String textOrUnknown(@Nullable Object value) {
+        return value == null ? "UNKNOWN" : value.toString();
     }
 }

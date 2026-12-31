@@ -745,7 +745,8 @@ public class SyncTargetProvider implements RecentRepositoryReads, RepositoryScop
         return repositoryToMonitorRepository
                 .findByWorkspaceIdAndConnectionId(workspaceId, source.connectionId())
                 .stream()
-                .filter(monitor -> workspaceScopeFilter.mayMonitor(source.accountPath(), source, monitor))
+                .filter(monitor -> workspaceScopeFilter.mayMonitor(
+                        source.accountPath(), source, monitor.getNameWithOwner(), monitor.getNativeId()))
                 .toList();
     }
 
