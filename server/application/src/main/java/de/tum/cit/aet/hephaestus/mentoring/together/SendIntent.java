@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -78,6 +79,13 @@ class SendIntent {
     @Column(name = "receipt", columnDefinition = "TEXT")
     private @Nullable String receipt;
 
+    /** The person who looked at the work when nobody could prove what a write did. */
+    @Column(name = "settled_by")
+    private @Nullable Long settledBy;
+
+    @Column(name = "settled_at")
+    private @Nullable Instant settledAt;
+
     SendIntent(
             long workspaceId,
             long itemId,
@@ -128,6 +136,11 @@ class SendIntent {
     void failed(String why) {
         state = Intent.State.FAILED;
         reason = why;
+    }
+
+    void settled(long person, Instant at) {
+        settledBy = person;
+        settledAt = at;
     }
 
     long itemId() {
