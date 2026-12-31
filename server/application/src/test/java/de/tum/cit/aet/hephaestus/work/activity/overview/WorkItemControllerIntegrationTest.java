@@ -1123,7 +1123,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "team=" + course + "&repository=" + library.getId(),
                     "team=" + secret,
                     "team=999999999",
-                    "group=" + course)) nothing(workspace, account, base + nothing);
+                    "group=" + course,
+                    "group=" + organization,
+                    "group=subgroup-" + course)) nothing(workspace, account, base + nothing);
             nothing(other, account, base + "team=" + course);
             assertThat(titlesOf(other, account, base + ofApp)).as(base).hasSize(2);
         }
@@ -1263,7 +1265,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 assertThat(titlesOf(workspace, account, base + places))
                         .as(base + places)
                         .containsExactly("Inside");
-            for (String none : List.of("team=" + group, "group=subgroup-" + unreadable, "group=999999999"))
+            for (String none : List.of(
+                    "team=" + group, "group=subgroup-" + unreadable, "group=999999999", "group=subgroup-999999999"))
                 nothing(workspace, account, base + none);
         }
         jdbc.update(
