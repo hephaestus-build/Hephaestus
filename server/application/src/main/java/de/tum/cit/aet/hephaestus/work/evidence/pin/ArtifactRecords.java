@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -40,6 +41,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     private final ObjectMapper mapper;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
+    private final WorkspaceLocks workspaces;
 
     private void bind(long workspaceId) {
         if (workspaceId <= 0) throw new SecurityException();
@@ -109,6 +111,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     @Override
     public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
         bind(workspaceId);
+        // A purge can end between the check of the source and this write. No later step would find the new copy.
+        if (!workspaces.holdActive(workspaceId)) return false;
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,

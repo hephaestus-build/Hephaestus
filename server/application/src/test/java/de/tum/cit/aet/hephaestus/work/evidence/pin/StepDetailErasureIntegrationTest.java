@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -188,6 +189,61 @@ class StepDetailErasureIntegrationTest extends BaseIntegrationTest {
 
         for (long id : List.of(workspace, other))
             assertThat(objects.recover(id, detail)).isEmpty();
+    }
+
+    /** The check of the source answered before the purge, so only the write itself can still refuse. */
+    @Test
+    void shouldKeepNoTextOfARunWhenItsWorkspaceIsPurgedWhileItIsKept() {
+        var run = UUID.randomUUID();
+        var purgeAtTheNextCheck = new AtomicBoolean();
+        var sources = mock(SourceOperations.class);
+        when(sources.permits(any(), any(), any(), any())).thenAnswer(_ -> {
+            if (purgeAtTheNextCheck.get()) purge();
+            return true;
+        });
+        when(sources.capture(any(), any(), any()))
+                .thenReturn(Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        Instant.now(),
+                        Instant.now().plusSeconds(3600),
+                        List.of("origin/item"),
+                        List.of(person),
+                        List.of(new SourceOperations.Section("record", "complete", List.of(), List.of())),
+                        "proof")));
+        var evidence = new EvidenceService(sources, records, objects, fence, Clock.systemUTC());
+        var pin = evidence.pin(
+                new PinnedSources.Access(workspace, person, "review", review.toString(), 1, "PERSONAL"),
+                review,
+                4,
+                "a");
+        var details = new StepDetailService(evidence, records, fence, Clock.systemUTC());
+        var access = new PinnedSources.Access(workspace, person, "run", run.toString(), 1, "PERSONAL");
+        String before = "b".repeat(64);
+        details.keepDetail(access, review, run, pin, new StepDetails.DetailPart(before, before, 1, 1, "text"));
+
+        purgeAtTheNextCheck.set(true);
+        String late = "c".repeat(64);
+        assertThatThrownBy(() -> details.keepDetail(
+                        access, review, run, pin, new StepDetails.DetailPart(late, late, 1, 1, "late")))
+                .isInstanceOf(RuntimeException.class);
+
+        assertThat(records.find(workspace, EvidenceKeys.detailKey(run, late, 1)))
+                .as("the late text")
+                .isEmpty();
+        assertThat(records.find(workspace, EvidenceKeys.detailKey(run, before, 1))
+                        .orElseThrow()
+                        .state())
+                .as("the text from before the purge")
+                .isEqualTo("deleted");
+    }
+
+    /** What the purge of a workspace does to its row and to its copies, in one transaction. */
+    private void purge() {
+        transactions.executeWithoutResult(_ -> {
+            jdbc.queryForList("SELECT id FROM workspace WHERE id=? FOR UPDATE", workspace);
+            records.purge(workspace);
+            jdbc.update("UPDATE workspace SET status='PURGED' WHERE id=?", workspace);
+        });
     }
 
     /** The writer of a comment had no account when the review captured it, so the copies name only the identity. */
