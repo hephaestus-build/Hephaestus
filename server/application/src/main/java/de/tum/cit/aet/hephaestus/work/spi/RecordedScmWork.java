@@ -24,12 +24,9 @@ public interface RecordedScmWork {
     /** The repositories among these with such a commit, and the ids that name no stored repository. */
     Set<Long> repositoriesWithUnlinkedAuthors(Collection<Long> repositoryIds);
 
-    /** All workspaces with an issue or pull request of this person, including removed items. */
-    Set<Long> workspacesOf(PersonScope person);
-
     /**
      * When Hephaestus stored the first item of this workspace that shows work of the person: an issue or a pull request
-     * that is theirs or has them as an assignee or a requested reviewer, or a repository with a commit of theirs.
+     * that is theirs or names them in any part, or a repository with a commit of theirs.
      */
     Optional<Instant> firstStored(long workspaceId, PersonScope person);
 

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Duration;
@@ -273,6 +274,7 @@ class ReviewsOfAPurgedWorkspaceIntegrationTest extends AbstractResultAdmissionIn
     private void assertNothingStarts(UUID run) {
         assertNothingIsLeft();
         var jobs = AopTestUtils.<RuntimeStarts>getUltimateTargetObject(starts);
+        ScheduledLocks.free(owner, RuntimeStarts.class, "dispatch");
         jobs.dispatch();
         // A start that read the queue before the purge.
         jobs.start(workspace, run);

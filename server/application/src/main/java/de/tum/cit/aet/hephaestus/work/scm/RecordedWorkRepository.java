@@ -12,22 +12,10 @@ import org.springframework.data.repository.query.Param;
 
 /** The items and the commits of all tools, for {@link RecordedWork}. */
 interface RecordedWorkRepository extends Repository<Item, Long> {
-    @WorkspaceAgnostic("A person's erasure finds the workspaces that indexed their issues and pull requests"
-            + " by the ids of these sources, including workspaces the person has left")
-    @Query(value = """
-        SELECT DISTINCT workspace_id FROM item
-        WHERE kind IN ('scm.issue', 'scm.pull_request') AND source_id = ANY(CAST(:sourceIds AS bigint[]))
-        """, nativeQuery = true)
-    Set<Long> findWorkspaces(@Param("sourceIds") Long[] sourceIds);
-
     @Query(value = """
         SELECT min(i.created_at) FROM item i
         WHERE i.workspace_id = :workspaceId AND (
-            (i.kind IN ('scm.issue', 'scm.pull_request') AND (i.source_id = ANY(CAST(:changes AS bigint[]))
-                OR i.source_id IN (
-                    SELECT a.issue_id FROM issue_assignee a WHERE a.user_id = ANY(CAST(:users AS bigint[]))
-                    UNION ALL SELECT q.pull_request_id FROM pull_request_requested_reviewers q
-                    WHERE q.user_id = ANY(CAST(:users AS bigint[])))))
+            (i.kind IN ('scm.issue', 'scm.pull_request') AND i.source_id = ANY(CAST(:changes AS bigint[])))
             OR (i.kind = 'scm.repository' AND i.source_id IN (
                 SELECT c.repository_id FROM git_commit c
                 WHERE c.author_id = ANY(CAST(:users AS bigint[])) OR c.committer_id = ANY(CAST(:users AS bigint[]))

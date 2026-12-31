@@ -45,17 +45,12 @@ class RecordedWork implements RecordedScmWork {
     }
 
     @Override
-    public Set<Long> workspacesOf(PersonScope person) {
-        var ids = person.scmArtifactIds();
-        return ids.isEmpty() ? Set.of() : records.findWorkspaces(ids.toArray(Long[]::new));
-    }
-
-    @Override
     public Optional<Instant> firstStored(long workspaceId, PersonScope person) {
+        // A resumed erasure can have deleted the rows that name the person, so the ids of the selection count too.
+        var changes = new HashSet<>(person.scmArtifactIds());
+        changes.addAll(work.itemsNaming(person.userIds()));
         return Optional.ofNullable(records.findFirstStored(
-                workspaceId,
-                person.scmArtifactIds().toArray(Long[]::new),
-                person.userIds().toArray(Long[]::new)));
+                workspaceId, changes.toArray(Long[]::new), person.userIds().toArray(Long[]::new)));
     }
 
     @Override
