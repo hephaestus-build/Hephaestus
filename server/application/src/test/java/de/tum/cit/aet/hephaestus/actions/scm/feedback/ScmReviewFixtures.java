@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -71,11 +74,11 @@ public final class ScmReviewFixtures {
         }
     }
 
-    public Recorded result(long workspaceId, @Nullable Long connectionId, Issue issue, String version, Instant at) {
+    public Recorded result(long workspaceId, long connectionId, Issue issue, String version, Instant at) {
         return result(workspaceId, connectionId, Work.of(issue), version, at);
     }
 
-    public Recorded result(long workspaceId, @Nullable Long connectionId, Work issue, String version, Instant at) {
+    public Recorded result(long workspaceId, long connectionId, Work issue, String version, Instant at) {
         return Objects.requireNonNull(transactions.execute(status -> {
             User author = issue.author();
             long developer = people.ensureHuman(
@@ -90,13 +93,9 @@ public final class ScmReviewFixtures {
                     developer,
                     Timestamp.from(at));
             var root = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, issue.repositoryId(), null);
-            long repositoryId = connectionId == null
-                    ? retired(root, at)
-                    : items.importRoot(root, connectionId).itemId();
-            var child = new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repositoryId);
-            long itemId = connectionId == null
-                    ? retired(child, at)
-                    : items.upsert(child).itemId();
+            var repository = items.importRoot(root, connectionId);
+            var item = items.upsert(
+                    new ItemRegistration(workspaceId, ScmItemEvents.ISSUE, issue.id(), repository.itemId()));
             long practiceId = sequence("practice");
             long versionId = sequence("practice_version");
             String slug = "fixture-" + UUID.randomUUID();
@@ -148,8 +147,8 @@ public final class ScmReviewFixtures {
                             + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST',?,'COMPLETE',0,?,?,?,?, '{}'::jsonb,'ITEM_REVISION','PERSONAL')",
                     review,
                     workspaceId,
-                    itemId,
-                    itemId,
+                    item.itemId(),
+                    item.itemId(),
                     workspaceId,
                     version,
                     developer,
@@ -171,8 +170,8 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     review,
                     practiceId,
-                    itemId,
-                    itemId,
+                    item.itemId(),
+                    item.itemId(),
                     workspaceId,
                     version);
             String quote = issue.body() == null || issue.body().isBlank() ? issue.title() : issue.body();
@@ -186,8 +185,8 @@ public final class ScmReviewFixtures {
                     review,
                     practiceId,
                     versionId,
-                    itemId,
-                    itemId,
+                    item.itemId(),
+                    item.itemId(),
                     workspaceId,
                     version,
                     developer,
@@ -197,7 +196,7 @@ public final class ScmReviewFixtures {
                             + " VALUES (?,?,?,?,?,'AUTHOR','trackable-steps')",
                     problem,
                     workspaceId,
-                    itemId,
+                    item.itemId(),
                     practiceId,
                     developer);
             jdbc.update(
@@ -217,7 +216,7 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     result,
                     problem,
-                    itemId,
+                    item.itemId(),
                     version,
                     "inputs/context/description.md",
                     "inputs/context/description.md",
@@ -231,29 +230,13 @@ public final class ScmReviewFixtures {
                     workspaceId,
                     review,
                     practiceId,
-                    itemId);
-            return new Recorded(review, result, problem, itemId, developer);
+                    item.itemId());
+            return new Recorded(review, result, problem, item.itemId(), developer);
         }));
     }
 
-    /** A receipt can outlive the import. The upgrade retired both the unbound repository and its issues. */
-    private long retired(ItemRegistration item, Instant at) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                """
-                INSERT INTO item(workspace_id, kind, source_id, parent_id, created_at, removed_at)
-                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
-                """,
-                Long.class,
-                item.workspaceId(),
-                item.kind().value(),
-                item.sourceId(),
-                item.parentId(),
-                Timestamp.from(at),
-                Timestamp.from(at)));
-    }
-
     private void delivered(
-            long workspaceId, @Nullable Long connectionId, Work issue, String ref, @Nullable String url, Instant at) {
+            long workspaceId, long connectionId, Work issue, String ref, @Nullable String url, Instant at) {
         var recorded = result(workspaceId, connectionId, issue, "fixture:" + UUID.randomUUID(), at);
         UUID feedback = FeedbackIds.onWork(workspaceId, recorded.reviewId(), recorded.developerId());
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
@@ -336,6 +319,13 @@ public final class ScmReviewFixtures {
     public static SharedComment deliveredToBoth(ApplicationContext context, long workspace, Work issue, String ref) {
         var other = context.getBean(WorkspaceRepository.class)
                 .save(WorkspaceTestFixtures.activeWorkspace("also-" + UUID.randomUUID()));
+        var connections = context.getBean(ConnectionRepository.class);
+        var provider = context.getBean(IdentityProviderRepository.class)
+                .findById(issue.author().getProviderId())
+                .orElseThrow();
+        if (provider.getType() == IdentityProviderType.GITHUB)
+            WorkspaceTestFixtures.connectGitHubApp(connections, other, 7312346L);
+        else WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
         var fixtures = new ScmReviewFixtures(
                 context.getBean(JdbcTemplate.class),
                 context.getBean(ItemIndexService.class),
@@ -344,8 +334,9 @@ public final class ScmReviewFixtures {
                 context.getBean(ObjectMapper.class));
         var comment = new SharedComment(workspace, Objects.requireNonNull(other.getId()), ref);
         fixtures.delivered(workspace, WorkspaceTestFixtures.sourceId(workspace), issue, ref, null, Instant.now());
-        // The second workspace has a receipt but no connection to the repository.
-        fixtures.delivered(comment.second(), null, issue, ref, null, Instant.now());
+        // The second workspace has the item and a receipt, but it does not monitor the repository.
+        fixtures.delivered(
+                comment.second(), WorkspaceTestFixtures.sourceId(comment.second()), issue, ref, null, Instant.now());
         comment.assertSeen("PRESENT");
         return comment;
     }

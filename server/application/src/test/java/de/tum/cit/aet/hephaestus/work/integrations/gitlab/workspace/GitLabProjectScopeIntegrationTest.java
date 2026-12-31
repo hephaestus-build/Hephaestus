@@ -645,7 +645,7 @@ class GitLabProjectScopeIntegrationTest extends AbstractWorkspaceIntegrationTest
         syncStates.recordSynced(id, source, WorkspaceSyncStates.Part.TEAMS, teams.minusSeconds(1));
 
         assertThat(syncStates.times(id, source))
-                .isEqualTo(new WorkspaceSyncStates.Times(null, issueTypes, issueDependencies, subIssues));
+                .isEqualTo(new WorkspaceSyncStates.Times(issueTypes, issueDependencies, subIssues));
         assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams.minusMillis(1)))
                 .isFalse();
         assertThat(syncStates.anyAwaitsTeamSync(List.of(id), providerId, teams)).isTrue();

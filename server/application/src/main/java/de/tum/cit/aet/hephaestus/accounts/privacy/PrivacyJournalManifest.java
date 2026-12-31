@@ -30,7 +30,7 @@ record PrivacyJournalManifest(
      * @param entryId the journal entry ID; a hand fact may leave it out, and recovery then names it from its kind and
      *     references, so a restart names the same fact
      * @param recordedAt when the journal recorded the fact; a hand fact may leave it out
-     * @param idMarks the highest ID of each journal-named sequence when the journal recorded the fact, by table, from
+     * @param idMarks the highest ID of each journal-named sequence when the journal recorded the fact, by sequence, from
      *     the event's {@code privacy.journal.id.marks}; a hand fact or a fact of an earlier release has none
      */
     record Fact(

@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -2259,12 +2260,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private GitHubIssueTypeSyncService issueTypes(Organization organization) {
         when(issueTypeScopes.getSyncMetadata(eq(workspaceId), any()))
                 .thenReturn(Optional.of(new SyncTargetProvider.SyncMetadata(
-                        workspaceId, "outside", organization.getLogin(), organization.getId(), null, null, null)));
+                        workspaceId, "outside", organization.getLogin(), null, null, null)));
+        var links = mock(WorkspaceRoots.Organizations.class);
+        when(links.organizationOf(eq(workspaceId), any()))
+                .thenReturn(Optional.of(Objects.requireNonNull(organization.getId())));
         return transactional(
                 GitHubIssueTypeSyncService.class,
                 new GitHubIssueTypeSyncService(
                         context.getBean(IssueTypeRepository.class),
                         context.getBean(OrganizationRepository.class),
+                        links,
                         issueTypeScopes,
                         context.getBean(SyncSchedulerProperties.class),
                         SourceWritesFixture.over(transactions),

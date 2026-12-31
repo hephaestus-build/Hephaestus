@@ -26,10 +26,9 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Query(value = """
-            SELECT link.organization_id, s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
+            SELECT s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
             FROM workspace_source_provider src
             LEFT JOIN workspace_sync_state s USING (workspace_id, connection_id)
-            LEFT JOIN workspace_organization link USING (workspace_id, connection_id)
             WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
             """, nativeQuery = true)
     Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);

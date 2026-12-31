@@ -411,8 +411,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The sequence of the
-     * tools' rows stands for every sequence that a fact can name: the application role keeps its use of it meanwhile.
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The shared sequence of the tools
+     * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
      */
     @Test
     void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {

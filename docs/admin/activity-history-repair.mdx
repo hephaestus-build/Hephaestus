@@ -93,7 +93,6 @@ After the backfill, request a new review of that work. Existing results do not c
    ```
 
    For GitLab, use `gitlab.merge_request` with `project_id`, and the columns `merge_request_backfill_checkpoint` and `discussions_read_whole`.
-   `gitlab.connected_project` has no column `backfill_repair_provider_count`.
 
 3. Compare `stored_rows` with the provider's total.
    Include deleted rows and erased work: the provider total counts them too.

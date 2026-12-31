@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /** The account and the repositories of an installation for {@code ConnectedRepositories}, in the provider's own package. */
 public interface InstalledRepositories {
-    /** The id of the stored organization that this provider knows by its own account ID. */
+    /** The id of the stored organization that has this immutable id at the provider. */
     Optional<Long> organizationId(long providerId, long accountId);
 
     void follow(

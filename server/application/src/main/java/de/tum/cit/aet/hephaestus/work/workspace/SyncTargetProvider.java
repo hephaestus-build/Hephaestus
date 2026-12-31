@@ -364,7 +364,6 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                 workspace.id(),
                 workspace.displayName(),
                 orgLogin,
-                times.organizationId(),
                 times.issueTypes(),
                 times.issueDependencies(),
                 times.subIssues());
@@ -701,7 +700,6 @@ public class SyncTargetProvider implements RecentRepositoryReads {
             Long scopeId,
             String displayName,
             String organizationLogin,
-            @Nullable Long organizationId,
             @Nullable Instant issueTypesSyncedAt,
             @Nullable Instant issueDependenciesSyncedAt,
             @Nullable Instant subIssuesSyncedAt) {

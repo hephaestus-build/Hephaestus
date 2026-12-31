@@ -295,7 +295,6 @@ CREATE TABLE gitlab.deleted_item (project_id bigint NOT NULL REFERENCES gitlab.p
 
 -- What a workspace takes from GitLab.
 CREATE TABLE gitlab.connected_project (LIKE public.repository_to_monitor INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
-ALTER TABLE gitlab.connected_project DROP COLUMN backfill_repair_provider_count;
 ALTER TABLE gitlab.connected_project RENAME COLUMN name_with_owner TO path_with_namespace;
 ALTER TABLE gitlab.connected_project ALTER COLUMN path_with_namespace TYPE varchar(512);  -- as long as in gitlab.project
 ALTER TABLE gitlab.connected_project RENAME COLUMN pull_request_sync_cursor TO merge_request_sync_cursor;
@@ -1090,10 +1089,10 @@ LEFT JOIN LATERAL (SELECT bool_or(o.authored_text_erased) AS erased,
 ORDER BY c.id;
 INSERT INTO gitlab.deleted_item SELECT d.repository_id, CASE WHEN d.kind IN ('COMMENT', 'REVIEW_COMMENT') THEN 'NOTE' ELSE d.kind END, d.native_id
 FROM deleted_item d JOIN gitlab.project g ON g.id = d.repository_id ON CONFLICT DO NOTHING;
--- By name, in the order of the old table: both have the same columns except the one that goes and the renamed ones.
+-- By name, in the order of the old table: both have the same columns, some with a new name.
 DO $$ DECLARE cols text; BEGIN
     SELECT string_agg(format('m.%I', attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
-    WHERE attrelid = 'public.repository_to_monitor'::regclass AND attnum > 0 AND NOT attisdropped AND attname <> 'backfill_repair_provider_count';
+    WHERE attrelid = 'public.repository_to_monitor'::regclass AND attnum > 0 AND NOT attisdropped;
     EXECUTE 'INSERT INTO gitlab.connected_project SELECT ' || cols || ' FROM public.repository_to_monitor m JOIN public.identity_provider p ON p.id = m.provider_id AND p.type = ''GITLAB''';
 END $$;
 INSERT INTO gitlab.stopped_project SELECT s.* FROM stopped_repository s JOIN identity_provider p ON p.id = s.provider_id AND p.type = 'GITLAB';

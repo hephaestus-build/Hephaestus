@@ -100,7 +100,7 @@ class ReviewPeopleMigrationTest {
     @Test
     void shouldEndAnOpenReviewWithoutDiscardingItsSavedResultOrInventingWorkflowFacts() throws Exception {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
-        NativePracticeFixture.seed(database, "result-parent.sql");
+        NativePracticeFixture.seedParent(database);
         PracticeMigrationFixture.execute(
                 database,
                 NativePracticeFixture.insertResult("MET", "'{}'")

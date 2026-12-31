@@ -1708,7 +1708,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Row 29, the kept work of a repository that the workspace's scope excludes. */
     @Test
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = above(JournalIdSequence.REPOSITORY);
+        long repositoryId = above(JournalIdSequence.TOOL_ROW);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
@@ -1831,7 +1831,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        long absentRepository = above(JournalIdSequence.REPOSITORY);
+        long absentRepository = above(JournalIdSequence.TOOL_ROW);
         String manifest = stoppedProjectRemoved(
                 UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId, above(JournalIdSequence.ITEM));
         assertThat(projects.findById(absentRepository)).isEmpty();
@@ -1863,7 +1863,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(
                         UUID.randomUUID(),
                         workspaceId,
-                        above(JournalIdSequence.REPOSITORY),
+                        above(JournalIdSequence.TOOL_ROW),
                         above(JournalIdSequence.ITEM),
                         nativeId,
                         connectionId);
@@ -1895,7 +1895,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(
                         UUID.randomUUID(),
                         gitLabWorkspace.getId(),
-                        above(JournalIdSequence.REPOSITORY),
+                        above(JournalIdSequence.TOOL_ROW),
                         above(JournalIdSequence.ITEM),
                         connectionId);
 
@@ -1910,7 +1910,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
-        long absentRepository = above(JournalIdSequence.REPOSITORY);
+        long absentRepository = above(JournalIdSequence.TOOL_ROW);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
@@ -2928,28 +2928,43 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldGiveEachNewRowAnIdAboveTheMarkThatTheJournalRecorded() throws Exception {
         Map<String, Long> marks = new TreeMap<>();
-        for (var sequence : JournalIdSequence.values()) marks.put(sequence.table(), above(sequence));
+        for (var sequence : JournalIdSequence.values()) marks.put(sequence.mark(), above(sequence));
 
         recover(markedFact(member(), marks));
 
         for (var sequence : JournalIdSequence.values()) {
             assertThat(nextId(sequence))
-                    .as(sequence.table())
-                    .isGreaterThan(Objects.requireNonNull(marks.get(sequence.table())));
+                    .as(sequence.mark())
+                    .isGreaterThan(Objects.requireNonNull(marks.get(sequence.mark())));
         }
         assertThat(member()).isGreaterThan(Objects.requireNonNull(marks.get("account")));
 
         // A later manifest with lower marks moves no sequence back.
         Map<String, Long> moved = new TreeMap<>();
-        for (var sequence : JournalIdSequence.values()) moved.put(sequence.table(), lastValue(sequence));
+        for (var sequence : JournalIdSequence.values()) moved.put(sequence.mark(), lastValue(sequence));
         Map<String, Long> lower = new TreeMap<>();
-        for (var sequence : JournalIdSequence.values()) lower.put(sequence.table(), 1L);
+        for (var sequence : JournalIdSequence.values()) lower.put(sequence.mark(), 1L);
         recover(markedFact(member(), lower));
         for (var sequence : JournalIdSequence.values()) {
             assertThat(lastValue(sequence))
-                    .as(sequence.table())
-                    .isGreaterThanOrEqualTo(Objects.requireNonNull(moved.get(sequence.table())));
+                    .as(sequence.mark())
+                    .isGreaterThanOrEqualTo(Objects.requireNonNull(moved.get(sequence.mark())));
         }
+    }
+
+    /**
+     * Facts from before and after GitLab and GitHub got their own tables, in one manifest. An earlier release marked
+     * one sequence for repositories and one for connected repositories. Both count for the shared sequence.
+     */
+    @ParameterizedTest
+    @CsvSource({"repository,repository_to_monitor", "repository_to_monitor,repository", "repository,tool_row"})
+    void shouldMoveTheSharedSequenceOncePastTheMarksOfEarlierAndLaterFacts(String highestMark, String otherMark)
+            throws Exception {
+        long highest = above(JournalIdSequence.TOOL_ROW);
+
+        recover(markedFact(member(), Map.of(highestMark, highest, otherMark, highest - 1)));
+
+        assertThat(lastValue(JournalIdSequence.TOOL_ROW)).isEqualTo(highest + RecoveryJournal.ID_MARGIN);
     }
 
     /**
@@ -3497,10 +3512,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** The higher of the sequence and the highest ID of its rows: other tests leave rows with fixed IDs above it. */
     private long highest(JournalIdSequence sequence) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT GREATEST((SELECT last_value FROM %s), (%s))"
-                        .formatted(sequence.sequence(), sequence.highestStored()),
-                Long.class));
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT " + sequence.highest(), Long.class));
     }
 
     /** The ID that the next new row of the sequence's table takes. */

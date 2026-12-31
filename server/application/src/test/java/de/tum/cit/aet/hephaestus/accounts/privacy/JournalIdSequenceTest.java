@@ -35,8 +35,7 @@ class JournalIdSequenceTest {
                         JournalIdSequence.ACCOUNT, 1L,
                         JournalIdSequence.WORKSPACE, 2L,
                         JournalIdSequence.CONNECTION, 3L,
-                        JournalIdSequence.REPOSITORY, 4L,
-                        JournalIdSequence.REPOSITORY_MONITOR, 5L,
+                        JournalIdSequence.TOOL_ROW, 5L,
                         JournalIdSequence.ITEM, 6L,
                         JournalIdSequence.SLACK_MESSAGE, 7L,
                         JournalIdSequence.CONSENT_DECISION, 8L,
@@ -75,7 +74,8 @@ class JournalIdSequenceTest {
     /** A stored fact names the sequence of the Slack messages by the name that their table had. */
     @Test
     void shouldKeepTheStoredNameOfASequenceWhenItsTableMovedToTheSchemaOfItsTool() {
-        assertThat(JournalIdSequence.SLACK_MESSAGE.table()).isEqualTo("slack_message");
+        assertThat(JournalIdSequence.SLACK_MESSAGE.mark()).isEqualTo("slack_message");
+        assertThat(JournalIdSequence.SLACK_MESSAGE.highest()).contains("FROM slack.message)");
         assertThat(JournalIdSequence.SLACK_MESSAGE.sequence()).isEqualTo("slack.message_id_seq");
         assertThat(JournalIdSequence.ACCOUNT.sequence()).isEqualTo("public.account_id_seq");
     }
@@ -91,6 +91,19 @@ class JournalIdSequenceTest {
         assertThat(highest)
                 .containsExactlyInAnyOrderEntriesOf(
                         Map.of(JournalIdSequence.ACCOUNT, 50L, JournalIdSequence.SLACK_MESSAGE, 900L));
+    }
+
+    /** A fact of an earlier release marks the two sequences that the rows of GitLab and GitHub had. */
+    @Test
+    void shouldTakeTheHighestOfTheEarlierAndTheSharedMarkOfAToolRow() {
+        Map<JournalIdSequence, Long> earlier = new EnumMap<>(JournalIdSequence.class);
+        JournalIdSequence.merge(earlier, Map.of("repository", 310L, "repository_to_monitor", 412L));
+        Map<JournalIdSequence, Long> both = new EnumMap<>(earlier);
+        JournalIdSequence.merge(both, Map.of("tool_row", 9_000L));
+        JournalIdSequence.merge(both, Map.of("repository", 311L));
+
+        assertThat(earlier).containsExactlyEntriesOf(Map.of(JournalIdSequence.TOOL_ROW, 412L));
+        assertThat(both).containsExactlyEntriesOf(Map.of(JournalIdSequence.TOOL_ROW, 9_000L));
     }
 
     @Test
