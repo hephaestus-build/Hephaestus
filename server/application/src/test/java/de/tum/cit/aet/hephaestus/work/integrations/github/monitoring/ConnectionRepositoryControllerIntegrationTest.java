@@ -375,9 +375,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void importIssue(int number, String createdAt, @Nullable String deletedAt) {
         jdbc.update("""
-                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
-                SELECT 'ISSUE',?,r.provider_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
-                FROM repository r JOIN repository_to_monitor m ON m.native_id=r.native_id AND m.provider_id=r.provider_id
+                INSERT INTO github.issue(native_id,provider_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
+                SELECT ?,r.provider_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
+                FROM github.repository r JOIN github.connected_repository m ON m.native_id=r.native_id AND m.provider_id=r.provider_id
                 WHERE m.workspace_id=?
                 """, 810_300L + number, number, createdAt, deletedAt, workspace.getId());
     }
