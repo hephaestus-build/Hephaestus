@@ -248,12 +248,7 @@ function getEntityStyleClass(tableName: string): string | null {
 		"group_member",
 	];
 
-	const metadataEntities = [
-		"session",
-		"message",
-		"connected_repository",
-		"connected_project",
-	];
+	const metadataEntities = ["session", "message", "connected_repository", "connected_project"];
 
 	// Each tool has its tables in a schema of its own.
 	const table = tableName.slice(tableName.indexOf(".") + 1);

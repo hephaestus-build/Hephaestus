@@ -99,6 +99,7 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
      * Takes a milestone off every issue and pull request. The database refuses to delete a milestone that work still
      * names.
      */
+    @WorkspaceAgnostic("Sync removes one shared milestone under its source grant")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         WITH issues AS (UPDATE github.issue SET milestone_id = NULL WHERE milestone_id = :milestoneId)

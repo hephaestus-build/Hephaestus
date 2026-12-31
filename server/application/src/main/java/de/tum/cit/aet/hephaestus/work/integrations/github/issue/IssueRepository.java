@@ -168,10 +168,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
     /**
      * The issues of one repository that hold their number, visible and hidden, for a comparison with the provider's
-     * complete list. {@code TYPE(i) = Issue} keeps pull requests out: they have a list of their own.
+     * complete list. Pull requests have a list of their own.
      *
      * <p>Returns no entities, because a repository can hold tens of thousands of issues.
      */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem(i.number, i.deletedAt)
         FROM Issue i WHERE i.repository.id = :repositoryId
@@ -179,6 +180,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     List<StoredItem> findStoredIssues(@Param("repositoryId") long repositoryId);
 
     /** The issues of {@link #findStoredIssues} with what their tool is asked for a proof of the deletion. */
+    @WorkspaceAgnostic("Sync reads one shared repository under its source grant")
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name, i.lastSyncAt) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE i.repository.id = :repositoryId")
     List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);

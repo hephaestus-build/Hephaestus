@@ -61,6 +61,7 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
             @Param("repositoryId") Long repositoryId);
 
     /** Takes a label off every issue and pull request. The database refuses to delete a label that work still has. */
+    @WorkspaceAgnostic("Sync removes one shared label under its source grant")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
         WITH issues AS (DELETE FROM github.issue_label WHERE label_id = :labelId)

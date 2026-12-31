@@ -853,9 +853,8 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     void aManualAddIsRefusedInWordsThatDoNotSayWhatTheRepositoryHolds() {
         save(PRIVATE);
 
-        var team = syncedWorkspaces
-                .findTeam(Objects.requireNonNull(workspace.getId()))
-                .orElseThrow();
+        var team =
+                syncedWorkspaces.find(Objects.requireNonNull(workspace.getId())).orElseThrow();
         assertThatThrownBy(() -> manualMonitors.add(team, WorkspaceTestFixtures.sourceId(team.id()), PRIVATE, null))
                 .isInstanceOfSatisfying(RepositoryExcludedFromWorkspacesException.class, refused -> {
                     assertThat(refused.getBody().getDetail()).contains("out of workspaces");
@@ -884,7 +883,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var connection = new Connection(manual.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.save(connection);
-        return syncedWorkspaces.findTeam(Objects.requireNonNull(manual.getId())).orElseThrow();
+        return syncedWorkspaces.find(Objects.requireNonNull(manual.getId())).orElseThrow();
     }
 
     @Test
