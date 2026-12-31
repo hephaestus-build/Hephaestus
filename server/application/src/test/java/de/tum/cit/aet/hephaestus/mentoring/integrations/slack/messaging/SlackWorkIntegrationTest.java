@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -235,6 +236,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.groups")
+                .isEmpty()
+                .jsonPath("$.incomplete")
                 .isEmpty();
         // Without an answer from Slack a zero would be wrong, so the number says that it is incomplete.
         when(slack.memberPageOnce(grant, "C1", null, 200)).thenThrow(new SlackSendException(ws, "C1", "timeout"));
@@ -244,8 +247,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.groups")
                 .isEmpty()
-                .jsonPath("$.incomplete[0]")
-                .isEqualTo("connection:" + connection);
+                .jsonPath("$.incomplete")
+                .isEqualTo(List.of(Map.of("tool", "SLACK")));
         doReturn(new SlackMessageService.MemberPage(List.of("U1"), null))
                 .when(slack)
                 .memberPageOnce(grant, "C1", null, 200);
