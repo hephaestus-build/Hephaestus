@@ -250,7 +250,7 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | --- | --- |
 | `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
 | `LEASED` | One server handles the event and holds its lease. |
-| `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
+| `DONE` | The handling of the event ended, its message, document or work item was deleted, or an erasure ended it. No server handles it again. The payload has no content. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
 ## When an event waits for a handler
@@ -289,7 +289,7 @@ The event also holds later events for the same resource in the queue.
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
-A handled event keeps its row but not its payload, so you cannot see its content. Only a Slack direct message with a request that the mentor opened keeps its text.
+A handled event keeps its row but not its payload, so you cannot see its content.
 A failed event keeps its payload for the replay.
 
 Erasing a GitHub, GitLab or Outline connection's data ends the queued, leased and failed events of that tool in the workspace.
