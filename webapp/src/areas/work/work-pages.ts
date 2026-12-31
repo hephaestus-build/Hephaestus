@@ -2,14 +2,12 @@ import { linkOptions } from "@tanstack/react-router";
 
 import type { ProviderOrigin } from "@/api/types.gen";
 
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
-
 import type { WorkGroup, WorkSearch } from "./activity/activity-search";
 import { NO_OUTLINE_FILTER } from "./outline/outline-filter";
 import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /**
- * The links of the Work page: the group of its table, its filters and the level of a person.
+ * The links of the Work page: the group of its table and its filters.
  * Every one keeps the rest of the address, so a filter or a group never closes what the reader
  * set.
  */
@@ -88,14 +86,5 @@ export function groupLink(workspaceSlug: string, search: WorkSearch, by: WorkGro
 		to: "/w/$workspaceSlug/work",
 		params: { workspaceSlug },
 		search: { ...search, by: by === groupsOf(search)[0] ? undefined : by },
-	});
-}
-
-/** The link to the work of a person by their key in People: their level over the workspace's view. */
-export function personWorkLink(workspaceSlug: string, key: string) {
-	return linkOptions({
-		to: "/w/$workspaceSlug/work",
-		params: { workspaceSlug },
-		search: { view: "workspace", ...detailSearch({ kind: "person", id: key }) },
 	});
 }

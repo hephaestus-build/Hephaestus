@@ -1,5 +1,4 @@
 import { millisecondsInDay } from "date-fns/constants";
-import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
 import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
@@ -47,8 +46,7 @@ import { contributionsNote } from "./activity-people-rows";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
 import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityTally } from "./activity-tally";
-import { CountCell, KindRow, SeriesRow, signed } from "./ActivityTrendChart";
-import { CategoryLink } from "./CategoryLink";
+import { CountCell, KindRow, SeriesRow, signed } from "./TrendRows";
 import type { ActivityPeopleState } from "./workspace-people";
 
 /** Workspace totals come from the filtered series. The people list can omit contributors. */
@@ -247,26 +245,10 @@ function TrendGroup({
 	}));
 	const withHeadline = hasText(def.headline.column) && chart.total > 0;
 	const lastKind = chart.kinds.at(-1)?.kind;
-	const opens =
-		personal !== undefined &&
-		(chart.kinds.some((kind) => kind.count > 0) || def.headline.count(personal.tally) > 0);
 	return (
 		<figure aria-labelledby={summaryId} className="@container space-y-2">
 			<div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b pb-1.5">
-				<p className="text-sm font-semibold">
-					{opens ? (
-						<CategoryLink
-							category={category}
-							aria-label={`Items in ${def.label}`}
-							className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
-						>
-							{def.label}
-							<ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-						</CategoryLink>
-					) : (
-						def.label
-					)}
-				</p>
+				<p className="text-sm font-semibold">{def.label}</p>
 				<dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-muted-foreground">
 					<GroupFigure
 						term={capitalise(def.headline.noun.many)}
