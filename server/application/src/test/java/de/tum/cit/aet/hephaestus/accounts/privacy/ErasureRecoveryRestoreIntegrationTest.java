@@ -2966,6 +2966,47 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(member()).isGreaterThan(restored + RecoveryJournal.ID_MARGIN);
     }
 
+    /**
+     * A restored row can have a higher ID than its sequence gave out. The rows of both tools share one sequence, so the
+     * highest of them counts, whichever tool has it. Slack messages have a sequence of their own.
+     */
+    @Test
+    void shouldGiveEachNewRowAnIdAboveEveryStoredRowOfItsSequence() throws Exception {
+        String noFacts = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """;
+        var gitLabWorkspace = gitLabWorkspace();
+        connectProject(gitLabWorkspace, gitLabProject(gitLabWorkspace.getAccountLogin() + "/stored-project"));
+        for (boolean gitLabIsHighest : new boolean[] {false, true}) {
+            long lower = above(JournalIdSequence.REPOSITORY_MONITOR);
+            long highest = lower + 5 * RecoveryJournal.ID_MARGIN;
+            store("github.connected_repository", workspace, gitLabIsHighest ? lower : highest);
+            store("gitlab.connected_project", gitLabWorkspace, gitLabIsHighest ? highest : lower);
+
+            recover(noFacts);
+
+            assertThat(nextId(JournalIdSequence.REPOSITORY_MONITOR))
+                    .as(gitLabIsHighest ? "GitLab has the highest ID" : "GitHub has the highest ID")
+                    .isGreaterThan(highest);
+        }
+
+        slackMessage("1.000001", "The only message");
+        long message = above(JournalIdSequence.SLACK_MESSAGE);
+        store("slack_message", workspace, message);
+
+        recover(noFacts);
+
+        assertThat(nextId(JournalIdSequence.SLACK_MESSAGE)).isGreaterThan(message);
+    }
+
+    /** Gives the only row of the workspace in this table an ID that its sequence did not reach. */
+    private void store(String table, Workspace owner, long id) {
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .update("UPDATE " + table + " SET id = ? WHERE workspace_id = ?", id, owner.getId()))
+                .as(table)
+                .isOne();
+    }
+
     /** A manifest whose fact names a sequence that this release does not know stops before the first fact. */
     @Test
     void shouldReplayNothingWhenAFactMarksAnUnknownSequence() throws Exception {
@@ -3492,11 +3533,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         return highest(sequence) + 10 * RecoveryJournal.ID_MARGIN;
     }
 
-    /** The higher of the sequence and its table's highest ID: other tests leave rows with fixed IDs above it. */
+    /** The higher of the sequence and the highest ID of its rows: other tests leave rows with fixed IDs above it. */
     private long highest(JournalIdSequence sequence) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT GREATEST((SELECT last_value FROM %s), (SELECT COALESCE(max(id), 0) FROM public.%s))"
-                        .formatted(sequence.sequence(), sequence.table()),
+                "SELECT GREATEST((SELECT last_value FROM %s), (%s))"
+                        .formatted(sequence.sequence(), sequence.highestStored()),
                 Long.class));
     }
 
