@@ -27,6 +27,9 @@ public interface DiscussionRepository extends JpaRepository<Discussion, Long> {
             """)
     List<Long> findEmpty(@Param("workId") long workId);
 
+    @Query("SELECT d.id FROM Discussion d WHERE d.mergeRequest.id = :workId OR d.issue.id = :workId")
+    List<Long> findIds(@Param("workId") long workId);
+
     @Modifying(flushAutomatically = true)
     @Query(
             "DELETE FROM Discussion d WHERE d.id IN :ids AND NOT EXISTS (SELECT n.id FROM Note n WHERE n.discussion = d)")
