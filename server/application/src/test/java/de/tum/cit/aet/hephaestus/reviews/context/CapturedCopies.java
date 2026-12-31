@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,15 @@ public final class CapturedCopies {
                 jobId);
         storeFile(jdbc, workspaceId, jobId, copy);
         return copy;
+    }
+
+    /** Stores the receipt of a copy that names these people and repositories, both as JSON lists. */
+    public static void receipt(long workspace, UUID job, String identities, String repositories) {
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (gen_random_uuid(),?,?,'READY',
+                  jsonb_build_object('attempt',0,'identities',CAST(? AS jsonb),'repositories',CAST(? AS jsonb),
+                    'dependencies','COMPLETE'))
+                """, workspace, job, identities, repositories);
     }
 
     /** Stores one file of a copy whose receipt exists. */

@@ -191,7 +191,6 @@ ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEX
 ReviewItemRepository#lastWithheld ALL_ROWS NEVER_SERVED the planner reads which practices were withheld last; ids only
 ReviewItemRepository#listedPractices ALL_ROWS NEVER_SERVED the readiness edge reads which practices a review listed; ids only
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it
-ReviewItemRepository#multiplePeople ONE_REVIEW the page of one person asks whether the review that it opened is also about others; a boolean
 ReviewItemRepository#owedAtVersion ALL_ROWS NEVER_SERVED closure and readiness read which pairs a version still owes; ids only
 ReviewItemRepository#ownCopies ONE_REVIEW a feedback writer finds the jobs and results of the review that it writes for; ids only
 ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only

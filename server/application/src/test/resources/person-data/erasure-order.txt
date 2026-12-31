@@ -5,7 +5,6 @@ REVIEWS calibration_session
 REVIEWS calibration_capture
 REVIEWS person_evidence_copy
 REVIEWS review_attempt_input
-REVIEWS review_step
 REVIEWS review_target
 WORK artifact
 ACCOUNTS event_publication

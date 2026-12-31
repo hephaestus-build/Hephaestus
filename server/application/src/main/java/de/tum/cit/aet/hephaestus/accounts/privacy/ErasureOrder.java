@@ -44,8 +44,6 @@ final class ErasureOrder {
             new Step(REVIEWS, "person_evidence_copy"),
             // After person_evidence_copy, whose step cancels the jobs and deletes the inputs of most attempts.
             new Step(REVIEWS, "review_attempt_input"),
-            // After cancellation of the jobs, while the evidence receipts still identify their steps.
-            new Step(REVIEWS, "review_step"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
             new Step(WORK, "artifact"),

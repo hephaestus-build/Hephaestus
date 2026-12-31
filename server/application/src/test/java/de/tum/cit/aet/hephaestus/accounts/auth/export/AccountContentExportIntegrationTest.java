@@ -301,7 +301,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest implements
         fields(
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
-                        + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses feedbackCalls"
+                        + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses"
                         + " personalGoal? personalGoalWorkspace? mentorProfile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),

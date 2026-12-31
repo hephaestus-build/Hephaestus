@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +35,6 @@ import org.springframework.stereotype.Component;
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
     private final Optional<CalibrationCleanup> calibration;
-    private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
     private final EndedVersionRepository reviews;
     private final FeedbackErasure erasure;
@@ -151,7 +149,6 @@ class DerivedResultEraser {
         if (ids.isEmpty()) return 0;
         var selected = ids.toArray(UUID[]::new);
         results.lockInIdOrder(ws, selected);
-        privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
         // Before the results, which tell what the review judged.

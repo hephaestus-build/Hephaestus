@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
@@ -38,14 +37,13 @@ class DerivedResultEraserOrderTest {
 
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final FeedbackErasure erasure = mock(FeedbackErasure.class);
-    private final PrivateFeedbackCalls calls = mock(PrivateFeedbackCalls.class);
     private final ResultRepository results = mock(ResultRepository.class);
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final ReviewTermination termination = mock(ReviewTermination.class);
     private final EndedVersionRepository reviews = mock(EndedVersionRepository.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, Optional.empty(), calls, termination, reviews, erasure, results, context, items);
+    private final DerivedResultEraser eraser =
+            new DerivedResultEraser(rows, Optional.empty(), termination, reviews, erasure, results, context, items);
 
     @Test
     void shouldNeverExpandAnEmptyImportToAllSavedTrialsOrReviews() {
@@ -78,10 +76,9 @@ class DerivedResultEraserOrderTest {
 
         assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
-        var order = inOrder(context, results, calls, erasure, rows);
+        var order = inOrder(context, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(calls).clearEarlierResults(WORKSPACE, ids);
         order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);

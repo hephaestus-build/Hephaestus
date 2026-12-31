@@ -7,12 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -27,7 +21,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,15 +38,6 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ReviewIntegrationData reviews;
-
-    @Autowired
-    private ReviewAdmissionData admissions;
-
-    @Autowired
-    private ResultRetentionService resultRetention;
 
     /** The same clock the service reads — fixtures are positioned relative to it. */
     @Autowired
@@ -155,93 +139,6 @@ class AccountExportRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForMap(
                                 "SELECT status, payload IS NOT NULL AS retained FROM account_export WHERE id = ?", id))
-                .containsEntry("status", "READY")
-                .containsEntry("retained", true);
-    }
-
-    @Test
-    void shouldExpireOnlyTheReadersDownloadWhenItsCallIsCleared() {
-        assertPrivateCallExpiresExport("UPDATE review_step SET content=NULL WHERE workspace_id=? AND id=?");
-    }
-
-    @Test
-    void shouldExpireOnlyTheReadersDownloadWhenItsCallIsDeleted() {
-        assertPrivateCallExpiresExport("DELETE FROM review_step WHERE workspace_id=? AND id=?");
-    }
-
-    @Test
-    void shouldExpireOnlyTheReadersDownloadWhenItsCallTextChanges() {
-        assertPrivateCallExpiresExport("""
-                UPDATE review_step SET content=jsonb_set(content,'{asked,prompt}','"Changed text"'::jsonb)
-                WHERE workspace_id=? AND id=?
-                """);
-    }
-
-    @Test
-    void shouldExpireADownloadWhenResultRetentionClearsTheCallThatReadIt() {
-        var scenario = reviews.scenario();
-        long reader = Objects.requireNonNull(scenario.account().getId());
-        var now = Instant.now(clock);
-        var old = now.minus(Duration.ofDays(2));
-        var prior = reviews.operationalResult(scenario, ResultOutcome.MET, old);
-        var review = admissions.pending(scenario, now, reader);
-        long workspace = review.review().getWorkspaceId();
-        var content = """
-                {"feedbackReader":{"earlier":{"%s":"practice"}},
-                 "asked":{"prompt":"Private practice page prompt"},"answer":{"nothing":true}}
-                """.formatted(prior.getId());
-        var call = ReviewStepFixtures.store(
-                workspace, review.jobId(), "feedback", ReviewStepView.State.SUCCEEDED, content);
-        var readerKey = ReviewStepFixtures.readerKey(review.review().getId(), reader, "PAGE");
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update("""
-                UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?
-                WHERE workspace_id=? AND id=?
-                """, reader, readerKey, workspace, call);
-        long ready = persistReadyExport(reader, now.plus(Duration.ofHours(1)), content);
-
-        resultRetention.purgeWorkspace(workspace, now.minus(Duration.ofDays(1)));
-
-        assertThat(owner.queryForList(
-                        "SELECT id FROM result WHERE workspace_id=? AND id=?", UUID.class, workspace, prior.getId()))
-                .isEmpty();
-        assertThat(owner.queryForObject(
-                        "SELECT content::text FROM review_step WHERE workspace_id=? AND id=?",
-                        String.class,
-                        workspace,
-                        call))
-                .as("the call content that read the expired result")
-                .isNull();
-        assertExpired(ready);
-    }
-
-    private void assertPrivateCallExpiresExport(String eraseCall) {
-        var scenario = reviews.scenario();
-        long reader = Objects.requireNonNull(scenario.account().getId());
-        var now = Instant.now(clock);
-        var review = admissions.pending(scenario, now, reader);
-        long workspace = review.review().getWorkspaceId();
-        var content = """
-                {"asked":{"prompt":"Private practice page prompt"},"answer":{"nothing":true}}
-                """;
-        var call = ReviewStepFixtures.store(
-                workspace, review.jobId(), "feedback", ReviewStepView.State.SUCCEEDED, content);
-        var readerKey = ReviewStepFixtures.readerKey(review.review().getId(), reader, "PAGE");
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.update("""
-                UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?
-                WHERE workspace_id=? AND id=?
-                """, reader, readerKey, workspace, call);
-        var expiresAt = now.plus(Duration.ofHours(1));
-        long ready = persistReadyExport(reader, expiresAt, content);
-        long other = persistReadyExport(expiresAt);
-
-        assertThat(owner.update(eraseCall, workspace, call)).isEqualTo(1);
-
-        assertExpired(ready);
-        assertThat(owner.queryForMap("""
-                SELECT status, payload IS NOT NULL AS retained FROM account_export WHERE id=?
-                """, other))
                 .containsEntry("status", "READY")
                 .containsEntry("retained", true);
     }

@@ -204,8 +204,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("getMyRunStep", "work-read"),
                         Map.entry("getMyRunPage", "work-read"),
                         Map.entry("getOwnItemTrace", "work-read"),
-                        Map.entry("listMyReviewCalls", "work-read"),
-                        Map.entry("getMyReviewCall", "work-read"),
                         Map.entry("getReviewTrace", "work-read"),
                         Map.entry("getActivityPersonWork", "work-read"),
                         Map.entry("getActivityPersonWorkList", "work-read"),

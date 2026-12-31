@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeTrialProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,7 +41,6 @@ public class ResultRetentionService {
     private final ProblemRepository problems;
     private final ItemIndexService items;
     private final FeedbackErasure erasure;
-    private final PrivateFeedbackCalls privateCalls;
     private final FeedbackRetentionProperties retention;
     private final PracticeTrialProperties trials;
     private final PlatformTransactionManager transactions;
@@ -99,7 +97,6 @@ public class ResultRetentionService {
                         .containsAll(ids)) throw new IllegalStateException("The retained result is missing.");
                 var deleted = results.withoutFeedbackBasis(workspaceId, ids.toArray(UUID[]::new));
                 var sighted = problems.findSightedIds(workspaceId, deleted.toArray(UUID[]::new));
-                privateCalls.clearEarlierResults(workspaceId, deleted);
                 results.keepReplaced(workspaceId, deleted.toArray(UUID[]::new));
                 int removed = results.deleteWithoutFeedbackBasis(workspaceId, deleted.toArray(UUID[]::new));
                 problems.deleteWithoutSighting(workspaceId, sighted.toArray(UUID[]::new));

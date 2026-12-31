@@ -68,7 +68,6 @@ class ExportRunnerTest extends BaseUnitTest {
                         "conversationMessages",
                         "feedbackReceived",
                         "feedbackResponses",
-                        "feedbackCalls",
                         "personalGoal",
                         "personalGoalWorkspace",
                         "mentorProfile",

@@ -139,7 +139,6 @@ public interface DataOwner {
         CONVERSATION_MESSAGES,
         FEEDBACK_RECEIVED,
         FEEDBACK_RESPONSES,
-        FEEDBACK_CALLS,
         PERSONAL_GOAL,
         PERSONAL_GOAL_WORKSPACE,
         MENTOR_PROFILE,
