@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider.Scope;
@@ -89,6 +90,7 @@ public class CommitIdentityResolutionJob {
     private final List<RepositoryScopeProvider> scopes;
     private final ActiveConnections connections;
     private final ConnectionStatus connectionStatus;
+    private final StoredWorkReader stored;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
     private final AtomicLong waitingForConnection;
@@ -104,6 +106,7 @@ public class CommitIdentityResolutionJob {
             List<RepositoryScopeProvider> scopes,
             ActiveConnections connections,
             ConnectionStatus connectionStatus,
+            StoredWorkReader stored,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -115,6 +118,7 @@ public class CommitIdentityResolutionJob {
         this.scopes = scopes;
         this.connections = connections;
         this.connectionStatus = connectionStatus;
+        this.stored = stored;
         this.meterRegistry = meterRegistry;
         // Created at 0: increase() ignores the first sample, so a counter born at its first loss would hide that loss.
         meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_RESOLUTIONS, "outcome", "unanswered");
@@ -245,6 +249,9 @@ public class CommitIdentityResolutionJob {
             int budget,
             Map<CredentialGeneration, Instant> pausedThisRun,
             Set<Long> lostThisRun) {
+        var stored = this.stored.repository(repository.getRepositoryId()).orElse(null);
+        // Removed since the queue was read, and its questions with it.
+        if (stored == null) return new Turn(0, false);
         var origin = origins.findById(repository.getProviderId()).orElseThrow();
         var provider = provider(origin).orElseThrow();
         var triedConnections = new HashSet<Long>();
@@ -278,11 +285,7 @@ public class CommitIdentityResolutionJob {
             triedConnections.add(selected.connection().connectionId());
             reads++;
             var batch = provider.answer(
-                    repository.getNameWithOwner(),
-                    repository.getProviderId(),
-                    selected.scopeId(),
-                    selected.connection(),
-                    questions);
+                    stored.path(), repository.getProviderId(), selected.scopeId(), selected.connection(), questions);
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();

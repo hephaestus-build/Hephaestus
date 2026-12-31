@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedI
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -335,7 +335,7 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         Instant submittedAt = note.getCreatedAt() != null ? note.getCreatedAt() : parent.getUpdatedAt();
         var review = GitLabPayloads.review(
                 discussion.getId(),
-                PullRequestReview.State.COMMENTED,
+                StoredReview.State.COMMENTED,
                 parent,
                 author,
                 note.getWebUrl(),

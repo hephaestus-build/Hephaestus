@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
@@ -28,9 +28,6 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitContributorRepository contributors;
-
-    @Autowired
-    private RepositoryRepository repositories;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -138,40 +135,32 @@ class CommitContributorNativeUserIntegrationTest extends BaseIntegrationTest {
         return users.save(user);
     }
 
-    private Repository repository(IdentityProvider provider) {
-        String name = "native-" + UUID.randomUUID();
-        var created = new Repository();
-        created.setNativeId(nativeId());
-        created.setName(name);
-        created.setNameWithOwner("native/" + name);
-        created.setHtmlUrl("https://example.com/native/" + name);
-        created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProviderId(Objects.requireNonNull(provider.getId()));
-        return repositories.save(created);
+    private Place repository(IdentityProvider provider) {
+        return StoredWorkFixtures.place(jdbc, provider, "native/" + UUID.randomUUID(), nativeId(), "PRIVATE");
     }
 
-    private long commit(Repository repository) {
+    private long commit(Place repository) {
         String sha = UUID.randomUUID().toString().replace("-", "") + "00000000";
         Instant now = Instant.now();
         commits.upsertCommit(
                 sha,
                 "Work",
                 null,
-                repository.getHtmlUrl() + "/commit/" + sha,
+                repository.url() + "/commit/" + sha,
                 now,
                 now,
                 0,
                 0,
                 0,
                 now,
-                repository.getId(),
+                repository.id(),
                 null,
                 null,
                 email,
                 email,
                 null,
                 false);
-        return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
+        return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId());
     }

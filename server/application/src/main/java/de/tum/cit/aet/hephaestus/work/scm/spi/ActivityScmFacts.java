@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Collection;
 import java.util.List;
@@ -18,9 +17,4 @@ public interface ActivityScmFacts {
 
     /** A reference for an activity row's actor, without a read. */
     User userReference(long userId);
-
-    /** The verified workspace actor and their mirrored team memberships. */
-    Optional<User> userWithTeams(long userId);
-
-    List<Team> organizationTeams(long organizationId);
 }

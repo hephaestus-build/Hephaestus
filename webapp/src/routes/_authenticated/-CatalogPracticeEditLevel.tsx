@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 import { acceptCatalogPracticeRelease, acknowledgeCatalogPractice } from "@/api/sdk.gen";
 import { pendingCatalogWrite } from "@/areas/practices/admin/catalog/catalog-entry-state";
 import { combineReadFailures, readRetry } from "@/lib/panel-state";
@@ -20,10 +20,7 @@ import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
-import {
-	PracticeReleaseReview,
-	type ReleaseDecision,
-} from "@/areas/practices/admin/practices/PracticeReleaseReview";
+import type { ReleaseDecision } from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import { PracticeReleaseSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
@@ -32,6 +29,12 @@ import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/Pra
 import { DrawerBody } from "@/components/ui/drawer";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+const PracticeReleaseReview = lazy(async () => {
+	const { PracticeReleaseReview: Review } =
+		await import("@/areas/practices/admin/practices/PracticeReleaseReview");
+	return { default: Review };
+});
 
 export interface CatalogPracticeEditLevelProps {
 	practiceSlug: string;
@@ -268,18 +271,20 @@ function LoadedCatalogPracticeEditor({
 			},
 		});
 		releaseReview = (
-			<UnsavedPracticeDraft.Consumer>
-				{(dirty) => (
-					<PracticeReleaseReview
-						disabled={updatePractice.isPending || conflict}
-						key={`${release.practiceSlug}:${release.etag}`}
-						proposal={release}
-						pending={releaseDecision.isPending ? releaseDecision.variables : null}
-						declineNote="Declining keeps your practice as it is until the next Hephaestus update. Restore Hephaestus default stays available on the practice."
-						onDecide={(decision) => releaseDecision.mutate(decision, reloadIfClean(dirty))}
-					/>
-				)}
-			</UnsavedPracticeDraft.Consumer>
+			<Suspense fallback={<PracticeReleaseSkeleton rows={3} />}>
+				<UnsavedPracticeDraft.Consumer>
+					{(dirty) => (
+						<PracticeReleaseReview
+							disabled={updatePractice.isPending || conflict}
+							key={`${release.practiceSlug}:${release.etag}`}
+							proposal={release}
+							pending={releaseDecision.isPending ? releaseDecision.variables : null}
+							declineNote="Declining keeps your practice as it is until the next Hephaestus update. Restore Hephaestus default stays available on the practice."
+							onDecide={(decision) => releaseDecision.mutate(decision, reloadIfClean(dirty))}
+						/>
+					)}
+				</UnsavedPracticeDraft.Consumer>
+			</Suspense>
 		);
 	}
 

@@ -25,8 +25,6 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     }
 
     interface PendingRepository extends CommitRepositoryRow {
-        String getNameWithOwner();
-
         /** Whether an email of this repository waits for no deadline. */
         boolean isDue();
 
@@ -78,9 +76,9 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             ORDER BY q.repository_id, q.attempts, q.id
         )
         SELECT q.repository_id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId,
-               r.name_with_owner AS nameWithOwner, q.due AS due, q.emails AS emails
+               q.due AS due, q.emails AS emails
         FROM pending_repositories q
-        JOIN repository r ON r.id = q.repository_id
+        JOIN git_repository r ON r.id = q.repository_id
         ORDER BY q.attempts, q.id
         """, nativeQuery = true)
     List<PendingRepository> findPendingRepositories();
@@ -89,7 +87,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @WorkspaceAgnostic("Finds the shared repositories of a provider whose unlinked people the queue asks about")
     @Query(value = """
         SELECT r.id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId
-        FROM repository r
+        FROM git_repository r
         WHERE r.provider_id IN (:providerIds)
           AND (EXISTS (SELECT 1 FROM git_commit c
                        WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)

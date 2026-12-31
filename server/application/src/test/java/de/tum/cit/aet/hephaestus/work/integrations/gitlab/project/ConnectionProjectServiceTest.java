@@ -114,13 +114,9 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
     void connect() {
         service = new ConnectionProjectService(
                 connections,
-                active,
-                gitlab,
-                listing,
+                new AvailableProjects(active, gitlab, listing, groups, workspaceGroups),
                 connected,
                 projects,
-                groups,
-                workspaceGroups,
                 monitoring,
                 stopped,
                 selection,

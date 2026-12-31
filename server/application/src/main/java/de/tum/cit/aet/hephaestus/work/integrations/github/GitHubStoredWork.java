@@ -97,6 +97,11 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public boolean claimForIndex(long repositoryId) {
+        return repositories.acquireIndexClaim(repositoryId).isPresent();
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.isConnected(workspaceId, connectionId, repositoryId, available);
     }
@@ -146,7 +151,8 @@ class GitHubStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 issue.getStateReason() == null ? null : issue.getStateReason().name(),
                 issue.getIssueType() == null ? null : issue.getIssueType().getName(),
                 issue.isLocked(),
-                children(issue));
+                children(issue),
+                issue.getParentIssue() == null ? null : issue.getParentIssue().getId());
     }
 
     /** GitHub's own counts, or else those of the stored sub-issues. Without stored ones nothing is known. */

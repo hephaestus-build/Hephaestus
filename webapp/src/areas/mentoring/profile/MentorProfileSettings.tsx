@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/
 import { guidanceFor } from "@/integrations/guidance";
 import { problemStatusOf } from "@/lib/problem-detail";
 
-import { type ProfileText, type SavedText, wordsOf } from "./ProfileTextDialog";
+import { type ProfileText, type SavedText, wordsOf } from "./profile-text";
 
 const GOAL_STATES = [
 	{ value: "ACTIVE", label: "Active" },

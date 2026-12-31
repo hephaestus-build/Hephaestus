@@ -343,7 +343,7 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(recorded).isTrue();
         assertThat(jdbc.queryForObject(
-                        "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repository.getId()))
+                        "SELECT name_with_owner FROM github.repository WHERE id = ?", String.class, repository.getId()))
                 .isEqualTo(renamed);
     }
 

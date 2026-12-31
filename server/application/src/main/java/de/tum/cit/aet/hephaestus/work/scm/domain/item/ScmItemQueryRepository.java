@@ -11,6 +11,13 @@ import org.springframework.data.repository.Repository;
 
 /** Where the items of source control stand in the index of a workspace. What they say is in the rows of their tool. */
 public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
+    /** Whether the workspace holds the repository as an active item, also one that it no longer connects. */
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM item i WHERE i.workspace_id=:workspaceId AND i.kind='scm.repository'
+          AND i.parent_id IS NULL AND i.source_id=:repositoryId AND i.removed_at IS NULL)
+        """, nativeQuery = true)
+    boolean holdsRepository(long workspaceId, long repositoryId);
+
     @Override
     @Nullable
     @Query(value = """

@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.StoredWorkFixtures.Place;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -29,9 +29,6 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
     private CommitRepository commits;
 
     @Autowired
-    private RepositoryRepository repositories;
-
-    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -43,21 +40,21 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        Repository first = repository(provider, 71001L, "first");
-        Repository second = repository(provider, 71002L, "second");
+        Place first = repository(provider, 71001L, "first");
+        Place second = repository(provider, 71002L, "second");
         String empty = "a".repeat(40);
         String stub = "b".repeat(40);
         upsert(first, empty, "Empty commit", null);
         upsert(first, stub, "Empty commit", null);
         upsert(second, empty, "Empty commit", null);
-        assertThat(commits.findGitDetailsCapturedShas(first.getId(), List.of(empty, stub)))
+        assertThat(commits.findGitDetailsCapturedShas(first.id(), List.of(empty, stub)))
                 .isEmpty();
 
         upsert(first, empty, "Empty commit", Instant.now());
 
-        assertThat(commits.findGitDetailsCapturedShas(first.getId(), List.of(empty, stub)))
+        assertThat(commits.findGitDetailsCapturedShas(first.id(), List.of(empty, stub)))
                 .containsExactly(empty);
-        assertThat(commits.findGitDetailsCapturedShas(second.getId(), List.of(empty)))
+        assertThat(commits.findGitDetailsCapturedShas(second.id(), List.of(empty)))
                 .isEmpty();
     }
 
@@ -67,7 +64,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        Repository repository = repository(provider, 71003L, "guarded");
+        Place repository = repository(provider, 71003L, "guarded");
         String sha = "c".repeat(40);
         Instant captured = Instant.parse("2024-01-15T10:00:00Z");
         Instant authored = Instant.parse("2024-01-14T09:00:00Z");
@@ -82,7 +79,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
                 1,
                 2,
                 captured,
-                repository.getId(),
+                repository.id(),
                 null,
                 null,
                 "author@example.com",
@@ -92,8 +89,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
         upsert(repository, sha, "Webhook subject", null);
 
-        Commit commit =
-                commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
+        Commit commit = commits.findByShaAndRepositoryId(sha, repository.id()).orElseThrow();
         assertThat(commit.getMessage()).isEqualTo("Native subject");
         assertThat(commit.getAuthoredAt()).isEqualTo(authored);
         assertThat(commit.getCommittedAt()).isEqualTo(authored);
@@ -107,8 +103,8 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        Repository first = repository(provider, 71004L, "replaced");
-        Repository second = repository(provider, 71005L, "neighbour");
+        Place first = repository(provider, 71004L, "replaced");
+        Place second = repository(provider, 71005L, "neighbour");
         String sha = "d".repeat(40);
         String other = "e".repeat(40);
         upsert(first, sha, "Target", null);
@@ -121,11 +117,11 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
             addFileChange(commit, "README.md");
         }
 
-        List<String> deletes = capturedSql(() -> commits.deleteFileChanges(first.getId(), sha)).stream()
+        List<String> deletes = capturedSql(() -> commits.deleteFileChanges(first.id(), sha)).stream()
                 .filter(sql -> sql.toLowerCase(Locale.ROOT).contains("delete from commit_file_change"))
                 .toList();
         addFileChange(target, "CHANGELOG.md");
-        commits.deleteFileChanges(first.getId(), sha);
+        commits.deleteFileChanges(first.id(), sha);
         addFileChange(target, "CHANGELOG.md");
 
         assertThat(fileNames(target)).containsExactly("CHANGELOG.md");
@@ -133,12 +129,12 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         assertThat(fileNames(sameSha)).containsExactly("README.md");
         assertThat(deletes).hasSize(1);
         String plan =
-                String.join("\n", jdbc.queryForList("EXPLAIN " + deletes.getFirst(), String.class, first.getId(), sha));
+                String.join("\n", jdbc.queryForList("EXPLAIN " + deletes.getFirst(), String.class, first.id(), sha));
         assertThat(plan).contains("InitPlan").doesNotContain("SubPlan");
     }
 
-    private long commitId(Repository repository, String sha) {
-        return commits.findByShaAndRepositoryId(sha, repository.getId())
+    private long commitId(Place repository, String sha) {
+        return commits.findByShaAndRepositoryId(sha, repository.id())
                 .orElseThrow()
                 .getId();
     }
@@ -179,18 +175,11 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         return events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
-    private Repository repository(IdentityProvider provider, long nativeId, String name) {
-        Repository repository = new Repository();
-        repository.setNativeId(nativeId);
-        repository.setName(name);
-        repository.setNameWithOwner("checkpoint/" + name);
-        repository.setHtmlUrl("https://github.com/checkpoint/" + name);
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        return repositories.save(repository);
+    private Place repository(IdentityProvider provider, long nativeId, String name) {
+        return StoredWorkFixtures.place(jdbc, provider, "checkpoint/" + name, nativeId, "PRIVATE");
     }
 
-    private void upsert(Repository repository, String sha, String message, @Nullable Instant capturedAt) {
+    private void upsert(Place repository, String sha, String message, @Nullable Instant capturedAt) {
         Instant now = Instant.now();
         commits.upsertCommit(
                 sha,
@@ -203,7 +192,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
                 0,
                 0,
                 now,
-                repository.getId(),
+                repository.id(),
                 null,
                 null,
                 "author@example.com",

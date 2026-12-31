@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.OpenComment;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.item.OutlineInsightsDTO.OutlineCollectionDTO;

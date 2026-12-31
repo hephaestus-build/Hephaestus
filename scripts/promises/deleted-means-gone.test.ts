@@ -19,7 +19,7 @@ import {
 import { readEverything } from "./routes.ts";
 import { eventually, marker, type Person } from "./server.ts";
 import { addProject, received } from "./stand-in.ts";
-import { accountOf, stored, teamAtProvider } from "./state.ts";
+import { accountOf, groupAtProvider, stored } from "./state.ts";
 
 // One test for both promises, because the server deletes one account at a time and refuses the next one meanwhile.
 void test("deleted means gone, and who is deleted does not come back", async (context) => {
@@ -29,7 +29,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 	const [author, other] = workspace.people;
 	assert.ok(author !== undefined && other !== undefined);
 	const known = mergeRequest.provider;
-	const { id: teamId, provider: team } = await teamAtProvider(workspace, developer);
+	const { id: groupId, provider: team } = await groupAtProvider(workspace, developer);
 	await addProject({
 		id: workspace.projectId,
 		path: workspace.project,
@@ -152,7 +152,7 @@ void test("deleted means gone, and who is deleted does not come back", async (co
 			await send(memberEvent(team, other));
 			await arrival({
 				"/practices/items": control,
-				[`/work/gitlab/groups/subgroup-${teamId}/members`]: colleague.name,
+				[`/work/gitlab/groups/${groupId}/members`]: colleague.name,
 			});
 			await nobodySees({ ...gone, ...board, again });
 			await nothingStored({ ...words, again });

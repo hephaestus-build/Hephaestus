@@ -580,8 +580,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 email -> null,
                 (commit, captured, author, committer) -> monitors.saveAndFlush(connectedRepository(target, copy, 42)),
                 null);
-        persister.persist(
-                details, RepositoryRef.of(TestEntities.repository(42L, "fixture/repo", "main")), origin, attempt);
+        persister.persist(details, new RepositoryRef(42L, "fixture/repo", "main"), origin, attempt);
     }
 
     @ParameterizedTest

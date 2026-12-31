@@ -8,6 +8,14 @@ import java.util.Optional;
 public interface ToolStoredRepositories {
     List<StoredRepository> repositories(Collection<Long> ids);
 
+    /**
+     * Keeps the repository stored until the transaction ends, so that an item can name it. It refuses at once while a
+     * deletion holds the row, because the caller can hold a work row that the deletion needs.
+     *
+     * @return false when this tool does not store it
+     */
+    boolean claimForIndex(long repositoryId);
+
     /** The id of the repository that this provider knows by its own ID. */
     Optional<Long> repositoryId(long providerId, long nativeId);
 

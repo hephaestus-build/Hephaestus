@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -104,7 +104,7 @@ public class MergeReadinessContentSource implements ContentSource {
 
     private static final int SCAN_PAGE = 50;
 
-    private static final String DISMISSED = PullRequestReview.State.DISMISSED.name();
+    private static final String DISMISSED = StoredReview.State.DISMISSED.name();
 
     private final ScmConversationWorkQuery work;
     private final OwnWork own;

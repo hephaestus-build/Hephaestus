@@ -60,7 +60,7 @@ DO $$ DECLARE k record; BEGIN
     FOR k IN SELECT conrelid::regclass AS t, conname FROM pg_constraint WHERE contype = 'f' AND confrelid = 'public.repository'::regclass
              AND conrelid IN ('public.git_commit'::regclass, 'public.commit_identity_resolution'::regclass)
     LOOP EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', k.t, k.conname);
-         EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I FOREIGN KEY (repository_id) REFERENCES public.git_repository ON DELETE CASCADE', k.t, k.conname);
+         EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I FOREIGN KEY (repository_id) REFERENCES public.git_repository ON DELETE CASCADE', k.t, 's' || k.conname);
     END LOOP; END $$;
 -- A new row of a tool takes the id of its Git repository, and makes that row if there is none. So no writer has to know it.
 CREATE FUNCTION public.git_repository_gives_its_id() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'pg_temp' AS $$

@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAns
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.View;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.TeamVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
 import java.util.List;
@@ -33,13 +31,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
 class GitHubPeople {
-    private static final String ORGANIZATION = "ORGANIZATION";
-    private static final String TEAM = "TEAM";
+    static final String ORGANIZATION = "ORGANIZATION";
+    static final String TEAM = "TEAM";
     private static final String REPOSITORY = "REPOSITORY";
 
     private final ToolGroups groups;
-    private final ScmPlaces scm;
-    private final TeamVisibility visibility;
+    private final GitHubPlaces places;
 
     public List<GitHubOrganizationDTO> organizations(long workspaceId) {
         return view(workspaceId).of(ORGANIZATION).stream()
@@ -56,7 +53,7 @@ class GitHubPeople {
 
     public List<GitHubTeamDTO> teams(long workspaceId) {
         var view = view(workspaceId);
-        Set<String> hidden = view.reader().admin() ? visibility.hidden(workspaceId) : Set.of();
+        Set<String> hidden = view.reader().admin() ? places.hidden(workspaceId) : Set.of();
         return view.of(TEAM).stream()
                 .map(place -> {
                     var parent = view.parent(place);
@@ -75,7 +72,7 @@ class GitHubPeople {
 
     public List<GitHubRepositoryDTO> repositories(long workspaceId) {
         var view = view(workspaceId);
-        var teams = scm.teamsByRepository(
+        var teams = places.teamsByRepository(
                 workspaceId,
                 view.of(TEAM).stream().map(place -> Long.valueOf(id(place))).toList());
         return view.of(REPOSITORY).stream()
@@ -142,8 +139,8 @@ class GitHubPeople {
     }
 
     public void hideTeam(long workspaceId, String id, boolean hidden) {
-        if (!visibility.hide(workspaceId, team(view(workspaceId), id).key(), hidden))
-            throw new EntityNotFoundException("Team", id);
+        var team = team(view(workspaceId), id);
+        if (!places.hide(workspaceId, Long.parseLong(id(team)), hidden)) throw new EntityNotFoundException("Team", id);
     }
 
     private View view(long workspaceId) {

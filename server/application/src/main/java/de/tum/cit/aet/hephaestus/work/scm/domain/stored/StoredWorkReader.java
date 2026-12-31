@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /** The stored work of every source-control tool. The rows of all tools have ids of one sequence. */
@@ -66,6 +67,13 @@ public class StoredWorkReader {
 
     public Optional<Long> repositoryId(long providerId, long nativeId) {
         return one(repositories, tool -> tool.repositoryId(providerId, nativeId));
+    }
+
+    /** As {@link ToolStoredRepositories#claimForIndex}. A repository that no tool stores any more refuses the caller. */
+    public void claimForIndex(long repositoryId) {
+        if (repositories.stream().noneMatch(tool -> tool.claimForIndex(repositoryId))) {
+            throw new ObjectOptimisticLockingFailureException(StoredRepository.class, repositoryId);
+        }
     }
 
     /** As {@link ToolStoredRepositories#monitors}. */

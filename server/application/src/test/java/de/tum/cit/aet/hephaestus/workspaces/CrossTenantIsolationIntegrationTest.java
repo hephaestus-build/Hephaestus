@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySourcePeopleDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
@@ -46,6 +46,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.StatusAssertions;
@@ -152,17 +153,17 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {
-        Organization org = storeOrganization(800_000L + ws.getId(), provider);
+        Organization org = storeOrganization(SHARED_LOGIN, 800_000L + ws.getId(), provider);
         workspaceRepository.save(ws);
         WorkspaceTestFixtures.linkOrganization(ws, org.getId());
         return org;
     }
 
-    private Organization storeOrganization(long nativeId, IdentityProvider provider) {
+    private Organization storeOrganization(String login, long nativeId, IdentityProvider provider) {
         Organization org = new Organization();
         org.setNativeId(nativeId);
-        org.setLogin(SHARED_LOGIN);
-        org.setHtmlUrl("https://example.com/" + SHARED_LOGIN);
+        org.setLogin(login);
+        org.setHtmlUrl("https://example.com/" + login);
         org.setProviderId(Objects.requireNonNull(provider.getId()));
         return organizationRepository.save(org);
     }
@@ -507,7 +508,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void shouldShowNeitherTeamsNorPeopleOfTheOtherWorkspace() {
             connectActivitySource(workspaceB, ensureGitHubProvider());
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_600L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_601L, foreign);
             teamMembershipRepository.save(new TeamMembership(foreignTeam, bobOnlyB, TeamMembership.Role.MEMBER));
@@ -551,7 +552,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                             foreignTeam.getId().toString())
                     .isNotFound()
                     .expectBody(Void.class);
-            expectDetailStatus("/work/gitlab/groups/{key}/members", "subgroup-" + foreignTeam.getId())
+            expectDetailStatus(
+                            "/work/gitlab/groups/{key}/members",
+                            foreignTeam.getId().toString())
                     .isNotFound()
                     .expectBody(Void.class);
         }
@@ -560,7 +563,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         @WithMentorUser
         void shouldNameOnlyTheTeamsOfTheWorkspaceAmongTheMembershipsOfAPerson() {
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_400L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_401L, foreign);
             teamMembershipRepository.save(new TeamMembership(ownTeam, overlapUser, TeamMembership.Role.MEMBER));
@@ -583,7 +586,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         void visibilityWriteIsScopedToWorkspaceProvider() {
             ensureAdminMembership(workspaceA);
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
+            Organization foreign = storeOrganization("elsewhere", 800_999L, ensureGitHubProvider());
             Team ownTeam = seedTeam("own-team", 900_300L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_301L, foreign);
 
@@ -678,14 +681,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         WorkspaceTestFixtures.everyMemberReads(jdbc, Objects.requireNonNull(workspace.getId()), Set.of());
         var response = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/activity/people", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/activity/by-source", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(ActivityPeopleDTO.class)
+                .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(response).people();
+        return Objects.requireNonNull(response).stream()
+                .flatMap(source -> source.people().people().stream())
+                .toList();
     }
 }

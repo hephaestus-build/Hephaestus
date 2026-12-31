@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, useState } from "react";
 import { toolChoiceTestState, warnUntestedToolChoice } from "@/areas/ai/lib/llm-tool-choice-test";
 import { reportConnectionError } from "@/areas/ai/lib/report-connection-error";
 import { DocLink } from "@/components/patterns/details/DocLink";
@@ -52,7 +52,6 @@ import type {
 import { AdminLlmConnectionFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionFormDialog";
 import { AdminLlmConnectionsTable } from "@/areas/ai/admin/instance-llm/AdminLlmConnectionsTable";
 import { AdminLlmModelAccessDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelAccessDialog";
-import { AdminLlmModelCacheRatesDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog";
 import { AdminLlmModelFormDialog } from "@/areas/ai/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai/admin/instance-llm/InstanceLlmSettingsCard";
@@ -71,6 +70,7 @@ import {
 	saveAdminLlmModelSafely,
 } from "@/areas/ai/lib/admin-llm-model-save";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { LoadOnOpen } from "@/components/patterns/content/LoadOnOpen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -84,6 +84,12 @@ import {
 	type StepUpChallenge,
 	stepUpChallengeOf,
 } from "@/lib/problem-detail";
+
+const AdminLlmModelCacheRatesDialog = lazy(async () => {
+	const { AdminLlmModelCacheRatesDialog: Dialog } =
+		await import("@/areas/ai/admin/instance-llm/AdminLlmModelCacheRatesDialog");
+	return { default: Dialog };
+});
 
 export const Route = createFileRoute("/_authenticated/admin/models")({
 	head: instanceAdminHead(PAGE_LABELS["instance-ai-models"]),
@@ -662,26 +668,28 @@ function CacheRatesDialog({
 	);
 
 	return (
-		<AdminLlmModelCacheRatesDialog
-			open={dialog !== null}
-			onOpenChange={(open) => {
-				if (!open) {
-					onClose();
-				}
-			}}
-			model={dialog?.model ?? null}
-			prices={panelState(pricesQuery, (page) => ({
-				status: "ready" as const,
-				prices: page.content,
-				total: page.totalElements,
-			}))}
-			savingPriceIds={savingPriceIds}
-			onSave={(price, body) => {
-				if (modelId !== undefined) {
-					completePrice.mutate({ path: { id: modelId, priceId: price.id }, body });
-				}
-			}}
-		/>
+		<LoadOnOpen open={dialog !== null}>
+			<AdminLlmModelCacheRatesDialog
+				open={dialog !== null}
+				onOpenChange={(open) => {
+					if (!open) {
+						onClose();
+					}
+				}}
+				model={dialog?.model ?? null}
+				prices={panelState(pricesQuery, (page) => ({
+					status: "ready" as const,
+					prices: page.content,
+					total: page.totalElements,
+				}))}
+				savingPriceIds={savingPriceIds}
+				onSave={(price, body) => {
+					if (modelId !== undefined) {
+						completePrice.mutate({ path: { id: modelId, priceId: price.id }, body });
+					}
+				}}
+			/>
+		</LoadOnOpen>
 	);
 }
 

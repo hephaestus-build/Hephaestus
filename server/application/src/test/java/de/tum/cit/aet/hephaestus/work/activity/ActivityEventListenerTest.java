@@ -7,11 +7,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
@@ -246,7 +247,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
         void skipsPullRequests() {
             PullRequest pullRequest = createPullRequest(11L);
 
-            var event = new ScmDomainEvent.IssueCreated(ScmEventPayload.IssueData.from(pullRequest), createContext());
+            var event = new ScmDomainEvent.IssueCreated(GitHubPayloads.issueData(pullRequest), createContext());
 
             listener.onIssueCreated(event);
 
@@ -288,8 +289,7 @@ class ActivityEventListenerTest extends BaseUnitTest {
         void skipsPullRequests() {
             PullRequest pullRequest = createPullRequest(13L);
 
-            var event =
-                    new ScmDomainEvent.IssueClosed(ScmEventPayload.IssueData.from(pullRequest), null, createContext());
+            var event = new ScmDomainEvent.IssueClosed(GitHubPayloads.issueData(pullRequest), null, createContext());
 
             listener.onIssueClosed(event);
 
@@ -482,15 +482,15 @@ class ActivityEventListenerTest extends BaseUnitTest {
     }
 
     private ScmEventPayload.PullRequestData createPullRequestData(PullRequest pullRequest) {
-        return ScmEventPayload.PullRequestData.from(pullRequest);
+        return GitHubPayloads.pullRequestData(pullRequest);
     }
 
     private ScmEventPayload.ReviewData createReviewData(PullRequestReview review) {
-        return ScmEventPayload.ReviewData.from(review).orElseThrow();
+        return GitHubPayloads.reviewData(review).orElseThrow();
     }
 
     private ScmEventPayload.IssueData createIssueData(Issue issue) {
-        return ScmEventPayload.IssueData.from(issue);
+        return GitHubPayloads.issueData(issue);
     }
 
     private EventContext createContext() {

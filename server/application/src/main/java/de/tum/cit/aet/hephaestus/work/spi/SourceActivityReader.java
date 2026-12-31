@@ -16,11 +16,10 @@ public interface SourceActivityReader {
     /** Fill up to limit, strictly after the cursor. Apply access, exact source, range and own before grouping. */
     List<Entry> activity(Query query);
 
-    record Team(Set<Long> accountIds, Set<Long> actorIds, Set<Long> teamIds) {
+    record Team(Set<Long> accountIds, Set<Long> actorIds) {
         public Team {
             accountIds = Set.copyOf(accountIds);
             actorIds = Set.copyOf(actorIds);
-            teamIds = Set.copyOf(teamIds);
         }
     }
 

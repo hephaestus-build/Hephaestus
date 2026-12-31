@@ -63,7 +63,7 @@ class CommitIdentityErasureRaceIntegrationTest extends BaseIntegrationTest {
                 .getId());
         wrong = user(1, "wrong");
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""
-            INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
+            INSERT INTO github.repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,visibility)
             VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo','PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/" + unique));
         commit = commit(EMAIL, wrong);

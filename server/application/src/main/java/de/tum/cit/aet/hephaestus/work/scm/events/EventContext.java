@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
@@ -54,19 +53,6 @@ public record EventContext(
             @NonNull String correlationId,
             @Nullable IdentityProviderType providerType) {
         this(eventId, occurredAt, scopeId, repository, source, webhookAction, correlationId, providerType, null);
-    }
-
-    public static EventContext from(ProcessingContext ctx) {
-        return new EventContext(
-                UUID.randomUUID(),
-                ctx.observedAt(),
-                ctx.scopeId(),
-                ctx.repository() != null ? RepositoryRef.from(ctx.repository()) : null,
-                ctx.source(),
-                ctx.webhookAction(),
-                ctx.correlationId(),
-                ctx.providerType(),
-                ctx.actorUserId());
     }
 
     public static EventContext forSync(

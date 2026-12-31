@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
+import de.tum.cit.aet.hephaestus.work.api.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomInsightsDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomRowDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomController.QuillroomShelfCountDTO;

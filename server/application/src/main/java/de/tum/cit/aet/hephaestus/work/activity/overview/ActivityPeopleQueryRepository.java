@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.ActivityWorkReferenceDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
@@ -22,7 +21,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -99,11 +97,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String COUNTED_EVENTS = """
               AND (:#{#scope.actorIds().isEmpty()} = true OR e.actor_id IN (:#{#scope.actorIds()}))
               AND""" + READABLE_EVENT + """
-              AND (:#{#scope.teamIds().isEmpty()} = true OR (
-                  EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
-                  AND EXISTS (SELECT 1 FROM team_repository_permission p
-                      WHERE p.repository_id = e.repository_id AND p.team_id IN (:#{#scope.teamIds()}))
-              ))
               AND (e.target_type <> 'review' OR (pr.author_id IS NULL OR pr.author_id <> e.actor_id))
               AND""" + SHOWN;
     String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
@@ -147,25 +140,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             @Param("range") TimeRange range,
             @Param("person") long person,
             @Param("own") boolean own);
-
-    record TeamActor(
-            long direct, @Nullable Long account, @Nullable Long peer) {}
-
-    @Query(value = """
-        SELECT DISTINCT u.id, m.account_id, peer.id
-        FROM team_membership tm
-        JOIN team t ON t.id = tm.team_id
-        JOIN workspace_organization org ON org.organization_id=t.organization_id AND org.workspace_id=:workspace
-        JOIN "user" u ON u.id=tm.user_id AND u.provider_id=t.provider_id AND u.type='USER'
-        LEFT JOIN person_view a ON a.provider_id=u.provider_id AND a.provider_team_id=''
-            AND a.provider_user_key=CAST(u.native_id AS text) AND a.link_stands
-        LEFT JOIN member_view m ON m.workspace_id=:workspace AND m.account_id=a.account_id AND m.is_current
-        LEFT JOIN person_view b ON b.account_id=m.account_id AND b.provider_team_id='' AND b.link_stands
-        LEFT JOIN "user" peer ON peer.provider_id=b.provider_id AND CAST(peer.native_id AS text)=b.provider_user_key
-            AND peer.type='USER'
-        WHERE tm.team_id IN (:ids)
-        """, nativeQuery = true)
-    List<TeamActor> teamActors(@Param("workspace") long workspace, @Param("ids") Set<Long> ids);
 
     interface ActionCount {
         boolean getWeekly();
@@ -356,7 +330,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     @Query(value = """
                     WITH imports AS (
                         SELECT m.id AS monitor_id, m.connection_id, r.id, r.provider_id, r.name_with_owner AS key,
-                            o.id AS organization_id, count(*) OVER (PARTITION BY r.name_with_owner) AS path_count
+                            o.id AS organization_id
                         FROM repository_to_monitor m
                         JOIN repository r ON r.name_with_owner = m.name_with_owner
                         LEFT JOIN workspace_organization link ON link.workspace_id = m.workspace_id AND link.connection_id = m.connection_id
@@ -371,33 +345,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     ORDER BY i.key, i.connection_id
                     """, nativeQuery = true)
     List<RepositoryRow> findRepositories(@Param("workspace") long workspace);
-
-    @Query(value = """
-        WITH RECURSIVE hidden AS (
-            SELECT team_id FROM workspace_team_settings WHERE workspace_id = :workspace AND hidden
-            UNION
-            SELECT t.id FROM team t JOIN hidden h ON t.parent_id = h.team_id
-        )
-        SELECT t.id, t.provider_id, t.slug AS key, t.name, t.parent_id, link.connection_id FROM team t
-        JOIN workspace_organization link ON link.workspace_id = :workspace AND link.organization_id = t.organization_id
-            AND link.connection_id IS NOT NULL
-        WHERE t.organization_id = :organizationId AND t.id NOT IN (SELECT team_id FROM hidden)
-        ORDER BY t.name, t.slug
-        """, nativeQuery = true)
-    List<TeamRow> findTeams(@Param("workspace") long workspace, @Param("organizationId") long organizationId);
-
-    default List<ActivityTeamDTO> teams(
-            ScmReferences.Page page, long workspace, long organizationId, Set<Long> excluded) {
-        return findTeams(workspace, organizationId).stream()
-                .filter(row -> !excluded.contains(row.getId()))
-                .map(row -> new ActivityTeamDTO(
-                        row.getId(),
-                        row.getKey(),
-                        page.onConnection(row.getConnectionId())
-                                .team(row.getProviderId(), row.getId(), row.getName(), row.getKey()),
-                        row.getParentId()))
-                .toList();
-    }
 
     String MONITORS = """
         WITH monitors AS (
@@ -456,23 +403,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
         @Nullable
         Long getOrganizationId();
-
-        long getPathCount();
-    }
-
-    interface TeamRow {
-        long getConnectionId();
-
-        long getProviderId();
-
-        long getId();
-
-        String getKey();
-
-        String getName();
-
-        @Nullable
-        Long getParentId();
     }
 
     interface CoverageRow {

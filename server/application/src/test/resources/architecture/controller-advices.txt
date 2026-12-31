@@ -33,9 +33,9 @@ PracticeSettingsController <- PracticesControllerAdvice -2147483648
 PracticeWorkflowController <- PracticesControllerAdvice -2147483648
 ReviewBatchController <- ReviewScheduleControllerAdvice -2147483648
 ReviewScheduleController <- ReviewScheduleControllerAdvice -2147483648
-SlackChannelAdminController <- SlackChannelControllerAdvice -2147483648
-SlackOptOutController <- SlackChannelControllerAdvice -2147483648
+SlackChannelController <- SlackChannelControllerAdvice -2147483648
 SlackPersonalContextController <- SlackChannelControllerAdvice -2147483648
+SlackThreadController <- SlackChannelControllerAdvice -2147483648
 SlackUserPreferencesUserController <- SlackChannelControllerAdvice -2147483648
 SyncController <- SyncControllerAdvice -2147483648
 WorkspaceLlmBudgetController <- ModelControllerAdvice -2147483648

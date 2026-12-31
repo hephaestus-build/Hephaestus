@@ -8,15 +8,14 @@ import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredDiscussions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredWork;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Table;
@@ -41,7 +40,8 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * Workspaces share the provider's rows ({@link WorkspaceScopedTables#MIRROR_TABLES}), so the id of such a row proves
- * nothing about the workspace that names it. {@link WorkspaceMirror} resolves an id from a request (ADR 0084 rule 6).
+ * nothing about the workspace that names it. A query that takes the workspace resolves an id from a request (ADR 0084
+ * rule 6).
  * Every other lookup that takes no workspace is listed in {@code mirror-row-lookups.txt} with the origin of its key.
  *
  * <p>A lookup is a call or a method reference to a repository of a mirror entity or to {@link StoredWorkReader}, or {@code find} and
@@ -72,8 +72,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     void shouldResolveASharedRowThroughTheWorkspaceOrNameTheOriginOfItsKey() {
         var lookups = new TreeSet<String>();
         for (JavaClass caller : classes)
-            if (!caller.isEquivalentTo(WorkspaceMirror.class) && !inAdapter(caller) && !answersStoredWork(caller))
-                lookups.addAll(lookups(caller));
+            if (!inAdapter(caller) && !answersStoredWork(caller)) lookups.addAll(lookups(caller));
 
         var listed = listed();
         var unlisted = new TreeSet<>(lookups);
@@ -83,7 +82,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
         assertThat(Map.of("unlisted", unlisted, "stale", stale))
                 .as(
                         "Lookups of shared provider rows without a workspace against %s. Resolve an id from a request"
-                                + " with WorkspaceMirror. List another lookup with %s and the origin of its key",
+                                + " with a query that takes the workspace. List another lookup with %s and the origin of its key",
                         LIST, KEY_ORIGINS)
                 .isEqualTo(Map.of("unlisted", Set.of(), "stale", Set.of()));
     }

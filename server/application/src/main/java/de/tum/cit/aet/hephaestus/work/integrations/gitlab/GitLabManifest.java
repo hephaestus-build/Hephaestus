@@ -84,38 +84,8 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public boolean rootIsTeam() {
-        return true;
-    }
-
-    private static final List<String> GROUP_ROLES =
-            List.of("GUEST", "PLANNER", "REPORTER", "DEVELOPER", "MAINTAINER", "OWNER", "ADMIN");
-
-    @Override
-    public boolean inheritedRoleIsHigher(String inherited, String direct) {
-        int level = GROUP_ROLES.indexOf(direct);
-        return level >= 0 && GROUP_ROLES.indexOf(inherited) > level;
-    }
-
-    @Override
-    public String rootPlace(String path) {
-        return path.contains("/") ? "SUBGROUP" : "GROUP";
-    }
-
-    @Override
     public PlaceCodes placeCodes() {
         return new PlaceCodes("SUBGROUP", "PROJECT");
-    }
-
-    @Override
-    public String rootReferenceKind() {
-        return "scm.group";
-    }
-
-    @Override
-    public TeamPage teamPage(String root, String slug) {
-        String path = root + "/" + slug;
-        return new TeamPage(path, path);
     }
 
     @Override

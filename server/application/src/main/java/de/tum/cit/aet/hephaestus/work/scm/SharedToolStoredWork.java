@@ -116,6 +116,11 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     }
 
     @Override
+    public boolean claimForIndex(long repositoryId) {
+        return repositories.acquireIndexClaim(repositoryId).isPresent();
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? repositories.isMonitoredOnConnection(workspaceId, connectionId, repositoryId)
@@ -181,7 +186,8 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
                 issue.isLocked(),
                 total == null || completed == null || source == null
                         ? null
-                        : new StoredIssue.Children(total, completed, source));
+                        : new StoredIssue.Children(total, completed, source),
+                issue.getParentIssue() == null ? null : issue.getParentIssue().getId());
     }
 
     private static StoredChange stored(PullRequest pull) {

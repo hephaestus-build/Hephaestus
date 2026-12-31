@@ -48,7 +48,8 @@ scope their operations to the supplied workspace.
 
 Workspaces share the provider's rows, such as teams, repositories and labels.
 Such an ID from a path, a query or a body does not prove that the workspace may use the row.
-Resolve it with `WorkspaceMirror` before any other use. If the result is empty, answer 404.
+Resolve it with a query that takes the workspace and starts from what the workspace connected.
+`GitHubPlaceRepository` and `GitLabPlaceRepository` are examples. If the result is empty, answer 404.
 
 `MirrorRowLookupArchTest` refuses a lookup of a shared row that takes no workspace, if its method has no line for that lookup.
 It passes over the provider adapters.

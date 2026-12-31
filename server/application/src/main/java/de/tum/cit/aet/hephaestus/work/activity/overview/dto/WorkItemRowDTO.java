@@ -46,7 +46,7 @@ public record WorkItemRowDTO(
         @Nullable
         @Schema(
                 description =
-                        "With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise")
+                        "With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise. A team that you may not see in this workspace is left out, so the list can be empty")
         List<String> requestedTeams) {
     /** The same row in a list of activity, with the latest event that the question selects. */
     public WorkItemRowDTO withLast(Instant at, String event) {

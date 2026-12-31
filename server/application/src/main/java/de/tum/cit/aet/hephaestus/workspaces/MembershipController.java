@@ -91,7 +91,11 @@ public class MembershipController {
     public ResponseEntity<OffsetPageDTO<WorkspaceMembershipDTO>> listMembers(
             WorkspaceContext context,
             @RequestParam(required = false) @Nullable String q,
-            @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable Long team,
+            @Parameter(description = "The id of a GitHub team that you can see", schema = @Schema(type = "string"))
+                    @RequestParam(required = false)
+                    @Positive
+                    @Nullable
+                    Long team,
             @Parameter(description = "Only current members whose account is active")
                     @RequestParam(defaultValue = "false")
                     boolean active,

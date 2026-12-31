@@ -91,7 +91,8 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.RefusedAppMigrationTest": 4,
 		"de.tum.cit.aet.hephaestus.platform.persistence.RemovalNoticeScopeMigrationTest": 7.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReportIssuesMigrationTest": 44.1,
-		"de.tum.cit.aet.hephaestus.platform.persistence.RepositoryObservationStoreDatabaseTest": 3.9,
+		"de.tum.cit.aet.hephaestus.platform.persistence.GitHubRepositoryObservationDatabaseTest": 3.9,
+		"de.tum.cit.aet.hephaestus.platform.persistence.GitLabProjectObservationDatabaseTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ResearchDisclosureDatabaseTest": 2.1,
 		"de.tum.cit.aet.hephaestus.platform.persistence.RestoreBarrierEngagementMigrationTest": 3.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.RestoreClosePublicPagesTest": 34,
@@ -126,7 +127,8 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceBudgetChoiceMigrationTest": 21.7,
 		"de.tum.cit.aet.hephaestus.platform.persistence.WorkspaceInactiveStopReasonMigrationTest": 3.9,
 		"de.tum.cit.aet.hephaestus.platform.schema.ProductionSchemaContractIntegrationTest": 32.9,
-		"de.tum.cit.aet.hephaestus.work.scm.privacy.ItemTextErasureParityDatabaseTest": 2.9,
+		"de.tum.cit.aet.hephaestus.work.integrations.github.privacy.GitHubItemTextErasureParityDatabaseTest": 2.9,
+		"de.tum.cit.aet.hephaestus.work.integrations.gitlab.privacy.GitLabItemTextErasureParityDatabaseTest": 2.9,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.ConversationSlugDatabaseTest": 0,
 		"de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSubdomainDatabaseTest": 5
 	}

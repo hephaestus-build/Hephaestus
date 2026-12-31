@@ -103,6 +103,11 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
     }
 
     @Override
+    public boolean claimForIndex(long repositoryId) {
+        return projects.acquireIndexClaim(repositoryId).isPresent();
+    }
+
+    @Override
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return available
                 ? connected.existsAvailable(workspaceId, connectionId, repositoryId)
@@ -204,7 +209,8 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 reason(issue),
                 issue.getType(),
                 false,
-                children(issue));
+                children(issue),
+                issue.getParentIssue() == null ? null : issue.getParentIssue().getId());
     }
 
     private static @Nullable String reason(GitLabIssue issue) {

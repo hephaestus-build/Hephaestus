@@ -21,11 +21,6 @@ public enum IdentityProviderType implements ProviderReference.Tool {
         }
 
         @Override
-        public boolean keepsSecretTeamsFromMembers() {
-            return true;
-        }
-
-        @Override
         public boolean submitsReviews() {
             return true;
         }
@@ -75,11 +70,6 @@ public enum IdentityProviderType implements ProviderReference.Tool {
     /** The fixed origin of an app installation, when the provider offers this connection flow. */
     public Optional<String> installationOrigin() {
         return Optional.empty();
-    }
-
-    /** False where a secret team is only a private group, which the members of the workspace may see. */
-    public boolean keepsSecretTeamsFromMembers() {
-        return false;
     }
 
     /**

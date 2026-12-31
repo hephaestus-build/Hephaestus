@@ -81,7 +81,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
                 || candidates.size() != 1
                 || (connectionId == null && candidates.getFirst().state() != ConnectionState.ACTIVE)) {
             // A skipped stop is recorded as replayed. A restored monitor could then grant access on its next sync.
-            if (isIndexed(workspaceId, repositoryId))
+            if (items.isIndexed(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId))
                 throw new IllegalStateException("The workspace still indexes a project with an unresolved stop");
             if (nativeId != null) {
                 for (var source : candidates) {
@@ -99,12 +99,6 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         monitors.find(workspaceId, owner, nativeId).ifPresent(monitor -> removeMonitor(workspaceId, monitor.id()));
         unindexAndDeleteOrphans(workspaceId, owner, List.of(repositoryId));
         return true;
-    }
-
-    private boolean isIndexed(long workspaceId, long repositoryId) {
-        var source = new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId);
-        var imports = items.idsOfSources(workspaceId, List.of(source)).keySet();
-        return items.findAllIndexed(workspaceId, imports).values().stream().anyMatch(item -> !item.removed());
     }
 
     private @Nullable Long importingConnection(

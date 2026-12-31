@@ -229,7 +229,8 @@ class GitHubRootErasureIntegrationTest extends BaseIntegrationTest {
         return WorkspaceTestFixtures.persistInstallationWorkspace(
                 workspaces,
                 connections,
-                WorkspaceTestFixtures.installationWorkspace(installation, "acme").withSlug(slug),
+                WorkspaceTestFixtures.installationWorkspace(installation, "acme")
+                        .withSlug(slug),
                 installation);
     }
 

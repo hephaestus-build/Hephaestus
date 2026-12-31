@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -347,7 +347,7 @@ public class ActivityEventListener {
     }
 
     /** The act of a submitted review; {@code null} for a review that is not submitted or whose state is unknown. */
-    private static @Nullable ActivityEventType submittedType(PullRequestReview.State state) {
+    private static @Nullable ActivityEventType submittedType(StoredReview.State state) {
         return switch (state) {
             case APPROVED -> ActivityEventType.REVIEW_APPROVED;
             case CHANGES_REQUESTED -> ActivityEventType.REVIEW_CHANGES_REQUESTED;

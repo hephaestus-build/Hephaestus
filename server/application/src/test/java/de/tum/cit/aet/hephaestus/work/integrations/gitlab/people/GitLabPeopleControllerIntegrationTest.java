@@ -4,28 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
+import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository.Grant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,51 +25,35 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-/** A connected group, which GitLab's sync also stores as a team, with one subgroup. */
+/** A connected group with one subgroup. */
 @Tag("integration")
 class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final long GROUP = 810_001;
-    private static final long SUBGROUP = 810_002;
-    private static final long UNSEEN = 810_003;
-
     @Autowired
     private WebTestClient webTestClient;
 
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private OrganizationRepository organizations;
-
-    @Autowired
-    private OrganizationMembershipRepository groupMemberships;
-
-    @Autowired
-    private TeamRepository teams;
-
-    @Autowired
-    private TeamMembershipRepository teamMemberships;
-
+    private ToolRows rows;
     private Workspace workspace;
-    private Organization group;
-    private Team subgroup;
+    private long space;
+    private long connection;
+    private long server;
+    private long group;
+    private long subgroup;
     private User developer;
 
     @BeforeEach
     void setUp() {
+        rows = new ToolRows(jdbc);
         workspace = createWorkspace("groups", "Groups", "aet", AccountType.ORG, persistUser("groups-owner"));
+        space = Objects.requireNonNull(workspace.getId());
         connectActivitySource(workspace, ensureGitLabProvider());
-        group = new Organization();
-        group.setNativeId(GROUP);
-        group.setLogin("aet");
-        group.setName("AET");
-        group.setHtmlUrl("https://gitlab.com/aet");
-        group.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
-        group = organizations.save(group);
-        WorkspaceTestFixtures.linkOrganization(workspace, group.getId());
+        connection = WorkspaceTestFixtures.sourceId(space);
+        server = Objects.requireNonNull(ensureGitLabProvider().getId());
+        group = rows.gitLabRootGroup(space, connection, server, "aet");
+        subgroup = rows.gitLabGroup(server, group, "aet/tools");
         ensureAdminMembership(workspace);
-        var twin = team("aet", GROUP, null);
-        subgroup = team("tools", SUBGROUP, twin.getId());
         developer = onGitLab("developer");
     }
 
@@ -98,30 +72,19 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         long account = accountId(outsider);
         Consumer<HttpHeaders> member = headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account);
         assertThat(keys(read("/groups", member), "$[*].id")).isEmpty();
-        refused("/groups/" + groupId() + "/members", member);
+        refused("/groups/" + groupId() + "/members", member, 404);
     }
 
     @Test
     @WithAdminUser
     void shouldSayWhereAMembershipComesFromAndNameOnlyAGroupThatTheReaderSees() {
-        var ends = Instant.now().plus(Duration.ofDays(30));
-        groupMemberships.upsertMembership(
-                group.getId(),
-                developer.getId(),
-                OrganizationMemberRole.MEMBER,
-                new Grant("DEVELOPER", "DIRECT", null, ends));
-        jdbc.update(
-                "INSERT INTO team_inherited_member (team_id, user_id, native_role, granted_by_group_id)"
-                        + " VALUES (?, ?, 'DEVELOPER', ?)",
-                subgroup.getId(),
-                developer.getId(),
-                GROUP);
+        rows.gitLabMember(group, developer, "DEVELOPER", "DIRECT", null);
+        jdbc.update("UPDATE gitlab.group_member SET expires_at = now() + interval '30 days' WHERE group_id = ?", group);
+        rows.gitLabMember(subgroup, developer, "DEVELOPER", "INHERITED", group);
         var guest = onGitLab("guest");
-        var invited = new TeamMembership(subgroup, guest, TeamMembership.Role.MEMBER);
-        invited.setNativeRole("GUEST");
-        invited.setMembershipOrigin("INVITED");
-        invited.setGrantedByGroupId(UNSEEN);
-        teamMemberships.save(invited);
+        rows.gitLabMember(subgroup, guest, "GUEST", "INVITED", rows.gitLabGroup(server, null, "unseen"));
+        var unsaid = onGitLab("unsaid");
+        rows.gitLabMember(subgroup, unsaid, "REPORTER", "UNKNOWN", null);
         var admin = TestAuthUtils.withCurrentUser();
 
         String members = read("/groups/" + subgroupId() + "/members", admin);
@@ -132,6 +95,10 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(keys(members, row(guest) + ".origin")).containsExactly("INVITED");
         assertThat(keys(members, row(guest) + ".fromGroupId"))
                 .as("a group that the reader does not see is not named")
+                .isEmpty();
+        assertThat(keys(members, row(unsaid) + ".role.name")).containsExactly("Reporter");
+        assertThat(keys(members, row(unsaid) + ".origin"))
+                .as("GitLab did not say it, so nobody calls it a direct membership")
                 .isEmpty();
 
         String mine = read("/memberships?person=" + key(developer) + "&person=" + key(guest), admin);
@@ -149,32 +116,114 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     void shouldHideTheConnectedGroupAndShowItAgain() {
         var admin = TestAuthUtils.withCurrentUser();
         for (boolean hidden : List.of(true, true, false)) {
-            webTestClient
-                    .patch()
-                    .uri(uri("/groups/" + groupId()))
-                    .headers(admin)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue("{\"hidden\":" + hidden + "}")
-                    .exchange()
-                    .expectStatus()
-                    .isNoContent()
-                    .expectBody(Void.class);
+            hide(group, hidden, 204);
             assertThat(keys(read("/groups", admin), "$[?(@.hidden==true)].id"))
                     .containsExactlyElementsOf(hidden ? List.of(groupId()) : List.of());
         }
     }
 
-    private Team team(String name, long nativeId, @Nullable Long parent) {
-        var created = new Team();
-        created.setNativeId(nativeId);
-        created.setName(name);
-        created.setSlug(name);
-        created.setOrganization(group);
-        created.setParentId(parent);
-        created.setHtmlUrl("https://gitlab.com/" + name);
-        created.setPrivacy(Team.Privacy.VISIBLE);
-        created.setProviderId(group.getProviderId());
-        return teams.save(created);
+    @Test
+    @WithAdminUser
+    void shouldEndAMembershipAtItsDateAndWithoutAccess() {
+        var blocked = onGitLab("blocked");
+        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(subgroup, blocked, "NO_ACCESS", "DIRECT", null);
+        jdbc.update(
+                "UPDATE gitlab.group_member SET expires_at = now() - interval '1 minute' WHERE user_id = ?",
+                developer.getId());
+
+        assertThat(keys(
+                        read("/groups/" + subgroupId() + "/members", TestAuthUtils.withCurrentUser()),
+                        "$.content[*].person.key"))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldShowAGroupForAProjectThatTheReaderCanOpenAndSayThatItsMembersAreNotVisible() {
+        var reader = onGitLab("reader");
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
+        Consumer<HttpHeaders> member = signedIn(reader);
+        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        long project = rows.gitLabProject(server, subgroup, "aet/tools/app");
+        assertThat(keys(read("/groups", member), "$[*].id")).isEmpty();
+
+        rows.connect(Tool.GITLAB, space, connection, project, reader);
+
+        String groups = read("/groups", member);
+        assertThat(keys(groups, "$[*].id")).containsExactlyInAnyOrder(groupId(), subgroupId());
+        assertThat(keys(groups, "$[?(@.membersVisible==false)].id")).containsExactlyInAnyOrder(groupId(), subgroupId());
+        refused("/groups/" + subgroupId() + "/members", member, 403);
+    }
+
+    @Test
+    void shouldNotNameTheAuthorOfAConfidentialIssue() {
+        var reader = onGitLab("reader");
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
+        var open = onGitLab("open-author");
+        var confidential = onGitLab("confidential-author");
+        long project = rows.gitLabProject(server, subgroup, "aet/tools/app");
+        rows.connect(Tool.GITLAB, space, connection, project, reader);
+        rows.gitLabIssue(project, 1, open, false);
+        rows.gitLabIssue(project, 2, confidential, true);
+
+        String people = answer("/workspaces/" + workspace.getWorkspaceSlug() + "/people", signedIn(reader));
+
+        assertThat(keys(people, "$.content[*].key")).contains(key(open)).doesNotContain(key(confidential));
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNotReadAGroupThatAnotherWorkspaceConnected() {
+        var other = createWorkspace("groups-b", "Other", "other", AccountType.ORG, persistUser("other-owner"));
+        connectActivitySource(other, ensureGitLabProvider());
+        long otherSpace = Objects.requireNonNull(other.getId());
+        long foreign =
+                rows.gitLabRootGroup(otherSpace, WorkspaceTestFixtures.sourceId(otherSpace), server, "elsewhere");
+        rows.gitLabMember(foreign, developer, "OWNER", "DIRECT", null);
+        var admin = TestAuthUtils.withCurrentUser();
+
+        assertThat(keys(read("/groups", admin), "$[*].id")).containsExactlyInAnyOrder(groupId(), subgroupId());
+        refused("/groups/" + foreign + "/members", admin, 404);
+        hide(foreign, true, 404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM gitlab.workspace_group_settings", Long.class))
+                .isZero();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldHideWhatIsInsideAHiddenGroupFromItsMembers() {
+        ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
+        rows.gitLabMember(subgroup, developer, "DEVELOPER", "DIRECT", null);
+        Consumer<HttpHeaders> member = signedIn(developer);
+        assertThat(keys(read("/groups", member), "$[*].id")).contains(subgroupId());
+
+        hide(group, true, 204);
+        assertThat(keys(read("/groups", member), "$[*].id")).isEmpty();
+        refused("/groups/" + subgroupId() + "/members", member, 404);
+
+        hide(group, false, 204);
+        assertThat(keys(read("/groups", member), "$[*].id")).contains(subgroupId());
+    }
+
+    private void hide(long id, boolean hidden, int status) {
+        webTestClient
+                .patch()
+                .uri(uri("/groups/" + id))
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"hidden\":" + hidden + "}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody(Void.class);
+    }
+
+    /** An account from an import opens nothing until its person signs in. */
+    private Consumer<HttpHeaders> signedIn(User user) {
+        var account = accountRepository.findById(accountId(user)).orElseThrow();
+        account.claim();
+        long id = Objects.requireNonNull(accountRepository.saveAndFlush(account).getId());
+        return headers -> headers.setBearerAuth("mock-jwt-member-" + id);
     }
 
     private User onGitLab(String login) {
@@ -184,9 +233,13 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private String read(String path, Consumer<HttpHeaders> who) {
+        return answer(uri(path), who);
+    }
+
+    private String answer(String path, Consumer<HttpHeaders> who) {
         return Objects.requireNonNull(webTestClient
                 .get()
-                .uri(uri(path))
+                .uri(path)
                 .headers(who)
                 .exchange()
                 .expectStatus()
@@ -196,14 +249,14 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .getResponseBody());
     }
 
-    private void refused(String path, Consumer<HttpHeaders> who) {
+    private void refused(String path, Consumer<HttpHeaders> who, int status) {
         webTestClient
                 .get()
                 .uri(uri(path))
                 .headers(who)
                 .exchange()
                 .expectStatus()
-                .isNotFound()
+                .isEqualTo(status)
                 .expectBody(Void.class);
     }
 
@@ -212,11 +265,11 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private String groupId() {
-        return Objects.requireNonNull(group.getId()).toString();
+        return Long.toString(group);
     }
 
     private String subgroupId() {
-        return "subgroup-" + subgroup.getId();
+        return Long.toString(subgroup);
     }
 
     private static String key(User user) {

@@ -49,6 +49,27 @@ export const NoneInThisPeriod = meta.story({
 	},
 });
 
+export const StillImporting = meta.story({
+	args: { state: { status: "ready", threads: [], ...paging }, importing: ["Slack"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Slack is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.queryByText("No threads in this period")).toBeNull();
+	},
+});
+
+/** The list has work already. The line over it says that more can come. */
+export const StillImportingWithWork = meta.story({
+	args: { importing: ["Slack"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Slack is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Threads" })).toBeVisible();
+	},
+});
+
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const Failed = meta.story({

@@ -139,6 +139,7 @@ export function WorkflowRuns({
 	onSelect,
 	workflowLink,
 }: WorkflowRunsProps) {
+	const versions = review.runs.some((run) => run.version !== undefined);
 	const costs = review.runs.some((run) => run.cost !== undefined);
 	const items = review.runs.map((run) =>
 		spanOf(
@@ -156,7 +157,7 @@ export function WorkflowRuns({
 				<TableHeader>
 					<TableRow variant="static">
 						<TableHead>Workflow</TableHead>
-						<TableHead>Version</TableHead>
+						{versions && <TableHead>Version</TableHead>}
 						<TableHead>Status</TableHead>
 						<TableHead numeric>Duration</TableHead>
 						{costs && <TableHead numeric>Cost</TableHead>}
@@ -173,20 +174,22 @@ export function WorkflowRuns({
 									</span>
 								)}
 							</TableHead>
-							<TableCell label="Version">
-								{run.version === undefined ? "" : formatNumber(run.version)}
-							</TableCell>
+							{versions && (
+								<TableCell label={run.version === undefined ? undefined : "Version"}>
+									{run.version !== undefined && formatNumber(run.version)}
+								</TableCell>
+							)}
 							<TableCell label="Status" className="whitespace-normal">
 								<StatusBadge def={definitionFor(STEP_STATE_DEFS, run.state)} />
 								{run.reason !== undefined && (
 									<span className="block pt-1 text-xs text-muted-foreground">{run.reason}</span>
 								)}
 							</TableCell>
-							<TableCell numeric label="Duration">
-								{run.span ? exactDurationText(spanSeconds(run.span, now)) : ""}
+							<TableCell numeric label={run.span && "Duration"}>
+								{run.span && exactDurationText(spanSeconds(run.span, now))}
 							</TableCell>
 							{costs && (
-								<TableCell numeric label="Cost">
+								<TableCell numeric label={run.cost === undefined ? undefined : "Cost"}>
 									{run.cost !== undefined && costText(run.cost)}
 								</TableCell>
 							)}

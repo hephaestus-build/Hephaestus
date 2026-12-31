@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -130,6 +132,26 @@ public final class StoredWorkFixtures {
                         + "now(), now()) RETURNING id",
                 values.values().toArray());
         return new Work(place, change, id, nativeId, number, url);
+    }
+
+    /** A message on the work itself, on no line of a change. Returns the id that the tool gave it. */
+    public static long message(JdbcTemplate jdbc, Work work, @Nullable Long authorId, String body, Instant createdAt) {
+        long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        boolean gitHub = work.place().gitHub();
+        String owner = !work.change() ? "issue_id" : gitHub ? "pull_request_id" : "merge_request_id";
+        jdbc.update(
+                "INSERT INTO " + (gitHub ? "github.comment" : "gitlab.note") + " (provider_id, native_id, " + owner
+                        + ", author_id, body, " + (gitHub ? "html_url" : "web_url")
+                        + ", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                work.place().providerId(),
+                nativeId,
+                work.id(),
+                authorId,
+                body,
+                work.url() + "#message-" + nativeId,
+                Timestamp.from(createdAt),
+                Timestamp.from(createdAt));
+        return nativeId;
     }
 
     /** Changes columns of the stored work, named as its table names them. */
