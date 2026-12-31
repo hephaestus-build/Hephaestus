@@ -35,6 +35,7 @@ class MentorTimeline {
     private final MentorOperations operations;
     private final ObjectMapper json;
     private final ConversationSubjects subjects;
+    private final ConversationLinks links;
 
     private ObjectNode query(String section) {
         return json.createObjectNode().put("op", "timeline").put("section", section);
@@ -91,11 +92,13 @@ class MentorTimeline {
     /** @param entries all messages of one answer, because one call asks the tools for all of them */
     List<ConversationEntryDTO> entries(long workspace, List<JsonNode> entries) {
         var about = subjects.shown(workspace, entries);
-        return entries.stream().map(entry -> entry(entry, about)).toList();
+        return entries.stream().map(entry -> entry(workspace, entry, about)).toList();
     }
 
-    private ConversationEntryDTO entry(JsonNode entry, Function<JsonNode, ConversationShownSubjectDTO> subject) {
+    private ConversationEntryDTO entry(
+            long workspace, JsonNode entry, Function<JsonNode, ConversationShownSubjectDTO> subject) {
         var row = shown((ObjectNode) entry.deepCopy());
+        row.set("links", json.valueToTree(links.shown(workspace, row.path("links"))));
         var about = row.remove("about");
         if (about != null) row.set("about", json.valueToTree(subject.apply(about)));
         row.remove(List.of("imported", "nativeId", "scopeEpoch"));

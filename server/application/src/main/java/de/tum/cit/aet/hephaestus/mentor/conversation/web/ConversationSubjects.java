@@ -33,7 +33,9 @@ class ConversationSubjects {
         try {
             item = Long.parseLong(subject.itemId());
         } catch (NumberFormatException tooLarge) {
-            throw unavailable();
+            var unavailable = unavailable();
+            unavailable.initCause(tooLarge);
+            throw unavailable;
         }
         if (work.shown(workspace, PersonAct.fromPrincipal(), List.of(item)).isEmpty()) throw unavailable();
         var address = JsonNodeFactory.instance.objectNode().put("item", subject.itemId());

@@ -16,7 +16,7 @@ Two kinds run on one class (`runtime/src/session/session.ts`):
 
 | Kind | Address | What it does | Its own tools |
 | --- | --- | --- | --- |
-| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `take`, `profile` |
+| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `results`, `take`, `profile` |
 | Work session | `work:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
 
 `runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
@@ -170,6 +170,16 @@ Thus one problem is not told two times.
 When the turn ends, the session reports which entries it told. The other entries are free again.
 
 Something from a private conversation reaches the work only in words that the person saw first.
+
+A Mentor reads the observations of its person with `results`: a list, or one observation with its evidence.
+The server gives a quote of the work only when the person can open that work in its tool now.
+
+An answer about an observation names it in `links` of `reply`, with one sentence of the Mentor.
+The session stores the id and the sentence. At each view, the server reads the observation again for the reader (`ConversationLinks`).
+The sentence shows while the reader may read the observation. The link opens the work while the reader may open it in its tool.
+
+The sentence is a part of the answer: it goes when the answer is deleted or ends by its age.
+A direct message in a tool carries no links.
 
 Earlier releases delivered feedback through `show_feedback`. A copy that was delivered keeps its answer binding and receipt.
 Feedback history and account export read the admitted words through `conversation_receipt_words`.

@@ -17,7 +17,15 @@ export type Posted = Said & {
 	imported?: boolean;
 	change?: number;
 	copied?: Copied;
+	links?: Link[];
 };
+// An observation that an answer is about, with the Mentor's sentence about it. Java reads the observation again
+// for each reader. The sentence is a part of the answer and goes when the answer goes.
+export interface Link {
+	kind: "RESULT";
+	id: string;
+	text: string;
+}
 type Kind = "FILES" | "REPOSITORY" | "CONVERSATION_SEARCH";
 interface Use {
 	kind: Kind;
@@ -335,7 +343,7 @@ export class Timeline {
 				delivery: user && t?.surface === "TOOL" ? (t.delivery ?? "PENDING") : undefined,
 				deleted: m.deleted ?? false,
 				vote: m.vote === undefined ? undefined : { up: "HELPFUL", down: "NOT_HELPFUL" }[m.vote],
-				links: [],
+				links: m.links ?? [],
 				thread: summaries.get(m.id),
 				used: Timeline.usage(m, t),
 				imported: m.imported,
