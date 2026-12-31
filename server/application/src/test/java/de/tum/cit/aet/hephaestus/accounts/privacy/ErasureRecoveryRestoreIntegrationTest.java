@@ -2106,6 +2106,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var theirs = new PersonErasureAllStoresFixture(jdbc, 970100L);
         theirs.seedScm(developerId, provider, 971000L);
         theirs.seedActivity(workspace.getId(), developerId, "restored-" + developerId);
+        // The workspace lists their pull request, so a session there can have looked at it.
+        jdbc.update(
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)"
+                        + " VALUES (?,'scm.pull_request','GITHUB',971004,now())",
+                workspace.getId());
         var unrelated = new PersonErasureAllStoresFixture(jdbc, 970200L);
         unrelated.seedScm(colleagueId, provider, 972000L);
         unrelated.seedActivity(workspace.getId(), colleagueId, "restored-" + colleagueId);
