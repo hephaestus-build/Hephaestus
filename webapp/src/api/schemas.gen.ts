@@ -1821,6 +1821,37 @@ export const AvailableLlmModelSchema = {
 	],
 } as const;
 
+export const AvailableRepositoriesSchema = {
+	type: "object",
+	description:
+		"The repository with the full name of the search, if the connection can read it and does not include it",
+	properties: {
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AvailableRepository",
+			},
+		},
+	},
+	required: ["repositories"],
+} as const;
+
+export const AvailableRepositorySchema = {
+	type: "object",
+	description: "A repository that an admin can include",
+	properties: {
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+	},
+	required: ["name", "nativeId"],
+} as const;
+
 export const AvailableWorkspaceProviderSchema = {
 	type: "object",
 	description: "A provider that a new workspace can start with",
@@ -3626,6 +3657,97 @@ export const ConnectionProgressWorkSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["INITIAL", "RECONCILIATION", "BACKFILL"],
+} as const;
+
+export const ConnectionRepositorySchema = {
+	type: "object",
+	description: "A repository that a GitHub connection includes",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Whether Hephaestus reviews work and writes in the repository through this connection. Of the connections that read it, exactly one does",
+		},
+		alsoReadBy: {
+			type: "array",
+			description: "IDs of the other active connections of this workspace that read the repository",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+		can: {
+			type: "array",
+			description: "What an admin can do with the repository now",
+			items: {
+				$ref: "#/components/schemas/GitHubRepositoryAction",
+			},
+		},
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+		reason: {
+			type: "string",
+			description: "One sentence about the state; absent if the state says enough",
+		},
+		repositoryId: {
+			type: "string",
+			description: "ID of the repository in Hephaestus; absent until its first import",
+		},
+		state: {
+			$ref: "#/components/schemas/GitHubRepositoryReading",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"Its issues and pull requests are read up to this time; absent until both are read once",
+		},
+		version: {
+			type: "string",
+			description:
+				"Send it back to end the repository. It changes when the repository is included again",
+		},
+	},
+	required: ["acting", "alsoReadBy", "can", "name", "nativeId", "state", "version"],
+} as const;
+
+export const ConnectionRepositoryDetailSchema = {
+	type: "object",
+	description: "One repository of a GitHub connection, and what its end does",
+	properties: {
+		ending: {
+			$ref: "#/components/schemas/RepositoryEnding",
+		},
+		repository: {
+			$ref: "#/components/schemas/ConnectionRepository",
+		},
+	},
+	required: ["ending", "repository"],
+} as const;
+
+export const ConnectionRepositoryListSchema = {
+	type: "object",
+	description: "The repositories that a GitHub connection includes",
+	properties: {
+		chosenInGitHub: {
+			type: "boolean",
+			description:
+				"Whether the repositories are chosen in GitHub, because the connection uses the GitHub App. Then none can be included or ended here",
+		},
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConnectionRepository",
+			},
+		},
+	},
+	required: ["chosenInGitHub", "repositories"],
 } as const;
 
 export const ConnectionStateSchema = {
@@ -8616,6 +8738,16 @@ export const GitHubRepositorySchema = {
 	required: ["complete", "id", "name", "server", "teamIds"],
 } as const;
 
+export const GitHubRepositoryActionSchema = {
+	type: "string",
+	enum: ["act", "end"],
+} as const;
+
+export const GitHubRepositoryReadingSchema = {
+	type: "string",
+	enum: ["importing", "reading", "archived", "failed", "not_found"],
+} as const;
+
 export const GitHubTeamSchema = {
 	type: "object",
 	properties: {
@@ -9804,6 +9936,22 @@ export const IncludeCollectionsRequestSchema = {
 	required: ["collections"],
 } as const;
 
+export const IncludeRepositoriesRequestSchema = {
+	type: "object",
+	description: "The repositories to include in what a GitHub connection reads",
+	properties: {
+		repositories: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RepositoryToInclude",
+			},
+			maxItems: 20,
+			minItems: 1,
+		},
+	},
+	required: ["repositories"],
+} as const;
+
 export const IncludedCollectionSchema = {
 	type: "object",
 	description: "One collection of the request, included or refused",
@@ -9866,6 +10014,41 @@ export const IncludedProgressSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const IncludedRepositoriesSchema = {
+	type: "object",
+	description:
+		"What happened to each repository of a request to include some, in the order of the request",
+	properties: {
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IncludedRepository",
+			},
+		},
+	},
+	required: ["results"],
+} as const;
+
+export const IncludedRepositorySchema = {
+	type: "object",
+	description: "One repository of the request, included or refused",
+	properties: {
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+		},
+		refusal: {
+			type: "string",
+			description: "Why it was refused, in one sentence; absent if it is included",
+		},
+		repository: {
+			$ref: "#/components/schemas/ConnectionRepository",
+			description: "The included repository; absent if it was refused",
+		},
+	},
+	required: ["nativeId"],
 } as const;
 
 export const InstallationUsageSchema = {
@@ -16779,11 +16962,6 @@ export const ProblemTypeSchema = {
 	],
 } as const;
 
-export const ProcessingStatusSchema = {
-	type: "string",
-	enum: ["NONE", "PENDING", "DONE", "FAILED"],
-} as const;
-
 export const ProductFeedbackCleanupActionSchema = {
 	type: "object",
 	description: "An erased report's GitHub issue that only a maintainer can finish removing.",
@@ -18125,6 +18303,28 @@ export const ReportSchema = {
 	required: ["run"],
 } as const;
 
+export const RepositoryEndingSchema = {
+	type: "object",
+	description: "What the end of a repository removes and keeps",
+	properties: {
+		keeps: {
+			type: "array",
+			description: "What stays, in sentences",
+			items: {
+				type: "string",
+			},
+		},
+		removes: {
+			type: "array",
+			description: "Codes of the types of work that are removed from Hephaestus",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["keeps", "removes"],
+} as const;
+
 export const RepositoryInfoSchema = {
 	type: "object",
 	description: "Information about a git repository",
@@ -18147,6 +18347,26 @@ export const RepositoryInfoSchema = {
 export const RepositorySelectionSchema = {
 	type: "string",
 	enum: ["ALL", "SELECTED"],
+} as const;
+
+export const RepositoryToIncludeSchema = {
+	type: "object",
+	description: "One repository to include. It is refused if its name now names another repository",
+	properties: {
+		name: {
+			type: "string",
+			description: "Full name, with the owner",
+			maxLength: 200,
+			minLength: 0,
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the repository in GitHub",
+			maxLength: 20,
+			minLength: 0,
+		},
+	},
+	required: ["name", "nativeId"],
 } as const;
 
 export const ResearchConsentSchema = {
@@ -19928,6 +20148,12 @@ export const ReviewDetailSchema = {
 				},
 			],
 		},
+		firstStartedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the first run of the review started. Null before the first start, for a personal review, and for a review that did not keep it",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19944,14 +20170,6 @@ export const ReviewDetailSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/ReviewKind",
-		},
-		linkedIssueNotes: {
-			type: "array",
-			description:
-				"Issues of other repositories that the review did not read, while the capture is available.",
-			items: {
-				type: "string",
-			},
 		},
 		live: {
 			$ref: "#/components/schemas/ReviewLive",
@@ -20022,20 +20240,6 @@ export const ReviewDetailSchema = {
 				$ref: "#/components/schemas/RunSummary",
 			},
 		},
-		runtime: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewRuntime",
-					description:
-						"The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"The jobs of the review; null for a personal review, whose attempts can show what it observed, and after the jobs expired",
-		},
 		sealedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -20092,12 +20296,12 @@ export const ReviewDetailSchema = {
 		"createdAt",
 		"feedback",
 		"feedbackAfterReview",
+		"firstStartedAt",
 		"id",
 		"item",
 		"itemVersion",
 		"jobCount",
 		"kind",
-		"linkedIssueNotes",
 		"live",
 		"model",
 		"orderedAt",
@@ -20108,7 +20312,6 @@ export const ReviewDetailSchema = {
 		"requestedBy",
 		"results",
 		"runs",
-		"runtime",
 		"sealedAt",
 		"startedBy",
 		"status",
@@ -20553,55 +20756,6 @@ export const ReviewHealthProblemSchema = {
 export const ReviewHealthSeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "WARNING"],
-} as const;
-
-export const ReviewJobSchema = {
-	type: "object",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		availableAt: {
-			type: "string",
-			format: "date-time",
-		},
-		completedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		errorMessage: {
-			type: ["string", "null"],
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		processingStatus: {
-			$ref: "#/components/schemas/ProcessingStatus",
-		},
-		startedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/ReviewJobStatus",
-		},
-		traceId: {
-			type: "string",
-		},
-	},
-	required: [
-		"attempt",
-		"availableAt",
-		"completedAt",
-		"errorMessage",
-		"id",
-		"processingStatus",
-		"startedAt",
-		"status",
-		"traceId",
-	],
 } as const;
 
 export const ReviewJobStatusSchema = {
@@ -21958,25 +22112,6 @@ export const ReviewResultDetailSchema = {
 	],
 } as const;
 
-export const ReviewRuntimeSchema = {
-	type: "object",
-	properties: {
-		firstStartedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"When the review first started. A later attempt does not change it, but replaces the start of its job. Null before the first start, and for a review that did not keep it",
-		},
-		jobs: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ReviewJob",
-			},
-		},
-	},
-	required: ["firstStartedAt", "jobs"],
-} as const;
-
 export const ReviewScheduleSchema = {
 	type: "object",
 	properties: {
@@ -22690,18 +22825,6 @@ export const ReviewTraceContentSchema = {
 		results: {
 			$ref: "#/components/schemas/ReviewTraceResults",
 		},
-		runtime: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/ReviewRuntime",
-					description: "The attempts to run the review",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "The attempts to run the review",
-		},
 		startedBy: {
 			anyOf: [
 				{
@@ -22751,7 +22874,6 @@ export const ReviewTraceContentSchema = {
 		"origin",
 		"practices",
 		"results",
-		"runtime",
 		"startedBy",
 		"stopReason",
 		"usage",
@@ -25520,7 +25642,7 @@ export const TrialSchema = {
 export const TrialCitationSchema = {
 	type: "object",
 	description:
-		"Where a trial's candidate cites the work, and the quoted text: text from the reviewed work.",
+		"Where a trial's candidate cites the work, and the quoted text: text from the reviewed work. A quote has no lines\n when the file does not hold it on the side that the quote names, such as a removed line.",
 	properties: {
 		endLine: {
 			type: "integer",
@@ -25540,7 +25662,7 @@ export const TrialCitationSchema = {
 			format: "int32",
 		},
 	},
-	required: ["endLine", "path", "quote", "source", "startLine"],
+	required: ["path", "quote", "source"],
 } as const;
 
 export const TrialOutcomeSchema = {
@@ -25825,6 +25947,19 @@ export const UpdateConnectionMembersRequestSchema = {
 		},
 	},
 	required: ["enabled"],
+} as const;
+
+export const UpdateConnectionRepositoryRequestSchema = {
+	type: "object",
+	description: "Makes this connection the one that reviews and writes in the repository",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Always true. To take it back, send it to another connection that reads the repository",
+		},
+	},
+	required: ["acting"],
 } as const;
 
 export const UpdateFeedbackSettingsRequestSchema = {

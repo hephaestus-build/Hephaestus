@@ -12,10 +12,10 @@ import {
 import type { WorkSearch } from "@/areas/work/activity/activity-search";
 import { pageActivitySelection } from "@/areas/work/activity/activity-source";
 import type { ChartLevel } from "@/areas/work/chart-level";
-import { useActivityPeople } from "@/areas/work/hooks/use-activity";
 import {
 	countedTypes,
 	requestTypesOf,
+	useCodeReviews,
 	useMergeTimes,
 	useOpenWorkCounts,
 	useYears,
@@ -72,14 +72,6 @@ export function useChartDetail({
 		enabled: readsSummary,
 		gcTime: 0,
 	});
-	const readsPeople = chart === "newcomers" && !own && !selection.hideCodeFilters;
-	const people = useActivityPeople({
-		workspaceSlug,
-		period,
-		team: search.team,
-		repo: selection.repo,
-		enabled: readsPeople,
-	});
 	// The open work and the time to merge are the workspace's: the reader's own page has neither.
 	const readsOpenWork = chart === "openRequests" && !own;
 	const readsFlows = chart === "flows" && !own;
@@ -93,6 +85,11 @@ export function useChartDetail({
 		readsFlows ? requestTypes : [],
 		periodUtcDays(period, today),
 	);
+	const reviews = useCodeReviews(
+		workspaceSlug,
+		chart === "reviewing" && !own ? requestTypes : [],
+		periodUtcDays(period, today),
+	);
 	const years = useYears(workspaceSlug, chart === "years" ? types : [], { own, today });
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 
@@ -100,7 +97,7 @@ export function useChartDetail({
 		return undefined;
 	}
 	const detailOf = (
-		reads: Pick<OverviewReads, "people" | "summary" | "openWork" | "flows" | "years">,
+		reads: Pick<OverviewReads, "summary" | "openWork" | "flows" | "reviewing" | "years">,
 	) => {
 		const overview = overviewFromReads({
 			period: {
@@ -125,11 +122,8 @@ export function useChartDetail({
 			detailOf({ summary: countsOfSources(data, selection.otherSources) }),
 		);
 	}
-	if (readsPeople) {
-		return people.status === "ready" ? detailOf({ people: people.people }) : people;
-	}
 	// At most one of them has reads: the one that fills the chart.
-	const reads = [...openWork.reads, ...mergeTimes.reads, ...years.reads];
+	const reads = [...openWork.reads, ...mergeTimes.reads, ...reviews.reads, ...years.reads];
 	if (reads.length > 0) {
 		const failure = combineReadFailures(reads);
 		if (failure !== undefined) {
@@ -137,7 +131,12 @@ export function useChartDetail({
 		}
 		return reads.some((read) => read.isPending)
 			? { status: "loading" }
-			: detailOf({ openWork: openWork.openWork, flows: mergeTimes.flows, years: years.years });
+			: detailOf({
+					openWork: openWork.openWork,
+					flows: mergeTimes.flows,
+					reviewing: reviews.reviewing,
+					years: years.years,
+				});
 	}
 	return detailOf({});
 }

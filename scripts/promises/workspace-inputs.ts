@@ -206,6 +206,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
+		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
 		"POST /conversation/turns revision",
@@ -301,6 +302,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
+		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

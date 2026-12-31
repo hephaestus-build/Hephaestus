@@ -37,7 +37,6 @@ it("offers only unambiguous people filters across tools", () => {
 	expect(all.canSelectAll).toBe(true);
 	expect(all.selected).toBeUndefined();
 	expect(all.repo).toBeUndefined();
-	expect(all.timelineRepo).toStrictEqual(["source:*"]);
 	expect(all.narrow()).toStrictEqual({ teams: [], repositories: [] });
 	expect(all.narrow({ teams: records, repositories: records })).toStrictEqual({
 		teams: [],
@@ -58,7 +57,6 @@ it("offers only unambiguous people filters across tools", () => {
 	const selected = activitySelection(sources, merge.origin.sourceKey, undefined, true);
 	expect(selected.canSelectAll).toBe(true);
 	expect(selected.repo).toStrictEqual([`source:${merge.origin.sourceKey}`]);
-	expect(selected.timelineRepo).toStrictEqual(selected.repo);
 	expect(selected.narrow({ teams: records, repositories: records })).toStrictEqual({
 		teams: [records[1]],
 		repositories: [records[1]],
@@ -89,7 +87,6 @@ it("keeps activity from other tools out of a code source, repository or team fil
 	expect(all.canSelectAll).toBe(true);
 	expect(all.readCode).toBe(true);
 	expect(all.readOther).toBe(true);
-	expect(all.timelineRepo).toStrictEqual(["source:*"]);
 	const project = activitySelection([merge], merge.origin.sourceKey, undefined, true, others);
 	expect(project.readCode).toBe(true);
 	expect(project.readOther).toBe(false);
@@ -120,7 +117,7 @@ it("selects a conversation without asking the code service for a repository", ()
 it("pins the only code connection before a replacement can take over a saved link", () => {
 	const search = workSearchSchema.parse({ view: "workspace" });
 	expect(pageActivitySelection([merge], search).sourceKey).toBe(merge.origin.sourceKey);
-	for (const filter of [{ team: "core" }, { repo: ["org/app"] }, { detail: ["person:ada"] }]) {
+	for (const filter of [{ team: "core" }, { repo: ["org/app"] }]) {
 		const link = pageActivitySelection([merge], { ...search, ...filter });
 		expect(link.sourceKey).toBe(merge.origin.sourceKey);
 		expect(

@@ -267,7 +267,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         .map(ConnectionFoldersArchTest::providerFolder)
                         .filter(name -> !name.isEmpty())
                         .distinct())
-                .containsExactlyInAnyOrderElementsOf(DeclaredCapabilitiesTest.shipped(ConnectionStrategy.class).stream()
+                .containsExactlyInAnyOrderElementsOf(ToolImplementationsTest.shipped(ConnectionStrategy.class).stream()
                         .map(strategy -> strategy.kind().path())
                         .toList());
     }

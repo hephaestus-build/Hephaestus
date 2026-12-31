@@ -126,7 +126,11 @@ export type OwnItemRead = (
 	signal: AbortSignal,
 ) => Promise<OwnItem>;
 
+/** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
+export type WorkPage = "documents";
+
 export interface LibraryAdapter extends Tool {
+	workPage?: WorkPage;
 	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];

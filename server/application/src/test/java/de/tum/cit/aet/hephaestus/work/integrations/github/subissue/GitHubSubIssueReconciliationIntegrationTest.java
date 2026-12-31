@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.math.BigInteger;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -210,7 +209,6 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         var summary = new GHSubIssuesSummary();
         summary.setTotal(total);
         summary.setCompleted(completed);
-        summary.setPercentCompleted(100 * completed / Math.max(total, 1));
         var node = node(issue, repository.getNameWithOwner());
         node.setSubIssuesSummary(summary);
         return node;
@@ -248,7 +246,6 @@ class GitHubSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         created.setName(path.substring(path.lastIndexOf('/') + 1));
         created.setNameWithOwner(path);
         created.setHtmlUrl(provider.getServerUrl() + "/" + path);
-        created.setPushedAt(Instant.now());
         created.setVisibility(Repository.Visibility.PRIVATE);
         return repositories.save(created);
     }

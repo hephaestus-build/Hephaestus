@@ -157,7 +157,6 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         repository.setDefaultBranch("main");
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
-        repository.setPushedAt(Instant.now());
         repository.setProviderId(providerId);
         repository.setOrganization(organizations.save(organization));
         repositories.save(repository);

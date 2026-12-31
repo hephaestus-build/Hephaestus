@@ -67,7 +67,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         clock.advance(Duration.ofSeconds(5)); // still inside the 15s throttle window
         recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push", CONNECTION_ID));
 
-        verify(activityRepository, times(1)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
+        verify(activityRepository, times(1)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any());
     }
 
     @Test
@@ -78,7 +78,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         clock.advance(Duration.ofSeconds(16)); // past the 15s throttle window
         recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "pull_request", CONNECTION_ID));
 
-        verify(activityRepository, times(2)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), any());
+        verify(activityRepository, times(2)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any());
     }
 
     @Test
@@ -91,9 +91,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     @Test
     void recordEventProcessed_repositoryThrows_neverPropagates() {
         when(locks.shareActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
-        doThrow(new RuntimeException("boom"))
-                .when(activityRepository)
-                .upsertActivity(anyLong(), anyLong(), any(), any());
+        doThrow(new RuntimeException("boom")).when(activityRepository).upsertActivity(anyLong(), anyLong(), any());
 
         assertThatCode(() -> recorder.recordEventProcessed(
                         new Event.Processed(WORKSPACE_ID, "github", "push", CONNECTION_ID)))
@@ -119,8 +117,8 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "gitlab", "push", CONNECTION_ID));
         recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "gitlab", "push", OTHER_CONNECTION_ID));
 
-        verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
-        verify(activityRepository).upsertActivity(eq(OTHER_CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
+        verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any());
+        verify(activityRepository).upsertActivity(eq(OTHER_CONNECTION_ID), eq(WORKSPACE_ID), any());
     }
 
     @Test
@@ -131,7 +129,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         recorder.recordEventProcessed(new Event.Processed(WORKSPACE_ID, "github", "push", CONNECTION_ID));
 
         verify(locks, times(2)).shareActive(WORKSPACE_ID, CONNECTION_ID);
-        verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
+        verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any());
     }
 
     /** Mutable {@link Clock} test double — advances only when {@link #advance(Duration)} is called. */

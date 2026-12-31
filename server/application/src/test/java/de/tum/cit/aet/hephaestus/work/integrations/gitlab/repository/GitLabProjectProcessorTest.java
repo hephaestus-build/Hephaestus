@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Kind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -56,7 +56,7 @@ class GitLabProjectProcessorTest {
                 .containsEntry("description", "summary")
                 .containsEntry("default_branch", "develop")
                 .containsEntry("created_at", "2024-01-15T10:30:00Z")
-                .containsEntry("pushed_at", "2024-06-20T14:00:00Z")
+                .containsEntry("updated_at", "2024-06-20T14:00:00Z")
                 .containsEntry("is_archived", true);
     }
 

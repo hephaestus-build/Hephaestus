@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAcc
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -56,10 +55,6 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
-    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS = Map.of(
-            // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
-            // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope", 31);
 
     @Nested
     class GodClassTests {
@@ -82,6 +77,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // It collects the separate facts of one ordered refusal chain, MaySpeak. Grouping the currentness
                     // reads into a bean of their own would still leave it over.
                     "FeedbackGate",
+                    // It writes the state of a sync target under the write check, the locks and the erasure fence, and
+                    // reads its connection and its workspace.
+                    "SyncTargetProvider",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 
@@ -125,9 +123,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.
                     "SlackMessageService",
-                    // Its public methods are RepositorySyncScope, main's sync contract that RepositorySyncTargets
-                    // reads across the Workspaces/Work boundary, and the RepositoryScopeProvider SPI.
-                    "WorkspaceSyncTargetProvider");
+                    // The one owner of what a sync stores on a monitored repository.
+                    "SyncTargetProvider");
 
             ArchRule rule = classes()
                     .that()
@@ -366,14 +363,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> m.getModifiers().contains(JavaModifier.ABSTRACT))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
-                            int limit = contracted == null ? MAX_INTERFACE_METHODS : contracted;
-                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
+                            if (methodCount > MAX_INTERFACE_METHODS) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s has %d abstract methods (max %d) - ISP violation",
-                                                javaClass.getSimpleName(), methodCount, limit)));
+                                                javaClass.getSimpleName(), methodCount, MAX_INTERFACE_METHODS)));
                             }
                         }
                     };
@@ -411,14 +406,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
-                            int limit = contracted == null ? MAX_SPI_METHODS : contracted;
-                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
+                            if (methodCount > MAX_SPI_METHODS) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "SPI %s has %d abstract+default methods (max %d) - split interface",
-                                                javaClass.getSimpleName(), methodCount, limit)));
+                                                javaClass.getSimpleName(), methodCount, MAX_SPI_METHODS)));
                             }
                         }
                     };
