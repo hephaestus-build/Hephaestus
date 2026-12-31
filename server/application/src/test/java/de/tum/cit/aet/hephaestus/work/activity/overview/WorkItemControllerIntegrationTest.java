@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -55,6 +56,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String WORK = "/workspaces/{workspaceSlug}/work";
+
+    @Autowired
+    private PersonSettings personSettings;
 
     @Autowired
     private WebTestClient http;
@@ -1214,6 +1218,18 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isNotFound()
                     .expectBody(Void.class);
         }
+
+        // Somebody who is no member of the workspace is hidden in the same way.
+        String outside = "github.account." + guest.getId();
+        personSettings.hide(Objects.requireNonNull(workspace.getId()), Objects.requireNonNull(guest.getId()), true);
+        for (String question : questions)
+            assertThat(answer(workspace, question, List.of("me", outside), outside))
+                    .as(question)
+                    .isEqualTo(answer(workspace, question, List.of("me"), outside));
+        get(workspace, "/overview?" + period + "&person=" + outside)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     /** The answer without its time and without the echo of one key, which only the reader told. */

@@ -68,6 +68,21 @@ class PersonSettingsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(recordedChanges()).isEqualTo(2);
     }
 
+    @Test
+    void shouldRecordWhenSomebodyWhoIsNoMemberIsHiddenAndShownAgain() {
+        settings.hide(workspace.getId(), machine, true);
+        settings.hide(workspace.getId(), machine, false);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT old_value || new_value FROM config_audit_event WHERE workspace_id=?"
+                                + " AND entity_type='WORKSPACE_VISIBILITY' ORDER BY id",
+                        String.class,
+                        workspace.getId()))
+                .containsExactly(
+                        "{\"contributorHidden\":false}{\"contributorHidden\":true}",
+                        "{\"contributorHidden\":true}{\"contributorHidden\":false}");
+    }
+
     @ParameterizedTest
     @EnumSource(
             value = PersonDataRequest.State.class,
