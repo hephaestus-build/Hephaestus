@@ -45,9 +45,7 @@ class WorkCallbacks implements SessionCallbacks {
     private ServingAnswer.Go hold(long workspace) {
         var answer = members.mayServeHeld(
                 new Members.Work(workspace, new Members.Nobody(), ServingUse.STARTED_REVIEW, clock.instant()));
-        if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("The workspace is busy or paused");
-        if (!(answer instanceof ServingAnswer.Go go)) throw new SecurityException();
-        return go;
+        return SessionCalls.go(answer);
     }
 
     private ModelRoute route(long workspace, ServingAnswer.Go go) {
