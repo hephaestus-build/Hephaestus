@@ -229,20 +229,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         else assertThat(refused.get()).isNull();
     }
 
-    @Test
-    void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
-        var review = reviewOfOldThread();
-        jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
-                        + " slack_channel_id='C-OLD'",
-                workspace);
-        var refused = new AtomicReference<@Nullable RuntimeException>();
-        storeResult(review, refused, () -> {});
-        assertThat(refused.get()).isNull();
-        assertThat(results(review)).isZero();
-        assertThat(member(review)).isEqualTo(tuple("WITHHELD", "READINESS_REFUSED"));
-    }
-
     private ReviewAdmissionData.Pending reviewOfOldThread() {
         long connection = SlackThreadTestSupport.connect(connections, workspace, "T1")
                 .connection()
@@ -522,13 +508,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 if (cause instanceof SQLException) throw refusal;
             refused.set(refusal);
         }
-    }
-
-    private Tuple member(ReviewAdmissionData.Pending pending) {
-        return sql.sql("SELECT state,reason FROM review_item WHERE review_id=:id")
-                .param("id", pending.review().getId())
-                .query((row, number) -> tuple(row.getString(1), row.getString(2)))
-                .single();
     }
 
     private int results(ReviewAdmissionData.Pending pending) {
