@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -347,9 +348,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
 
-        PostgreSQLTestContainer.ownerJdbc().update("""
-                UPDATE person_evidence_copy SET state='ERASED' WHERE workspace_id=? AND job_id=?
-                """, workspace(scenario), source.job());
+        data.recordCustody(
+                results.findById(source.result()).orElseThrow(),
+                new HistoryCustody(false, true, List.of(), List.of(), List.of(source.job())));
 
         assertThat(ok(ownSteps(review))
                         .path("calls")
@@ -459,7 +460,8 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         owner.update("""
                 UPDATE review_item SET job_id=? WHERE workspace_id=? AND review_id=? AND item_id=?
                 """, job, workspace, result.getReviewId(), result.getItemId());
-        ReviewStepFixtures.copied(workspace, job, "[]", "[]");
+        // The upgrade keeps on the review item what the receipt of the job said.
+        data.recordCustody(result, new HistoryCustody(true, false, List.of(), List.of(), List.of(job)));
         return new ReadResult(result.getId(), result.getReviewId(), job);
     }
 

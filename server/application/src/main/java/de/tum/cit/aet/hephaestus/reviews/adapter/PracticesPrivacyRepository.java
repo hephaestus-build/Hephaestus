@@ -91,6 +91,22 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     int endQuotesOf(long ws, Long[] itemIds);
 
     @Modifying
+    @Query(value = """
+        DELETE FROM review_attempt_input i WHERE i.workspace_id=:ws AND EXISTS(SELECT 1 FROM review_item m
+         WHERE m.job_id=i.job_id AND m.workspace_id=i.workspace_id AND m.item_id=ANY(CAST(:itemIds AS bigint[])))
+        """, nativeQuery = true)
+    int deleteCapturedWork(long ws, Long[] itemIds);
+
+    /** Deletes the contents of the steps of the open jobs of these items, and returns the steps cleared. */
+    @Query(value = """
+        SELECT public.clear_review_steps(:ws, ARRAY(SELECT DISTINCT j.id FROM review_job j
+          JOIN review_item m ON m.job_id=j.id AND m.workspace_id=j.workspace_id
+          WHERE j.workspace_id=:ws AND m.item_id=ANY(CAST(:itemIds AS bigint[]))
+            AND j.status IN ('QUEUED','RUNNING') AND j.admission_digest IS NULL), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearStepsOfOpenJobs(long ws, Long[] itemIds);
+
+    @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);
 

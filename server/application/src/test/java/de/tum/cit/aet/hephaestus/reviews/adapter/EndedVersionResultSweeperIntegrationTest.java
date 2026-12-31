@@ -185,21 +185,13 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWaitForAReviewJobToSettleBeforeItDeletes() {
+    void shouldClearTheOutputOfAnEarlierJobThatNothingSettlesAnyMore() {
         BoardWork board = boardWork(scm);
         UUID version = version(board);
         Result result = boardResult(board, version.toString());
         UUID job = job(result.getWorkspaceId(), result.getReviewId(), "PENDING");
         end(version);
 
-        sweeper.sweepNow();
-
-        assertThat(rows("result", "id", result.getId())).isOne();
-        assertThat(rows("review_job", "output IS NOT NULL AND id", job)).isOne();
-
-        jdbc.sql("UPDATE review_job SET processing_status = 'DONE' WHERE id = :id")
-                .param("id", job)
-                .update();
         sweeper.sweepNow();
 
         assertThat(rows("result", "id", result.getId())).isZero();

@@ -31,6 +31,9 @@ final class TableOwners {
             Map.entry("review_person", "reviews"),
             Map.entry("card_command", "mentor"),
             // The change to the runtime copies these rows and then drops the tables.
+            Map.entry("agent_sandbox", "agentruns"),
+            Map.entry("person_evidence_copy", "reviews"),
+            Map.entry("review_attempt_input", "reviews"),
             Map.entry("attempt_public_key", "mentor"),
             Map.entry("mentor_attempt", "mentor"),
             Map.entry("mentor_attempt_basis", "mentor"),
