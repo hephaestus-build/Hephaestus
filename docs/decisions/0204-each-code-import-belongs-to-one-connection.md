@@ -27,13 +27,13 @@ The migration now gives each monitor an owner or removes it if the owner is unce
 
 1. A workspace can connect several GitHub installations and GitLab groups. An admin chooses for each one whether its people can join, and a new one starts with this off. One designated connection also sets roles. Adding a code source cannot change that designation. A membership holds while one connection that lists the person, or an invitation link, holds it.
 2. A monitor belongs to one connection. Use that connection for sync, webhook handling, evidence, feedback and retries. Check workspace, current access and the target before use. If the caller cannot distinguish between imports, refuse the operation. When several active connections reach one repository, one of them reviews and writes there: the one that an admin chose, or else the one that was made first. A review that started keeps its connection.
-3. Check reader access before counting work. Keep activity counts separate by source. A link can reveal a related item only if the reader can also see that item.
+3. Check reader access before counting work. Count work that two connections import once. A link can reveal a related item only if the reader can also see that item.
 4. Removing one source removes its imports. Keep a shared mirror while another source needs it. Keep historical activity with no proven owner out of the view. Include it in personal export and erasure.
 
 ## Consequences
 
 The team can work in one workspace. An administrator may have to select repositories again after the upgrade.
-A reader can see the same project under two accounts. Each selection has its own sync state.
+A reader sees a project once, also if two connections import it. Each selection has its own sync state.
 See [Sync and erasure](../contributor/sync-lifecycle.mdx) for the storage rules.
 
 ## Confirmation
@@ -42,7 +42,7 @@ See [Sync and erasure](../contributor/sync-lifecycle.mdx) for the storage rules.
 `SharedRepositoryRemovalIntegrationTest` checks ambiguous imports, withdrawal and erasure.
 `MemberConnectionsIntegrationTest` checks what each connection and an invitation link hold, and what a switch-off or a disconnect ends.
 `SharedRepositoryIntegrationTest` checks which connection reviews a shared repository.
-`ActivityControllerIntegrationTest` checks personal and workspace results when paths and numbers match.
+`WorkItemControllerIntegrationTest` checks that work of two connections counts once, and only while one of them admits the reader.
 
 ## Revisit trigger
 
