@@ -49,9 +49,8 @@ class RunSectionsTest {
         }));
         var practice = mock(PinnedPractice.class);
         when(practice.reads())
-                .thenReturn(
-                        List.of(new PinnedPractice.Read(OTHER, ReadNeed.COMPLETE)),
-                        List.of(new PinnedPractice.Read(OTHER, ReadNeed.REQUIRED)));
+                .thenReturn(List.of(new PinnedPractice.Read(OTHER, ReadNeed.COMPLETE)))
+                .thenReturn(List.of(new PinnedPractice.Read(OTHER, ReadNeed.REQUIRED)));
 
         assertThat(split.required(practice)).containsExactly("record", "commits");
         assertThat(split.required(practice)).containsExactly("record");
