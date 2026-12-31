@@ -42,7 +42,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  * function as the application role on its own copy and reads the outcome as the owner.
  */
 @Tag("database")
-class OwnerFunctionsDatabaseTest {    /**
+class OwnerFunctionsDatabaseTest {
+    /**
      * Ada (11) and Bo (12, unclaimed) both have a kept place of a deleted copy in workspace 1, and Bo has one in
      * workspace 2. Each has a ready export past its expiry, and Ada has one that is still valid.
      */

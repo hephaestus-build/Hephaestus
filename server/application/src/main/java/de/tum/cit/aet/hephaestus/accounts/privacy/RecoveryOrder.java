@@ -61,7 +61,8 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
-            // The upgrade deleted the old conversations, also in a restored database, so these have no step of their own.
+            // The upgrade deleted the old conversations, also in a restored database, so these have no step of their
+            // own.
             ENTRY_DELETED,
             CONVERSATION_DELETED,
             RECORD_DELETED,

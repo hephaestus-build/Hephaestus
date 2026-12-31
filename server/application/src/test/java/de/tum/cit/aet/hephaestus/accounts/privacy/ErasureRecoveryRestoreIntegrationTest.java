@@ -3213,7 +3213,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredDisconnects.class),
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredCollectionErasures.class),
-                                    new RestoredOwnerContent(beans.getBeanProvider(RestoredRecordDeletions.class).stream()
+                                    new RestoredOwnerContent(
+                                            beans.getBeanProvider(RestoredRecordDeletions.class).stream()
                                                     .toList()),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),

@@ -26,8 +26,8 @@ public record ConversationEntryDTO(
 
         @NonNull Kind kind,
 
-        @Schema(description = "Where the message was written")
-        @NonNull Surface surface,
+        @Schema(description = "Where the message was written") @NonNull
+        Surface surface,
 
         @Schema(description = "The developer's words or Hephaestus's answer; empty when the message was deleted")
         @NonNull
@@ -63,13 +63,14 @@ public record ConversationEntryDTO(
                                 + " Slack does not show the whole reply: it is not there, or a stream showed only part of it"
                                 + " before Slack or Silent Mode refused the rest; the full reply is in the app. UNCERTAIN means"
                                 + " Slack cannot tell.")
-        @Nullable SlackDelivery slackDelivery,
+        @Nullable
+        SlackDelivery slackDelivery,
 
         @Schema(description = "The message was deleted; its text is gone", requiredMode = RequiredMode.REQUIRED)
         boolean deleted,
 
-        @Schema(description = "The developer's vote; only on Hephaestus's messages")
-        @Nullable Vote vote,
+        @Schema(description = "The developer's vote; only on Hephaestus's messages") @Nullable
+        Vote vote,
 
         @Schema(description = "The results, problems and prepared feedback Hephaestus showed in this message, in order")
         @NonNull

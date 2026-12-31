@@ -246,12 +246,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     private TransactionTemplate transactions;
 
     /** The stores that the personal-data map keeps rows in after an erasure. */
-    static final Set<String> RETAINED_AFTER_ERASURE = Set.of(
-            "account",
-            "user",
-            "identity_restriction",
-            "privacy_journal",
-            "slack_thread");
+    static final Set<String> RETAINED_AFTER_ERASURE =
+            Set.of("account", "user", "identity_restriction", "privacy_journal", "slack_thread");
 
     private @Nullable PersonErasureAllStoresFixture allStoresFixture;
 
@@ -2752,8 +2748,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(export.path("stores").path("feedback_copy"))
                 .extracting(row -> row.path("feedback_id").asString())
                 .containsExactlyInAnyOrderElementsOf(Stream.concat(
-                                targetDerived.stream()
-                                        .map(DerivedConversation::deliveredId),
+                                targetDerived.stream().map(DerivedConversation::deliveredId),
                                 Stream.of(onWork.getId(), secondWork.getId()))
                         .map(UUID::toString)
                         .toList());
@@ -3158,10 +3153,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.toString())
-                .doesNotContain(
-                        "Result title",
-                        "Practice guidance for developer",
-                        "OTHER-REVIEW-MARK-CANARY");
+                .doesNotContain("Result title", "Practice guidance for developer", "OTHER-REVIEW-MARK-CANARY");
         assertThat(export.path("stores").path("result"))
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(affected.stream()
@@ -3197,7 +3189,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
             assertThat(feedbackRepository.findById(derived.deliveredId())).isPresent();
         }
-        assertThat(practiceResultRepository.findById(unrelated.practiceResultIds().getFirst()))
+        assertThat(practiceResultRepository.findById(
+                        unrelated.practiceResultIds().getFirst()))
                 .isPresent();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
         assertThat(removals.isRemoved(
@@ -3270,11 +3263,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     private record DerivedConversation(
-            List<UUID> practiceResultIds,
-            UUID preparedId,
-            UUID deliveredId,
-            UUID jobId,
-            long workspaceId) {}
+            List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId, UUID jobId, long workspaceId) {}
 
     private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId, User owner) {
         return seedDerivedConversation(workspace, threadId, owner, false);
@@ -3319,11 +3308,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .createdAt(Instant.now())
                 .build());
         return new DerivedConversation(
-                practiceResultIds,
-                prepared.getId(),
-                delivered.getId(),
-                work.job(),
-                workspace.getId());
+                practiceResultIds, prepared.getId(), delivered.getId(), work.job(), workspace.getId());
     }
 
     /** The person's own command exports whole; a command on another developer's feedback names only its keys. */

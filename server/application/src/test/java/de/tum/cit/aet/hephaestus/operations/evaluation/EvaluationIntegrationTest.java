@@ -400,8 +400,7 @@ class EvaluationIntegrationTest {
             var request = Objects.requireNonNull(COLLECTOR.takeRequest(1, TimeUnit.SECONDS));
             bodies.add(Objects.requireNonNull(request.getBody()).utf8());
         }
-        assertThat(bodies)
-                .anyMatch(body -> body.contains(record.toString()) && body.contains("RecordRead"));
+        assertThat(bodies).anyMatch(body -> body.contains(record.toString()) && body.contains("RecordRead"));
     }
 
     @Test

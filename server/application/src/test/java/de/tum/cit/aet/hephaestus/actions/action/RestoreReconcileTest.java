@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport.StoredKind;
@@ -79,6 +78,7 @@ import tools.jackson.databind.node.ObjectNode;
 class RestoreReconcileTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long WORKSPACE = 997_961L;
+
     @Autowired
     private ActionStore store;
 

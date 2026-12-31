@@ -121,16 +121,13 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
     /** Each owner deletes its own rows, so only the values keep a referencing row before the row it references. */
     @Test
-    void shouldGiveTurnsRunsAndModelsTheirOwnPlacesInThatOrder() {
+    void shouldGiveRunsAndModelsTheirOwnPlacesInThatOrder() {
         var orders = contributors.stream()
                 .collect(Collectors.toMap(
                         contributor -> AopUtils.getTargetClass(contributor).getSimpleName(),
                         WorkspacePurgeContributor::getOrder));
 
-        assertThat(Stream.of(
-                                "ConversationWorkspacePurgeAdapter",
-                                "AgentRunPurgeContributor",
-                                "WorkspaceModelPurgeContributor")
+        assertThat(Stream.of("AgentRunPurgeContributor", "WorkspaceModelPurgeContributor")
                         .map(orders::get))
                 .doesNotContainNull()
                 .isSorted()

@@ -50,16 +50,6 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
  */
 class BackgroundWorkArchTest extends HephaestusArchitectureTest {
 
-    /**
-     * Startup paths that start threads for the requests a process serves, not work of its own, so they run wherever those
-     * requests can. A {@code LISTEN} connection is such a thread when the requests of this process wait for what it
-     * delivers: the integration tests of these requests need it. A subscriber that acts on its own, such as one that
-     * posts to a provider, is background work.
-     */
-    private static final Map<String, String> REQUEST_WORK = Map.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline$PartialAnswersConfiguration.conversationPartialAnswers",
-            "keeps the partial answers of running turns, which conversation reads and live streams return");
-
     private static final Set<String> THREAD_OWNERS = Set.of(
             "java.lang.Thread",
             "java.lang.Thread$Builder",
@@ -93,17 +83,6 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldStartThreadsAtStartupOnlyWithBackgroundWork() {
         assertThat(startupThreads(classes)).isEmpty();
-    }
-
-    @Test
-    void shouldExemptOnlyStartupPathsThatStillStartThreads() {
-        List<String> entries = new ArrayList<>();
-        for (JavaClass type : classes) {
-            for (JavaCodeUnit unit : type.getCodeUnits()) {
-                if (isStartup(unit) && reach(unit).isPresent()) entries.add(key(unit));
-            }
-        }
-        assertThat(entries).containsAll(REQUEST_WORK.keySet());
     }
 
     // The fixtures are no @Configuration or @Component: integration contexts scan the test tree, and would register
@@ -174,7 +153,7 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
         List<String> found = new ArrayList<>();
         for (JavaClass type : types) {
             for (JavaCodeUnit unit : type.getCodeUnits()) {
-                if (!isStartup(unit) || REQUEST_WORK.containsKey(key(unit))) continue;
+                if (!isStartup(unit)) continue;
                 // The condition last: it reads every bean method, and few startup paths start a thread.
                 reach(unit)
                         .filter(path -> !gated(unit, types))
@@ -184,10 +163,6 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
             }
         }
         return found;
-    }
-
-    private static String key(JavaCodeUnit unit) {
-        return unit.getOwner().getName() + "." + unit.getName();
     }
 
     private static boolean isStartup(JavaCodeUnit unit) {

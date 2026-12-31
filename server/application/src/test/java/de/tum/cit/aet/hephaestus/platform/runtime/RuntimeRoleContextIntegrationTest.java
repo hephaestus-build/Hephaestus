@@ -92,7 +92,6 @@ import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.util.ClassUtils;
 
 /** Refreshes the complete application graph without running image pulls or opening worker sessions. */
 @Tag("integration")
@@ -225,20 +224,12 @@ class RuntimeRoleContextIntegrationTest {
     }
 
     /**
-     * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
-     * how many are connected at a given moment depends on timing.
-     */
-    private static final List<String> LISTENERS =
-            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
-
-    /**
-     * While the server holds its entire configured pool, the pool's connections are all live and every other session
-     * of the server is one of its listeners. Only client sessions count: an autovacuum worker on the database is not
+     * While the server holds its entire configured pool, the pool's connections are all live and it has no other session. Only client sessions count: an autovacuum worker on the database is not
      * the server's.
      */
     private static void assertDatabaseConnections(
             AssertableWebApplicationContext application, PostgreSQLTestContainer.TestDatabase database, int maximum)
-            throws SQLException, ClassNotFoundException {
+            throws SQLException {
         var borrowed = new ArrayList<java.sql.Connection>();
         try {
             var pool = application.getBean(HikariDataSource.class);
@@ -251,12 +242,6 @@ class RuntimeRoleContextIntegrationTest {
                 pooled.add(backendPid(connection));
             }
             assertThat(pooled).hasSize(maximum);
-            int listeners = 0;
-            for (String type : LISTENERS) {
-                listeners += application.getBeanNamesForType(
-                                ClassUtils.forName(type, RuntimeRoleContextIntegrationTest.class.getClassLoader()))
-                        .length;
-            }
             var sessions = new HashSet<Integer>();
             try (var observer =
                             DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -270,7 +255,7 @@ class RuntimeRoleContextIntegrationTest {
             }
             assertThat(sessions).containsAll(pooled);
             sessions.removeAll(pooled);
-            assertThat(sessions).as("sessions outside the pool").hasSizeLessThanOrEqualTo(listeners);
+            assertThat(sessions).as("sessions outside the pool").isEmpty();
         } finally {
             for (var connection : borrowed) {
                 connection.close();

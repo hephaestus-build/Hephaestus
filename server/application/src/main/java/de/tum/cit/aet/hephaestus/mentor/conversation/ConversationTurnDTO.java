@@ -27,7 +27,8 @@ public record ConversationTurnDTO(
                                 + " slot of the deployment is taken, so it starts when one is free. Absent when the turn does"
                                 + " not wait, waits for an earlier question of its conversation, or waits for a reason that"
                                 + " the server does not know, such as a server without a configured conversation turn capacity.")
-        @Nullable WaitingFor waitingFor,
+        @Nullable
+        WaitingFor waitingFor,
 
         @Schema(
                 description = "Attempts started so far; 0 while the turn waits for its first start. A lost lease"
@@ -49,7 +50,8 @@ public record ConversationTurnDTO(
                         "Where the running attempt stands. STARTING: it prepares, and the server admitted none of its"
                                 + " model calls yet. WORKING: the server admitted a model call of the attempt. Only while the"
                                 + " turn runs.")
-        @Nullable Phase phase,
+        @Nullable
+        Phase phase,
 
         @Schema(
                 description = "The attempts the turn may take: its first and its retries after a lost holder",
@@ -62,8 +64,8 @@ public record ConversationTurnDTO(
         @Schema(description = "Why the turn failed, worded for the developer; only on a failed turn") @Nullable
         String error,
 
-        @Schema(description = "Why the turn failed, for a client to act on; only on a failed turn")
-        @Nullable FailureReason failureReason,
+        @Schema(description = "Why the turn failed, for a client to act on; only on a failed turn") @Nullable
+        FailureReason failureReason,
 
         @NonNull Instant createdAt,
         @Nullable Instant finishedAt,

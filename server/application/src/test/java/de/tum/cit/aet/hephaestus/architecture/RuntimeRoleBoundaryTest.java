@@ -251,10 +251,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * offered to every member of an active workspace, and whether it can answer is the workspace's
      * conversation model binding in the DB, not a capability flag.
      */
-    private static final List<String> UNCONDITIONAL_CONVERSATION_BEANS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion",
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService");
+    private static final List<String> UNCONDITIONAL_CONVERSATION_BEANS =
+            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission");
 
     @Test
     void shouldNameOnlyExistingClassesInUnconditionalConversationBeans() {

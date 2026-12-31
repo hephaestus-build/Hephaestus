@@ -1197,8 +1197,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .postedAt(Instant.now())
                     .createdAt(Instant.now())
                     .build());
-            return new DerivedConversation(
-                    workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId());
+            return new DerivedConversation(workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId());
         }
     }
 

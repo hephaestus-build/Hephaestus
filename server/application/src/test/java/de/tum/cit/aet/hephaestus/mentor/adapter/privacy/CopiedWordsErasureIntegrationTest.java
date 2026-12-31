@@ -869,8 +869,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded(COMPLETE);
         UUID note = feedback();
         UUID other = feedback();
-        for (UUID each : List.of(note, other))
-            record(each, List.of(identity().named()), List.of(result.getId()));
+        for (UUID each : List.of(note, other)) record(each, List.of(identity().named()), List.of(result.getId()));
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
 

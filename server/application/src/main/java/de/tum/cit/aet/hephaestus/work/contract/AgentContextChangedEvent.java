@@ -2,6 +2,6 @@ package de.tum.cit.aet.hephaestus.work.contract;
 
 /**
  * What an agent may read for the workspace changed while it may run: a repository is no longer public, a Slack channel was paused or revoked, or an Outline collection was
- * paused or removed. A running Hephaestus turn drops what it staged ({@code ConversationLedgerEvents.ContextChanged}).
+ * paused or removed.
  */
 public record AgentContextChangedEvent(long workspaceId) {}

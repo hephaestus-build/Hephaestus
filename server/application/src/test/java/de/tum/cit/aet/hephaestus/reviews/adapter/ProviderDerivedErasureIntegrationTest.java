@@ -253,12 +253,12 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", thread.feedback())).isTrue();
     }
 
-    /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
+    /** Reviews takes the reviews and the results, which come before the stored dependencies in the lock order. */
     @Test
-    void shouldAskReviewsBeforeTheMentor() {
+    void shouldAskReviewsBeforeTheStoredDependencies() {
         assertThat(modules)
                 .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
-                .containsExactly("ItemResultErasure", "ConversationSourceErasure", "SourceDependencyErasure");
+                .containsExactly("ItemResultErasure", "SourceDependencyErasure");
     }
 
     /**
