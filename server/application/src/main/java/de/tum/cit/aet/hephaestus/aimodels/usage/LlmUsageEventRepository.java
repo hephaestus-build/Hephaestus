@@ -331,6 +331,19 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
 
+    /**
+     * Settles the open calls of these reviews at their upper bound. An open call may not stay without its review, so
+     * this goes before the deletion of the reviews, under their locks: a review that is locked opens no call.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        UPDATE llm_usage_event SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
+            pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
+        WHERE workspace_id = :workspaceId AND review_id IN (:reviewIds) AND call_state = 'OPEN'
+            AND job_type = 'RUNTIME_REVIEW'
+        """, nativeQuery = true)
+    int settleCallsOfReviews(@Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
     /** The call a measurement replaces, held until the measurement commits. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(

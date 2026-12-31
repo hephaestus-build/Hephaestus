@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -362,6 +363,12 @@ public class LlmUsageRecorder {
     @Transactional
     public void recoverInstanceCalls() {
         reportSettled(usageRepository.settleAbandonedInstanceCalls());
+    }
+
+    /** The caller holds the locks of the reviews and deletes them in this transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settleBeforeDeletion(long workspaceId, Collection<UUID> reviewIds) {
+        if (!reviewIds.isEmpty()) reportSettled(usageRepository.settleCallsOfReviews(workspaceId, reviewIds));
     }
 
     private void reportSettled(int count) {
