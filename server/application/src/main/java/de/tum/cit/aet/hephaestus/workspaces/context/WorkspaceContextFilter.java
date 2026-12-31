@@ -67,9 +67,9 @@ public class WorkspaceContextFilter implements Filter {
 
     /**
      * First segments under {@code /workspaces/} that name a registry route, not a workspace. Each one is a reserved
-     * slug, so no workspace can have it. The filter compares whole segments: {@code providers-team} is a workspace.
+     * slug, so no workspace can have it. The filter compares whole segments: {@code gitlab-team} is a workspace.
      */
-    static final Set<String> REGISTRY_SEGMENTS = Set.of("providers", "gitlab");
+    static final Set<String> REGISTRY_SEGMENTS = Set.of("gitlab");
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;

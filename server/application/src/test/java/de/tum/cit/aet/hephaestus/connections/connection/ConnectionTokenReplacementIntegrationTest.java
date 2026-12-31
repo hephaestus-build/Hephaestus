@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -334,10 +335,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     private Workspace patWorkspace(String slug, String token) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug, slug, slug + "-org", null, IntegrationKind.GITHUB, token, null, null, null),
-                owner);
+        Workspace workspace = createTokenWorkspace(slug, slug, slug + "-org", new GitHubPatConfig(null), token, owner);
         ensureAdminMembership(workspace);
         return workspace;
     }

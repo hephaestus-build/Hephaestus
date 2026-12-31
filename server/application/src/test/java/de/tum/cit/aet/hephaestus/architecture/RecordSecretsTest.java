@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmProbeTarget;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookRoutingProperties;
@@ -94,7 +93,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
     void shouldFindTheRequestsTheAnswersAndTheSettingsThatHoldASecret() {
         assertThat(recordsWithASecret())
                 .contains(
-                        CreateWorkspaceRequestDTO.class,
                         ReplaceConnectionTokenRequestDTO.class,
                         ReconnectGitLabRequestDTO.class,
                         OAuthV2Access.class,
