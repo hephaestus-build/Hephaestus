@@ -1510,6 +1510,8 @@ DO $$ DECLARE s text; BEGIN FOREACH s IN ARRAY ARRAY['github', 'gitlab'] LOOP
     EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE hephaestus_owner IN SCHEMA %I GRANT EXECUTE ON ROUTINES TO hephaestus_app', s);
 END LOOP; END $$;
 REVOKE INSERT, UPDATE, DELETE ON gitlab.project_proof FROM hephaestus_app;
+-- Only its trigger runs it.
+REVOKE EXECUTE ON FUNCTION gitlab.end_listings_of_deleted_project() FROM hephaestus_app;
 REVOKE EXECUTE ON FUNCTION public.git_repository_gives_its_id(), public.git_repository_goes_with_its_tool() FROM PUBLIC, hephaestus_app;
 GRANT USAGE, SELECT, UPDATE ON SEQUENCE public.tool_row_id_seq TO hephaestus_app;
 DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['project_access', 'stopped_project', 'item_retry', 'workspace_group', 'workspace_group_settings'] LOOP

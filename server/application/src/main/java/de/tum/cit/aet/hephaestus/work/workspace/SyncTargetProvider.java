@@ -381,7 +381,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
 
     @Transactional(readOnly = true)
     public Optional<SyncTarget> findSyncTargetById(Long syncTargetId) {
-        return find(syncTargetId).map(Held::target).filter(this::readable);
+        return readable(syncTargetId);
     }
 
     /**
@@ -401,7 +401,7 @@ public class SyncTargetProvider implements RecentRepositoryReads {
                         .restartBackfill(
                                 workspaceId, syncTargetId, providerCount, storedCount, repairIncompleteCoverage))
                 .isPresent();
-        return restarted ? findSyncTargetById(syncTargetId) : Optional.empty();
+        return restarted ? readable(syncTargetId) : Optional.empty();
     }
 
     public static boolean hasMaterialGap(long stored, long expected) {
@@ -630,6 +630,10 @@ public class SyncTargetProvider implements RecentRepositoryReads {
     }
 
     /** Whether the target has an active connection. Throws if no key of this server reads the stored token. */
+    private Optional<SyncTarget> readable(long syncTargetId) {
+        return find(syncTargetId).map(Held::target).filter(this::readable);
+    }
+
     private boolean readable(SyncTarget target) {
         long workspaceId = target.scopeId();
         var source = sources.findActive(workspaceId, target.connectionId()).orElse(null);

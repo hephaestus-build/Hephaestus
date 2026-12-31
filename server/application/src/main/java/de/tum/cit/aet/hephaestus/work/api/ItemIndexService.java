@@ -162,8 +162,8 @@ public class ItemIndexService {
     /** Whether this workspace has a live item of exactly this source, through any connection. */
     @Transactional(readOnly = true)
     public boolean isIndexed(long workspaceId, String kind, long sourceId) {
-        var ids = idsOfSources(workspaceId, List.of(new Source(kind, sourceId))).keySet();
-        return findAllIndexed(workspaceId, ids).values().stream().anyMatch(item -> !item.removed());
+        return repository.existsByWorkspaceIdAndKindAndSourceIdAndRemovedAtIsNull(
+                workspaceId, new ItemKind(kind), sourceId);
     }
 
     /** Whether any workspace has a live item of exactly this source. */

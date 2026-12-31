@@ -76,13 +76,11 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Through Workspace.organizationId (JOIN)
             "Repository",
             "Team",
-            "TeamInheritedMember",
             "TeamMembership",
             // GitLab's own tables: a workspace reaches a project through its connected project, and a group through
             // its workspace group. Everything else hangs on one of the two.
             "Project",
             "ProjectMember",
-            "ProjectPath",
             "Group",
             "GroupMember",
             "GitLabLabel",
