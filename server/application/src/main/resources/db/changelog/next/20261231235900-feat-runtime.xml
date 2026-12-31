@@ -3680,7 +3680,8 @@ ALTER TABLE public.review_item ENABLE TRIGGER review_item_write_update;
 ALTER TABLE public.review_item ENABLE TRIGGER review_item_scope;
 -- An item that the copy wrote must say all that the receipts say. A custody that a review recorded itself can name fewer people than
 -- the receipt, so it must only be whole, and the server must be able to read it. An item without a job or a receipt has nothing to
--- lose.
+-- lose. An erased receipt can still name its old sandbox. The upgrade guide removes the old servers and their sandboxes before the
+-- migration, so that id names nothing here. The database cannot prove it, and an earlier step just wrote it, so it is no reason to stop.
 DO $$
 DECLARE not_kept bigint; elsewhere bigint;
 BEGIN
