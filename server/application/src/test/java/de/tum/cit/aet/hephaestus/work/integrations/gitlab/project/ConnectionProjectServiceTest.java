@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.WorkspaceGroupRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService.KeptProject;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.AvailableProjectsDTO.AvailableProjectDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectReading;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories;
@@ -211,9 +210,8 @@ class ConnectionProjectServiceTest extends BaseUnitTest {
                                 new GitLabProjectDTO(701L, "solution", "ase/course/solution", null)),
                         "2"));
         var page = service.available(WORKSPACE, CONNECTION, null, null, null);
-        assertThat(page.projects())
-                .containsExactly(new AvailableProjectDTO("701", "ase/course/solution", "ase/course"));
-        assertThat(page.cursor()).isEqualTo("2");
+        assertThat(page.content()).containsExactly(new AvailableProjectDTO("701", "ase/course/solution", "ase/course"));
+        assertThat(page.nextCursor()).isEqualTo("2");
     }
 
     @Test
