@@ -77,15 +77,15 @@ public class StoredWorkReader {
         }
     }
 
+    /** As {@link ToolStoredRepositories#claimReaders}. */
+    public List<ToolStoredRepositories.Reader> claimReaders(StoredRepository repository, @Nullable Long workspaceId) {
+        return all(repositories, tool -> tool.claimReaders(repository, workspaceId));
+    }
+
     /** As {@link ToolStoredRepositories#monitors}. */
     public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
         return repositories.stream()
                 .anyMatch(tool -> tool.monitors(workspaceId, connectionId, repositoryId, available));
-    }
-
-    /** As {@link ToolStoredRepositories#claimMonitors}. */
-    public List<ToolStoredRepositories.Monitoring> claimMonitors(long repositoryId, @Nullable Long workspaceId) {
-        return all(repositories, tool -> tool.claimMonitors(repositoryId, workspaceId));
     }
 
     public List<ToolStoredRepositories.Monitored> monitored(long workspaceId) {

@@ -207,6 +207,7 @@ CREATE TABLE gitlab.merge_request (
     reviewers_observed_at timestamptz, discussions_observed_at timestamptz, discussions_read_whole boolean,
     discussions_unstored_notes varchar(16) CHECK (discussions_unstored_notes IN ('NONE', 'INTERNAL', 'REFUSED')),
     commits_read_head varchar(64), commits_unlisted_head varchar(64),
+    closing_issues_listed integer, closing_issues_read_for varchar(64),
     authored_text_erased boolean NOT NULL DEFAULT false,
     created_at timestamptz, updated_at timestamptz, merged_at timestamptz, closed_at timestamptz,
     read_whole_at timestamptz, last_sync_at timestamptz, deleted_at timestamptz,

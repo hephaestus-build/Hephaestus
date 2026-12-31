@@ -17,12 +17,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +53,38 @@ class GitLabChanges {
     private final ScmItemSourceAccess permissions;
     private final ClasspathSourceCatalogRegistry catalog;
     private final ObjectMapper mapper;
+
+    /**
+     * When the work was opened, closed and merged.
+     *
+     * @param mergedByAuthor null if the work did not merge, or if one of the two people is not known
+     */
+    record Life(
+            StoredWork.State state,
+            @Nullable Instant openedAt,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            @Nullable Boolean mergedByAuthor) {}
+
+    /** @param source the row of a merge request or of an issue that the caller has admitted */
+    Optional<Life> life(long source) {
+        var change = stored.change(source).orElse(null);
+        if (change != null) {
+            var work = change.work();
+            boolean merged = work.state() == StoredWork.State.MERGED;
+            return life(
+                    work,
+                    merged ? change.mergedAt() : null,
+                    merged ? ChangeDiscussion.same(change.mergedBy(), work.author()) : null);
+        }
+        return stored.issue(source).flatMap(issue -> life(issue.work(), null, null));
+    }
+
+    private static Optional<Life> life(StoredWork work, @Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
+        // Work that only other work named has no state yet.
+        return Optional.ofNullable(work.state())
+                .map(state -> new Life(state, work.createdAt(), work.closedAt(), mergedAt, mergedByAuthor));
+    }
 
     /**
      * The caller has admitted {@code item} and its connection for this purpose.
@@ -133,8 +167,8 @@ class GitLabChanges {
     }
 
     /** The same for the same content on each server. */
-    String digest(Merge merge) {
-        return ScmVersion.contentHash(mapper.writeValueAsBytes(merge));
+    String digest(Object read) {
+        return ScmVersion.contentHash(mapper.writeValueAsBytes(read));
     }
 
     boolean readsRepository() {

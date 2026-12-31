@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
@@ -60,8 +59,7 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new GitLabIssueDependencySyncService(
-                mock(ItemIndexService.class), issueRepository, repositoryRepository, gitlab, projectAdmission);
+        service = new GitLabIssueDependencySyncService(issueRepository, repositoryRepository, gitlab, projectAdmission);
     }
 
     private static Project repositoryWithNativeId() {
@@ -215,7 +213,6 @@ class GitLabIssueDependencySyncServiceTest extends BaseUnitTest {
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         when(issueRepository.findLive(REPO_ID)).thenReturn(issues);
         return new GitLabIssueDependencySyncService(
-                mock(ItemIndexService.class),
                 issueRepository,
                 repositoryRepository,
                 GitLabCallsFixture.answeredBy(

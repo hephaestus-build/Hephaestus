@@ -33,7 +33,6 @@ public final class GitHubPayloads {
                 state(issue.getState()),
                 issue.getStateReason() != null ? issue.getStateReason().name() : null,
                 issue.getHtmlUrl(),
-                issue.isPullRequest(),
                 issue.getRepository().ref(),
                 issue.getAuthor() != null ? issue.getAuthor().getId() : null,
                 issue.getIssueType() != null ? issue.getIssueType().getName() : null,

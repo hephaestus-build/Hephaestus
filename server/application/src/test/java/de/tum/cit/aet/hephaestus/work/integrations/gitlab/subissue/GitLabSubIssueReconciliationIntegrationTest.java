@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
@@ -72,9 +71,6 @@ import tools.jackson.databind.json.JsonMapper;
 class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private GitLabProjectAdmission projectAdmission;
-
-    @Autowired
-    private ItemIndexService items;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -162,7 +158,6 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(eq(scopeId), any())).thenReturn(gitLabClient());
         service = new GitLabSubIssueSyncService(
-                items,
                 issues,
                 repositories,
                 clients,
@@ -178,7 +173,7 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         parent.setUpdatedAt(Instant.now().minus(Duration.ofDays(30)));
         issues.save(parent);
         service = new GitLabSubIssueSyncService(
-                items, issues, repositories, clients, responseHandler, projectAdmission, publisher);
+                issues, repositories, clients, responseHandler, projectAdmission, publisher);
         answers.add(
                 page(3, false, null, node(1, null, true), node(2, removed ? null : 1), node(3, removed ? null : 1)));
 

@@ -992,7 +992,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "GITHUB",
                                 "parent_id",
                                 item + 1));
-                jdbc.queryForObject("SELECT item_connect(?,?,?)", Boolean.class, item, item + 1, item);
+                jdbc.queryForObject("SELECT item_connect(?, ?, ?)", Boolean.class, item, item + 1, item);
                 refreshItems(List.of(item + 1));
             }
         });

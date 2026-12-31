@@ -70,6 +70,7 @@ class GitLabActivity {
             PersonIdentity author,
             Proof proof,
             String grant,
+            GitLabChanges.Life life,
             @Nullable Merge merge) {}
 
     /**
@@ -148,6 +149,8 @@ class GitLabActivity {
                 || current.title() == null
                 || current.title().isBlank()
                 || current.title().length() > 4096) return Optional.empty();
+        var life = changes.life(source).orElse(null);
+        if (life == null) return Optional.empty();
         Merge merge = null;
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
@@ -211,6 +214,7 @@ class GitLabActivity {
         dependencies.add(place);
         var content = new CanonicalDigest();
         dependencies.forEach(content::add);
+        content.add(changes.digest(life));
         if (merge != null) content.add(changes.digest(merge));
         return Optional.of(new Snapshot(
                 origin,
@@ -218,6 +222,7 @@ class GitLabActivity {
                 identity,
                 new Proof(grant.expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()),
                 grant.dependency(),
+                life,
                 merge));
     }
 

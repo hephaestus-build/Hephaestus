@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -54,6 +55,7 @@ class LinkedIssuesTest extends BaseUnitTest {
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
     private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, consent);
     private final User ada = user(55);
+    private @Nullable Integer listed;
     private final User declined = user(56);
 
     @BeforeEach
@@ -94,6 +96,29 @@ class LinkedIssuesTest extends BaseUnitTest {
                         "1 issue that Hephaestus may not read");
         assertThat(JsonMapper.builder().build().writeValueAsString(read))
                 .doesNotContain("Private words", "Confidential", "providerId");
+    }
+
+    @Test
+    void countsWhatTheProviderListsAndTheRecordDoesNotHave() {
+        names(new IssueMentions(Set.of(), List.of(), List.of(), true));
+        listed = 0;
+        assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
+
+        var readable = issue(12, "Read a file twice", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable));
+        admits(ScmItemEvents.ISSUE, 12);
+        listed = 1;
+        assertThat(read(IdentityProviderType.GITLAB, true, true).gaps()).isEmpty();
+        listed = 3;
+        var unstored = read(IdentityProviderType.GITLAB, true, true);
+        assertThat(unstored.gaps())
+                .containsExactly("2 issues that GitLab links to this change and that Hephaestus has not read");
+
+        // The third issue is stored now, but this purpose may not read it.
+        var refused = issue(13, "Confidential", ada);
+        when(stored.closedBy(CHANGE)).thenReturn(List.of(readable, refused));
+        assertThat(read(IdentityProviderType.GITLAB, true, true)).isEqualTo(unstored);
+        assertThat(read(IdentityProviderType.GITLAB, false, true).gaps()).noneMatch(gap -> gap.contains("3"));
     }
 
     @Test
@@ -183,7 +208,8 @@ class LinkedIssuesTest extends BaseUnitTest {
                 null,
                 null,
                 null,
-                null);
+                listed,
+                List.of());
     }
 
     private static StoredIssue issue(int number, String title, User author) {

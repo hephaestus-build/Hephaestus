@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
@@ -117,7 +118,17 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void preservesTheSubmittedRevisionWithoutDatingTheDismissal() {
         var submitted = Instant.parse("2026-01-02T03:04:05Z");
         var review = new GitHubActivity.Submitted(new ChangeDiscussion.Decision(
-                11, "alice", 22, submitted, "b".repeat(40), StoredReview.State.APPROVED, true, "Reviewed", ALICE));
+                11,
+                "alice",
+                22,
+                false,
+                true,
+                submitted,
+                "b".repeat(40),
+                StoredReview.State.APPROVED,
+                true,
+                "Reviewed",
+                ALICE));
         var snapshot = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 2, 3, "example/repo", "main"),
                 new ItemVersion("revision", null),
@@ -146,16 +157,18 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void readsTheWholeDiscussionAndNamesWhatIsMissing() {
         var head = "b".repeat(40);
         var at = Instant.parse("2026-01-02T03:04:05Z");
-        var general =
-                new ChangeDiscussion.Comment(1, "alice", at.plusSeconds(1), null, "Why not reuse the reader?", ALICE);
+        var general = new ChangeDiscussion.Comment(
+                1, "alice", null, at.plusSeconds(1), null, "Why not reuse the reader?", ALICE);
         var inline = new ChangeDiscussion.Inline(
                 1,
                 "bob",
+                true,
                 at,
                 null,
                 "This can return null.",
                 "thread-a",
                 ChangeDiscussion.Resolution.RESOLVED,
+                at.plusSeconds(2),
                 false,
                 new ChangeDiscussion.Position("src/A.java", head, null, 7, null, null),
                 null,
@@ -200,9 +213,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var head = "b".repeat(40);
         var at = Instant.parse("2026-01-02T03:04:05Z");
         var first = new ChangeDiscussion.Inline(
-                1, "alice", at, null, "Is this safe?", "thread-a", null, false, null, null, ALICE);
+                1, "alice", null, at, null, "Is this safe?", "thread-a", null, null, false, null, null, ALICE);
         var answer = new ChangeDiscussion.Inline(
-                2, "bob", at.plusSeconds(1), null, "Yes.", "thread-a", null, false, null, null, BOB);
+                2, "bob", null, at.plusSeconds(1), null, "Yes.", "thread-a", null, null, false, null, null, BOB);
         var checks = new HeadCheckRuns(head, List.of(), true, at, null);
 
         var sections =
@@ -253,7 +266,13 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(section -> {
                     assertThat(section.status()).isEqualTo("complete");
-                    assertThat(section.entries()).isEmpty();
+                    // A workflow reads the empty list. Without an entry it could not tell none from unknown.
+                    assertThat(section.entries())
+                            .singleElement()
+                            .satisfies(entry -> assertThat(mapper.readTree(entry.text())
+                                            .path("items")
+                                            .isEmpty())
+                                    .isTrue());
                 });
     }
 
@@ -261,8 +280,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     void namesTheNewestCommentsThatDoNotFit() {
         var at = Instant.parse("2026-01-02T03:04:05Z");
         var comments = IntStream.range(0, 300)
-                .mapToObj(i ->
-                        new ChangeDiscussion.Comment(i, "alice", at.plusSeconds(i), null, "a".repeat(60_000), ALICE))
+                .mapToObj(i -> new ChangeDiscussion.Comment(
+                        i, "alice", null, at.plusSeconds(i), null, "a".repeat(60_000), ALICE))
                 .toList();
         var section = section(
                 reader.sections(pull("b".repeat(40), null, List.of(), comments, ChangeDiscussion.Gaps.NONE)),
@@ -272,6 +291,56 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(missing).isPositive();
         assertThat(section.omissions())
                 .containsExactly("The " + missing + " newest comments, beyond the size that one review reads");
+    }
+
+    @Test
+    void saysThatAChangeMergedWhenTheEventOfTheMergeOnlySaysClosed() {
+        var at = Instant.parse("2026-01-02T03:04:05Z");
+        var merged = recordOf(at, true);
+        assertThat(merged.path("state").asString()).isEqualTo("MERGED");
+        assertThat(merged.path("mergedAt").asString()).isEqualTo(at.toString());
+        var closed = recordOf(null, null);
+        assertThat(closed.path("state").asString()).isEqualTo("CLOSED");
+        assertThat(closed.has("mergedAt")).isFalse();
+        assertThat(merged.path("mergedByAuthor").booleanValue()).isTrue();
+        assertThat(recordOf(at, false).path("mergedByAuthor").booleanValue(true))
+                .isFalse();
+        assertThat(recordOf(at, null).path("mergedByAuthor").asString()).isEqualTo("unknown");
+        assertThat(closed.has("mergedByAuthor")).isFalse();
+    }
+
+    private JsonNode recordOf(@Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
+        var open = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
+        var pull = (GitHubActivity.Pull) open.detail();
+        var ticket =
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.CLOSED, null, null, List.of(), null);
+        var closed = new GitHubActivity.Pull(
+                ticket,
+                pull.base(),
+                pull.head(),
+                null,
+                null,
+                false,
+                mergedAt,
+                mergedByAuthor,
+                null,
+                null,
+                null,
+                pull.said(),
+                pull.issues());
+        var current = new GitHubActivity.Snapshot(
+                open.origin(),
+                open.version(),
+                closed,
+                open.grant(),
+                open.connectionEpoch(),
+                Set.of(),
+                List.of(),
+                Set.of(),
+                null,
+                null);
+        return mapper.readTree(
+                section(reader.sections(current), "record").entries().getFirst().text());
     }
 
     private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
@@ -307,6 +376,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                         null,
                         null,
                         null,
+                        null,
                         checks,
                         new ChangeDiscussion.Said(List.of(), inline, comments, gaps, List.of()),
                         NO_ISSUES),
@@ -337,6 +407,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 null,
                 false,
+                null,
                 null,
                 null,
                 null,
@@ -470,6 +541,7 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 null,
                 null,
                 false,
+                null,
                 null,
                 null,
                 null,

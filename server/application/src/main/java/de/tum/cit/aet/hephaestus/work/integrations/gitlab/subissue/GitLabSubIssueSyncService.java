@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.subissue;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
@@ -61,7 +60,6 @@ public class GitLabSubIssueSyncService {
     private static final String DOCUMENT_NAME = "GetProjectWorkItemHierarchy";
     private static final int PAGE_SIZE = 50;
 
-    private final ItemIndexService items;
     private final GitLabIssueRepository issueRepository;
     private final ProjectRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
@@ -70,14 +68,12 @@ public class GitLabSubIssueSyncService {
     private final ApplicationEventPublisher events;
 
     public GitLabSubIssueSyncService(
-            ItemIndexService items,
             GitLabIssueRepository issueRepository,
             ProjectRepository repositoryRepository,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabProjectAdmission admission,
             ApplicationEventPublisher events) {
-        this.items = items;
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -316,7 +312,6 @@ public class GitLabSubIssueSyncService {
                 if (issue == null) return 0;
                 issue.setParentIssue(parentIssue);
                 issueRepository.saveAndFlush(issue);
-                items.refresh(issue.itemKind(), List.of(issue.getId()));
                 if (previous != null) publishProgress(previous, scopeId);
                 publishProgress(parentIssue, scopeId);
                 return 1;
@@ -344,7 +339,6 @@ public class GitLabSubIssueSyncService {
                 if (issue == null) continue;
                 issue.setParentIssue(null);
                 issueRepository.saveAndFlush(issue);
-                items.refresh(issue.itemKind(), List.of(issue.getId()));
                 publishProgress(previous, scopeId);
                 cleared++;
             }

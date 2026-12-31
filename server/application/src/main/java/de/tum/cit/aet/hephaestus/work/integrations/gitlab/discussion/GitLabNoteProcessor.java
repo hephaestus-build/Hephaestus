@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -26,7 +25,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -55,7 +53,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
     private final NoteRepository notes;
     private final DiscussionRepository discussions;
     private final GitLabDeletedItems deletedItems;
-    private final ItemIndexService items;
     private final ApplicationEventPublisher events;
 
     @PersistenceContext
@@ -67,13 +64,11 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
             NoteRepository notes,
             DiscussionRepository discussions,
             GitLabDeletedItems deletedItems,
-            ItemIndexService items,
             ApplicationEventPublisher events) {
         super(gitLabUserService, userRepository);
         this.notes = notes;
         this.discussions = discussions;
         this.deletedItems = deletedItems;
-        this.items = items;
         this.events = events;
     }
 
@@ -186,7 +181,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         publish(saved, data, created, changed, context, read);
         if (author != null && parent instanceof MergeRequest mergeRequest && saved.isOnChanges())
             reportReview(saved, mergeRequest, author, data, created, changed.contains("author"), starts, context);
-        if (created || !changed.isEmpty()) items.refresh(parent.itemKind(), List.of(parent.getId()));
         return new Result(Outcome.STORED, saved);
     }
 
@@ -369,7 +363,6 @@ public class GitLabNoteProcessor extends BaseGitLabProcessor {
         Discussion discussion = note.getDiscussion();
         if (note.isOnChanges() && discussion != null && startsDiscussion(note, discussion))
             events.publishEvent(new ScmDomainEvent.ReviewDeleted(discussion.getId(), parent.getId(), context));
-        items.refresh(parent.itemKind(), List.of(parent.getId()));
         log.debug("Withheld note of an erased author: noteId={}", note.getId());
     }
 }

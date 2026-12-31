@@ -6,14 +6,12 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Monitoring;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
@@ -52,7 +50,7 @@ public class ScmItemEventRecorder {
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmRepositoryAccess access;
     private final StoredWorkReader stored;
-    private final ScmItemSourceQuery queries;
+    private final ScmItemQueryRepository indexed;
     private final MeterRegistry meters;
     private final IssueEvidenceVersion issueVersions;
     private final ItemEventService events;
@@ -61,7 +59,6 @@ public class ScmItemEventRecorder {
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
         var audience = audience(event.pullRequest().repository().id());
-        writer.refresh(ScmItemEvents.PULL_REQUEST, List.of(event.pullRequest().id()));
         pinUnresolved(audience, event.pullRequest().id());
         ItemEventName name = switch (event) {
             case ScmDomainEvent.PullRequestCreated ignored -> ScmItemEvents.PULL_REQUEST_OPENED;
@@ -93,7 +90,6 @@ public class ScmItemEventRecorder {
     public void onIssue(ScmDomainEvent.IssueEvent event) {
         if (event instanceof ScmDomainEvent.IssueDeleted) return;
         var issue = Objects.requireNonNull(event.issue());
-        if (issue.isPullRequest()) return;
         ItemEventName name = switch (event) {
             case ScmDomainEvent.IssueCreated ignored -> ScmItemEvents.ISSUE_OPENED;
             case ScmDomainEvent.IssueClosed ignored -> ScmItemEvents.ISSUE_CLOSED;
@@ -108,7 +104,6 @@ public class ScmItemEventRecorder {
                 && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
         if (name == null && !linkedChange) return;
         var audience = audience(issue.repository().id());
-        writer.refresh(ScmItemEvents.ISSUE, List.of(issue.id()));
         if (name != null) record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event, actedAt(event), false);
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
@@ -131,13 +126,16 @@ public class ScmItemEventRecorder {
                         false);
         }
         if (!linkedChange) return;
+        var closing = closing(issue.id());
         for (var source : audience.imports()) {
             long workspace = source.workspaceId();
-            for (var parent : closing(source, issue.id())) {
+            for (var parent : closing) {
+                if (!stored.monitors(workspace, source.connectionId(), parent.repositoryId(), false)) continue;
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
+                var holder = claim(parent.repositoryId());
                 var target = new Audience(
-                        claim(parent.repositoryId()),
-                        stored.claimMonitors(parent.repositoryId(), workspace).stream()
+                        holder,
+                        stored.claimReaders(holder, workspace).stream()
                                 .filter(source::equals)
                                 .toList());
                 pinUnresolved(target, parent.id());
@@ -154,12 +152,23 @@ public class ScmItemEventRecorder {
         }
     }
 
+    /** The changes that close the issue when their tool merges them. */
+    private List<StoredSource> closing(long issueId) {
+        var changes = stored.closings(List.of(issueId)).stream()
+                .map(ToolStoredSources.Closing::changeId)
+                .toList();
+        return stored.sources(changes).stream()
+                .filter(change -> !change.deleted())
+                .sorted(Comparator.comparingLong(StoredSource::repositoryId).thenComparingLong(StoredSource::id))
+                .toList();
+    }
+
     // The publisher still holds the mirror until synchronous consumers capture its final version.
     @EventListener
     @Transactional
     public void onDeleted(ScmDomainEvent.IssueDeleted event) {
         var version = issueVersions.of(event.issueId());
-        for (var item : queries.deletedItems(ScmItemEvents.ISSUE.value(), event.issueId())) {
+        for (var item : indexed.indexed(ScmItemEvents.ISSUE.value(), event.issueId())) {
             if (writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt())) {
                 writer.record(new ItemEventInput(
                         item.workspaceId(),
@@ -178,7 +187,7 @@ public class ScmItemEventRecorder {
     @EventListener
     @Transactional
     public void onPullRequestDeleted(ScmDomainEvent.PullRequestDeleted event) {
-        for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
+        for (var item : indexed.indexed(ScmItemEvents.PULL_REQUEST.value(), event.pullRequestId())) {
             writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
         }
     }
@@ -186,25 +195,13 @@ public class ScmItemEventRecorder {
     /** A review that the mirror removed is no item in any workspace, as an issue that its provider deleted is not. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onReviewDeleted(ScmDomainEvent.ReviewDeleted event) {
-        refresh(ScmItemEvents.PULL_REQUEST, event.pullRequestId());
-        for (var item : queries.deletedItems(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
+        for (var item : indexed.indexed(ScmItemEvents.PULL_REQUEST_REVIEW.value(), event.reviewId())) {
             writer.remove(item.workspaceId(), item.itemId(), event.context().occurredAt());
         }
     }
 
-    /** An answer from another person changes the state of an issue. */
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onComment(ScmDomainEvent.CommentEvent event) {
-        refresh(ScmItemEvents.ISSUE, event.issueId());
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onReview(ScmDomainEvent.ReviewEvent event) {
-        refresh(ScmItemEvents.PULL_REQUEST, event.review().pullRequestId());
-        if (event instanceof ScmDomainEvent.ReviewSubmitted submitted) onSubmitted(submitted);
-    }
-
-    private void onSubmitted(ScmDomainEvent.ReviewSubmitted event) {
+    public void onReviewSubmitted(ScmDomainEvent.ReviewSubmitted event) {
         var review = event.review();
         if (review.repositoryId() != null)
             record(
@@ -218,32 +215,7 @@ public class ScmItemEventRecorder {
                     event.repeated());
     }
 
-    private void refresh(ItemKind kind, long workId) {
-        var work = ScmItemEvents.ISSUE.equals(kind)
-                ? stored.issue(workId).map(StoredIssue::work)
-                : stored.change(workId).map(StoredChange::work);
-        work.map(StoredWork::repository).ifPresent(repository -> {
-            // The tool's row first, as every other event does.
-            claim(repository.id());
-            writer.refresh(kind, List.of(workId));
-        });
-    }
-
-    /** The changes that close the issue, in repositories that the same connection of the workspace monitors. */
-    private List<StoredSource> closing(Monitoring source, long issueId) {
-        var changes = stored.closings(List.of(issueId)).stream()
-                .filter(closing -> closing.issueId() == issueId)
-                .map(Closing::changeId)
-                .toList();
-        return stored.sources(changes).stream()
-                .filter(change -> !change.deleted())
-                .filter(change ->
-                        stored.monitors(source.workspaceId(), source.connectionId(), change.repositoryId(), false))
-                .sorted(Comparator.comparingLong(StoredSource::repositoryId).thenComparingLong(StoredSource::id))
-                .toList();
-    }
-
-    private record Audience(StoredRepository repository, List<Monitoring> imports) {}
+    private record Audience(StoredRepository repository, List<ToolStoredRepositories.Reader> imports) {}
 
     private StoredRepository claim(long repositoryId) {
         stored.claimForIndex(repositoryId);
@@ -252,7 +224,7 @@ public class ScmItemEventRecorder {
 
     private Audience audience(long repositoryId) {
         var repository = claim(repositoryId);
-        return new Audience(repository, stored.claimMonitors(repositoryId, null));
+        return new Audience(repository, stored.claimReaders(repository, null));
     }
 
     private void record(

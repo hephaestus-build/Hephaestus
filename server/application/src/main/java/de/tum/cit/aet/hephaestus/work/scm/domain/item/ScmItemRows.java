@@ -67,8 +67,8 @@ public class ScmItemRows {
     }
 
     /** The items of an issue or a change in each workspace, for something that happened to a comment on it. */
-    public List<Node> commented(long work) {
-        return items.inEachWorkspace(work);
+    public List<Node> commented(long workId) {
+        return items.inEachWorkspace(workId);
     }
 
     /** Whether the connection of the item is active and reads the server of the item. */
