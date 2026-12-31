@@ -10,11 +10,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -33,47 +36,10 @@ import org.springframework.stereotype.Component;
 public class LinkedIssues {
     private static final int NUMBERS_PER_QUERY = 1000;
 
+    private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
     private final ScmItemService items;
     private final ScmCaptureConsent consent;
-
-    /** What a tool stores of the work that one change can name, in the repository of the change. */
-    public interface Stored {
-        /** The issues that the tool closes with the change. */
-        List<NamedIssue> closing();
-
-        /** The issues with these numbers and, where both share one sequence, the changes. */
-        List<Named> numbered(Collection<Integer> numbers);
-    }
-
-    public sealed interface Named {
-        /** The source id of its item. */
-        long id();
-
-        int number();
-    }
-
-    public record NamedChange(long id, int number) implements Named {}
-
-    /** @param erased whether an erasure removed the text */
-    public record NamedIssue(
-            long id,
-            int number,
-            @Nullable User author,
-            boolean erased,
-            String title,
-            @Nullable String body,
-            State state,
-            @Nullable Instant createdAt,
-            @Nullable Instant closedAt,
-            @Nullable String url,
-            List<String> labels)
-            implements Named {}
-
-    public enum State {
-        OPEN,
-        CLOSED,
-    }
 
     /**
      * The order of each list is the same in every server, because a reader hashes this record.
@@ -132,7 +98,7 @@ public class LinkedIssues {
             boolean change,
             boolean leftOut,
             @Nullable String title,
-            @Nullable State state,
+            StoredWork.@Nullable State state,
             @Nullable Instant createdAt,
             @Nullable Instant closedAt,
             @Nullable String url,
@@ -154,7 +120,7 @@ public class LinkedIssues {
      */
     public Linked read(
             ItemSnapshot pinned,
-            Stored stored,
+            StoredChange closer,
             IdentityProviderLookup.Provider provider,
             SourceUsePurpose purpose,
             boolean issuesReadable,
@@ -173,18 +139,27 @@ public class LinkedIssues {
         if (!mentions.commits()) gaps.add("Issues that only the commit messages name");
         if (!issuesReadable) gaps.add("The issues of this repository, which this reader may not read on " + name);
 
-        var found = new TreeMap<Integer, Named>();
+        boolean together = provider.type().numbersIssuesAndChangesTogether();
+        // By number, whether it names an issue or another change.
+        var found = new TreeMap<Integer, Long>();
+        var issues = new HashMap<Integer, StoredIssue>();
         var closing = new LinkedHashSet<Integer>();
         if (issuesReadable) {
-            for (var issue : stored.closing()) {
-                closing.add(issue.number());
-                found.put(issue.number(), issue);
+            long repository = closer.work().repository().id();
+            for (var issue : stored.closedBy(closer.work().id())) {
+                if (issue.work().repository().id() != repository || !readable(issue.work())) continue;
+                closing.add(issue.work().number());
+                issues.put(issue.work().number(), issue);
             }
             mentions.numbers().stream()
                     .filter(number -> !closing.contains(number))
                     .gather(Gatherers.windowFixed(NUMBERS_PER_QUERY))
-                    .flatMap(numbers -> stored.numbered(numbers).stream())
-                    .forEach(named -> found.put(named.number(), named));
+                    .forEach(numbers -> {
+                        for (var issue : stored.issues(repository, numbers))
+                            if (readable(issue.work())) issues.put(issue.work().number(), issue);
+                        if (together) found.putAll(stored.changesNumbered(repository, numbers));
+                    });
+            issues.forEach((number, issue) -> found.put(number, issue.work().id()));
         }
 
         List<Item> linked = new ArrayList<>();
@@ -192,28 +167,34 @@ public class LinkedIssues {
         Set<Long> related = new LinkedHashSet<>();
         int leftOut = 0;
         long repositoryItem = Objects.requireNonNull(item.parentId());
-        var issueIds = new ArrayList<Long>();
-        var changeIds = new ArrayList<Long>();
-        for (var named : found.values()) (named instanceof NamedIssue ? issueIds : changeIds).add(named.id());
-        var issues = discussions.admitted(item, ScmItemEvents.ISSUE, repositoryItem, issueIds, purpose);
-        var changes = discussions.admitted(item, ScmItemEvents.PULL_REQUEST, repositoryItem, changeIds, purpose);
+        var ids = issues.values().stream().map(issue -> issue.work().id()).toList();
+        var admitted = discussions.admitted(item, ScmItemEvents.ISSUE, repositoryItem, ids, purpose);
+        var changes = discussions.admitted(
+                item,
+                ScmItemEvents.PULL_REQUEST,
+                repositoryItem,
+                found.values().stream().filter(id -> !ids.contains(id)).toList(),
+                purpose);
         // An issue that this purpose may not read looks the same as one that nobody stored: its number stays
         // unresolved.
         var unresolved = new TreeSet<>(mentions.numbers());
-        for (var named : found.values()) {
-            int number = named.number();
-            var ref = (named instanceof NamedIssue ? issues : changes).get(named.id());
+        for (var entry : found.entrySet()) {
+            int number = entry.getKey();
+            var issue = issues.get(number);
+            var target = issue == null ? null : admitted.get(entry.getValue());
+            var ref = target != null ? target : changes.get(entry.getValue());
             if (ref == null) continue;
             unresolved.remove(number);
             related.add(repositoryItem);
             related.add(ref.itemId());
             String how = closing.contains(number) ? "closesOnMerge" : "mentions";
-            if (!(named instanceof NamedIssue issue)) {
+            if (issue == null) {
                 linked.add(Item.numberOnly(number, how, true));
                 continue;
             }
-            var author = issue.author();
-            if (issue.erased() || (author != null && !consent.mayRead(author, provider))) {
+            var work = issue.work();
+            var author = work.author();
+            if (work.authoredTextErased() || (author != null && !consent.mayRead(author, provider))) {
                 leftOut++;
                 linked.add(Item.numberOnly(number, how, false));
                 continue;
@@ -224,15 +205,15 @@ public class LinkedIssues {
                     how,
                     false,
                     false,
-                    issue.title(),
-                    issue.state(),
-                    issue.createdAt(),
-                    issue.closedAt(),
-                    issue.url(),
-                    issue.labels()));
+                    work.title(),
+                    work.state(),
+                    work.createdAt(),
+                    work.closedAt(),
+                    work.url(),
+                    work.labels().stream().sorted().toList()));
             texts.add(new Text(
                     number,
-                    "# " + issue.title() + "\n\n" + Objects.requireNonNullElse(issue.body(), ""),
+                    "# " + work.title() + "\n\n" + Objects.requireNonNullElse(work.body(), ""),
                     author == null
                             ? null
                             : new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null)));
@@ -249,6 +230,11 @@ public class LinkedIssues {
                 texts,
                 gaps,
                 List.copyOf(related));
+    }
+
+    /** An issue without a title was only named by other work, and nobody has read it yet. */
+    private static boolean readable(StoredWork issue) {
+        return issue.deletedAt() == null && issue.title() != null;
     }
 
     /** The record of a change has the branch name under the name that the providers use. */

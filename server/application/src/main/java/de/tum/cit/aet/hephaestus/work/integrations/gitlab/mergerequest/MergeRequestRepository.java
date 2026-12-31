@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -158,4 +159,18 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
                 AND (m.discussionsReadWhole = FALSE OR m.discussionsReadWhole IS NULL)
             """)
     boolean existsUnfinishedDiscussions(@Param("projectId") long projectId);
+
+    @Query("""
+            SELECT m FROM MergeRequest m JOIN FETCH m.project LEFT JOIN FETCH m.author LEFT JOIN FETCH m.milestone
+            WHERE m.id = :id
+            """)
+    Optional<MergeRequest> findForEvidence(@Param("id") long id);
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+                m.id, TRUE, m.project.id, CASE WHEN m.deletedAt IS NULL THEN FALSE ELSE TRUE END,
+                m.baseSha, m.headSha, m.sourceBranch, m.title, m.description)
+            FROM MergeRequest m WHERE m.id = :id
+            """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
 }

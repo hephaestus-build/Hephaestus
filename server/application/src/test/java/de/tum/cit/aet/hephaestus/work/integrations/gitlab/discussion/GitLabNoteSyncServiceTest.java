@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
@@ -23,14 +23,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -47,9 +45,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 /** The page loop of the issue note sync, driven through GitLab's note pages and the page's write transaction. */
@@ -58,17 +53,14 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     private static final String FULL_PATH = "hephaestustest/demo-repository";
     private static final String DOCUMENT = "GetIssueNotes";
 
-    private final IssueRepository issues = mock(IssueRepository.class);
+    private final GitLabIssueRepository issues = mock(GitLabIssueRepository.class);
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
     @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
 
     @Mock
-    private GitLabIssueCommentProcessor issueCommentProcessor;
-
-    @Mock
-    private PlatformTransactionManager transactionManager;
+    private GitLabDiscussionWriter writer;
 
     @Mock
     private HttpGraphQlClient client;
@@ -81,13 +73,12 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        lenient().when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenReturn(new GitLabDiscussionWriter.Stored(0, 0));
         service = new GitLabNoteSyncService(
                 graphQlClientProvider,
                 new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
-                issueCommentProcessor,
+                writer,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
-                new TransactionTemplate(transactionManager),
                 projectAdmission,
                 issues);
         lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
@@ -102,50 +93,45 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldHandTheTypedConflictToTheParentSyncWithoutReadingTheNextPageWhenANotePageWriteConflicts() {
-        Repository repository = repository();
+        Project repository = repository();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var conflict = new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenThrow(conflict);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenThrow(conflict);
 
-        assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, 3, parent()))
+        assertThatThrownBy(() -> service.syncNotesForIssue(SCOPE_ID, repository, parent()))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).hasSize(1);
     }
 
     @Test
     void shouldKeepThePartialCountWhenANotePageFailsForAnotherReason() {
-        Repository repository = repository();
+        Project repository = repository();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
         var failure = new IllegalStateException("ordinary failure");
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenThrow(failure);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenThrow(failure);
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, parent())).isZero();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, parent())).isZero();
         assertThat(scriptedResponses).hasSize(1);
     }
 
     @Test
     void shouldKeepTheProviderTotalAndRememberAnInternalNoteOnTheLastPage() {
         var repository = repository();
-        var issue = new Issue();
-        issue.setId(8L);
-        issue.setNativeId(88L);
-        issue.setCommentsCount(2);
+        var issue = parent();
         scriptedResponses.add(page(true));
         var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
         var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
         scriptedResponses.add(GraphQlResponses.of(
                 Map.of("project", Map.of("issue", Map.of("id", "gid://gitlab/Issue/88", "notes", last))), List.of()));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenReturn(new IssueComment());
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
+                .thenReturn(new GitLabDiscussionWriter.Stored(1, 0), new GitLabDiscussionWriter.Stored(0, 0));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, issue)).isOne();
 
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL, null);
-        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED));
+        verify(issues).recordDiscussions(8L, 2, 2, UnstoredNotes.INTERNAL, null);
+        verify(writer, times(2)).store(any(), eq(8L), eq(SCOPE_ID));
     }
 
     @Test
@@ -153,15 +139,14 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenReturn(new IssueComment())
-                .thenReturn(null);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID)))
+                .thenReturn(new GitLabDiscussionWriter.Stored(1, 0))
+                .thenReturn(new GitLabDiscussionWriter.Stored(0, 1));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), issue)).isOne();
 
-        verify(issues, never())
-                .recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
+        verify(issues).recordDiscussions(8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 
     /** A note that the writer withholds, as GitLab names an erased author, counts as handled: the read is whole. */
@@ -170,25 +155,21 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var issue = parent();
         scriptedResponses.add(page(true));
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenReturn(null);
-        when(issueCommentProcessor.isErasedAuthor(any(), any())).thenReturn(true);
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenReturn(new GitLabDiscussionWriter.Stored(0, 0));
 
-        service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue);
+        service.syncNotesForIssue(SCOPE_ID, repository(), issue);
 
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.NONE, null);
+        verify(issues).recordDiscussions(8L, 2, 2, UnstoredNotes.NONE, null);
     }
 
     @Test
     void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
         scriptedResponses.add(page(false));
-        when(issueCommentProcessor.processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED)))
-                .thenReturn(new IssueComment());
+        when(writer.store(any(), eq(8L), eq(SCOPE_ID))).thenReturn(new GitLabDiscussionWriter.Stored(1, 0));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent()))
-                .isOne();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), parent())).isOne();
 
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -198,10 +179,10 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         for (int i = 0; i < GitLabSyncConstants.MAX_PAGINATION_PAGES; i++)
             scriptedResponses.add(i % 2 == 0 ? odd : even);
 
-        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+        service.syncNotesForIssue(SCOPE_ID, repository(), parent());
 
         verify(requestSpec, times(GitLabSyncConstants.MAX_PAGINATION_PAGES)).execute();
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -209,10 +190,10 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(notesPage(0, List.of(), "next"));
         scriptedResponses.add(GraphQlResponses.of(null, List.of(GraphQlResponses.error("Unavailable", "project"))));
 
-        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+        service.syncNotesForIssue(SCOPE_ID, repository(), parent());
 
         verify(requestSpec, times(2)).execute();
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -220,10 +201,10 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
         scriptedResponses.add(notesPage(1, List.of(hidden), "next"));
 
-        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+        service.syncNotesForIssue(SCOPE_ID, repository(), parent());
 
-        verify(issues).recordUnstoredNote(SCOPE_ID, 8L, UnstoredNotes.INTERNAL);
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+        verify(issues).recordUnstoredNote(8L, UnstoredNotes.INTERNAL);
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -232,23 +213,21 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         original.setNativeId(89L);
         scriptedResponses.add(page(false));
 
-        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, original))
-                .isZero();
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), original)).isZero();
 
-        verify(issueCommentProcessor, never())
-                .processFromSync(any(), any(), any(), any(), any(), eq(CommentRead.UNCONFIRMED));
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
+        verify(writer, never()).store(any(), eq(8L), eq(SCOPE_ID));
+        verify(issues, never()).recordDiscussions(anyLong(), any(), anyInt(), any(), any());
     }
 
-    private static Issue parent() {
-        var issue = new Issue();
+    private static GitLabIssue parent() {
+        var issue = new GitLabIssue();
         issue.setId(8L);
         issue.setNativeId(88L);
-        issue.setNumber(3);
-        issue.setCommentsCount(2);
-        var repository = new Repository();
+        issue.setIid(3);
+        issue.setUserNotesCount(2);
+        var repository = new Project();
         repository.setId(7L);
-        issue.setRepository(repository);
+        issue.setProject(repository);
         return issue;
     }
 
@@ -258,12 +237,13 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                 Map.of("project", Map.of("issue", Map.of("id", "gid://gitlab/Issue/88", "notes", page))), List.of());
     }
 
-    private Repository repository() {
+    private Project repository() {
         IdentityProvider provider = new IdentityProvider();
         provider.setId(2L);
-        Repository repository = new Repository();
+        Project repository = new Project();
         repository.setId(7L);
-        repository.setNameWithOwner(FULL_PATH);
+        repository.setNativeId(77L);
+        repository.setPathWithNamespace(FULL_PATH);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;

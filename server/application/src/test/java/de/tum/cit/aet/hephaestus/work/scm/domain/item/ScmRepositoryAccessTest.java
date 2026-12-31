@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -24,16 +24,15 @@ class ScmRepositoryAccessTest extends BaseUnitTest {
             names = {"OIDC", "SLACK"})
     void shouldRefuseNonScmProvidersBeforeLookingUpAConnection(IdentityProviderType type) {
         var connections = mock(ActiveConnections.class);
-        var repositories = mock(RepositoryRepository.class);
-        var access = new ScmRepositoryAccess(connections, repositories, mock());
-        var repository = new Repository();
-        repository.setProviderId(2L);
+        var stored = mock(StoredWorkReader.class);
+        var access = new ScmRepositoryAccess(connections, stored, mock());
+        var repository = new StoredRepository(3L, 2L, 3L, "owner/repo", null);
         var provider = new IdentityProviderLookup.Provider(2L, type, "https://example.test");
 
         assertThat(catchThrowable(() -> access.authorize(1L, 5L, repository, provider)))
                 .asInstanceOf(InstanceOfAssertFactories.type(ItemCaptureException.class))
                 .extracting(ItemCaptureException::code)
                 .isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE);
-        verifyNoInteractions(repositories, connections);
+        verifyNoInteractions(stored, connections);
     }
 }

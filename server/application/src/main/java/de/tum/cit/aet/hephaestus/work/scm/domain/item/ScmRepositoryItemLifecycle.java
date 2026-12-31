@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -113,7 +113,7 @@ public class ScmRepositoryItemLifecycle {
     }
 
     private void index(long workspaceId, long connectionId, List<Long> repositoryIds, boolean retainIndex) {
-        var monitored = new ArrayList<Repository>();
+        var monitored = new ArrayList<StoredRepository>();
         for (long repositoryId : repositoryIds.stream().distinct().sorted().toList()) {
             if (!repositories.monitors(workspaceId, connectionId, repositoryId)) {
                 if (retainIndex) continue;
@@ -122,25 +122,22 @@ public class ScmRepositoryItemLifecycle {
                 continue;
             }
             repositories.claimForIndex(repositoryId);
-            var repository = repositories.findById(repositoryId).orElseThrow();
+            var repository = access.require(repositoryId);
             // Empty when a removal committed since the check above. It has already unindexed the repository.
             if (!queries.claimMonitoringWorkspaces(
-                            repository.getProviderId(),
-                            repository.getNativeId(),
-                            repository.getNameWithOwner(),
-                            workspaceId)
+                            repository.providerId(), repository.nativeId(), repository.path(), workspaceId)
                     .contains(new ScmItemSourceQuery.Import(workspaceId, connectionId))) continue;
             monitored.add(repository);
         }
         var providers = access.providersFor(monitored);
         for (var repository : monitored) {
-            long repositoryId = repository.getId();
+            long repositoryId = repository.id();
             try {
                 access.authorize(
                         workspaceId,
                         connectionId,
                         repository,
-                        Objects.requireNonNull(providers.get(repository.getProviderId())));
+                        Objects.requireNonNull(providers.get(repository.providerId())));
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;

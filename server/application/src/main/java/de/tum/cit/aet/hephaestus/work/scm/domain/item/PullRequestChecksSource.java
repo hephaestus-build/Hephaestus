@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class PullRequestChecksSource implements ItemChecksSource {
-    private final PullRequestRepository pulls;
+    private final StoredWorkReader stored;
     private final ScmRetainedOccasionEvidence occasionEvidence;
 
     @Override
@@ -47,9 +47,8 @@ class PullRequestChecksSource implements ItemChecksSource {
         var checks = eventId != null
                 ? PullRequestChecksRecord.retained(
                         occasionEvidence.occasion(item, eventId).record())
-                : pulls.findById(Objects.requireNonNull(item.sourceId()))
-                        .map(pull ->
-                                PullRequestChecksRecord.current(pull, Objects.requireNonNull(pull.getHeadRefOid())))
+                : stored.change(Objects.requireNonNull(item.sourceId()))
+                        .map(change -> Objects.requireNonNull(change.checks(), "A pinned change has a head"))
                         .orElse(null);
         return checks == null ? ItemChecks.NONE_REPORTED : PullRequestChecksRecord.readiness(checks);
     }

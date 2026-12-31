@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /** The approvals of merge requests. A caller proves its connection and holds the row of the merge request. */
 @WorkspaceAgnostic(
@@ -11,4 +14,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ApprovalRepository extends JpaRepository<Approval, Long> {
     @EntityGraph(attributePaths = "user")
     List<Approval> findByMergeRequest_Id(long mergeRequestId);
+
+    boolean existsByMergeRequest_IdAndWithdrawnAtIsNull(long mergeRequestId);
+
+    @Query("""
+            SELECT a FROM Approval a JOIN FETCH a.user JOIN FETCH a.mergeRequest m LEFT JOIN FETCH m.author
+            WHERE a.id IN :ids
+            """)
+    List<Approval> findForEvidence(@Param("ids") Collection<Long> ids);
 }

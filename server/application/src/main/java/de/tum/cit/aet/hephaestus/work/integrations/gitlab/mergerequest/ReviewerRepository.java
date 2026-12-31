@@ -11,4 +11,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ReviewerRepository extends JpaRepository<Reviewer, Reviewer.Id> {
     @EntityGraph(attributePaths = "user")
     List<Reviewer> findByMergeRequest_Id(long mergeRequestId);
+
+    boolean existsByMergeRequest_IdAndState(long mergeRequestId, Reviewer.State state);
 }

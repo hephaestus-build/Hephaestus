@@ -10,14 +10,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.StoredComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -30,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -63,18 +60,12 @@ public class IssueContentSource {
 
     private final ObjectMapper objectMapper;
 
-    private final IssueRepository issueRepository;
-    private final IssueCommentRepository issueCommentRepository;
+    private final StoredWorkReader stored;
     private final IssueEvidenceVersion revisions;
 
-    public IssueContentSource(
-            ObjectMapper objectMapper,
-            IssueRepository issueRepository,
-            IssueCommentRepository issueCommentRepository,
-            IssueEvidenceVersion revisions) {
+    public IssueContentSource(ObjectMapper objectMapper, StoredWorkReader stored, IssueEvidenceVersion revisions) {
         this.objectMapper = objectMapper;
-        this.issueRepository = issueRepository;
-        this.issueCommentRepository = issueCommentRepository;
+        this.stored = stored;
         this.revisions = revisions;
     }
 
@@ -83,15 +74,12 @@ public class IssueContentSource {
         ScmCaptureContext capture = request;
         var metadata = capture.work();
         long issueId = metadata.sourceId();
-        // TYPE(i)=Issue finder: a target_type=ISSUE job must resolve to an Issue, never a
-        // PullRequest
-        // (both share the single inheritance table + id space).
-        Issue issue = issueRepository.findByIdWithRepository(issueId).orElse(null);
-        if (issue == null || issue.getDeletedAt() != null) {
+        StoredIssue issue = stored.issue(issueId).orElse(null);
+        if (issue == null || issue.work().deletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         // Source absence codes belong to a versioned contract. A stale admission uses NOT_FOUND.
-        if (!capture.pinned().version().equals(revisions.of(ScmEventPayload.IssueData.from(issue))))
+        if (!capture.pinned().version().equals(revisions.of(issue)))
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         Map<String, byte[]> files = new LinkedHashMap<>();
         Map<SourceKind, SourceCompleteness> completeness = new HashMap<>();
@@ -100,57 +88,47 @@ public class IssueContentSource {
         Map<SourceKind, List<String>> limitations = new HashMap<>();
 
         if (selectedKinds.contains(CORE)) {
-            IssueRepository.ChildRollup children =
-                    (issue.getSubIssuesTotal() == null || issue.getSubIssuesCompleted() == null)
-                                    && issue.getId() != null
-                            ? issueRepository.countChildrenByParentIssueId(issue.getId(), Issue.State.CLOSED)
-                            : null;
-            ObjectNode meta = workRecord(issue, metadata, children);
+            ObjectNode meta = workRecord(issue, metadata);
             writeJson(files, "metadata.json", meta);
             // The description as written, for quoting; metadata.json carries it escaped, for
             // programs.
             files.put(
                     OUTPUT_PREFIX + "description.md",
-                    (issue.getBody() == null ? "" : issue.getBody()).getBytes(StandardCharsets.UTF_8));
+                    Objects.requireNonNullElse(issue.work().body(), "").getBytes(StandardCharsets.UTF_8));
             completeness.put(CORE, SourceCompleteness.COMPLETE);
-            if (issue.getLastSyncAt() != null) {
-                observedAt.put(CORE, issue.getLastSyncAt());
-            }
+            var syncedAt = issue.work().syncedAt();
+            if (syncedAt != null) observedAt.put(CORE, syncedAt);
         }
 
         int commentCount = 0;
         if (selectedKinds.contains(COMMENTS)) {
-            List<StoredComment> ordered = revisions.reviewedComments(issueId);
+            List<StoredMessage> ordered = revisions.reviewedComments(issueId);
             ArrayNode commentsArr = objectMapper.createArrayNode();
             boolean wordsLeftOut = false;
-            for (StoredComment c : ordered) {
+            for (StoredMessage c : ordered) {
                 ObjectNode cn = objectMapper.createObjectNode();
                 commentsArr.add(cn);
-                if (c.getAuthorUserId() != null && capture.leftOut().contains(c.getAuthorUserId())) {
+                var author = c.author();
+                if (capture.leftOut(author)) {
                     // The marker keeps its place in the order, with nothing that leads to its author.
                     cn.put("body", LeftOutWords.MARKER);
                     wordsLeftOut = true;
                     continue;
                 }
-                CapturedReferences.include(Kind.ISSUE_COMMENT, c.getNativeId());
-                cn.put("native_id", c.getNativeId());
-                cn.put("author", c.getAuthorLogin());
-                cn.put("author_id", c.getAuthorNativeId());
-                if (c.getAuthorType() == User.Type.BOT) {
+                CapturedReferences.include(Kind.ISSUE_COMMENT, c.nativeId());
+                cn.put("native_id", c.nativeId());
+                cn.put("author", author == null ? null : author.getLogin());
+                cn.put("author_id", author == null ? null : author.getNativeId());
+                if (author != null && author.getType() == User.Type.BOT) {
                     cn.put("bot", true);
                 }
-                cn.put("created_at", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
-                cn.put("updated_at", c.getUpdatedAt() != null ? c.getUpdatedAt().toString() : null);
-                cn.put("body", c.getBody());
+                cn.put("created_at", c.createdAt() != null ? c.createdAt().toString() : null);
+                cn.put("updated_at", c.updatedAt() != null ? c.updatedAt().toString() : null);
+                cn.put("body", c.body());
             }
             commentCount = ordered.size();
-            String gap = null;
-            if (!commentsComplete(issue)) {
-                gap = issue.getCommentsCount() == null
-                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN
-                        : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE;
-            }
-            var limitation = capture.discussionLimitation(issue, gap);
+            var limitation =
+                    stored.discussion(issueId).map(StoredDiscussion::limitation).orElse(null);
             List<String> missing = new ArrayList<>();
             if (limitation != null) missing.add(limitation);
             if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
@@ -163,7 +141,7 @@ public class IssueContentSource {
         log.debug(
                 "Issue context built: issueId={}, number={}, comments={}, jobId={}",
                 issueId,
-                issue.getNumber(),
+                issue.work().number(),
                 commentCount,
                 capture.jobId());
         return new CaptureContribution(
@@ -182,14 +160,6 @@ public class IssueContentSource {
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    // Missing counts cannot prove coverage. A larger provider count proves missing comments;
-    // a smaller count does not prove the mirror is current.
-    public boolean commentsComplete(Issue issue) {
-        long mirrored = issueCommentRepository.countByIssueId(issue.getId());
-        Integer expected = issue.getCommentsCount();
-        return expected != null && expected <= mirrored;
-    }
-
     private void writeJson(Map<String, byte[]> files, String name, Object node) {
         try {
             files.put(
@@ -203,45 +173,38 @@ public class IssueContentSource {
 
     /**
      * The issue's work record, {@code context/metadata.json}, as the practice runner reads it
-     * ({@code WORK_RECORDS["scm.issue"]} in {@code lib/contract.ts}). {@code children} is the
-     * stored sub-issue rollup, read only when the provider reported no count.
+     * ({@code WORK_RECORDS["scm.issue"]} in {@code lib/contract.ts}).
      */
-    public static ObjectNode workRecord(
-            Issue issue, ScmCapturedWork metadata, IssueRepository.@Nullable ChildRollup children) {
-        String repoFullName = metadata.repositoryPath();
+    public static ObjectNode workRecord(StoredIssue issue, ScmCapturedWork metadata) {
+        var work = issue.work();
+        var author = work.author();
+        var children = issue.children();
         ObjectNode meta = JsonNodeFactory.instance.objectNode();
-        meta.put("issue_number", issue.getNumber());
-        meta.put("title", issue.getTitle());
-        meta.put("body", issue.getBody() != null ? issue.getBody() : "");
-        meta.put("state", issue.getState() != null ? issue.getState().name() : "UNKNOWN");
-        meta.put(
-                "state_reason",
-                issue.getStateReason() != null ? issue.getStateReason().name() : null);
-        meta.put("html_url", issue.getHtmlUrl());
-        meta.put("repository_full_name", repoFullName);
+        meta.put("issue_number", work.number());
+        meta.put("title", work.title());
+        meta.put("body", Objects.requireNonNullElse(work.body(), ""));
+        meta.put("state", work.state() != null ? work.state().name() : "UNKNOWN");
+        meta.put("state_reason", issue.stateReason());
+        meta.put("html_url", work.url());
+        meta.put("repository_full_name", metadata.repositoryPath());
         // Keep the admitted repository identity; a moved mirror cannot supply its provider.
         meta.put("repository_id", metadata.repositoryId());
-        var repository = issue.getRepository();
-        if (repository != null && Objects.equals(repository.getId(), metadata.repositoryId()))
-            meta.put("provider_id", repository.getProviderId());
-        meta.put("author", issue.getAuthor() != null ? issue.getAuthor().getLogin() : null);
-        meta.put("author_id", issue.getAuthor() != null ? issue.getAuthor().getNativeId() : null);
-        meta.put(
-                "issue_type",
-                issue.getIssueType() != null ? issue.getIssueType().getName() : null);
-        meta.put("is_locked", issue.isLocked());
-        var progress = IssueProgress.of(issue, children);
-        meta.put("sub_issues_total", progress.total());
-        meta.put("sub_issues_completed", progress.completed());
-        if (progress.source() != null) meta.put("sub_issues_source", progress.source());
-        meta.put(
-                "milestone", issue.getMilestone() != null ? issue.getMilestone().getTitle() : null);
-        meta.put("closed_at", issue.getClosedAt() != null ? issue.getClosedAt().toString() : null);
+        if (work.repository().id() == metadata.repositoryId())
+            meta.put("provider_id", work.repository().providerId());
+        meta.put("author", author != null ? author.getLogin() : null);
+        meta.put("author_id", author != null ? author.getNativeId() : null);
+        meta.put("issue_type", issue.type());
+        meta.put("is_locked", issue.locked());
+        meta.put("sub_issues_total", children != null ? children.total() : null);
+        meta.put("sub_issues_completed", children != null ? children.completed() : null);
+        if (children != null) meta.put("sub_issues_source", children.source());
+        meta.put("milestone", work.milestone());
+        meta.put("closed_at", work.closedAt() != null ? work.closedAt().toString() : null);
         ArrayNode labels = meta.putArray("labels");
-        issue.getLabels().stream().map(l -> l.getName()).sorted().forEach(labels::add);
+        work.labels().stream().sorted().forEach(labels::add);
         ArrayNode assignees = meta.putArray("assignees");
-        issue.getAssignees().stream()
-                .map(u -> u.getLogin())
+        work.assignees().stream()
+                .map(User::getLogin)
                 .filter(Objects::nonNull)
                 .sorted()
                 .forEach(assignees::add);

@@ -17,20 +17,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -127,8 +126,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
 
         // Default: context resolver returns a valid context
         lenient()
-                .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open", IdentityProviderType.GITLAB));
+                .when(contextResolver.contextFor(eq(PROJECT_PATH), any(), any()))
+                .thenReturn(Optional.of(ProcessingContext.forWebhook(1L, setupRepository(), "open")));
     }
 
     @Test
@@ -508,8 +507,8 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
     class ContextResolution {
 
         @Test
-        void contextResolverReturnsNull_skipsProcessing() {
-            when(contextResolver.resolve(eq(PROJECT_PATH), any(), any())).thenReturn(null);
+        void contextResolverReturnsEmpty_skipsProcessing() {
+            when(contextResolver.contextFor(eq(PROJECT_PATH), any(), any())).thenReturn(Optional.empty());
             GitLabMergeRequestEventDTO event = createEvent("open", "opened", false);
 
             handle(handler, event);
@@ -518,10 +517,12 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         }
     }
 
-    private Repository setupRepository() {
-        Repository repo = new Repository();
-        repo.setId(-278964L);
-        repo.setNameWithOwner(PROJECT_PATH);
+    private Project setupRepository() {
+        Project repo = new Project();
+        repo.setId(1L);
+        repo.setNativeId(278964L);
+        repo.setProviderId(1L);
+        repo.setPathWithNamespace(PROJECT_PATH);
         return repo;
     }
 

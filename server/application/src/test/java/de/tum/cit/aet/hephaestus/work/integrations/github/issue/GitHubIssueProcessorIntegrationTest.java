@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueTypeDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.IssueType;
@@ -408,10 +407,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
                     INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
-            var version = Objects.requireNonNull(
-                    transactions.execute(ignored -> issueVersions.of(GitHubPayloads.issueData(issueRepository
-                            .findByIdWithRepository(issue.getId())
-                            .orElseThrow()))));
+            var version = Objects.requireNonNull(transactions.execute(ignored -> issueVersions.of(issue.getId())));
 
             processor.processDeleted(createBasicIssueDto(9102L, 42), createContext());
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 42))

@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookUser;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.events.GitLabPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.GitLabDeletedItem;
@@ -297,7 +296,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabIssue before = issueRepository
                     .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
-            var previousVersion = reviewRevision();
+            var previousVersion = issueVersions.of(before.getId());
             eventListener.clear();
 
             processor.processFromSync(
@@ -334,7 +333,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
             assertThat(after.getTitle()).isEqualTo("Updated title");
-            assertThat(reviewRevision()).isNotEqualTo(previousVersion);
+            assertThat(issueVersions.of(after.getId())).isNotEqualTo(previousVersion);
         }
 
         @Test
@@ -656,8 +655,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         /** The revision the capture fence compares a review against. */
         private String reviewRevision() {
-            return Objects.requireNonNull(transactionTemplate.execute(status ->
-                    issueVersions.of(GitLabPayloads.issue(currentIssue())).value()));
+            return Objects.requireNonNull(transactionTemplate.execute(
+                    status -> issueVersions.of(currentIssue().getId()).value()));
         }
 
         private @Nullable NoLongerHolds lapsed(UUID resultId) {
@@ -675,7 +674,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
                                 current,
-                                issueVersions.of(GitLabPayloads.issue(current)).value(),
+                                issueVersions.of(current.getId()).value(),
                                 at);
                 fixtureJdbc.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",

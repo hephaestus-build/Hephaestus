@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.GITLAB_PROVIDER;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.complete;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.over;
+import static de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures.stored;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -136,19 +140,23 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         lenient()
                 .when(deliveredCommentLookup.findForPullRequest(anyLong(), anyLong(), eq(ScmItemEvents.PULL_REQUEST)))
                 .thenAnswer(invocation -> deliveredComments);
+        lenient().when(pullRequestRepository.findById(456L)).thenAnswer(invocation -> mirrored());
         lenient()
-                .when(pullRequestRepository.findById(456L))
-                .thenAnswer(invocation -> Optional.ofNullable(mirroredPullRequest));
+                .when(pullRequestRepository.findByIdWithAuthorAndRepository(456L))
+                .thenAnswer(invocation -> mirrored());
         lenient()
                 .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), any(), any()))
-                .thenAnswer(invocation -> mirroredComments);
+                .thenAnswer(invocation -> complete(mirroredComments));
         provider = new PullRequestContentSource(
                 objectMapper,
                 gitRepositoryManager,
-                pullRequestRepository,
-                reviewCommentRepository,
+                over(pullRequestRepository, reviewCommentRepository),
                 repositoryPreparer,
                 deliveredCommentLookup);
+    }
+
+    private Optional<PullRequest> mirrored() {
+        return Optional.ofNullable(mirroredPullRequest).map(pull -> complete(pull));
     }
 
     private static final RepositoryKey REPOSITORY = new RepositoryKey(WORKSPACE_ID, 123L);
@@ -157,7 +165,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
-        provider.commentsForRead(456L, IntegrationKind.GITHUB, author -> false);
+        provider.commentsForRead(456L, author -> false);
         verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, "GITHUB", Pageable.ofSize(48));
         verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
     }
@@ -240,8 +248,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         var source = new PullRequestContentSource(
                 failing,
                 gitRepositoryManager,
-                pullRequestRepository,
-                reviewCommentRepository,
+                over(pullRequestRepository, reviewCommentRepository),
                 repositoryPreparer,
                 deliveredCommentLookup);
 
@@ -315,7 +322,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         original.observeHeadCheckRuns(new HeadCheckRuns(
                 HEAD, List.of(new HeadCheckRuns.Run("tests", "CI", "failure", true, null, null, at)), true, at, null));
         var context = request(sampleMetadata());
-        var record = PullRequestContentSource.occasionRecord(original, context.work(), at);
+        var record = PullRequestContentSource.occasionRecord(stored(original), context.work(), at);
         var today = pullRequest();
         today.setHeadRefOid(HEAD);
         today.observeHeadChecks(HEAD, CheckState.SUCCESS, true);
@@ -345,7 +352,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         original.setHeadRefOid(HEAD);
         var context = request(sampleMetadata());
         var record = PullRequestContentSource.occasionRecord(
-                original, context.work(), Instant.parse("2026-10-26T12:00:00Z"));
+                stored(original), context.work(), Instant.parse("2026-10-26T12:00:00Z"));
         var today = pullRequest();
         today.setHeadRefOid(HEAD);
         mirroredPullRequest = today;
@@ -949,6 +956,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             comment.setCommitId(current);
             comment.setPath("src/Main.java");
             comment.setBody("Use the shared helper here.");
+            if (type == IdentityProviderType.GITLAB)
+                Objects.requireNonNull(mirroredPullRequest).setProviderId(GITLAB_PROVIDER);
             mirroredComments = List.of(comment);
             var context = ScmCaptureFixtures.context(
                     sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(IntegrationKind.of(type)));

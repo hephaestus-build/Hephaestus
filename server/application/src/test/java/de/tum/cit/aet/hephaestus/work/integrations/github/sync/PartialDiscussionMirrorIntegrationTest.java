@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
-import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
@@ -659,8 +658,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         "comments", pageOf(2, List.of(message(base + 7, "Second page", person()))),
                         "reviewThreads", pageOf(2, List.of(later))));
 
-        var read =
-                discussionReader().read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull));
+        var read = discussionReader().read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull));
 
         assertThat(read.outcome()).isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForList(
@@ -705,7 +703,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         answerDiscussion("GetPullRequestDiscussion", "pullRequest", Map.of("comments", pageOf(2, List.of(first))));
 
         assertThat(discussionReader()
-                        .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
+                        .read(workspaceId, integration().connectionId(), GitHubTestEntities.target(pull))
                         .outcome())
                 .isEqualTo(Outcome.COUNT_MISMATCH);
         assertThat(jdbc.queryForObject(
@@ -795,7 +793,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         message.put("createdAt", AT.toString());
         message.put("updatedAt", AT.toString());
         message.put("author", author);
-        message.put("authorAssociation", "CONTRIBUTOR");
         return message;
     }
 
@@ -824,7 +821,6 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private static Map<String, @Nullable Object> review(String body) {
         var review = message(base + 2, body, person());
-        review.remove("authorAssociation");
         review.put("state", "APPROVED");
         review.put("submittedAt", AT.toString());
         review.put("commit", Map.of("oid", "a".repeat(40)));
@@ -1078,7 +1074,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
             metadata.put("issue_id", id);
-            var version = context.getBean(IssueEvidenceVersion.class).of(GitHubPayloads.issueData(stored));
+            var version = context.getBean(IssueEvidenceVersion.class).of(id);
             var capture =
                     ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
             var kind = IssueContentSource.COMMENTS;
@@ -1461,10 +1457,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "history",
                 "History",
                 "partial",
-                null,
+                target.installationId(),
                 null,
                 List.of(target),
-                new SyncContextProvider.SyncContext(workspaceId, "history", "History", null),
+                new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()),
                 integration().connectionId());
         doReturn(List.of(session)).when(targets).getSyncSessions(IntegrationKind.GITHUB);
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);

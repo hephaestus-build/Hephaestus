@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -43,7 +44,7 @@ class GitLabChanges {
     private static final Set<String> ENDED = Set.of("SUCCESS", "FAILED", "CANCELED", "SKIPPED", "MANUAL");
 
     private final MergeRequestRepository mergeRequests;
-    private final GitLabStoredChange stored;
+    private final StoredWorkReader stored;
     private final ChangeDiscussion discussions;
     private final LinkedIssues linked;
     private final ScmItemService items;
@@ -66,8 +67,9 @@ class GitLabChanges {
             SourceUsePurpose purpose,
             boolean issues,
             boolean code) {
-        var mergeRequest = mergeRequests.findWithProjectById(source).orElse(null);
-        if (mergeRequest == null) return Optional.empty();
+        var pull = mergeRequests.findById(source).orElse(null);
+        var change = stored.change(source).orElse(null);
+        if (pull == null || change == null) return Optional.empty();
         boolean review = purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
         var pinned = pin(item, revision);
         var authors = pinned != null
@@ -80,13 +82,13 @@ class GitLabChanges {
                 ? changeAuthors(pinned)
                 : null;
         return Optional.of(new Merge(
-                discussions.read(item, stored.discussion(mergeRequest), provider, purpose),
+                discussions.read(item, change, provider, purpose),
                 code && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
-                        ? checks(mergeRequest, provider.serverUrl())
+                        ? checks(pull, provider.serverUrl())
                         : null,
                 authors,
                 pinned != null && catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)
-                        ? linked.read(pinned, stored.work(mergeRequest), provider, purpose, issues, authors != null)
+                        ? linked.read(pinned, change, provider, purpose, issues, authors != null)
                         : null));
     }
 
@@ -107,13 +109,13 @@ class GitLabChanges {
     }
 
     /** GitLab can still show the pipeline of an earlier commit as the head pipeline. That one says nothing here. */
-    static @Nullable HeadCheckRuns checks(MergeRequest mergeRequest, String origin) {
-        var head = mergeRequest.getHeadSha();
-        var observed = mergeRequest.getHeadPipelineObservedAt();
+    static @Nullable HeadCheckRuns checks(MergeRequest pull, String origin) {
+        var head = pull.getHeadSha();
+        var observed = pull.getHeadPipelineObservedAt();
         if (head == null || observed == null) return null;
-        var pipeline = mergeRequest.getHeadPipeline();
+        var pipeline = pull.getHeadPipeline();
         if (pipeline == null || !head.equals(pipeline.sha()))
-            return head.equals(mergeRequest.getHeadPipelineSha()) && mergeRequest.getHeadPipelineStatus() == null
+            return head.equals(pull.getHeadPipelineSha()) && pull.getHeadPipelineStatus() == null
                     ? new HeadCheckRuns(head, List.of(), true, observed, null)
                     : null;
         var runs = pipeline.jobs().stream()

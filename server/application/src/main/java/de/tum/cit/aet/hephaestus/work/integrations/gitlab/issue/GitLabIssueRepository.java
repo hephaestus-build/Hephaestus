@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -148,4 +149,44 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
 
     /** Whether GitLab's count of the notes of an issue is not known. */
     boolean existsByProject_IdAndDeletedAtIsNullAndUserNotesCountIsNull(long projectId);
+
+    @Query("""
+            SELECT i FROM GitLabIssue i JOIN FETCH i.project LEFT JOIN FETCH i.author LEFT JOIN FETCH i.milestone
+            WHERE i.id = :id AND i.confidential = FALSE
+            """)
+    Optional<GitLabIssue> findForEvidence(@Param("id") long id);
+
+    /** A confidential issue counts as deleted. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+                i.id, FALSE, i.project.id, CASE WHEN i.deletedAt IS NULL AND i.confidential = FALSE THEN FALSE ELSE TRUE END,
+                CAST(NULL AS String), CAST(NULL AS String), CAST(NULL AS String), i.title, i.description)
+            FROM GitLabIssue i WHERE i.id = :id
+            """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
+
+    @Query("""
+            SELECT i FROM MergeRequest m JOIN m.closingIssues i JOIN FETCH i.project LEFT JOIN FETCH i.author
+            WHERE m.id = :mergeRequestId AND i.confidential = FALSE ORDER BY i.project.id, i.iid
+            """)
+    List<GitLabIssue> findClosedBy(@Param("mergeRequestId") long mergeRequestId);
+
+    @Query("""
+            SELECT i FROM GitLabIssue i JOIN FETCH i.project LEFT JOIN FETCH i.author
+            WHERE i.project.id = :projectId AND i.iid IN :iids AND i.confidential = FALSE
+            """)
+    List<GitLabIssue> findNumbered(@Param("projectId") long projectId, @Param("iids") Collection<Integer> iids);
+
+    interface Children {
+        long getTotal();
+
+        long getClosed();
+    }
+
+    /** What the stored children of an issue give when GitLab gave no count. */
+    @Query("""
+            SELECT COUNT(i) AS total, COALESCE(SUM(CASE WHEN i.state = CLOSED THEN 1 ELSE 0 END), 0) AS closed
+            FROM GitLabIssue i WHERE i.parentIssue.id = :parentId AND i.deletedAt IS NULL
+            """)
+    Children countChildren(@Param("parentId") long parentId);
 }
