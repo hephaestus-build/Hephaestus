@@ -2,30 +2,18 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.contract.WorkEvents;
-import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -51,11 +40,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @MockitoBean
     ItemMergeTimeQuery mergeTimes;
 
-    @MockitoBean
-    ReviewRuntimeQuery runtime;
-
-    @MockitoBean
-    ReviewModelBindings models;
+    @MockitoSpyBean
+    ReviewFeedbackCounts feedback;
 
     ReviewIntegrationData.Scenario scenario;
 
@@ -200,39 +186,27 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheHealthSnapshotWhenFeedbackArrivesDuringTiming(
-            @Autowired ReviewHealthService health,
-            @Autowired ReviewTimingRepository reviews,
-            @Autowired ReviewFeedbackCounts feedback,
-            @Autowired WorkItems items,
-            @Autowired WorkEvents events) {
+    void shouldKeepTheTimingSnapshotWhenFeedbackArrivesAfterTheReviewRead() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.NOT_MET, at);
         long ws = result.getWorkspaceId();
         var ids = List.of(result.getReviewId());
-        when(models.models(anyLong(), any())).thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
-        when(runtime.queue(anyLong(), any(), anyInt(), any()))
-                .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), List.of(), 0, 0));
-        // A separate connection commits a post after the timing query reads the review.
-        var afterReviewRead = mock(ReviewTimingRepository.class);
-        when(afterReviewRead.timelines(ws, ids)).thenAnswer(call -> {
-            var rows = reviews.timelines(ws, ids);
-            var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
-            var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
-            writer.postedCopy(result, piece);
-            return rows;
-        });
-        var timing = new ReviewTimingFactsQueryService(afterReviewRead, feedback, items, events, mergeTimes);
-        when(runtime.timing(anyLong(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(timing.timelines(ws, ids).getFirst().firstAutomaticPostedAt())
-                    .isNull();
-            return new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0);
-        });
+        // A separate connection commits a post between the review and feedback reads.
+        doAnswer(call -> {
+                    var writer = new BoardReviewRows(JdbcClient.create(PostgreSQLTestContainer.ownerJdbc()));
+                    var piece = writer.feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+                    writer.postedCopy(result, piece);
+                    return call.callRealMethod();
+                })
+                .doCallRealMethod()
+                .when(feedback)
+                .firstTimes(ws, ids);
 
-        health.health(
-                WorkspaceContext.fromWorkspace(scenario.workspace(), null, null),
-                Objects.requireNonNull(scenario.account().getId()));
-        verify(runtime).timing(anyLong(), any(), any(), any());
+        var measured = facts.measured(ws, at, at.plusSeconds(60));
+        assertThat(measured.timelines()).singleElement().satisfies(row -> {
+            assertThat(row.reviewId()).isEqualTo(result.getReviewId());
+            assertThat(row.firstAutomaticPostedAt()).isNull();
+        });
         assertThat(facts.timelines(ws, ids).getFirst().firstAutomaticPostedAt()).isEqualTo(at);
     }
 

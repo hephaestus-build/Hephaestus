@@ -62,6 +62,10 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     Optional<Long> acquireDeletionClaim(@Param("repositoryId") long repositoryId);
 
+    @Modifying
+    @Query(value = "DELETE FROM github.repository WHERE id = :id", nativeQuery = true)
+    void deleteClaimed(@Param("id") long id);
+
     /** A repository by its full name on any provider. Only tests call it; production code also names the provider. */
     @WorkspaceAgnostic(
             "Reads a shared mirror row by name on any provider; only tests call it, to check what sync stored")

@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.mentoring.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
@@ -27,11 +29,15 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
@@ -41,6 +47,8 @@ import tools.jackson.databind.ObjectMapper;
  * A purge does not wait for the turns of the sessions. A session can have a turn that runs, and a wake that is stored and
  * not delivered. After the purge neither sends anything, and neither brings a row or a store back.
  */
+@ParameterizedClass
+@ValueSource(booleans = {false, true})
 class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Each table that a session, its plan, a review or a send writes. */
     private static final List<String> WRITTEN = List.of(
@@ -54,6 +62,9 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private ReviewService reviews;
 
     @Autowired
     private ItemPlans plans;
@@ -82,9 +93,12 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     private String mentor;
     private String work;
 
+    @Parameter
+    boolean gitLab;
+
     @BeforeEach
     void startTheSessions() {
-        scenario = monitored.of(data.scenario());
+        scenario = gitLab ? monitored.ofGitLab(data.scenario()) : monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
         item = scenario.item().getId();
         person = Objects.requireNonNull(scenario.account().getId());
@@ -106,7 +120,8 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
     @ParameterizedTest
     @EnumSource(names = {"QUEUED", "RUNNING"})
     void shouldEraseTheSessionsAndLetNothingComeBackWhenTheWorkspaceIsPurgedDuringTheirWork(ReviewStatus review) {
-        data.activeReview(scenario, person, review, Instant.now(), person);
+        var ordered = Instant.now();
+        var active = data.activeReview(scenario, person, review, ordered, person);
 
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
@@ -114,6 +129,10 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
             verify(runtime, timeout(10_000).atLeastOnce())
                     .post(eq("control"), eq(workspace), eq("session:" + session), eq("system"), eq("erase"), any());
         assertNothingIsLeft();
+
+        var lateCompletion = new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), ordered);
+        assertThatThrownBy(() -> reviews.complete(workspace, active.getId(), lateCompletion))
+                .isInstanceOf(NoSuchElementException.class);
 
         // The wakes that were stored before the purge arrive now.
         for (String session : List.of(mentor, work)) {

@@ -53,7 +53,8 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @BeforeEach
-    void releaseSilentMode() {
+    void allowDelivery() {
+        jdbc.update("DELETE FROM emergency_stop WHERE id = 1");
         SilentModeRows.turnOff(jdbc);
     }
 

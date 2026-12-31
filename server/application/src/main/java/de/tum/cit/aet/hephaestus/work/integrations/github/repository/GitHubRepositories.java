@@ -154,8 +154,7 @@ class GitHubRepositories implements ToolRepositories {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void delete(long repositoryId) {
-        repositories.findById(repositoryId).ifPresent(repositories::delete);
-        repositories.flush();
+        repositories.deleteClaimed(repositoryId);
     }
 
     @Override

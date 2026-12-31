@@ -43,6 +43,10 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query(value = "SELECT p.id FROM gitlab.project p WHERE p.id = :id FOR UPDATE NOWAIT", nativeQuery = true)
     Optional<Long> claimForDeletion(@Param("id") long id);
 
+    @Modifying
+    @Query(value = "DELETE FROM gitlab.project WHERE id = :id", nativeQuery = true)
+    void deleteClaimed(@Param("id") long id);
+
     @WorkspaceAgnostic(
             "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Transactional

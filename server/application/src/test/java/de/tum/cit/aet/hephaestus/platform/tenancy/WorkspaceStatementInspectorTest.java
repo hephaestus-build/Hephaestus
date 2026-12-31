@@ -251,6 +251,14 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectCommitLinksReadByPullRequestAlone() {
+        when(scopedTables.isScoped("github.pull_request_commit")).thenReturn(true);
+        assertMirrorViolation(
+                "select cp.commit_id from github.pull_request_commit cp where cp.pull_request_id=?",
+                "github.pull_request_commit");
+    }
+
+    @Test
     void shouldRejectAnUnmappedMirrorReadKey() {
         when(scopedTables.isScoped("github.issue")).thenReturn(true);
         assertMirrorViolation("select i.id from github.issue i where i.author_id=?", "github.issue");
@@ -271,8 +279,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     @ValueSource(
             strings = {
                 "select i.id from github.issue i where i.provider_id=? and i.native_id=?",
-                "select m.user_id from github.organization_member m where m.organization_id=?",
-                "select cp.commit_id from github.pull_request_commit cp where cp.pull_request_id=?"
+                "select m.user_id from github.organization_member m where m.organization_id=?"
             })
     void shouldAcceptMirrorReadsByTheirSyncScope(String sql) {
         lenient().when(scopedTables.isScoped(anyString())).thenReturn(true);
