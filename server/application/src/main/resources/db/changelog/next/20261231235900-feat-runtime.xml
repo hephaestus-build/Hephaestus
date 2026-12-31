@@ -3634,7 +3634,7 @@ BEGIN
     )
     SELECT (SELECT count(*) FROM kept k JOIN receipts r ON (r.workspace_id, r.job_id) = (k.workspace_id, k.job_id)
             WHERE jsonb_typeof(k.custody->'complete') IS DISTINCT FROM 'boolean'
-                -- An early record can lack the field. The server then reads it as not refused.
+                -- No known release leaves the field out. The server reads a missing one as not refused, so it is no reason to stop.
                 OR COALESCE(jsonb_typeof(k.custody->'refused'), 'null') NOT IN ('boolean', 'null')
                 OR jsonb_typeof(k.custody->'repositoryIds') IS DISTINCT FROM 'array'
                 OR k.custody @? '$.repositoryIds[*] ? (@.type() != "number" || @.floor() != @
@@ -4064,7 +4064,28 @@ DROP FUNCTION public.guard_agent_run(), public.enforce_review_job_run(), public.
     public.guard_review_job_handed_off_run(), public.enforce_handed_off_run(), public.revoke_report_draft_sandbox(),
     public.guard_authorization_stamp(), public.account_export_message_changed(), public.account_export_messages_deleted(),
     public.personal_goal_export_changed(), public.guard_run_account(), public.feedback_call_export_changed();
--- An erasure that is open at the upgrade may name a store on a dropped table, and a server refuses a store that it does
+-- An erasure that is open at the upgrade also withheld each result of a job that it froze, until it completed. Such a
+-- result can be the work of somebody else, so it is no row of the selection: the erasure would delete it.
+ALTER TABLE public.person_data_request ADD COLUMN held_results_json text;
+WITH frozen AS MATERIALIZED (
+    SELECT r.id AS request_id, job.id FROM public.person_data_request r CROSS JOIN LATERAL (
+        SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
+        UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}') job(id)
+    WHERE r.state IN ('ERASING', 'FAILED')
+), source AS (
+    SELECT s.id, job.id AS job_id FROM public.result s
+        JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
+            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
+        CROSS JOIN LATERAL (SELECT m.job_id::text
+            UNION SELECT jsonb_path_query(m.detail, '$.custody.sourceJobIds[*]') #>> '{}') job(id)
+    -- The review of a migrated result has the id of its job.
+    UNION ALL SELECT s.id, s.review_id::text FROM public.result s
+)
+UPDATE public.person_data_request r SET held_results_json = held.ids
+FROM (SELECT f.request_id, jsonb_agg(DISTINCT s.id)::text AS ids FROM frozen f JOIN source s ON s.job_id = f.id
+    GROUP BY f.request_id) held
+WHERE r.id = held.request_id;
+-- The request may name a store on a dropped table, and a server refuses a store that it does
 -- not know. The next pass of the request selects the rows of the new stores. A completed request keeps its receipt.
 ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
 UPDATE public.person_data_request r SET

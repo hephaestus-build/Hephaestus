@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -29,8 +31,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
- * The server of this release reads a database whose upgrade met an open erasure, before the next pass of the erasure.
- * The earlier release held a result also by the job that the erasure froze. The upgrade drops the jobs.
+ * The server of this release reads a database whose upgrade met an open erasure. The earlier release withheld each
+ * result of a job that the erasure froze. The upgrade drops the jobs. The person asked for the reviews: the results are
+ * about somebody else, and no copy names the person.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -40,12 +43,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class MigratedErasureHoldIntegrationTest {
     private static final long WORKSPACE = 981700;
     private static final UUID REQUEST = UUID.fromString("00000000-0000-4000-8000-000000981796");
-    private static final UUID FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981719");
-    private static final UUID ONLY_ITS_JOB_FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981720");
+    private static final UUID OF_A_COPIED_JOB = UUID.fromString("00000000-0000-4000-8000-000000981719");
+    private static final UUID OF_ITS_JOB = UUID.fromString("00000000-0000-4000-8000-000000981720");
+    private static final UUID OF_THE_JOB_WITH_THE_ID_OF_ITS_REVIEW =
+            UUID.fromString("00000000-0000-4000-8000-000000981721");
     private static final TestDatabase DATABASE = upgraded();
 
     @Autowired
     private ResultSourceAuthorization reader;
+
+    @Autowired
+    private PersonDataService personData;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -69,23 +77,29 @@ class MigratedErasureHoldIntegrationTest {
     }
 
     @Test
-    void shouldWithholdTheResultsOfAnOpenErasureAfterItsJobsAreGone() {
-        for (String state : List.of("ERASING", "FAILED")) {
+    void shouldWithholdTheResultsOfAFrozenJobUntilTheErasureCompletesAndNotDeleteThem() {
+        assertThat(jdbc.queryForList("""
+                SELECT jsonb_array_elements_text(held_results_json::jsonb)::uuid FROM person_data_request
+                WHERE id = ? ORDER BY 1
+                """, UUID.class, REQUEST))
+                .containsExactly(OF_A_COPIED_JOB, OF_ITS_JOB, OF_THE_JOB_WITH_THE_ID_OF_ITS_REVIEW);
+        for (String state : List.of("FAILED", "ERASING")) {
             jdbc.update("UPDATE person_data_request SET state = ? WHERE id = ?", state, REQUEST);
             assertThat(readable()).as("while the erasure is %s", state).isEmpty();
         }
 
-        // Without the erased person, only the frozen row holds a result. The other one is held by whom the copy names.
-        jdbc.update("DELETE FROM identity_restriction WHERE active_request_id = ?", REQUEST);
-        assertThat(readable()).containsExactly(ONLY_ITS_JOB_FROZEN);
+        personData.run(REQUEST);
 
-        // Nothing else withholds them.
-        jdbc.update("DELETE FROM person_data_request WHERE id = ?", REQUEST);
-        assertThat(readable()).containsExactly(FROZEN, ONLY_ITS_JOB_FROZEN);
+        var receipt = personData.get(REQUEST).request();
+        assertThat(receipt.getState())
+                .as("erasure failure: %s", receipt.getFailureCode())
+                .isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(receipt.getHeldResultsJson()).isNull();
+        assertThat(readable()).containsExactly(OF_A_COPIED_JOB, OF_ITS_JOB);
     }
 
     private List<UUID> readable() {
-        return List.of(FROZEN, ONLY_ITS_JOB_FROZEN).stream()
+        return List.of(OF_A_COPIED_JOB, OF_ITS_JOB).stream()
                 .filter(id -> reader.permitsHistory(WORKSPACE, id, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .toList();
     }
@@ -107,19 +121,23 @@ class MigratedErasureHoldIntegrationTest {
                     SELECT 'GITHUB', 'https://github.com' WHERE NOT EXISTS (
                         SELECT FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com');
                     INSERT INTO person_data_request (id, state, created_at, expires_at, version, counts_json,
-                        completed_json, selections_json)
-                    VALUES ('%s', 'ERASING', now(), now() + interval '1 day', 1, '{}', '{}', '{
-                        "result": {"rows": [{"columns": {"id": "%s", "workspace_id": 981700}}]},
-                        "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}},
-                            {"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
+                        completed_json, scope_json, selections_json)
+                    SELECT '%1$s', 'ERASING', now(), now() + interval '1 day', 1, '{}', '{}', jsonb_build_object(
+                        'accountId', NULL, 'identities', jsonb_build_array(jsonb_build_object('providerId', id,
+                            'subject', 'asked', 'teamId', NULL)),
+                        'userIds', '[]'::jsonb, 'conversationIds', '[]'::jsonb, 'outlineDocumentIds', '[]'::jsonb,
+                        'scmArtifactIds', '[]'::jsonb, 'derivedJobIds', '[]'::jsonb, 'names', '[]'::jsonb,
+                        'derivedResultIds', '[]'::jsonb)::text, '{
+                        "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981772"}},
+                            {"columns": {"id": "00000000-0000-4000-8000-000000981711"}}]},
                         "person_evidence_copy": {"rows": [
-                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}},
-                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981772"}}]}}');
+                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981779"}}]}}'
+                    FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
                     INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind,
                         active_request_id)
-                    SELECT gen_random_uuid(), id, 'named', '', 'ERASED', '%s'
+                    SELECT gen_random_uuid(), id, 'asked', '', 'ERASED', '%1$s'
                     FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
-                    """.formatted(REQUEST, FROZEN, REQUEST));
+                    """.formatted(REQUEST));
             PostgreSQLTestContainer.applyDatabaseRoles(name);
             PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
             return PostgreSQLTestContainer.asApplication(database);
