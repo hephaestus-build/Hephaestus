@@ -12,10 +12,7 @@ const item = {
 	tool: "gitlab",
 	reference: merge,
 	place: "project.18",
-	state: "opened",
-	labels: [],
 	people: [{ role: "reviewer", person: { key: "member.7", name: "Sam", account: sam } }],
-	commentCount: 0,
 	lastEventAt: minutesBefore(35),
 } satisfies WorkListItem;
 
@@ -103,11 +100,10 @@ export const ToolColumn = meta.story({
 		column: {
 			key: "discussion",
 			label: "Discussion",
-			render: ({ item: row }) =>
-				row.commentCount === undefined ? null : `${row.commentCount} notes`,
+			render: ({ item: row }) => `Notes for ${row.id}`,
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("0 notes")).toBeVisible();
+		await expect(canvas.getByText("Notes for work-18")).toBeVisible();
 	},
 });

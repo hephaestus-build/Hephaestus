@@ -19,7 +19,6 @@ const listed = {
 	tool: "outline",
 	kind: reference.kind,
 	reference,
-	labels: [],
 	people: [
 		{
 			role: "author",

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integration";
 import { isAvailableReference } from "@/lib/item-reference";
-import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import type { WorkListItem, WorkPerson } from "./work-list-item";
 
@@ -51,7 +50,6 @@ export function workListLinks(
 export function workMetadata(
 	props: NativeWorkProps,
 	title: string,
-	branch: (name: string) => ReactNode,
 	time: (when: Date) => ReactNode,
 ) {
 	const { item, reference, hidePlace, reason } = props;
@@ -92,12 +90,6 @@ export function workMetadata(
 		},
 		extra: (
 			<>
-				{codeDetails(item, branch)}
-				{item.mergedAt ? (
-					<span>merged {time(item.mergedAt)}</span>
-				) : (
-					item.closedAt && <span>closed {time(item.closedAt)}</span>
-				)}
 				{reason !== "requests" && requested !== undefined && (
 					<span>Review requested {requested}</span>
 				)}
@@ -105,25 +97,4 @@ export function workMetadata(
 			</>
 		),
 	};
-}
-
-function codeDetails(item: WorkListItem, branch: (name: string) => ReactNode) {
-	const { sourceBranch, targetBranch, milestone, commentCount } = item;
-	return (
-		<>
-			{hasText(sourceBranch) && hasText(targetBranch) && (
-				<span className="min-w-0 wrap-anywhere">
-					{branch(sourceBranch)} → {branch(targetBranch)}
-				</span>
-			)}
-			{hasText(milestone) && (
-				<span>
-					Milestone <bdi>{milestone}</bdi>
-				</span>
-			)}
-			{commentCount !== undefined && (
-				<span>{commentCount === 1 ? "1 comment" : `${formatNumber(commentCount)} comments`}</span>
-			)}
-		</>
-	);
 }

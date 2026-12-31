@@ -25,7 +25,6 @@ const listed = {
 	tool: "figma",
 	kind: reference.kind,
 	reference,
-	labels: [],
 	people: [
 		{
 			role: "author",
