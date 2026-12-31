@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { asArray, asRecord } from "../lib/json.ts";
+import { asArray, asRecord, asString } from "../lib/json.ts";
 import { requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
@@ -126,7 +126,11 @@ async function readableRuns(home: Workspace) {
 		place,
 		values,
 	} = home;
-	const { workReview, workRun, runTarget, review, personalRun } = values;
+	const workReview = asString(values.workReview, "work review");
+	const workRun = asString(values.workRun, "work run");
+	const runTarget = asString(values.runTarget, "run target");
+	const review = asString(values.review, "developer's review");
+	const personalRun = asString(values.personalRun, "developer's run");
 	await makeRunReadable(home.workspace, developer, home.runs.own);
 	await makeRunReadable(home.workspace, owner, home.runs.operational);
 	const page = asRecord(await owner.json("GET", `${place}/runs?reviewId=${workReview}`), "runs");
@@ -154,7 +158,7 @@ async function readableRuns(home: Workspace) {
 		"evidence",
 	);
 	assert.equal(evidence.state, "available");
-	assert.ok(evidence.value);
+	assert.notEqual(asString(evidence.value, "evidence value"), "");
 }
 
 /** What a read finds where the thing that the isolation probes name has nothing to show. */

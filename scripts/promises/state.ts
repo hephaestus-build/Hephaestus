@@ -770,7 +770,9 @@ function fields(...parts: (string | number)[]): string {
 		const length = Buffer.alloc(4);
 		length.writeInt32BE(typeof part === "number" ? part : Buffer.byteLength(part));
 		digest.update(length);
-		if (typeof part === "string") digest.update(part);
+		if (typeof part === "string") {
+			digest.update(part);
+		}
 	}
 	return digest.digest("hex");
 }
@@ -788,7 +790,9 @@ export async function makeRunReadable(
 		WHERE a.workspace_id = $1 AND a.run_id = $2`,
 		[workspace.id, run],
 	);
-	if (!row) throw new Error(`No review for run ${run}`);
+	if (!row) {
+		throw new Error(`No review for run ${run}`);
+	}
 	const ws = workspace.id;
 	const review = String(row.id);
 	const audience = String(row.audience);
@@ -822,13 +826,17 @@ export async function makeRunReadable(
 	const step = randomUUID();
 	const endpoint = process.env.HEPHAESTUS_EVIDENCE_ENDPOINT;
 	const bucket = process.env.HEPHAESTUS_EVIDENCE_BUCKET;
-	if (!endpoint || !bucket) throw new Error("Missing stand-in evidence bucket");
+	if (endpoint === undefined || endpoint === "" || bucket === undefined || bucket === "") {
+		throw new Error("Missing stand-in evidence bucket");
+	}
 	const put = await fetch(new URL(`/${bucket}/captures/${ws}/${step}`, endpoint), {
 		method: "PUT",
 		body: text,
 	});
 	const objectVersion = put.headers.get("x-amz-version-id");
-	if (!put.ok || !objectVersion) throw new Error(`Could not store the step: ${put.status}`);
+	if (!put.ok || objectVersion === null || objectVersion === "") {
+		throw new Error(`Could not store the step: ${put.status}`);
+	}
 	await together(async (ask) => {
 		await ask(
 			`INSERT INTO artifact (workspace_id, id, review_id, request_key, state, created_at, expires_at, object_version, metadata)

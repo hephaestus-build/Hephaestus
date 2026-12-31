@@ -17,7 +17,7 @@ void test("a message sent while hiding Get started starts one turn", async () =>
 	const requestId = randomUUID();
 	const text = marker("question");
 	const at = `${place}/conversation`;
-	const answer = await whileHidingGetStarted(workspace, colleague, () =>
+	const answer = await whileHidingGetStarted(workspace, colleague, async () =>
 		colleague.request("POST", `${at}/turns`, { requestId, text }),
 	);
 	assert.equal(answer.status, 200, answer.text);
