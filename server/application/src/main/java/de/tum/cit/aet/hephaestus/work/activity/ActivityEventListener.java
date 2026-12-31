@@ -284,10 +284,6 @@ public class ActivityEventListener {
     @EventListener
     public ActivityEventService.@Nullable Pending onIssueCreated(ScmDomainEvent.IssueCreated event) {
         var issueData = event.issue();
-        // Skip pull requests - they have their own event (PULL_REQUEST_OPENED)
-        if (issueData.isPullRequest()) {
-            return null;
-        }
         Long scopeId =
                 validScopeId("Issue created", issueData.id(), event.context().scopeId());
         if (scopeId == null) {
@@ -321,10 +317,6 @@ public class ActivityEventListener {
     @EventListener
     public ActivityEventService.@Nullable Pending onIssueClosed(ScmDomainEvent.IssueClosed event) {
         var issueData = event.issue();
-        // Skip pull requests - they have their own events
-        if (issueData.isPullRequest()) {
-            return null;
-        }
         Long scopeId =
                 validScopeId("Issue closed", issueData.id(), event.context().scopeId());
         if (scopeId == null) {

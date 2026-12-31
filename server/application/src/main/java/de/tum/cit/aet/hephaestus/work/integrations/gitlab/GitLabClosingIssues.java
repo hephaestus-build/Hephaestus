@@ -4,10 +4,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor.StoredVersion;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -33,9 +35,14 @@ class GitLabClosingIssues {
         Long source = item.sourceId();
         Long connection = item.connectionId();
         if (source == null || connection == null || !item.kind().equals(ScmItemEvents.PULL_REQUEST)) return false;
-        var missing = processor.missingClosingIssues(source).orElse(null);
-        var request = mergeRequests.findWithProjectById(source).orElse(null);
-        if (missing == null || request == null) return false;
+        var request = mergeRequests.findWithClosingIssuesById(source).orElse(null);
+        // Nobody read the list for the content of now, or an issue of it was not stored then.
+        if (request == null
+                || request.getDeletedAt() != null
+                || Objects.equals(
+                        request.currentClosingIssuesListed(),
+                        request.getClosingIssues().size())) return false;
+        var readFor = new StoredVersion(request.getNativeId(), request.getHeadSha(), request.getUpdatedAt());
         var project = request.getProject();
         return WorkReadTarget.withConnection(item.workspaceId(), connection, () -> {
             var read = admission.capture(item.workspaceId(), project).orElse(null);
@@ -44,7 +51,7 @@ class GitLabClosingIssues {
             return closing != null
                     && admission.runWrite(
                             read,
-                            () -> processor.replaceClosingIssues(project, request.getIid(), closing, missing, null));
+                            () -> processor.replaceClosingIssues(project, request.getIid(), closing, readFor, null));
         });
     }
 }

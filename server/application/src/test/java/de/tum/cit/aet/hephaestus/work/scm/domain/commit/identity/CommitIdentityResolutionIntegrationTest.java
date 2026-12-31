@@ -63,7 +63,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityP
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -266,7 +265,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("providerReplies")
     void shouldApplyProviderRepliesToTheQueue(ReplyCase reply, Instant tableTime) throws Exception {
-        Repository project;
+        Place project;
         if (IntegrationKind.GITLAB.equals(reply.kind())) {
             connectGitLab();
             project = repository(provider(IdentityProviderType.GITLAB, GITLAB));
@@ -428,7 +427,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 removals,
                 sourceConnections,
                 connectionStatus,
-                stored,
                 pauses);
     }
 

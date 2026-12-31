@@ -119,21 +119,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * The stored merge request, if not every issue that GitLab lists for it is linked here: nobody read the list for the
-     * content of now, or an issue of it was not stored then.
-     */
-    @Transactional(readOnly = true)
-    public Optional<StoredVersion> missingClosingIssues(long id) {
-        return mergeRequests
-                .findById(id)
-                .filter(stored -> stored.getDeletedAt() == null)
-                .filter(stored -> !Objects.equals(
-                        stored.currentClosingIssuesListed(),
-                        stored.getClosingIssues().size()))
-                .map(stored -> new StoredVersion(stored.getNativeId(), stored.getHeadSha(), stored.getUpdatedAt()));
-    }
-
-    /**
      * The version of merge request {@code iid} stored when a webhook's transaction ends: what a read made after it,
      * outside that transaction, still has to describe. Empty when nothing is stored, or when the row at {@code iid}
      * holds another merge request than the webhook's {@code nativeId}: nothing the webhook asks GitLab about then

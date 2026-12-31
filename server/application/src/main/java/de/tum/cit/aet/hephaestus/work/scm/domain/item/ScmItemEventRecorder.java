@@ -93,7 +93,6 @@ public class ScmItemEventRecorder {
     public void onIssue(ScmDomainEvent.IssueEvent event) {
         if (event instanceof ScmDomainEvent.IssueDeleted) return;
         var issue = Objects.requireNonNull(event.issue());
-        if (issue.isPullRequest()) return;
         ItemEventName name = switch (event) {
             case ScmDomainEvent.IssueCreated ignored -> ScmItemEvents.ISSUE_OPENED;
             case ScmDomainEvent.IssueClosed ignored -> ScmItemEvents.ISSUE_CLOSED;

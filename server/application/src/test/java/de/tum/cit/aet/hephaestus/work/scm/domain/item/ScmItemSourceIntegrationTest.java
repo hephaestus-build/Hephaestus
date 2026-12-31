@@ -424,7 +424,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 nested, new Connection.Root(43L, AccountType.ORG, workspace.getAccountLogin() + "/nested", null));
         ConnectionFixtures.reachState(nested, ConnectionState.ACTIVE);
         long second = connections.saveAndFlush(nested).getId();
-        connect(jdbc, workspaceId, second, repository);
+        StoredWorkFixtures.connect(jdbc, workspaceId, second, repository);
         var registration = new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repository.id(), null);
         var item = writer.importRoot(registration, first);
         assertThat(writer.importRoot(registration, second)).isEqualTo(item);
@@ -2381,7 +2381,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(work.state()),
                 issue.stateReason(),
                 work.url(),
-                false,
                 repositoryRef(work),
                 authorId(work),
                 issue.type(),

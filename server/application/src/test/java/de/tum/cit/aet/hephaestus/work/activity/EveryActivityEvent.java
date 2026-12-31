@@ -119,7 +119,6 @@ public record EveryActivityEvent(
                 Issue.State.OPEN,
                 null,
                 null,
-                false,
                 repository,
                 author,
                 null,

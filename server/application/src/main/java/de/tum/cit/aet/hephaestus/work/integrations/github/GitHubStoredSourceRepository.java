@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRow;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Reader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import java.util.Collection;
@@ -10,13 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
-import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of GitHub behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitHub have no workspace. The caller found their ids through its own items")
-interface GitHubStoredSourceRepository extends Repository<Item, Long> {
+interface GitHubStoredSourceRepository extends StoredSourceRows {
     @NativeQuery("""
         SELECT w.id, 'scm.issue' AS kind, w.repository_id, CAST(NULL AS bigint) AS change_id, w.number, w.title,
             w.html_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted, false AS hidden,
@@ -35,7 +33,8 @@ interface GitHubStoredSourceRepository extends Repository<Item, Long> {
         FROM github.review review JOIN github.pull_request w ON w.id = review.pull_request_id
         WHERE review.id IN (:ids)
         """)
-    List<StoredSourceRow> findSources(Collection<Long> ids);
+    @Override
+    List<Row> findSources(Collection<Long> ids);
 
     @NativeQuery(
             "SELECT id FROM github.issue WHERE repository_id = :repositoryId AND number = :number AND deleted_at IS NULL")

@@ -781,18 +781,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var monitor = monitor(fixture.workspace(), left);
         reconcile(monitor, left);
         long issueId = mirroredIssue(left, 1, false);
-        long nativeId = issues.findById(issueId).orElseThrow().getNativeId();
         var provider = providers.findById(left.getProviderId()).orElseThrow();
         var owner = new Fixture(
                 connectedWorkspace(IdentityProviderType.GITHUB, provider.getServerUrl()),
                 repository(provider, left.getNameWithOwner() + "-renamed"));
-        Runnable move = () -> assertThat(issues.moveToRepository(
-                        left.getProviderId(),
-                        nativeId,
-                        "ISSUE",
-                        1,
+        Runnable move = () -> assertThat(jdbc.update(
+                        "UPDATE github.issue SET repository_id=? WHERE id=?",
                         owner.repository().getId(),
-                        ScmItemEvents.ISSUE.value()))
+                        issueId))
                 .isOne();
         Runnable register = () -> lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
                 fixture.workspace().getId(), monitor.getConnectionId(), List.of(left.getId())));
@@ -824,8 +820,13 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     /** The item was written, and the erasure that waited for it removed it. */
     private void assertUnindexed(Workspace workspace, Repository repository) {
-        assertThat(repositories.isIndexedByWorkspace(workspace.getId(), repository.getId()))
-                .isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item WHERE workspace_id=? AND kind='scm.repository' AND source_id=?"
+                                + " AND removed_at IS NULL",
+                        Long.class,
+                        workspace.getId(),
+                        repository.getId()))
+                .isZero();
         assertThat(items.findOnConnection(
                         workspace.getId(),
                         ScmItemEvents.REPOSITORY.value(),

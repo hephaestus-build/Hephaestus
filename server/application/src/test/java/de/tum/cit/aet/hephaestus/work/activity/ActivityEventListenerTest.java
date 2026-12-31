@@ -244,17 +244,6 @@ class ActivityEventListenerTest extends BaseUnitTest {
         }
 
         @Test
-        void skipsPullRequests() {
-            PullRequest pullRequest = createPullRequest(11L);
-
-            var event = new ScmDomainEvent.IssueCreated(GitHubPayloads.issueData(pullRequest), createContext());
-
-            listener.onIssueCreated(event);
-
-            verifyNoInteractions(activityEventService);
-        }
-
-        @Test
         void recordsIssueWithNullAuthor() {
             // Create issue WITHOUT author - simulates deleted GitHub user or bot
             Issue issue = createIssue(14L);
@@ -283,17 +272,6 @@ class ActivityEventListenerTest extends BaseUnitTest {
 
             assertRecorded(
                     42L, ActivityEventType.ISSUE_CLOSED, testUser, testRepository, ActivityTargetType.ISSUE, 12L);
-        }
-
-        @Test
-        void skipsPullRequests() {
-            PullRequest pullRequest = createPullRequest(13L);
-
-            var event = new ScmDomainEvent.IssueClosed(GitHubPayloads.issueData(pullRequest), null, createContext());
-
-            listener.onIssueClosed(event);
-
-            verifyNoInteractions(activityEventService);
         }
 
         @Test

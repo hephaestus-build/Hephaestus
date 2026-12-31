@@ -41,7 +41,6 @@ public final class GitLabPayloads {
                 closed ? StoredWork.State.CLOSED : StoredWork.State.OPEN,
                 !closed ? null : issue.isClosedAsDuplicate() ? "DUPLICATE" : "COMPLETED",
                 issue.getWebUrl(),
-                false,
                 issue.getProject().ref(),
                 id(issue.getAuthor()),
                 issue.getType(),

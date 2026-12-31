@@ -416,7 +416,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(changes.life(3)).isEmpty();
         when(stored.change(3L)).thenReturn(Optional.empty());
         when(stored.issue(3L))
-                .thenReturn(Optional.of(new StoredIssue(work(StoredWork.State.CLOSED, NOW), null, null, false, null)));
+                .thenReturn(Optional.of(
+                        new StoredIssue(work(StoredWork.State.CLOSED, NOW), null, null, false, null, null)));
         assertThat(changes.life(3)).hasValue(new GitLabChanges.Life(StoredWork.State.CLOSED, null, NOW, null, null));
     }
 

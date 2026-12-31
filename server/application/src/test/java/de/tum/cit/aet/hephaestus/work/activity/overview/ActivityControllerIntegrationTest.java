@@ -62,13 +62,14 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemListDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer.ReviewState;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
@@ -96,16 +97,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -1968,8 +1968,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         private OpenWorkDTO adasOpenWork() {
             long source = WorkspaceTestFixtures.sourceId(workspace.getId());
             var repositories = monitoredScope().repositoryIds();
+            long account = accountId(ada);
             return Objects.requireNonNull(transactions.execute(ignored -> openWorkService.read(
                     workspace.getId(),
+                    account,
                     source,
                     repositories,
                     repositories,
@@ -2117,8 +2119,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             PullRequest commented = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
             review(commented, ada, PullRequestReview.State.COMMENTED);
             PullRequest waiting = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
-            PullRequest askedAgain =
-                    pullRequest(zoe, project, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
+            PullRequest askedAgain = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
             review(askedAgain, ada, PullRequestReview.State.APPROVED);
 
             List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
@@ -2356,17 +2357,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private Function<PullRequest, PullRequest> requesting(User reviewer) {
-        return requesting(reviewer, null);
-    }
-
-    private Function<PullRequest, PullRequest> requesting(User reviewer, @Nullable ReviewState state) {
         return work -> {
             actorOnProvider(
                     reviewer,
                     gitProviderRepository.findById(work.getProviderId()).orElseThrow());
-            Map<User, @Nullable ReviewState> reviewers = new HashMap<>();
-            work.getRequestedReviewers().forEach(listed -> reviewers.put(listed.getUser(), listed.getReviewState()));
-            reviewers.put(reviewer, state);
+            var reviewers = work.getRequestedReviewers().stream()
+                    .map(RequestedReviewer::getUser)
+                    .collect(Collectors.toSet());
+            reviewers.add(reviewer);
             work.replaceRequestedReviewers(reviewers, DAY);
             return work;
         };
@@ -2622,14 +2620,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 actor.getId()));
     }
 
-    private IssueComment comment(Issue on, User author) {
+    private IssueComment comment(GitHubWork on, User author) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
         comment.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         comment.setBody("A comment");
         comment.setHtmlUrl(on.getHtmlUrl() + "#issuecomment-" + comment.getNativeId());
         comment.setAuthor(author);
-        comment.setIssue(on);
+        comment.setWork(on);
         return issueCommentRepository.save(comment);
     }
 

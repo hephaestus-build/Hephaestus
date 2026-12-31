@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRow;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredRepositories.Reader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources.Closing;
 import java.util.Collection;
@@ -10,13 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
-import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The rows of GitLab behind the items of the index. */
 @WorkspaceAgnostic("The stored rows of GitLab have no workspace. The caller found their ids through its own items")
-interface GitLabStoredSourceRepository extends Repository<Item, Long> {
+interface GitLabStoredSourceRepository extends StoredSourceRows {
     @NativeQuery("""
         SELECT w.id, 'scm.issue' AS kind, w.project_id AS repository_id, CAST(NULL AS bigint) AS change_id,
             w.iid AS number, w.title, w.web_url AS url, false AS draft, w.deleted_at IS NOT NULL AS deleted,
@@ -40,7 +38,8 @@ interface GitLabStoredSourceRepository extends Repository<Item, Long> {
             ORDER BY n.created_at, n.native_id LIMIT 1) first ON first.new_path IS NOT NULL OR first.old_path IS NOT NULL
         WHERE d.id IN (:ids)
         """)
-    List<StoredSourceRow> findSources(Collection<Long> ids);
+    @Override
+    List<Row> findSources(Collection<Long> ids);
 
     @NativeQuery(
             "SELECT id FROM gitlab.issue WHERE project_id = :repositoryId AND iid = :number AND deleted_at IS NULL")

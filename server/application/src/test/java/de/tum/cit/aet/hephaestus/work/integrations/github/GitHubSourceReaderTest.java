@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
@@ -311,8 +312,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
     private JsonNode recordOf(@Nullable Instant mergedAt, @Nullable Boolean mergedByAuthor) {
         var open = pull("b".repeat(40), null, List.of(), List.of(), ChangeDiscussion.Gaps.NONE);
         var pull = (GitHubActivity.Pull) open.detail();
-        var ticket = new GitHubActivity.Ticket(
-                4, 1, "Title", null, GitHubWork.State.CLOSED, null, null, null, List.of(), null);
+        var ticket =
+                new GitHubActivity.Ticket(4L, 1, "Title", null, GitHubWork.State.CLOSED, null, null, List.of(), null);
         var closed = new GitHubActivity.Pull(
                 ticket,
                 pull.base(),

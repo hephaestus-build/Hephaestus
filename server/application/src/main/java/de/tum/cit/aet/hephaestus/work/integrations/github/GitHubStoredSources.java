@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRow;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredSourceRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.ToolStoredSources;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
@@ -18,7 +18,7 @@ class GitHubStoredSources implements ToolStoredSources {
 
     @Override
     public List<StoredSource> sources(Collection<Long> ids) {
-        return rows.findSources(ids).stream().map(StoredSourceRow::source).toList();
+        return rows.findSources(ids).stream().map(StoredSourceRows.Row::source).toList();
     }
 
     @Override
