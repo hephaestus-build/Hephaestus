@@ -203,19 +203,19 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
                 group.getId());
     }
 
-    private List<@Nullable Long> storedGroups() {
-        return jdbc.queryForList("SELECT id FROM gitlab.\"group\" ORDER BY native_id", Long.class);
+    private List<Long> storedGroups() {
+        return jdbc.query("SELECT id FROM gitlab.\"group\" ORDER BY native_id", (row, number) -> row.getLong(1));
     }
 
-    private List<@Nullable Long> groupsWithMembers() {
-        return jdbc.queryForList(
+    private List<Long> groupsWithMembers() {
+        return jdbc.query(
                 "SELECT m.group_id FROM gitlab.group_member m JOIN gitlab.\"group\" g ON g.id = m.group_id"
                         + " ORDER BY g.native_id",
-                Long.class);
+                (row, number) -> row.getLong(1));
     }
 
-    private List<@Nullable Long> settings() {
-        return jdbc.queryForList("SELECT workspace_id FROM gitlab.workspace_group_settings", Long.class);
+    private List<Long> settings() {
+        return jdbc.query("SELECT workspace_id FROM gitlab.workspace_group_settings", (row, number) -> row.getLong(1));
     }
 
     private @Nullable Long parentOf(Group group) {

@@ -924,7 +924,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         return jdbc
                 .query(
                         "SELECT native_id FROM " + repository.connectedTable() + " WHERE id=?",
-                        (row, number) -> row.getLong("native_id"),
+                        (row, number) -> row.getLong(1),
                         monitor.id())
                 .stream()
                 .findFirst();

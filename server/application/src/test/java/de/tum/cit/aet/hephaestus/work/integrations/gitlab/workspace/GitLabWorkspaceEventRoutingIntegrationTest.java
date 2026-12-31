@@ -2063,7 +2063,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return jdbc
                 .query(
                         "SELECT id FROM item WHERE workspace_id = ? AND kind = ? AND source_id = ? AND removed_at IS NULL",
-                        (row, number) -> row.getLong("id"),
+                        (row, number) -> row.getLong(1),
                         target.getId(),
                         ScmItemEvents.REPOSITORY.value(),
                         project.getId())

@@ -156,8 +156,8 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
         })
         void shouldRecordOneOpeningInEachOrder(String order, boolean change) {
             boolean opened = !order.startsWith("C");
-            for (int at = 0; at < order.length(); at++) {
-                char delivery = order.charAt(at);
+            for (int step = 0; step < order.length(); step++) {
+                char delivery = order.charAt(step);
                 switch (delivery) {
                     case 'C' -> comment(change, "opened", AT);
                     case 'O' -> open(change, AT);
@@ -739,10 +739,10 @@ class GitLabMergeRequestWebhookIntegrationTest extends GitLabTablesIntegrationTe
             return states;
         }
 
-        private List<@Nullable Long> assignees() {
-            return jdbc.queryForList(
+        private List<Long> assignees() {
+            return jdbc.query(
                     "SELECT user_id FROM gitlab.merge_request_assignee WHERE merge_request_id = ?",
-                    Long.class,
+                    (row, number) -> row.getLong(1),
                     stored().getId());
         }
     }

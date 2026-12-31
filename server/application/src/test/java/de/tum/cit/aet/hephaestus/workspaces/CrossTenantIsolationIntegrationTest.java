@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
@@ -572,30 +571,36 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         private void showsOnly(Workspace workspace, long reader, String... titles) {
             for (String filter : List.of("", "of=activity&" + PERIOD + "&")) {
-                assertThat(answer(workspace, reader, "/items?" + filter + CHANGES)
-                                .<List<String>>read("$.content[*].reference.title"))
-                        .containsExactlyInAnyOrder(titles);
-                assertThat(answer(workspace, reader, "/counts?" + filter + CHANGES)
-                                .<Integer>read("$.total.count"))
+                assertThat(find(workspace, reader, "/items?" + filter + CHANGES, "$.content[*].reference.title"))
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyInAnyOrder((Object[]) titles);
+                assertThat(find(workspace, reader, "/counts?" + filter + CHANGES, "$.total.count"))
                         .isEqualTo(titles.length);
             }
             String overview = "/overview?" + PERIOD;
-            assertThat(answer(workspace, reader, overview).<List<String>>read("$.items.content[*].reference.title"))
-                    .containsExactlyInAnyOrder(titles);
-            assertThat(answer(workspace, reader, overview)
-                            .<List<Integer>>read("$.tools[*].counts[?(@.activity == 'PULL_REQUEST_OPENED')].total"))
+            assertThat(find(workspace, reader, overview, "$.items.content[*].reference.title"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder((Object[]) titles);
+            assertThat(find(
+                            workspace,
+                            reader,
+                            overview,
+                            "$.tools[*].counts[?(@.activity == 'PULL_REQUEST_OPENED')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .containsExactly(titles.length);
-            assertThat(answer(workspace, reader, overview)
-                            .<List<Integer>>read("$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+            assertThat(find(workspace, reader, overview, "$.tools[*].open[?(@.type == 'github.pull_request')].total"))
+                    .asInstanceOf(InstanceOfAssertFactories.LIST)
                     .containsExactly(titles.length);
         }
 
-        private DocumentContext answer(Workspace workspace, long reader, String read) {
-            return JsonPath.parse(Objects.requireNonNull(work(workspace, reader, read)
-                    .isOk()
-                    .expectBody(String.class)
-                    .returnResult()
-                    .getResponseBody()));
+        private Object find(Workspace workspace, long reader, String read, String path) {
+            return JsonPath.read(
+                    Objects.requireNonNull(work(workspace, reader, read)
+                            .isOk()
+                            .expectBody(String.class)
+                            .returnResult()
+                            .getResponseBody()),
+                    path);
         }
 
         private StatusAssertions work(Workspace workspace, long reader, String read) {

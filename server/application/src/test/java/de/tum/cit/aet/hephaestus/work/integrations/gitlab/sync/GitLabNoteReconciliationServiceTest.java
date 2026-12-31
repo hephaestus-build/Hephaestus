@@ -95,10 +95,8 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
         repository.setNativeId(4001L);
         read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWrite(WORKSPACE, repository)).thenReturn(true);
-        when(issues.findLive(500L))
-                .thenReturn(LongStream.rangeClosed(1, PARENTS)
-                        .mapToObj(this::parent)
-                        .toList());
+        var parents = LongStream.rangeClosed(1, PARENTS).mapToObj(this::parent).toList();
+        when(issues.findLive(500L)).thenReturn(parents);
     }
 
     private GitLabIssue parent(long number) {

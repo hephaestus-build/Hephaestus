@@ -239,12 +239,13 @@ public final class WorkspaceTestFixtures {
      */
     public static void everyMemberReads(JdbcTemplate jdbc, long workspaceId, Collection<Long> restricted) {
         for (var tool : Listed.values()) {
-            var places = jdbc.queryForList(
-                    "SELECT DISTINCT r.id" + tool.covered() + "WHERE m.workspace_id = ?", Long.class, workspaceId);
-            for (Long covered : places) {
-                long place = Objects.requireNonNull(covered);
+            var places = jdbc.query(
+                    "SELECT DISTINCT r.id" + tool.covered() + "WHERE m.workspace_id = ?",
+                    (row, number) -> row.getLong(1),
+                    workspaceId);
+            for (long place : places) {
                 if (restricted.contains(place)) continue;
-                var members = jdbc.queryForList(
+                var members = jdbc.query(
                         """
                         SELECT DISTINCT u.id FROM %s r
                         JOIN membership reader ON reader.workspace_id = ? AND reader.left_at IS NULL
@@ -259,11 +260,10 @@ public final class WorkspaceTestFixtures {
                                         tool == Listed.GITHUB
                                                 ? "github.repository_collaborator c WHERE c.repository_id = r.id AND c.user_id = u.id"
                                                 : "gitlab.project_member c WHERE c.project_id = r.id AND c.user_id = u.id"),
-                        Long.class,
+                        (row, number) -> row.getLong(1),
                         workspaceId,
                         place);
-                for (Long member : members)
-                    tool.store(jdbc, place, Objects.requireNonNull(member), tool == Listed.GITHUB ? "READ" : "TRIAGE");
+                for (long member : members) tool.store(jdbc, place, member, tool == Listed.GITHUB ? "READ" : "TRIAGE");
                 jdbc.update(
                         "UPDATE " + tool.place + " SET readers_listed_at = statement_timestamp() WHERE id = ?", place);
                 listReaders(jdbc, List.of(place), Duration.ZERO);

@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -124,8 +123,10 @@ class GitLabLabelProcessorIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** GitLab's ids of the labels of this server. */
-    private List<@Nullable Long> storedIds() {
-        return jdbc.queryForList(
-                "SELECT native_id FROM gitlab.label WHERE provider_id = ?", Long.class, project.getProviderId());
+    private List<Long> storedIds() {
+        return jdbc.query(
+                "SELECT native_id FROM gitlab.label WHERE provider_id = ?",
+                (row, number) -> row.getLong(1),
+                project.getProviderId());
     }
 }
