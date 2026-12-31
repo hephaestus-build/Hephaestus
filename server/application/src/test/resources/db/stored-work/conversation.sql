@@ -25,10 +25,10 @@ VALUES ('00000000-0000-4000-8000-0e0098979898', 9811, gen_random_uuid(), '000000
     'Europe/Berlin', 'ACTIVE', 1, now(), now());
 UPDATE review_job SET error_message = 'Error words 98979898', output = '{"text": "Output words 98979898"}'
 WHERE id = '00000000-0000-4000-8000-0000000097c2';
-INSERT INTO review_step (id, workspace_id, job_id, path, kind, evidence_copy_id, job_attempt, run_id, lease_epoch, workflow_digest,
-    input_digest, lost_calls, status, started_at, ended_at, content, content_bytes)
-VALUES ('00000000-0000-4000-8000-0f0098979898', 9801, '00000000-0000-4000-8000-0000000097c2', 'invented', 'AGENT',
-    gen_random_uuid(), 1, '00000000-0000-4000-8000-0000000097c1', 1, repeat('a', 64), repeat('b', 64), 0, 'SUCCEEDED', now(), now(),
+INSERT INTO review_step (id, workspace_id, job_id, call_key, kind, model, evidence_copy_id, job_attempt, run_id, lease_epoch,
+    status, asked_at, started_at, ended_at, content, content_bytes)
+VALUES ('00000000-0000-4000-8000-0f0098979898', 9801, '00000000-0000-4000-8000-0000000097c2', repeat('a', 64), 'AGENT', 'QUICK',
+    gen_random_uuid(), 1, '00000000-0000-4000-8000-0000000097c1', 1, 'SUCCEEDED', now(), now(), now(),
     '{"output": "Step words 98979898"}', 40);
 -- What the upgrade keeps of it: the sent reply, which holds ids and no words, and the cost of the call.
 INSERT INTO agent_action (id, workspace_id, subject_account_id, kind, lane_key, idempotency_key, delivery_key, max_attempts,

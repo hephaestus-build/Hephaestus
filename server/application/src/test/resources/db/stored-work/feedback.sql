@@ -50,6 +50,8 @@ JOIN feedback_copy c ON c.id = ('00000000-0000-4000-8000-0000000097' || p.copy):
 -- Four comments or answers on one more item: to an account that nobody claimed, a blocked one and a deleted one, and one
 -- about a person whose role nothing records (practice version 9862, and no row of review_practice).
 INSERT INTO account (id, display_name, status) VALUES (9815, 'Invented Eli', 'UNCLAIMED'), (9816, 'Invented Fay', 'BLOCKED'), (9817, 'Invented Gus', 'DELETED');
+-- The keys are off here, but a result about a person always has their membership.
+INSERT INTO membership (workspace_id, account_id) VALUES (9801, 9815), (9801, 9816), (9801, 9817);
 INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9873, 9801, 'scm.pull_request', 73, now());
 CREATE TEMPORARY TABLE more AS SELECT c.*, '00000000-0000-4000-8000-0000000097' AS start FROM (VALUES ('a', 9815, 'ON_WORK', 9861), ('b', 9816, 'CONVERSATION', 9861),
     ('c', 9817, 'ON_WORK', 9861), ('d', 9812, 'ON_WORK', 9862)) c(id, person, destination, version);

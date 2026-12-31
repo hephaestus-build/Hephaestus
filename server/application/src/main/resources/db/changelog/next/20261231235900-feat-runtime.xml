@@ -3451,7 +3451,7 @@ CROSS JOIN LATERAL (
     LEFT JOIN public.workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
     LEFT JOIN public.workflow_version s ON s.workspace_id = p.workspace_id AND s.workflow_key = k.workflow_key AND s.runtime_package IS NOT NULL
         AND (s.runtime_package->>'convertedFrom' = w.id::text OR w.id IS NULL)
-    WHERE p.workspace_id = k.workspace_id AND COALESCE(w.workflow_key, 'default') = k.workflow_key AND NOT jsonb_exists(v.definition, 'script')
+    WHERE p.workspace_id = k.workspace_id AND COALESCE(w.workflow_key, 'default') = k.workflow_key AND v.definition->>'script' IS NULL
 ) used;
 
 CREATE TABLE public.converted_practice AS
