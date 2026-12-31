@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a conversation event needs the previous release, if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before this file removes the earlier engine, stop if a conversation event needs the previous release, if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -17,7 +17,7 @@ BEGIN
         'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.changed(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$EntryChanged)',
         'de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion.billTakenBack(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack)');
     IF events > 0 THEN
-        RAISE EXCEPTION 'Some conversation events still wait for the previous release (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the events end.', events;
+        RAISE EXCEPTION 'Some conversation events still wait for the previous release (%). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and let the events end.', events;
     END IF;
 
     -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
@@ -25,7 +25,7 @@ BEGIN
     WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
         AND (ended_at IS NULL OR restore_outcome = 'PENDING');
     IF replies > 0 THEN
-        RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
+        RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
     END IF;
 
     -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. Then the request
@@ -61,7 +61,7 @@ BEGIN
     )
     SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
     IF blocked IS NOT NULL THEN
-        RAISE EXCEPTION 'An erasure is not finished, and the upgrade cannot prove that the results it withholds stay withheld (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
+        RAISE EXCEPTION 'An erasure is not finished, and the upgrade cannot prove that the results it withholds stay withheld (person_data_request: %). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
     END IF;
 
     WITH gone_review AS (
@@ -123,7 +123,7 @@ BEGIN
     )
     SELECT string_agg(format('%s: %s', kept, rows), ', ' ORDER BY kept) INTO blocked FROM needed WHERE rows > 0;
     IF blocked IS NOT NULL THEN
-        RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). It deleted nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
+        RAISE EXCEPTION 'The upgrade cannot remove the repository reviews, because other data needs them (%). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
     END IF;
 
     SELECT string_agg(format('%s: %s', stop_reason, rows), ', ' ORDER BY stop_reason) INTO blocked FROM (
@@ -133,7 +133,7 @@ BEGIN
             'MODEL_CHANGED', 'ERROR')
         GROUP BY stop_reason) ended;
     IF blocked IS NOT NULL THEN
-        RAISE EXCEPTION 'The upgrade cannot keep reviews that stopped for a reason of a repository review (%). It changed nothing. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
+        RAISE EXCEPTION 'The upgrade cannot keep reviews that stopped for a reason of a repository review (%). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and report these counts.', blocked;
     END IF;
 
     -- A later step writes into each review item whose words its review copied. The row holds at most 8192 bytes.
@@ -166,7 +166,7 @@ BEGIN
                   = (m.workspace_id, m.review_id, m.practice_id, m.item_id)))) sizes
     WHERE size > 8192;
     IF too_large > 0 THEN
-        RAISE EXCEPTION 'The upgrade cannot keep whose words some reviews copied (review_item: %, largest: % bytes, limit: 8192). It changed nothing. Restore the verified database backup from before the upgrade, start the previous release and report these numbers.', too_large, largest;
+        RAISE EXCEPTION 'The upgrade cannot keep whose words some reviews copied (review_item: %, largest: % bytes, limit: 8192). The upgrade stopped before it removed the earlier engine. Do not start the previous release on this database. Restore the verified database backup from before the upgrade, start the previous release and report these numbers.', too_large, largest;
     END IF;
 END $$;
 ]]></sql>
