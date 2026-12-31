@@ -122,6 +122,7 @@ work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#ad
 work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.gitlab.GitLabClosingIssues#fetchMissing -> MergeRequestRepository#findWithClosingIssuesById | HELD the caller pinned an item of its workspace, and the read goes on only if that connection still admits the project
+work.integrations.gitlab.monitoring.ConnectionProjectService#rows -> ProjectRepository#findAllByProviderIdAndNativeIdIn | HELD the projects that the connection of the workspace includes name the ids
 work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> MergeRequestRepository#findWithProjectById | HELD the source id comes from an item of the workspace, and the read goes on only if that connection still admits the project
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> StoredWorkReader#repository | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#review -> StoredWorkReader#review | CHECKED the access authorizes the workspace for the repository of the item's source

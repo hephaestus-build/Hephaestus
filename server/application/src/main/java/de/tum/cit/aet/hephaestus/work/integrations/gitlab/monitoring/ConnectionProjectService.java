@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -8,13 +8,15 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabRepositorySelectionService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectAction;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDTO.GitLabProjectReading;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectionProjectDetailDTO.ProjectEndingDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.IncludeProjectsRequestDTO.ProjectToIncludeDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.IncludedProjectsDTO.IncludedProjectDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectDTO.GitLabProjectAction;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectDTO.GitLabProjectReading;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.ConnectionProjectDetailDTO.ProjectEndingDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.IncludeProjectsRequestDTO.ProjectToIncludeDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.IncludedProjectsDTO.IncludedProjectDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;

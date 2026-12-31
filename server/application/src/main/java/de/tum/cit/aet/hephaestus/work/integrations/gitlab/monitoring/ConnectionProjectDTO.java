@@ -1,8 +1,10 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.project;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.SharedRepositories.SharedRepository;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;

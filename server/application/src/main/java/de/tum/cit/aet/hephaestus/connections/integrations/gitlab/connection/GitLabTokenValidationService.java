@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGroupProjects;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -11,7 +12,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 @WorkspaceAgnostic("Checks a GitLab token against GitLab before a workspace exists, and reads no workspace data")
-public class GitLabTokenValidationService {
+public class GitLabTokenValidationService implements GitLabGroupProjects {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabTokenValidationService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
@@ -140,14 +140,16 @@ public class GitLabTokenValidationService {
         return listGroupProjects(gitlab.ofToken(resolvedUrl, token), groupFullPath.trim(), AUTH_LOST, cursor, search);
     }
 
-    /**
-     * The same page through a stored connection.
-     *
-     * @throws ErrorResponseException as {@link #read} says
-     */
-    public CursorPageDTO<GitLabProjectDTO> listGroupProjects(
+    /** The same page through a stored connection. */
+    @Override
+    public CursorPageDTO<GroupProject> listGroupProjects(
             GitLabCalls.Access connection, String groupFullPath, @Nullable String cursor, @Nullable String search) {
-        return listGroupProjects(connection, groupFullPath, CONNECTION_REFUSED, cursor, search);
+        var page = listGroupProjects(connection, groupFullPath, CONNECTION_REFUSED, cursor, search);
+        return new CursorPageDTO<>(
+                page.content().stream()
+                        .map(project -> new GroupProject(project.id(), project.fullPath()))
+                        .toList(),
+                page.nextCursor());
     }
 
     private CursorPageDTO<GitLabProjectDTO> listGroupProjects(
@@ -171,7 +173,7 @@ public class GitLabTokenValidationService {
             if (id == null || id <= 0 || fullPath == null || fullPath.isBlank()) {
                 throw unavailable(PROJECTS_UNAVAILABLE, null);
             }
-            if (!isInside(group, fullPath)) continue;
+            if (!GitLabGroupProjects.isInside(group, fullPath)) continue;
             projects.add(new GitLabProjectDTO(
                     id, name != null && !name.isBlank() ? name : fullPath, fullPath, item.webUrl()));
         }
@@ -284,11 +286,6 @@ public class GitLabTokenValidationService {
         refused.setDetail("GitLab limits requests at the moment. Try again " + limit.waitInWords(now) + ".");
         refused.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(limit.waitSeconds(now)));
         return refused;
-    }
-
-    /** Whether {@code path} lies strictly below {@code group}. GitLab paths compare case-insensitively. */
-    public static boolean isInside(String group, String path) {
-        return path.toLowerCase(Locale.ROOT).startsWith(group.toLowerCase(Locale.ROOT) + "/");
     }
 
     /**
