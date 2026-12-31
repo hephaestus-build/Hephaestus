@@ -66,6 +66,14 @@ class SessionCalls {
             // It carries no content, so a session whose person left reports its last turn too.
             case "ended" -> {
                 turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                var unfinished = body.get("unfinished");
+                if (unfinished != null) {
+                    var items = list(unfinished.path("items")).stream()
+                            .map(JsonNode::asString)
+                            .toList();
+                    transactions.executeWithoutResult(status -> together.unfinished(
+                            caller.workspace(), caller.session(), text(unfinished, "reason"), items));
+                }
                 yield JsonNodeFactory.instance.objectNode().put("recorded", true);
             }
             case "practices" -> held(caller, go -> practices(caller.workspace()));

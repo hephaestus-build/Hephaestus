@@ -83,6 +83,12 @@ interface Attempt {
 }
 /** `limited`: the turn used all its steps or its time and did not end itself. */
 export type TurnEnd = "decided" | "failed" | "limited";
+/** Why nothing was decided about this news. No turn reads it again by itself. */
+export interface Unfinished {
+	reason: string;
+	/** The items whose news the turn read. A work session has one item, its own. */
+	items: string[];
+}
 interface Usage {
 	input: number;
 	output: number;
@@ -210,7 +216,7 @@ export interface Java {
 	// The session holds a note about these people or tool accounts. Erasure finds it by this.
 	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
 	// How a turn ended, for the operator. A turn that somebody stopped is not reported.
-	ended: Pair<{ owner: Durable; end: TurnEnd }, { recorded: true }>;
+	ended: Pair<{ owner: Durable; end: TurnEnd; unfinished?: Unfinished }, { recorded: true }>;
 	// The model that the session's role is bound to now, with the model's own sizes in tokens.
 	// `operations`: the operations of working together that Java has. A session offers no tool for another one.
 	model: Pair<

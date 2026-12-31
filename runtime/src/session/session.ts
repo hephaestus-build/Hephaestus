@@ -43,10 +43,10 @@ import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, parts, profile } from "./java.ts";
-import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
-import { character, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
+import { character, final, placed, refusable, repeat, shared, unsaidNow, works } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -655,7 +655,9 @@ export class Session extends Erasable<Env> {
 				...tool,
 				execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
 					const run = async () =>
-						refusable(desk, api, async () => tool.execute(args, api, context));
+						final(desk, api, [tool.name, args], async () =>
+							refusable(desk, api, async () => tool.execute(args, api, context)),
+						);
 					if (sightless.has(tool.name)) {
 						return run();
 					}
@@ -716,12 +718,17 @@ export class Session extends Erasable<Env> {
 						throw new Error("The rows of now are missing, or the turn has ended");
 					}
 					const turn = this.behind.get(last);
+					// A request that sums up a conversation names no turn, so each open one counts it.
+					const allowed =
+						turn !== undefined ||
+						storage.transactionSync(() =>
+							[...this.active.keys()].every((position) => desk.journal.step(position)),
+						);
+					if (!allowed) {
+						throw new Error("The turn has ended");
+					}
 					try {
-						return await metered(this.env, storage, java.binding, call, turn?.cause, () => {
-							if (turn) {
-								storage.transactionSync(() => desk.journal.cost(turn.position));
-							}
-						})(request);
+						return await metered(this.env, storage, java.binding, call, turn?.cause)(request);
 					} catch (error) {
 						if (error instanceof PausedError) {
 							// A request that sums up a conversation names no turn. All of them are stopped.
@@ -997,7 +1004,7 @@ export class Session extends Erasable<Env> {
 					return;
 				}
 			}
-			again("The turn ended without a decision.");
+			again(settled.status === "done" ? undecided : "The turn could not finish.");
 		} catch {
 			if (!this.closing) {
 				again("The turn could not finish.");
@@ -1114,8 +1121,8 @@ export class Session extends Erasable<Env> {
 				sizes = await this.bound(java);
 			}
 		} catch (error) {
-			const refusal = error instanceof RefusedError;
-			if (refusal) {
+			const answered = error instanceof RefusedError;
+			if (answered) {
 				// The same call has the same answer now, so nobody waits for it.
 				console.error(`The server refused a call that every turn needs: ${error.reason}`);
 				storage.transactionSync(() => {
@@ -1127,7 +1134,7 @@ export class Session extends Erasable<Env> {
 			}
 			// Java is away. The alarm that is already set tries again, and later when only the
 			// retention waits for it.
-			if (refusal || !this.working) {
+			if (answered || !this.working) {
 				await storage.setAlarm(Date.now() + 900_000);
 			}
 			return;

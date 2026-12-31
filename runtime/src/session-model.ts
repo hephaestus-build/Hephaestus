@@ -100,8 +100,6 @@ export function metered(
 	call: string,
 	// What started the turn of this call. Java stores the tokens of each call with it.
 	cause?: object,
-	// Called when the provider did work, so the call costs something.
-	paid?: () => void,
 ) {
 	const key = `payment:${call}`;
 	async function settle(receipt: object) {
@@ -152,9 +150,6 @@ export function metered(
 			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
 			authorized.parse(granted(dispatch, "Dispatch"));
 			const result = await complete(env, model, input, request.signal, call, res.maxOutput);
-			if (!("cooldownMs" in result.receipt)) {
-				paid?.();
-			}
 			const receipt = { ...info, ...result.receipt };
 			await storage.put(key, receipt);
 			await settle(receipt);
