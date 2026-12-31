@@ -158,7 +158,7 @@ public class ScmItemEventRecorder {
                 .map(ToolStoredSources.Closing::changeId)
                 .toList();
         return stored.sources(changes).stream()
-                .filter(change -> !change.deleted())
+                .filter(change -> change.kind().equals(ScmItemEvents.PULL_REQUEST) && !change.deleted())
                 .sorted(Comparator.comparingLong(StoredSource::repositoryId).thenComparingLong(StoredSource::id))
                 .toList();
     }

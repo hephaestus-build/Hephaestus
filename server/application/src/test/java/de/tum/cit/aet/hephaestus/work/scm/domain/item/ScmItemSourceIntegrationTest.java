@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
@@ -48,6 +50,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
+import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
@@ -106,6 +109,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -265,6 +269,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackRepository feedbackRows;
+
+    @Autowired
+    private FeedbackCopyRepository copies;
 
     @Autowired
     private FeedbackTargetResolver targets;
@@ -1590,8 +1597,97 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
-    private void comment(ItemRef pullRef, User author, String body, String createdAt) {
-        message(jdbc, workOf(pullRef), author.getId(), body, Instant.parse(createdAt));
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldCaptureNoCommentThatHephaestusPostedOrThatIsDeleted(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        comment(pullRef, fixture.author(), "The author explains the change", "2026-10-01T11:00:00Z");
+        long posted = comment(pullRef, fixture.author(), "Edited words without a marker", "2026-10-01T12:00:00Z");
+        long deleted = comment(pullRef, fixture.author(), "Words that were taken back", "2026-10-01T13:00:00Z");
+        var feedback = RetainedFeedbackTestData.onWork(
+                jdbc,
+                feedbackRows,
+                pullRef,
+                resultData.member(fixture.workspace().getId()),
+                FeedbackState.DELIVERED);
+        boolean gitHub = type == IdentityProviderType.GITHUB;
+        copies.saveAndFlush(RetainedFeedbackTestData.posted(
+                feedback,
+                FeedbackCopyKind.SUMMARY,
+                0,
+                gitHub ? "IC_posted" : "gid://gitlab/Note/" + posted,
+                gitHub ? workOf(pullRef).url() + "#issuecomment-" + posted : null));
+
+        assertThat(generalComments(pullRef))
+                .contains("The author explains the change", "Words that were taken back")
+                .doesNotContain("Edited words without a marker");
+
+        jdbc.update("DELETE FROM " + (gitHub ? "github.comment" : "gitlab.note") + " WHERE native_id=?", deleted);
+        assertThat(generalComments(pullRef))
+                .contains("The author explains the change")
+                .doesNotContain("Edited words without a marker", "Words that were taken back");
+        var entry = new DiscussionEntries.Entry(DiscussionEntries.Kind.ISSUE_COMMENT, deleted);
+        assertThat(stored.present(pullRef.workspaceId(), Objects.requireNonNull(pullRef.sourceId()), Set.of(entry)))
+                .isEmpty();
+    }
+
+    private String generalComments(ItemRef pullRef) {
+        var captured = sources.capture(
+                sources.pin(pullRef, null),
+                new CaptureRequest(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        1,
+                        Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
+                        "3.4.0",
+                        3));
+        return new String(
+                Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
+    }
+
+    /** A review that an earlier release stored can have the id of a pull request, in its own tool or in the other. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldReadAPullRequestWhoseIdIsAlsoTheIdOfAReview(IdentityProviderType type) {
+        var fixture = fixture(type);
+        var pullRef = recordedPullRequest(fixture);
+        var pinned = sources.pin(pullRef, null).version();
+        long id = Objects.requireNonNull(pullRef.sourceId());
+        for (var other : List.of(IdentityProviderType.GITHUB, IdentityProviderType.GITLAB)) {
+            var reviewed = other == type ? fixture : fixture(other);
+            long change =
+                    Objects.requireNonNull(recordedPullRequest(reviewed, 42).sourceId());
+            long reviewer = Objects.requireNonNull(reviewed.author().getId());
+            if (other == IdentityProviderType.GITHUB)
+                jdbc.update(
+                        "INSERT INTO github.review(id,provider_id,native_id,pull_request_id,author_id,state,"
+                                + "is_dismissed) VALUES (?,?,?,?,?,'APPROVED',false)",
+                        id,
+                        reviewed.repository().providerId(),
+                        id,
+                        change,
+                        reviewer);
+            else
+                jdbc.update(
+                        "INSERT INTO gitlab.approval(id,merge_request_id,user_id) VALUES (?,?,?)",
+                        id,
+                        change,
+                        reviewer);
+        }
+
+        assertThat(sources.pin(pullRef, null).version()).isEqualTo(pinned);
+        assertThat(sourceAccess.permits(pullRef, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .isTrue();
+        assertThat(mergeTimes.mergedAt(pullRef.workspaceId(), List.of(pullRef))).isEmpty();
+    }
+
+    private long comment(ItemRef pullRef, User author, String body, String createdAt) {
+        return message(jdbc, workOf(pullRef), author.getId(), body, Instant.parse(createdAt));
     }
 
     /** A part of the work that its people keep from AI holds back the results that rest on it, and no others. */

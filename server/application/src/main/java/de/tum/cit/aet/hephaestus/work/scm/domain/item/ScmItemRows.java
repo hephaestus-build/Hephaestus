@@ -120,6 +120,9 @@ public class ScmItemRows {
         return found;
     }
 
+    /** Both, because a review from an earlier release can have the id of an issue or a change. */
+    private record Source(String kind, long id) {}
+
     private List<Row> join(List<Node> nodes) {
         if (nodes.isEmpty()) return List.of();
         var repositories = stored
@@ -136,14 +139,15 @@ public class ScmItemRows {
                                 .map(Node::getSourceId)
                                 .toList())
                         .stream()
-                        .collect(Collectors.toMap(StoredSource::id, Function.identity()));
+                        .collect(Collectors.toMap(
+                                work -> new Source(work.kind().value(), work.id()), Function.identity()));
         var rows = new ArrayList<Row>();
         for (var node : nodes) {
             var repository = repositories.get(node.getRootSourceId());
             if (repository == null) continue;
             var provider = Objects.requireNonNull(servers.get(repository.providerId()));
             if (!provider.type().name().equals(node.getTool())) continue;
-            var work = isRepository(node) ? null : works.get(node.getSourceId());
+            var work = isRepository(node) ? null : works.get(new Source(node.getKind(), node.getSourceId()));
             if (isRepository(node) || (work != null && matches(node, work)))
                 rows.add(new Row(node, repository, provider, work));
         }
@@ -151,7 +155,7 @@ public class ScmItemRows {
     }
 
     private static boolean matches(Node node, StoredSource work) {
-        if (!work.kind().value().equals(node.getKind()) || work.repositoryId() != node.getRootSourceId()) return false;
+        if (work.repositoryId() != node.getRootSourceId()) return false;
         return !work.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
                 || (ScmItemEvents.PULL_REQUEST.value().equals(node.getHolderKind())
                         && Objects.equals(work.changeId(), node.getHolderSourceId()));
