@@ -8,13 +8,10 @@ import {
 	PauseIcon,
 } from "lucide-react";
 
-import type { SlackMonitoredChannel, UpdateSlackChannelConsentRequest } from "@/api/types.gen";
+import type { SlackChannelConsentEvent } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
 
-export type SlackConsentState = NonNullable<SlackMonitoredChannel["consentState"]>;
-
-/** The outcomes an admin can request; delivery states belong to the server. */
-export type SlackConsentTarget = NonNullable<UpdateSlackChannelConsentRequest["consentState"]>;
+export type SlackConsentState = SlackChannelConsentEvent["toState"];
 
 interface ConsentTerm {
 	/** The word an admin reads. The wire enum (PENDING/ACTIVE/…) is never shown. */
@@ -24,9 +21,8 @@ interface ConsentTerm {
 }
 
 /**
- * The single place the consent lifecycle is put into words. Every surface — the channel row,
- * the audit trail in the history sheet — reads from this map, so a state can never be spelled
- * "Monitoring" in one place and "ACTIVE" in another.
+ * The single place the consent lifecycle is put into words. The audit trail in the history sheet reads
+ * from this map.
  *
  * Word + icon for every state (never color-only), so the status survives WCAG 1.4.1.
  */
