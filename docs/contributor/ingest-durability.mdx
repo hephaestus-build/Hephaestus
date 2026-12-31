@@ -393,7 +393,7 @@ Do not carry an inbox step into a later job by thread-local context.
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It reads [commit metadata](./sync-lifecycle.mdx#github-commit-metadata). The next repository sync retries a missed read. |
 | `ConnectionUpkeep.onActivated` and `SlackChannelSyncRequest` | Check webhooks or start a sync after commit. Scheduled checks and syncs cover a missed change. |
 | `ConnectionActivityRecorder` | Invalidates local lookups after commit. This effect does not write provider state. |
-| `ActivityScmMirrorErasureListener` and `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated scoped deletes or evidence removal retain the erased state. |
+| `ItemEventEvidenceErasure` | Synchronous erasure joins its publisher's transaction. Repeated evidence removal retains the erased state. |
 
 Startup listeners and scheduled sweepers do not claim provider events.
 They retain their own job and lifecycle rules.
