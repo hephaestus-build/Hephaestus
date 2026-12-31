@@ -64,6 +64,8 @@ export interface Intent {
 	by: string;
 	kind: "tell" | "takeBack";
 	covers: string[];
+	/** For each entry in `covers`: the parts of the text that tell it, `summary` or `n0`, `n1` for the notes in their order. */
+	parts: string[][];
 	dependsOn: Touch[];
 	seen: number;
 	/** `failed`: the tool refused it and wrote nothing. `uncertain`: nobody could prove what the try did. */
@@ -111,9 +113,12 @@ export interface Refusal {
 		| "quiet"
 		| "noReason"
 		/** The text is not about an entry that it says it tells. Nothing was sent. */
-		| "notInText";
+		| "notInText"
+		/** It may not be sent now, or the tool takes no such action. `why` says it in words. Nothing was sent. */
+		| "notAllowed";
 	n: number;
 	news: News[];
+	why?: string;
 }
 type Ok<T> = { ok: true; n: number } & T;
 
@@ -610,25 +615,42 @@ export function isAbout(
 		})
 	);
 }
-/** The claim to tell an entry holds only if the text is about its problem. */
+/** A text that stands at a place of the work, next to the text of the whole comment. */
+export interface Placed {
+	text: string;
+	anchor: Where;
+}
+/**
+ * The parts of a comment that are about the problem of an entry. The claim to tell it holds only
+ * if there is one.
+ */
 function tells(
 	item: Item,
-	request: { text: string; anchor?: Where; words?: Readonly<Record<string, string>> },
+	request: {
+		text: string;
+		notes?: readonly Placed[];
+		words?: Readonly<Record<string, string>>;
+	},
 	key: string,
 ) {
 	const problem = item.problems[item.entries[key]?.problem ?? ""];
 	if (problem === undefined) {
-		return false;
-	}
-	const about = isAbout(item, problem, request.text, request.anchor);
-	if (about !== undefined) {
-		return about;
+		return [];
 	}
 	const words = request.words?.[key]?.trim() ?? "";
 	const again = Object.entries(request.words ?? {}).some(
 		([other, theirs]) => other !== key && theirs.trim() === words,
 	);
-	return words !== "" && !again && request.text.includes(words);
+	const parts: { name: string; text: string; anchor?: Where }[] = [
+		{ name: "summary", text: request.text },
+		...(request.notes ?? []).map((note, at) => ({ name: `n${String(at)}`, ...note })),
+	];
+	return parts
+		.filter(
+			({ text, anchor }) =>
+				isAbout(item, problem, text, anchor) ?? (words !== "" && !again && text.includes(words)),
+		)
+		.map(({ name }) => name);
 }
 
 /**
@@ -645,8 +667,8 @@ export function send(
 		dependsOn: readonly Touch[];
 		seen: number;
 		text: string;
-		/** Where the text stands on the work. */
-		anchor?: Where;
+		/** What stands at a place of the work, sent together with the text. */
+		notes?: readonly Placed[];
 		/** For each entry whose problem has no place or name of its own: the words of the text that tell it. */
 		words?: Readonly<Record<string, string>>;
 	},
@@ -692,7 +714,10 @@ export function send(
 		item.pass[request.by] = item.n;
 		return refuse(item, "stale", since(item, request.by, request.seen));
 	}
-	if (request.kind === "tell" && !request.covers.every((key) => tells(item, request, key))) {
+	const parts = request.covers.map((key) =>
+		request.kind === "tell" ? tells(item, request, key) : [],
+	);
+	if (request.kind === "tell" && parts.some((some) => some.length === 0)) {
 		return refuse(item, "notInText");
 	}
 	item.pass = Object.fromEntries(Object.entries(item.pass).filter(([by]) => by !== request.by));
@@ -702,6 +727,7 @@ export function send(
 		kind: request.kind,
 		seen: request.seen,
 		covers: [...request.covers],
+		parts,
 		dependsOn: [...request.dependsOn],
 		state: "saved",
 	};
@@ -828,8 +854,11 @@ export function settle(item: Item, key: string, sent: boolean) {
 	});
 }
 
-/** The tool confirmed the comment. A result that changed meanwhile leaves the correction owed. */
-export function receipt(item: Item, key: string, native: string) {
+/**
+ * The tool confirmed the comment. A result that changed meanwhile leaves the correction owed. An
+ * entry is free again if the tool did not take any of the parts that tell it.
+ */
+export function receipt(item: Item, key: string, native: string, missing: readonly string[] = []) {
 	const intent = item.intents[key];
 	if (intent === undefined || intent.state === "confirmed") {
 		return item.n;
@@ -847,13 +876,21 @@ export function receipt(item: Item, key: string, native: string) {
 			stops: "always",
 		});
 	}
-	for (const entryId of intent.covers) {
+	for (const [at, entryId] of intent.covers.entries()) {
 		const entry = item.entries[entryId];
 		if (entry === undefined || entry.held !== key) {
 			continue;
 		}
 		delete entry.held;
 		delete entry.unsure;
+		const parts = intent.parts[at] ?? [];
+		if (parts.length > 0 && parts.every((part) => missing.includes(part))) {
+			reopen(item, entry);
+			if (entry.state === "planned") {
+				entry.reason = "the tool did not take this part of the comment";
+			}
+			continue;
+		}
 		entry.state = "said";
 		tell(item, entry, intent.kind, native, intent.seen);
 	}

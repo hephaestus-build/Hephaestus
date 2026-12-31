@@ -27,6 +27,18 @@ export const profile = z.strictObject({
 	),
 	note: z.strictObject({ text: z.string(), revision: z.int().positive() }).optional(),
 });
+export const offers = z.strictObject({
+	offers: z.array(
+		z.strictObject({
+			name: id,
+			words: z.string(),
+			inputs: z.array(
+				z.strictObject({ name: id, words: z.string(), required: z.boolean() }),
+			),
+			own: z.array(z.strictObject({ key: id, name: id, at: z.string() })),
+		}),
+	),
+});
 const subjectNow = z.discriminatedUnion("state", [
 	z.strictObject({ state: z.enum(["open", "changed"]), words: z.string().optional() }),
 	z.strictObject({ state: z.literal("unavailable") }),

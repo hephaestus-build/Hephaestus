@@ -170,7 +170,12 @@ async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
 		return [];
 	}
 	const open = unsaid({
-		entries: Object.fromEntries(item.entries.map(({ key, ...entry }) => [key, entry])),
+		// What may not be said now is not owed now. It is asked for again when it may.
+		entries: Object.fromEntries(
+			item.entries.flatMap(({ key, blocked, ...entry }) =>
+				blocked === undefined ? [[key, entry]] : [],
+			),
+		),
 		problems: Object.fromEntries(item.problems.map((problem) => [problem.id, problem])),
 	});
 	const told = storage.transactionSync(() =>

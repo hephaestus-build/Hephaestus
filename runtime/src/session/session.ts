@@ -34,6 +34,7 @@ import {
 	guide,
 	inboxText,
 	isEmpty,
+	offersText,
 	pictureText,
 	quote,
 	readOf,
@@ -43,7 +44,7 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, parts, profile } from "./java.ts";
+import { Java, offers, parts, profile } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
 import { character, placed, repeat, shared } from "./tools.ts";
@@ -148,16 +149,22 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 	].join("\n\n");
 
 // What the kind reads for each request: the work session its item, the Mentor the person's profile.
-const rowsOf = async (turn: Turn, java: Java) =>
-	java.person === undefined
-		? pictureText(
-				await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
-					session: java.address,
-					matter: { kind: "item", id: parts(java.address).subject },
-				}),
-				java.address,
-			)
-		: profileText(await java.call("profile", {}, profile));
+async function rowsOf(turn: Turn, java: Java) {
+	if (java.person !== undefined) {
+		return profileText(await java.call("profile", {}, profile));
+	}
+	const { kind, subject } = parts(java.address);
+	const picture = await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+		session: java.address,
+		matter: { kind: "item", id: subject },
+	});
+	const { offers: offered } =
+		kind === "work" ? await java.call("offers", {}, offers) : { offers: [] };
+	return [
+		pictureText(picture, java.address),
+		...(kind === "work" ? [offersText(offered)] : []),
+	].join("\n\n");
+}
 
 function permitted(
 	headers: Headers,

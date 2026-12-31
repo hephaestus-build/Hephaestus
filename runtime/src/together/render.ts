@@ -1,7 +1,9 @@
 // What a session reads of the others, as text for its model. Everything that is unread
 // goes into one input, so the model reads it together and decides once.
 
-import type { Inbox, PersonPicture, Picture, Together } from "./contract.ts";
+import type { Java } from "#src/contract/boundary.ts";
+
+import type { Finding, Inbox, PersonPicture, Picture, Together } from "./contract.ts";
 import type { Address, Briefing, Delivery, Message, Ref, Task } from "./forms.ts";
 import type { News } from "./protocol.ts";
 
@@ -161,6 +163,32 @@ export const readOf = (session: Address, inbox: Inbox): Together["read"]["reques
 	items: inbox.news.map(({ item, n }) => ({ item, n })),
 });
 
+function findingText({ practice, severity, statement, why, nextStep, quotes }: Finding) {
+	return [
+		`${severity}, practice ${quote(practice)}: ${quote(statement)}`,
+		...(why === undefined ? [] : [`  Why: ${quote(why)}`]),
+		...(nextStep === undefined ? [] : [`  Next step: ${quote(nextStep)}`]),
+		...quotes.map(
+			({ path, line, text }) =>
+				`  The work says${path === undefined ? "" : ` in ${path}${line === undefined ? "" : `:${String(line)}`}`}: ${quote(text)}`,
+		),
+	].join("\n");
+}
+/** What a work session can do on its item now. */
+export const offersText = (offers: Java["offers"]["response"]["offers"]) =>
+	offers.length === 0
+		? "No action on the item is possible now. What you decide to say has to wait."
+		: `What you can do on the item with act\n${offers
+				.map(({ name, words, inputs, own }) =>
+					[
+						`- ${name}: ${words}`,
+						...inputs.map(
+							(input) => `  ${input.name}${input.required ? "" : " (optional)"}: ${input.words}`,
+						),
+						...own.map((one) => `  Earlier: ${one.key}, a ${one.name} of ${one.at}`),
+					].join("\n"),
+				)
+				.join("\n")}`;
 /** What runs, what is open and what was said on a matter. */
 export function pictureText(picture: Picture, session?: Address) {
 	const open = picture.open.map(
@@ -177,6 +205,9 @@ export function pictureText(picture: Picture, session?: Address) {
 	];
 	if (picture.item !== undefined) {
 		const { item } = picture;
+		const findings = item.problems.flatMap(({ id, finding }) =>
+			finding === undefined ? [] : [`- ${id}: ${findingText(finding)}`],
+		);
 		parts.push(
 			`The item is at number ${String(item.n)}, revision ${item.revision}.`,
 			...section(
@@ -203,12 +234,14 @@ export function pictureText(picture: Picture, session?: Address) {
 						entry.unsure === true
 							? "nobody could prove that it was sent: do not write it again, a person decides"
 							: "",
+						entry.blocked === undefined ? "" : `it cannot be said here now: ${entry.blocked}`,
 						entry.because === undefined ? "" : `left out: ${entry.because}`,
 						entry.reason ?? "",
 					].filter((note) => note !== "");
 					return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
 				}),
 			),
+			...section("Findings that you can write about", findings),
 			...section(
 				"What a Mentor added",
 				item.advice.map(

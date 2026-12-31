@@ -217,6 +217,21 @@ export class World extends AsyncDisposableStack {
 					],
 				};
 			}
+			case "offers": {
+				return {
+					offers: [
+						{
+							name: "comment",
+							words: "Write one comment on the item.",
+							inputs: [
+								{ name: "text", words: "What people read", required: false },
+								{ name: "notes", words: "Texts at places of the change", required: false },
+							],
+							own: [],
+						},
+					],
+				};
+			}
 			case "retention": {
 				return this.retention;
 			}
