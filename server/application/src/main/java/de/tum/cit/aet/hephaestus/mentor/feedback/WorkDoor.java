@@ -358,8 +358,8 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     public boolean mayStart(long workspaceId, String key) {
         owners.keepWorkspaceJob(workspaceId);
         var saved = sends.find(workspaceId, key).orElse(null);
-        // An erasure takes a text back under a key of its own.
-        if (saved == null) return true;
+        // An erasure or a purge deleted the send before its write started. What it takes back has a key of its own.
+        if (saved == null) return DeclaredActions.takesBack(key);
         if (saved.intent().kind() == Intent.Kind.TELL
                 && points.hold(workspaceId, saved.intent().covers()).refusal().isPresent()) return false;
         return sends.attempt(workspaceId, saved.itemId(), key).go();
