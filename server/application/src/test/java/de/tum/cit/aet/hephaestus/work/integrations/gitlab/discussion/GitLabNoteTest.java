@@ -630,7 +630,7 @@ class GitLabNoteTest extends BaseUnitTest {
 
     private GitLabNoteProcessor.Result read(On on, GitLabWork parent, boolean starts) {
         return processor.storeRead(
-                data("Read words", AUTHOR, on == On.CHANGES ? LINE : null),
+                data("Read words", AUTHOR, on == On.CHANGES ? LINE : null, null),
                 parent,
                 new GitLabUserLookup("gid://gitlab/User/" + AUTHOR, "author", "Author", null, null, null, false),
                 starts,
@@ -639,6 +639,14 @@ class GitLabNoteTest extends BaseUnitTest {
     }
 
     private static NoteData data(@Nullable String body, @Nullable Long author, @Nullable NotePosition position) {
+        return data(body, author, position, position == null ? null : position.headSha());
+    }
+
+    private static NoteData data(
+            @Nullable String body,
+            @Nullable Long author,
+            @Nullable NotePosition position,
+            @Nullable String reviewedCommit) {
         return new NoteData(
                 NOTE_ID,
                 body,
@@ -648,7 +656,7 @@ class GitLabNoteTest extends BaseUnitTest {
                 Instant.parse("2026-02-01T09:00:00Z"),
                 position == null ? null : DISCUSSION,
                 position,
-                null);
+                reviewedCommit);
     }
 
     private static Note stored(GitLabNoteProcessor.@Nullable Result result) {

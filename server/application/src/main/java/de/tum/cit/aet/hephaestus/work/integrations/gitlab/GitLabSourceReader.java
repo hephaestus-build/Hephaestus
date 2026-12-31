@@ -89,6 +89,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             record.put("headBranch", current.sourceBranch());
             record.put("base", parsed.base());
             record.put("commit_sha", parsed.head());
+            if (life.draft() != null) record.put("is_draft", life.draft());
             if (life.state() == StoredWork.State.MERGED) {
                 if (life.mergedAt() != null)
                     record.put("mergedAt", life.mergedAt().toString());

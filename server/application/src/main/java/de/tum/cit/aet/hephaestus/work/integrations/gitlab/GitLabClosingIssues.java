@@ -26,7 +26,8 @@ class GitLabClosingIssues {
     private final GitLabProjectAdmission admission;
 
     /**
-     * The caller holds no transaction. A failed read stores nothing, so the list stays without its end.
+     * The caller holds no transaction. A failed read stores nothing, so the list stays unread. A limit of GitLab and the
+     * end of the connection come out as they are, so the review does not go on without the list.
      *
      * @return whether the stored list may have changed
      */
@@ -47,7 +48,12 @@ class GitLabClosingIssues {
         return WorkReadTarget.withConnection(item.workspaceId(), connection, () -> {
             var read = admission.capture(item.workspaceId(), project).orElse(null);
             if (read == null || read.connection().connectionId() != connection) return false;
-            var closing = client.closesIssues(item.workspaceId(), project.getNativeId(), request.getIid());
+            var closing = client.closesIssues(
+                    item.workspaceId(),
+                    project.getNativeId(),
+                    request.getIid(),
+                    new GitLabClosingIssueClient.Reviewed(
+                            request.getHeadSha(), request.getTitle(), request.getDescription()));
             return closing != null
                     && admission.runWrite(
                             read,
