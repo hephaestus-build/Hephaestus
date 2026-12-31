@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
@@ -34,9 +33,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -82,57 +79,6 @@ public class ScmWorkDetail {
     private Optional<ScmManifest> manifest(ItemRef item) {
         return Optional.ofNullable(item.sourceTool())
                 .flatMap(tool -> ScmManifest.find(manifests, IntegrationKind.fromName(tool)));
-    }
-
-    public record Summary(@Nullable Integer approvalCount, List<LabelInfoDTO> labels) {}
-
-    /** Use the detail queries on the exact set of imports that still admit the page. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Map<Long, Summary> summaries(long workspaceId, long accountId, Map<ItemRef, WorkItemDTO> roots) {
-        var current = items.preview(workspaceId, accountId, roots.keySet());
-        var admitted = roots.keySet().stream()
-                .filter(item -> {
-                    var preview = current.get(item.itemId());
-                    var work = Objects.requireNonNull(roots.get(item));
-                    return preview != null
-                            && item.connectionId() != null
-                            && work.id().equals(item.sourceId())
-                            && preview.reference().equals(work.reference())
-                            && work.reference() instanceof Visible;
-                })
-                .toList();
-        if (admitted.isEmpty()) return Map.of();
-        var ids = admitted.stream().map(ItemRef::itemId).toList();
-        var connections =
-                admitted.stream().map(ItemRef::connectionId).distinct().toList();
-        var labels = rows.labels(workspaceId, ids, connections).stream()
-                .collect(Collectors.groupingBy(ScmWorkDetailRepository.Tag::itemId));
-        var reviews = rows.reviews(workspaceId, ids, connections, User.Type.USER).stream()
-                .collect(Collectors.groupingBy(WorkItemQueryRepository.StandingReview::getPullRequestId));
-        var requests = rows.requests(workspaceId, ids, connections, User.Type.USER).stream()
-                .collect(Collectors.groupingBy(WorkItemQueryRepository.ReviewRequest::getPullRequestId));
-        var result = new HashMap<Long, Summary>();
-        var page = references.page(workspaceId);
-        for (var item : admitted) {
-            var work = Objects.requireNonNull(roots.get(item));
-            var tags = labels.getOrDefault(item.itemId(), List.of()).stream()
-                    .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), work.repository()))
-                    .toList();
-            Integer approvals = null;
-            if (work.type() == WorkItemDTO.WorkItemType.PULL_REQUEST) {
-                var reviewers = OpenWorkService.reviewersOf(
-                        page.onConnection(Objects.requireNonNull(item.connectionId())),
-                        null,
-                        reviews.getOrDefault(work.id(), List.of()),
-                        requests.getOrDefault(work.id(), List.of()),
-                        manifest(item).map(ScmManifest::keepsReviewersListed).orElse(false));
-                approvals = Math.toIntExact(reviewers.stream()
-                        .filter(reviewer -> reviewer.state() == ReviewerDTO.ReviewerState.APPROVED)
-                        .count());
-            }
-            result.put(item.itemId(), new Summary(approvals, tags));
-        }
-        return result;
     }
 
     public record Read(

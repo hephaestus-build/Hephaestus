@@ -31,14 +31,6 @@ class ActivityScopeResolver {
     private final WorkspaceProviderAccounts workspaces;
     private final ActivityScmFacts scm;
 
-    /** A member of the workspace by login, including one hidden from workspace activity. */
-    @Transactional(readOnly = true)
-    public User member(ActivityScope selected, String login) {
-        if (selected.imports().isEmpty()) throw new EntityNotFoundException("Member", login);
-        return scm.member(selected.workspaceId(), login, selected.source().providerId())
-                .orElseThrow(() -> new EntityNotFoundException("Member", login));
-    }
-
     long ownActor(ActivityScope scope) {
         if (scope.imports().isEmpty()) {
             return CurrentScmIdentityHolder.getUserId()
@@ -54,12 +46,6 @@ class ActivityScopeResolver {
                 .toList();
         if (matches.size() != 1) throw new EntityNotFoundException("SCM identity", "current account");
         return matches.getFirst().actorId();
-    }
-
-    long providerOf(long userId) {
-        var actor = actors.actors(Set.of(userId)).get(userId);
-        if (actor == null) throw new EntityNotFoundException("SCM identity", "current account");
-        return actor.providerId();
     }
 
     /**

@@ -17,14 +17,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
-import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
-import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
@@ -45,7 +40,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -58,7 +52,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.hibernate.Hibernate;
@@ -71,7 +64,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -126,9 +118,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private ActivityQueryRepository activityQueries;
 
     @Autowired
     private ConnectionRepository connections;
@@ -392,36 +381,15 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     testRepository.getId(),
                     comment.getId());
             var before = jdbc.queryForMap("SELECT * FROM activity_event WHERE id=?", eventId);
-            var scope = new ActivityScope(
-                    testWorkspace.getId(),
-                    Set.of(actorId),
-                    Set.of(),
-                    Set.of(new ActivityScope.Import(
-                            monitor.getId(),
-                            monitor.getConnectionId(),
-                            monitor.getProviderId(),
-                            testRepository.getId(),
-                            Feature.ALL,
-                            false)));
-            var range = new TimeRange(Instant.parse("2024-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z"));
-            var cursor = new ActivityWorkCursor(range.to(), range.to(), "");
-            assertThat(activityQueries.findWork(
-                            scope, List.of(ActivityEventType.COMMENT_CREATED), range, cursor, Limit.of(10)))
-                    .singleElement()
-                    .satisfies(group -> assertThat(group.getId()).isEqualTo("work:" + testIssue.getId()));
+            var parent = "SELECT issue_id FROM issue_comment WHERE id = ?";
+            assertThat(jdbc.queryForObject(parent, Long.class, comment.getId())).isEqualTo(testIssue.getId());
 
             assertThat(commentSyncService.repairCanonicalParents(testRepository.getId()))
                     .isEqualTo(1);
 
             assertThat(jdbc.queryForMap("SELECT * FROM activity_event WHERE id=?", eventId))
                     .isEqualTo(before);
-            assertThat(activityQueries.findWork(
-                            scope, List.of(ActivityEventType.COMMENT_CREATED), range, cursor, Limit.of(10)))
-                    .singleElement()
-                    .satisfies(group -> {
-                        assertThat(group.getId()).isEqualTo("work:" + pr.getId());
-                        assertThat(group.getComments()).isEqualTo(1);
-                    });
+            assertThat(jdbc.queryForObject(parent, Long.class, comment.getId())).isEqualTo(pr.getId());
         }
 
         @Test

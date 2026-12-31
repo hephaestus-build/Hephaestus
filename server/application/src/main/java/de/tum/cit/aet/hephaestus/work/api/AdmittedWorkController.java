@@ -4,9 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -31,25 +29,6 @@ public class AdmittedWorkController {
 
     public record Selection(
             @Nullable String source, @Nullable String team) {}
-
-    @GetMapping("/activity")
-    @RateLimited(RateLimit.PROVIDER_CALL)
-    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
-    @Operation(operationId = "getSourceActivity", summary = "List work by its latest activity in the selected range")
-    public CursorPageDTO<SourceActivityDTO> getSourceActivity(
-            WorkspaceContext workspace,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(defaultValue = "false") boolean own,
-            @ParameterObject Selection selection,
-            @RequestParam(required = false) @Nullable String cursor,
-            @RequestParam(defaultValue = "20") int size) {
-        return activity.page(
-                workspace.id(),
-                PersonAct.fromPrincipal(),
-                new SourceActivityService.Filters(range, own, selection.source(), selection.team()),
-                cursor,
-                size);
-    }
 
     @GetMapping("/activity/summary")
     @RateLimited(RateLimit.PROVIDER_CALL)

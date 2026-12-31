@@ -148,12 +148,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
 
-    private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/activity",
-            W + "/work/items",
-            W + "/work/items/{itemId}",
-            W + "/work/counts",
-            W + "/work/overview");
+    private static final Set<String> WORK_ROUTES =
+            Set.of(W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts", W + "/work/overview");
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
@@ -192,15 +188,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "The instance's practice catalog; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
-            Map.entry(
-                    W + "/activity/people/{userId}",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/people/{userId}/work/list",
-                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
                     W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
@@ -328,20 +315,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/activity/by-source", "Contributors and their activity counts by source."),
             Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
             Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
-            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/me/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
-            Map.entry(
-                    W + "/activity/work/list",
-                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),

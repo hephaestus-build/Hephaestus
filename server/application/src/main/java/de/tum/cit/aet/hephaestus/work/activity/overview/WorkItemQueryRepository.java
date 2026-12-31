@@ -135,15 +135,6 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             @Param("userId") long userId,
             Pageable pageable);
 
-    @WorkspaceAgnostic("Hydrates targets of events already read from this workspace's activity ledger")
-    @Query("""
-            SELECT work FROM Issue work
-            LEFT JOIN FETCH work.repository
-            LEFT JOIN FETCH work.author
-            WHERE work.id IN :ids
-            """)
-    List<Issue> findAllByIdIn(@Param("ids") Collection<Long> ids);
-
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
             SELECT request.pullRequest.id AS pullRequestId, reviewer AS reviewer,
