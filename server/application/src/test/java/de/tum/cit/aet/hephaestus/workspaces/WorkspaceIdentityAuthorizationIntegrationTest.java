@@ -267,7 +267,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
     }
 
     private void openIssue(Workspace workspace, IdentityProvider provider, User author, int number, String title) {
-        long nativeId = 77_000 + number;
+        long nativeId = 77_000L + number;
         Repository repository = new Repository();
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
