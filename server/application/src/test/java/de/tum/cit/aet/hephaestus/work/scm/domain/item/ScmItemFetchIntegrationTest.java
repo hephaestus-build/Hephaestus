@@ -1397,7 +1397,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 git,
                 pulls,
                 context.getBean(PullRequestReviewCommentRepository.class),
-                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup),
+                new ReviewRepositoryPreparer(
+                        git, pulls, sourceConnections, credentials, repositories, workspaceMonitors, providerLookup),
                 context.getBean(DeliveredPullRequestCommentLookup.class));
         sources = pipeline(git).sources();
         String address = UUID.randomUUID() + "@example.com";
