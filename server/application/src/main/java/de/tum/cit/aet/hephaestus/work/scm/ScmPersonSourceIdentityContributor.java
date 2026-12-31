@@ -255,16 +255,18 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     /** The issues and pull requests among {@code items} whose repository is connected to the workspace. */
     private Set<Long> connected(long workspaceId, Collection<StoredWork> items) {
         if (items.isEmpty()) return Set.of();
-        // A disconnected connection still says which server the workspace read from.
+        // A disconnected connection still says which server the workspace read from. The address decides, not the
+        // provider's ID: another spelling of the address has an ID of its own.
         List<RecordedConnection> servers = connections.findAll(workspaceId);
         Map<Place, Boolean> connectedRepository = new HashMap<>();
         return items.stream()
                 .filter(item -> item.repository() != null
                         && connectedRepository.computeIfAbsent(
                                 item.repository(),
-                                place -> servers.stream().anyMatch(server -> isAt(place, server))
-                                        && monitors.workspacesMonitoring(place.providerId(), place.nativeId())
-                                                .contains(workspaceId)))
+                                place -> servers.stream()
+                                        .anyMatch(server -> isAt(place, server)
+                                                && monitors.find(workspaceId, server.connectionId(), place.nativeId())
+                                                        .isPresent())))
                 .map(StoredWork::id)
                 .collect(Collectors.toUnmodifiableSet());
     }
