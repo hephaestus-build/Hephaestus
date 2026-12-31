@@ -145,10 +145,6 @@ class SendIntent {
         settledAt = at;
     }
 
-    long itemId() {
-        return id.itemId();
-    }
-
     boolean open() {
         return state == Intent.State.SAVED || state == Intent.State.ATTEMPTING;
     }
