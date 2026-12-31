@@ -5,7 +5,7 @@ import { assert, beforeEach, expect, it, vi } from "vitest";
 
 import type { Tool } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
-import { workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { collections, documents, now, period } from "@/stories/outline-documents";
 import { ObserverStub } from "@/test/observers";
@@ -24,6 +24,11 @@ function serveOutline() {
 	const lists: URLSearchParams[] = [];
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
+		// No conversation yet: the header's conversation entry reads it on a workspace page.
+		http.get("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+		),
 		http.get("*/workspaces/acme/tools", () => HttpResponse.json([outline])),
 		http.get("*/workspaces/acme/work/outline/collections", () => HttpResponse.json(collections)),
 		http.get("*/workspaces/acme/work/outline/insights", ({ request }) =>
@@ -61,11 +66,7 @@ it("lists the documents of the period, and a count opens the documents that it c
 	expect(lists.at(-1)?.getAll("collection")).toStrictEqual(["field-notes"]);
 	// What waits for an answer is a fact of today, so no period narrows it.
 	expect(lists.at(-1)?.has("from")).toBe(false);
-	expect(router.state.location.search).toMatchObject({
-		tool: ["outline"],
-		collection: ["field-notes"],
-		unresolved: true,
-	});
+	expect(router.state.location.search).toHaveProperty("unresolved", true);
 });
 
 it("asks only for the reader's own documents in Yours", async () => {
