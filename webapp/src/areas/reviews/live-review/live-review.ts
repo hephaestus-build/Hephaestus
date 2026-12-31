@@ -267,20 +267,6 @@ export function axisOf(data: LiveReviewData, now: number) {
 	return { start, end: Math.max(end, start + 1) };
 }
 
-/** A span as shares of the axis. A span outside the axis has no bar. */
-export function share(span: { start: number; end?: number }, axis: { start: number; end: number }) {
-	const length = axis.end - axis.start;
-	const start = Math.max(span.start, axis.start);
-	const end = Math.min(span.end ?? axis.end, axis.end);
-	if (end < start) {
-		return;
-	}
-	return {
-		left: `${((start - axis.start) * 100) / length}%`,
-		width: `${((end - start) * 100) / length}%`,
-	};
-}
-
 export function spanSeconds(span: Span, now: number) {
 	return Math.max(0, (span.end ?? now) - span.start) / 1000;
 }
