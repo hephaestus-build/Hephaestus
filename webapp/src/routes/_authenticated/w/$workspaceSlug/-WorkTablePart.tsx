@@ -28,6 +28,7 @@ const GROUP_LABELS = {
 	type: "Type",
 	status: "Status",
 	week: "Week",
+	person: "Person",
 } satisfies Record<WorkGroup, string>;
 
 /** The table under the charts: the work of the page in the groups that its address names. */
@@ -55,6 +56,9 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 		connections: connections ?? [],
 		by,
 		listLink: (query) => <WorkLevelLink level={listLevel(query)} />,
+		personLink: (personId) => (
+			<Link to="/w/$workspaceSlug/people/$personId" params={{ workspaceSlug, personId }} />
+		),
 		statusName: (type, status) => statusesOf(type).find(({ code }) => code === status)?.label,
 	});
 	const types = (search.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);

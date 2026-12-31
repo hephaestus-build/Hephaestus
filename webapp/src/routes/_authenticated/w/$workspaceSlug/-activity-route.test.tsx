@@ -1171,6 +1171,19 @@ const countsByStatus = (request: Request): Wire<WorkCounts> => {
 	return { ...NO_COUNT, groups: byStatus ? [group] : [] };
 };
 
+/** The counts by person: Grace alone, without a number, as her work has several types. */
+const countsByPerson = (request: Request): Wire<WorkCounts> => {
+	const byPerson = new URL(request.url).searchParams.get("by") === "person";
+	const account = exampleWireReference({ provider: "GITHUB", kind: "user", id: "8" });
+	const group = {
+		by: { person: "member.8" },
+		person: { key: "member.8", name: "Grace Hopper", account },
+		query: "of=activity&person=member.8",
+		latest: [],
+	};
+	return { ...NO_COUNT, groups: byPerson ? [group] : [] };
+};
+
 /** The last question of these reads as text, its keys in the order of the alphabet. */
 function lastQuestionOf(reads: readonly URL[]) {
 	const query = new URLSearchParams(reads.at(-1)?.searchParams);
@@ -1316,6 +1329,24 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(router.state.location.search.role).toBe("reviewed"));
 		await user.click(screen.getByRole("button", { name: "Clear person" }));
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+	});
+
+	it("groups the work of everyone by person, each with a link to their page", async () => {
+		serveGitHubRequests();
+		server.use(
+			http.get("*/workspaces/acme/work/counts", ({ request }) => {
+				record(request);
+				return answerCounts(request, countsByPerson(request));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&from=2026-09-01&to=2026-09-30");
+		await user.click(await screen.findByRole("link", { name: "Person" }, ROUTE_RENDER_WAIT));
+		const name = await screen.findByRole("link", { name: "Grace Hopper" });
+		expect(name.getAttribute("href")).toBe("/w/acme/people/member.8");
+		expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+			"by=person&from=2026-09-01&of=activity&to=2026-10-01",
+		);
 	});
 
 	it("keeps a person whose name it cannot read in the bar, and lets the reader remove them", async () => {

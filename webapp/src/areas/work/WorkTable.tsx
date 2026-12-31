@@ -92,7 +92,7 @@ function GroupRow({
 	countLabel: string;
 	namesTool: boolean;
 } & Links) {
-	const { name, items, latest, weeks, count } = group;
+	const { name, nameLink, items, latest, weeks, count } = group;
 	const tool = namesTool ? group.tool : undefined;
 	const fullName = tool === undefined ? name : `${name}, ${tool}`;
 	return (
@@ -108,7 +108,7 @@ function GroupRow({
 							<ChevronRightIcon className="group-data-open/disclosure:rotate-90" />
 						</CollapsibleTrigger>
 						<span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-							{name}
+							{nameLink ? <InlineLink render={nameLink}>{name}</InlineLink> : name}
 							{tool !== undefined && <span className="text-xs text-muted-foreground">{tool}</span>}
 						</span>
 					</div>

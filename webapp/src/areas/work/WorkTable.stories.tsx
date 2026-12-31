@@ -5,6 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import {
 	groupOptions,
 	issueGroups,
+	personGroups,
 	statusGroups,
 	typeGroups,
 	weekGroups,
@@ -99,6 +100,24 @@ export const ByWeek = meta.story({
 		await expect(canvas.getByRole("link", { name: "Type" })).toHaveAttribute("href", "?by=type");
 		await expect(canvas.getByRole("button", { name: "Week of 21 December 2026" })).toBeVisible();
 		await expect(canvas.queryByRole("columnheader", { name: "Activity" })).toBeNull();
+	},
+});
+
+/** The work of everyone also groups by person. The name opens the person, and no order ranks them. */
+export const ByPerson = meta.story({
+	args: {
+		groupBy: "person",
+		options: groupOptions,
+		state: { status: "ready", groups: personGroups },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Person", current: "page" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Person" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Grace Hopper" })).toHaveAttribute(
+			"href",
+			"#person-member.8",
+		);
+		await expect(canvas.getByRole("button", { name: "Grace Hopper" })).toBeVisible();
 	},
 });
 
