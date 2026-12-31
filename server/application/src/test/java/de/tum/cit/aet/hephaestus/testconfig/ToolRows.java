@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
@@ -195,6 +197,24 @@ public final class ToolRows {
                         workspace,
                         connection,
                         repository));
+    }
+
+    /** The tool named the stored readers again to {@code connection}, with the access that it has now. */
+    public void listAgain(Tool tool, long workspace, long connection, long repository) {
+        assertThat(jdbc.update(
+                        """
+                UPDATE %1$s SET proof_state = 'PROVEN', proof_reason = 'READERS_LISTED',
+                    readers_synced_at = statement_timestamp(), %2$s
+                WHERE workspace_id = ? AND connection_id = ?
+                    AND (provider_id, native_id) = (SELECT provider_id, native_id FROM %3$s WHERE id = ?)
+                """.formatted(
+                                        tool.connected,
+                                        WorkspaceTestFixtures.withCurrentAccess(tool.connected),
+                                        tool.repository),
+                        workspace,
+                        connection,
+                        repository))
+                .isOne();
     }
 
     /** The tables with who can open a repository. */

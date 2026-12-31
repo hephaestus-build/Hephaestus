@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ToolRows;
 import de.tum.cit.aet.hephaestus.testconfig.ToolRows.Tool;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -48,6 +49,37 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @ParameterizedTest
     @EnumSource(Tool.class)
     void shouldNameTheConnectionThatStillGivesTheWorkAndNothingWhenNoneDoes(Tool tool) {
+        var work = readThroughTwoConnections(tool);
+        long shown = previewed(work);
+        assertThat(shown).isIn(work.first(), work.second());
+        work.lose(shown);
+        long other = work.other(shown);
+        assertThat(previewed(work)).isEqualTo(other);
+
+        work.lose(other);
+        assertNothingShown(work);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Tool.class)
+    void shouldShowTheWorkAgainOnlyOnceTheToolNamedTheReaderToTheNewAccess(Tool tool) {
+        var work = readThroughTwoConnections(tool);
+        long ended = work.second();
+        work.lose(work.first());
+        assertThat(previewed(work)).isEqualTo(ended);
+
+        reach(work, ended, ConnectionState.DISCONNECTED);
+        assertNothingShown(work);
+
+        reach(work, ended, ConnectionState.ACTIVE);
+        assertNothingShown(work);
+
+        work.rows().listAgain(tool, work.space(), ended, work.repository());
+        assertThat(previewed(work)).isEqualTo(ended);
+    }
+
+    /** Both connections are active and each gives the reader the work by itself. */
+    private Work readThroughTwoConnections(Tool tool) {
         boolean gitHub = tool == Tool.GITHUB;
         var rows = new ToolRows(jdbc);
         var provider = gitHub ? ensureGitHubProvider() : ensureGitLabProvider();
@@ -84,21 +116,46 @@ class ItemPreviewAccessIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 change,
                 index.importRoot(imported, first).itemId()));
 
-        long shown = previewed(item, account);
-        assertThat(shown).isIn(first, second);
-        rows.lose(tool, space, shown, repository, reader);
-        long other = shown == first ? second : first;
-        assertThat(previewed(item, account)).isEqualTo(other);
+        return new Work(tool, rows, space, first, second, repository, reader, account, item);
+    }
 
-        rows.lose(tool, space, other, repository, reader);
-        assertThat(references.preview(space, account, List.of(item))).isEmpty();
-        assertThat(references.references(space, account, List.of(item))).isEmpty();
+    private record Work(
+            Tool tool,
+            ToolRows rows,
+            long space,
+            long first,
+            long second,
+            long repository,
+            User reader,
+            long account,
+            ItemRef item) {
+        void lose(long connection) {
+            rows.lose(tool, space, connection, repository, reader);
+        }
+
+        long other(long connection) {
+            return connection == first ? second : first;
+        }
+    }
+
+    private void reach(Work work, long id, ConnectionState state) {
+        var connection = connections.findByIdAndWorkspaceId(id, work.space()).orElseThrow();
+        ConnectionFixtures.reachState(connection, state);
+        connections.saveAndFlush(connection);
+    }
+
+    private void assertNothingShown(Work work) {
+        assertThat(references.preview(work.space(), work.account(), List.of(work.item())))
+                .isEmpty();
+        assertThat(references.references(work.space(), work.account(), List.of(work.item())))
+                .isEmpty();
     }
 
     /** The connection that the preview names. */
-    private long previewed(ItemRef item, long account) {
-        var preview =
-                references.preview(item.workspaceId(), account, List.of(item)).get(item.itemId());
+    private long previewed(Work work) {
+        var preview = references
+                .preview(work.space(), work.account(), List.of(work.item()))
+                .get(work.item().itemId());
         var shown = (ProviderReference.Visible) Objects.requireNonNull(preview).reference();
         assertThat(shown.title()).isEqualTo("Close files");
         return Long.parseLong(shown.origin().sourceKey());
