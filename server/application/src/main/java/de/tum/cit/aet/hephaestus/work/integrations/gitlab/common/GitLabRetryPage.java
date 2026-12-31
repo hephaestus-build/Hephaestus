@@ -3,28 +3,40 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.common;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 
-/** One page of earlier failures, independent of the cursor and lower time limit of the changed items. */
+/** The numbers that wait for a new read, independent of the cursor and lower time limit of the changed items. */
 public final class GitLabRetryPage {
     private final GitLabReadProgress progress;
     private final SyncCursorKind kind;
     private final Set<Integer> resolved = new HashSet<>();
+    private final Instant runStart;
     private boolean waiting;
+    private boolean done;
 
-    public GitLabRetryPage(GitLabReadProgress progress, SyncCursorKind kind) {
+    public GitLabRetryPage(GitLabReadProgress progress, SyncCursorKind kind, Instant runStart) {
         this.progress = progress;
         this.kind = kind;
+        this.runStart = runStart;
     }
 
+    /** The next page. Empty when this run asked for each number once, or after {@link #stop}. */
     public List<String> oldest(ProjectRead read, int pageSize) {
-        var numbers = progress.retryPage(read, kind, pageSize);
-        waiting = !numbers.isEmpty();
+        if (done) return List.of();
+        var numbers = progress.retryPage(read, kind, runStart, pageSize);
+        if (numbers.isEmpty()) done = true;
+        else waiting = true;
         return numbers.stream().map(Object::toString).toList();
+    }
+
+    /** GitLab did not answer for a page, so the rest waits for the next run. */
+    public void stop() {
+        done = true;
     }
 
     /** Only a whole answer for the same project can prove that a requested number is gone. */

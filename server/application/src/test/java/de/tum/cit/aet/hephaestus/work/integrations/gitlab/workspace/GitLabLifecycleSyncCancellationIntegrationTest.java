@@ -402,7 +402,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     "title",
                     kind,
                     "state",
-                    "opened",
+                    issue ? "closed" : "opened",
                     "createdAt",
                     updated,
                     "updatedAt",
@@ -492,12 +492,18 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
             owners.ofWorkspaceJob(other.getId());
             assertThat(retries.countByWorkspaceId(id)).isZero();
         });
-        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, 1)).containsExactly(3);
-        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, 1)).containsExactly(4);
+        Instant run = progress.databaseTime();
+        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, run, 1)).containsExactly(3);
+        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, run, 1)).containsExactly(4);
+        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, run, 1))
+                .as("a run asks for each number once")
+                .isEmpty();
+        assertThat(progress.retryPage(a, SyncCursorKind.ISSUE, progress.databaseTime(), 1))
+                .containsExactly(3);
         progress.resolved(a, SyncCursorKind.ISSUE, List.of(3));
         assertThat(progress.waitingItems(id)).isEqualTo(3);
-        assertThat(progress.retryPage(a, SyncCursorKind.PULL_REQUEST, 1)).containsExactly(3);
-        assertThat(progress.retryPage(b, SyncCursorKind.ISSUE, 1)).containsExactly(3);
+        assertThat(progress.retryPage(a, SyncCursorKind.PULL_REQUEST, run, 1)).containsExactly(3);
+        assertThat(progress.retryPage(b, SyncCursorKind.ISSUE, run, 1)).containsExactly(3);
         connectedProjects.delete(monitor(first));
         assertThat(progress.waitingItems(id)).isOne();
         assertThat(lifecycle.purgeAgain(id)).isTrue();

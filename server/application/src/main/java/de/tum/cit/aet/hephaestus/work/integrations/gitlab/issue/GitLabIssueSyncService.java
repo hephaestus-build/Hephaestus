@@ -142,8 +142,7 @@ public class GitLabIssueSyncService {
         try {
             HttpGraphQlClient client =
                     graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
-            var retries = new GitLabRetryPage(progress, SyncCursorKind.ISSUE);
-            boolean firstRead = true;
+            var retries = new GitLabRetryPage(progress, SyncCursorKind.ISSUE, runStart);
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
@@ -165,8 +164,7 @@ public class GitLabIssueSyncService {
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.ISSUE_SYNC_PAGE_SIZE, remaining);
 
                 var pageRead = admission.renewed(read);
-                List<String> numbers = firstRead ? retries.oldest(pageRead, pageSize) : List.of();
-                firstRead = false;
+                List<String> numbers = retries.oldest(pageRead, pageSize);
                 boolean retry = !numbers.isEmpty();
 
                 Instant observedAt = Instant.now();
@@ -191,13 +189,17 @@ public class GitLabIssueSyncService {
                             "Could not read the previous failures: projectPath={}, error={}",
                             safeProjectPath,
                             failure.getClass().getSimpleName());
+                    retries.stop();
                     continue;
                 }
 
                 var handleResult = responseHandler.handle(response, "issues for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT
                         || !retries.accept(Objects.requireNonNull(response), pageRead, numbers, responseHandler)) {
-                    if (retry) continue;
+                    if (retry) {
+                        retries.stop();
+                        continue;
+                    }
                     errorAborted = true;
                     break;
                 }

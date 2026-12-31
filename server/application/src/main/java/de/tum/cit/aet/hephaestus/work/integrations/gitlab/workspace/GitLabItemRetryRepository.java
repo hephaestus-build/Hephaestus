@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
@@ -25,12 +26,14 @@ interface GitLabItemRetryRepository extends Repository<GitLabItemRetry, GitLabIt
     @Query("""
             SELECT r.iid FROM GitLabItemRetry r
             WHERE r.workspaceId = :workspaceId AND r.connectedProjectId = :connectedProjectId AND r.kind = :kind
+                AND r.lastAttemptAt < :attemptedBefore
             ORDER BY r.lastAttemptAt, r.iid LIMIT :pageSize
             """)
     List<Integer> oldest(
             @Param("workspaceId") long workspaceId,
             @Param("connectedProjectId") long connectedProjectId,
             @Param("kind") GitLabItemRetry.Kind kind,
+            @Param("attemptedBefore") Instant attemptedBefore,
             @Param("pageSize") int pageSize);
 
     @Modifying

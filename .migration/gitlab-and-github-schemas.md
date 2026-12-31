@@ -13,7 +13,7 @@ The migration deletes the table `public.activity_event`. It held a second copy o
 Issues and merge requests that no sync ever read completely are not in the lists. Comments that somebody edited have no author and no text, and activity does not count them.
 The migration marks this work, and the syncs after the upgrade read it again. Work and comments of an erased person stay erased.
 While marked work waits, the sync job shows the warning "GitLab items that the next sync must read again" with the number of items.
-The number must fall from sync to sync. To start a sync at once, select **Sync now** on the GitLab page of the workspace.
+Each sync asks GitLab once for all marked work. If GitLab does not answer, the rest waits for the next sync. To start a sync at once, select **Sync now** on the GitLab page of the workspace.
 If the number does not fall, read the error of the sync job and correct its cause, such as a token that GitLab refuses. Then start the sync again. The marks stay until a sync reads the work.
 
 If you have your own reports or scripts on the database, change these names in them:
