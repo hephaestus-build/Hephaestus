@@ -204,6 +204,8 @@ export interface Artwork {
 	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (response: GetWorkItemResponse, level: 2 | 3) => NativeDetail | undefined;
 	activity?: (kind: string) => NativeActivity | undefined;
+	/** The tool names a person by the login, not by the full name, beside what they did. */
+	namesByLogin?: boolean;
 	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;
 	evidence?: ComponentType<NativeProps>;
