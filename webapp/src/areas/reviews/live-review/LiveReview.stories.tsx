@@ -4,6 +4,7 @@ import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
+import { deferred } from "@/test/async";
 import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 
@@ -80,19 +81,30 @@ export const Running = meta.story({
 	},
 });
 
+let cancelAnswer = deferred();
+
 /** With the keyboard only: Escape closes the question, and a confirmed cancel moves focus to Run again. */
 export const CancelByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
+	beforeEach: () => {
+		cancelAnswer = deferred();
+	},
 	render: (args) => (
-		<Stateful initial={false}>
-			{(canceled, setCanceled) => (
+		<Stateful initial={{ pending: false, canceled: false }}>
+			{({ pending, canceled }, set) => (
 				<LiveReview
 					{...args}
 					state={ready({
 						...exampleReview({ at: 128 }),
 						...(canceled && { state: "stopped" as const }),
 					})}
-					cancel={{ pending: false, run: () => setCanceled(true) }}
+					cancel={{
+						pending,
+						run: () => {
+							set({ pending: true, canceled: false });
+							void cancelAnswer.promise.then(() => set({ pending: false, canceled: true }));
+						},
+					}}
 				/>
 			)}
 		</Stateful>
@@ -115,6 +127,11 @@ export const CancelByKeyboard = meta.story({
 		);
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
+		// The button keeps focus until the answer comes, and only then leaves.
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Canceling…" })).toHaveFocus(),
+		);
+		cancelAnswer.resolve();
 		await waitFor(async () =>
 			expect(canvas.getByRole("button", { name: "Run again" })).toHaveFocus(),
 		);
