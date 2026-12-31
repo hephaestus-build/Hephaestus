@@ -8,14 +8,17 @@ import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { merge } from "@/integrations/items/token-examples";
 import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { minutesBefore } from "@/stories/story-clock";
+import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 import {
 	headSha,
 	issueDetail,
+	lee,
 	longDetail,
 	longPath,
 	mapFile,
 	mergeRequestDetail,
+	milestone,
+	nia,
 	partialDetail,
 	web,
 	work,
@@ -123,6 +126,7 @@ export const Default = meta.story({
 		const tabs = within(canvas.getByRole("tablist", { name: "Merge request sections" }));
 		await expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
 			"Overview3",
+			"Commits2",
 			"Pipelines",
 			"Changes1",
 		]);
@@ -156,11 +160,14 @@ export const Default = meta.story({
 		}
 		await expect(canvas.queryByText(/Only some|incomplete|unavailable|account$/u)).toBeNull();
 		const side = within(canvas.getByRole("complementary", { name: "Merge request details" }));
-		await expect(side.getByRole("heading", { name: "2 Reviewers", level: 2 })).toBeVisible();
-		await expect(side.getByRole("button", { name: "Nia Vale · Approved" })).toBeVisible();
-		await expect(side.getByRole("heading", { name: "Labels" })).toAppearBefore(
-			side.getByRole("heading", { name: "Linked work" }),
+		await expect(side.getByRole("heading", { name: "Assignee", level: 2 })).toAppearBefore(
+			side.getByRole("heading", { name: "2 Reviewers", level: 2 }),
 		);
+		await expect(side.getByRole("button", { name: "Nia Vale · Approved" })).toBeVisible();
+		const goal = side.getByRole("heading", { name: "Milestone" });
+		await expect(side.getByRole("heading", { name: "Labels" })).toAppearBefore(goal);
+		await expect(goal).toAppearBefore(side.getByRole("heading", { name: "Linked work" }));
+		await expect(goal.parentElement).toHaveTextContent(/Saved routes.*Due 12 March 2027$/u);
 		await expectSide(canvas, "beside");
 		await expectNoPageOverflow();
 	},
@@ -171,6 +178,15 @@ export const Keyboard = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const overview = canvas.getByRole("tab", { name: /^Overview/u });
 		overview.focus();
+		await userEvent.keyboard("{ArrowRight}");
+		const commits = within(canvas.getByRole("tabpanel", { name: /^Commits/u }));
+		await expect(commits.getByRole("list")).toHaveTextContent(
+			/Reload the route before the map draws.*Sam Lee.*about 2 hours ago.*a1b2c3d4.*Read the route ID/u,
+		);
+		await expect(commits.getByRole("link", { name: /^Reload the route before/u })).toHaveAttribute(
+			"href",
+			`${web}/-/commit/${headSha}`,
+		);
 		await userEvent.keyboard("{ArrowRight}");
 		await expect(canvas.getByRole("tab", { name: "Pipelines" })).toHaveAttribute(
 			"aria-selected",
@@ -268,6 +284,7 @@ export const Issue = meta.story({
 		await expect(canvas.getByText("Issue created")).toBeVisible();
 		await expect(canvas.queryByRole("tablist")).toBeNull();
 		await expect(canvas.queryByText(/Pipeline|Reviewer/u)).toBeNull();
+		await expect(canvas.getByRole("heading", { name: "2 Assignees" })).toBeVisible();
 		const notes = within(canvas.getByRole("region", { name: "Activity" }));
 		await expect(notes.getByRole("img", { name: "Nia Vale" })).toBeVisible();
 		await expect(notes.getByText("about 20 hours ago")).toBeVisible();
@@ -326,6 +343,8 @@ export const Partial = meta.story({
 			/Only some comments are available\..*Unknown account.*The route might be out of date\..*Removed account/u,
 		);
 		await expect(canvas.getByRole("tab", { name: "Overview" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Commits" }));
+		await expect(canvas.getByText("Only some commits are available.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Pipelines" }));
 		await expect(canvas.getByText("The job list is incomplete.")).toBeVisible();
 		await expect(canvas.getByText("Only some test suites are available.")).toBeVisible();
@@ -376,6 +395,8 @@ export const LongPhone = meta.story({
 	args: { detail: longDetail },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
+		await userEvent.click(canvas.getByRole("tab", { name: "Commits 140" }));
+		await expectNoPageOverflow();
 		await userEvent.click(canvas.getByRole("tab", { name: "Pipelines" }));
 		await expectNoPageOverflow();
 		await userEvent.click(canvas.getByRole("tab", { name: /^Changes/u }));
@@ -416,6 +437,12 @@ export const Merged = meta.story({
 			...mergeRequestDetail,
 			work: { ...mergeRequestDetail.work, state: "MERGED", reviewDecision: "APPROVED" },
 			pipelineStatus: "success",
+			merge: {
+				mergedAt: minutesBefore(30),
+				mergeUser: nia,
+				mergeCommitSha: "9f2c7a10b3d4e5f6071829a0b1c2d3e4f5a6b7c8",
+				mergeCommitUrl: `${web}/-/commit/9f2c7a10b3d4e5f6071829a0b1c2d3e4f5a6b7c8`,
+			},
 		},
 		revision: "5b91e28c83d2a7c6e3f0b4a81c9d5e7f20a4b6c8",
 	},
@@ -424,6 +451,47 @@ export const Merged = meta.story({
 		await expect(canvas.getByText("Pipeline passed")).toBeVisible();
 		await expect(canvas.getByText("Approved by")).toBeVisible();
 		await expect(canvas.getByText("5b91e28c")).toBeVisible();
+		const outcome = canvas.getByText("Merged by").parentElement?.parentElement;
+		await expect(outcome).toHaveTextContent(
+			/Merged by.*Nia Vale.*30 minutes ago.*Changes merged into.*main.*with.*9f2c7a10/u,
+		);
+	},
+});
+
+export const ClosedIssue = meta.story({
+	args: {
+		detail: {
+			...issueDetail,
+			work: { ...issueDetail.work, state: "CLOSED" },
+			closedAt: hoursBefore(4),
+			closedBy: lee,
+			milestone: { ...milestone, state: "CLOSED" },
+		},
+		...parts(issueDetail.work.reference),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Closed by").parentElement).toHaveTextContent(
+			/Closed by.*Lee Park.*about 4 hours ago/u,
+		);
+		await expect(
+			canvas.getByRole("heading", { name: "Milestone" }).parentElement,
+		).toHaveTextContent(/Saved routes.*Closed$/u);
+	},
+});
+
+/** The tool reported when the merge request was closed, but not who closed it. */
+export const ClosedByNobodyNamed = meta.story({
+	args: {
+		detail: {
+			...mergeRequestDetail,
+			work: { ...mergeRequestDetail.work, state: "CLOSED" },
+			closedAt: hoursBefore(4),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Pipeline running")).toBeVisible();
+		await expect(canvas.queryByText(/Closed by|Changes merged/u)).toBeNull();
+		await expect(canvas.getByText("about 4 hours ago")).toBeVisible();
 	},
 });
 

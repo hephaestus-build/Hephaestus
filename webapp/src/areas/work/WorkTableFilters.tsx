@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import {
 	requireSelection,
@@ -11,24 +9,26 @@ import {
 import { useWorkGlyph } from "@/integrations/artwork";
 import { nonEmpty } from "@/lib/search-params";
 
-import type { WorkSearch } from "./activity/activity-search";
+import type { WorkRole, WorkSearch } from "./activity/activity-search";
 import { type WorkFilterChoices, workFilterChoices, type WorkTypeTool } from "./work-filters";
 import { typeSearch } from "./work-pages";
 
-export interface WorkFiltersProps {
+export interface WorkTableFiltersProps {
 	tools: readonly WorkTypeTool[];
 	/** The filters that the address names. A choice that no tool offers stays, so the reader can remove it. */
-	search: Pick<WorkSearch, "tool" | "type" | "status">;
+	search: Pick<WorkSearch, "tool" | "type" | "status" | "role">;
+	/** Whether the table is about a person: the reader, or the one they chose. A role is that of a person. */
+	hasPerson: boolean;
 	onChange: (patch: Partial<WorkSearch>) => void;
-	/** The filters of the one chosen tool. */
-	children?: ReactNode;
-	person?: ReactNode;
 }
 
-/** What narrows the work of the chosen tools: its type, its status, the filters of the tool, and a person. */
-export function WorkFilters({ tools, search, onChange, children, person }: WorkFiltersProps) {
-	const { type, status } = search;
-	const { types, statuses } = workFilterChoices(tools, search);
+/**
+ * What narrows the table and nothing else of the page: the type of the work, its status and the
+ * role of the person in it. A filter in the bar of the page changes everything under the bar.
+ */
+export function WorkTableFilters({ tools, search, hasPerson, onChange }: WorkTableFiltersProps) {
+	const { type, status, role } = search;
+	const { types, statuses, roles } = workFilterChoices(tools, search);
 	return (
 		<>
 			{(types.length > 1 || type !== undefined) && (
@@ -44,8 +44,9 @@ export function WorkFilters({ tools, search, onChange, children, person }: WorkF
 					unknownLabel="Unknown status"
 				/>
 			)}
-			{children}
-			{person}
+			{hasPerson && (roles.length > 0 || role !== undefined) && (
+				<RoleFilter roles={roles} selected={role} onChange={(next) => onChange({ role: next })} />
+			)}
 		</>
 	);
 }
@@ -105,5 +106,37 @@ function TypeName({
 			<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
 			<span className="min-w-0 truncate">{label}</span>
 		</span>
+	);
+}
+
+const ANY_ROLE = { value: "", label: "Any role" } as const;
+
+function RoleFilter({
+	roles,
+	selected = "",
+	onChange,
+}: {
+	roles: WorkFilterChoices["roles"];
+	selected?: WorkRole | "";
+	onChange: (role: WorkSearch["role"]) => void;
+}) {
+	const options = [ANY_ROLE, ...roles];
+	return (
+		<Select
+			items={options}
+			value={selected}
+			onValueChange={requireSelection((value) => onChange(value === "" ? undefined : value))}
+		>
+			<SelectTrigger aria-label="Role" size="sm" className="font-normal">
+				{options.find(({ value }) => value === selected)?.label ?? "Role of another type"}
+			</SelectTrigger>
+			<SelectContent align="start" aria-label="Role">
+				{options.map(({ value, label }) => (
+					<SelectItem key={value} value={value}>
+						{label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
 	);
 }

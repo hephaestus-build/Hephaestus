@@ -1,7 +1,6 @@
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { selectedConnection } from "@/areas/connections/lib/live-connection";
 
-import { providerGrammar } from "@/integrations/items/grammar";
 import {
 	type ScmSettings,
 	workSourceSettings,
@@ -15,13 +14,6 @@ export type {
 	ScmSettings,
 	ScmDisconnectTool,
 } from "@/integrations/setup";
-
-const grammar = providerGrammar({ kinds: [] });
-
-/** Setup and instance records can identify a tool without identifying a connection. */
-export function setupSource(provider: string) {
-	return grammar.source({ provider });
-}
 
 export function scmSettings(provider: string | undefined) {
 	return provider === undefined ? undefined : setupByProvider.get(provider)?.scm;
