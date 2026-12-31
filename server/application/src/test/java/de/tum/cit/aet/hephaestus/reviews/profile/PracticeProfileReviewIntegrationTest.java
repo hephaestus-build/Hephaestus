@@ -414,6 +414,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLetOnlyTheAuthorStopOrRepeatTheirReview() {
+        // The author can open a seeded document. A seeded pull request has no repository, so nobody can open it.
+        var document = new ItemKind("docs.document");
+        scenario = data.scenario(document, DefinitionTestFixtures.definition(document, "Document", "Check it.", null));
         long workspace = scenario.workspace().getId();
         var author = data.member(workspace);
         var result = data.result(
@@ -452,9 +455,11 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isEqualTo(1);
 
-        // The author passes the check of the run. The seeded work has no row of its tool, so the request ends there.
-        assertThat(refusal(author, again))
-                .isNotEqualTo(refusal(author, unknown + "/targets/" + UUID.randomUUID() + "/again"));
+        // The author passes the check of the run. The seeded document is not stored at a tool, so the request can end
+        // later.
+        assertThat(post(author, again).expectBody(String.class).returnResult().getResponseBody())
+                .isNotNull()
+                .doesNotContain("find that run");
         post(author, stop).expectStatus().is2xxSuccessful();
         assertThat(reviews.findByIdAndWorkspaceId(review, workspace).orElseThrow())
                 .matches(stopped -> stopped.isCancelRequested() || stopped.getStatus() == ReviewStatus.CANCELLED);
