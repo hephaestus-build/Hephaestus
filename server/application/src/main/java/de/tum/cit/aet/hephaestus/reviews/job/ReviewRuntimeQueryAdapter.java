@@ -162,8 +162,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     @Override
     public ReviewTimingSnapshot timing(long workspaceId, Instant from, Instant to, Instant longWaitThreshold) {
         if (!from.isBefore(to)) throw new IllegalArgumentException("The timing window is empty");
-        var product = timingFacts;
-        var timelines = product.window(workspaceId, from, to);
+        var measured = timingFacts.measured(workspaceId, from, to);
+        var timelines = measured.timelines();
         var reviewIds = timelines.stream().map(fact -> fact.reviewId()).toList();
         var byReview = timelines.stream().collect(Collectors.toMap(fact -> fact.reviewId(), Function.identity()));
         var samples = new Samples();
@@ -219,7 +219,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
             if (publicAt != null && fact.firstReadAt() != null)
                 samples.add("READ", review, seconds(publicAt, fact.firstReadAt()));
         }
-        var facts = product.facts(workspaceId, reviewIds, from, to);
+        var facts = measured.facts();
         var afterMerge = facts.finishedAfterMerge();
         var startedByMerge = facts.finishedAfterMergeStartedByMerge();
         var cohorts = new ArrayList<>(samples.reviews.values());

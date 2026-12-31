@@ -14,8 +14,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+/** The runs are read in transactions of their own, so no transaction here holds a second connection around them. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -28,7 +28,6 @@ public class ReviewQueueService {
     private final ReviewProgressService progressService;
     private final ReviewRepository reviews;
 
-    @Transactional(readOnly = true)
     public ReviewQueueTotals totals(long workspaceId, long readerAccountId) {
         var asOf = clock.instant();
         var all = runtime.queue(workspaceId, asOf, 0, reviews.findActiveIds(workspaceId));
@@ -36,7 +35,6 @@ public class ReviewQueueService {
         return new ReviewQueueTotals(all, readable.oldestWaitingSince());
     }
 
-    @Transactional(readOnly = true)
     public ReviewQueueDTO queue(long workspaceId, long readerAccountId) {
         // The totals measure all jobs. The head and oldest wait use only reviews the reader can see.
         var readable = readableActiveIds(workspaceId, readerAccountId);
@@ -61,6 +59,8 @@ public class ReviewQueueService {
                 .map(Review::getId)
                 .collect(Collectors.toSet());
         var head = snapshot.head().stream()
+                // An item can be erased after its run was read.
+                .filter(job -> items.containsKey(job.itemId()))
                 .map(job -> {
                     // A job whose review row is gone names no work.
                     var item = Objects.requireNonNull(items.get(job.itemId()));

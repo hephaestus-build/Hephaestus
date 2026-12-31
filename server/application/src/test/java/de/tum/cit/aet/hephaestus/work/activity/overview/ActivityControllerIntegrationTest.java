@@ -583,6 +583,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 .expectBody()
                                 .jsonPath("$.content[0].id")
                                 .isEqualTo(result.getReviewId().toString());
+                        for (var read : List.of("overview", "timing", "queue", "health"))
+                            webTestClient
+                                    .get()
+                                    .uri("/workspaces/{slug}/practices/reviews/" + read, workspace.getWorkspaceSlug())
+                                    .headers(asMember(reader))
+                                    .exchange()
+                                    .expectStatus()
+                                    .value(status -> assertThat(status).as(read).isEqualTo(200));
                     } else detail.jsonPath("$.outcome").doesNotExist();
                 }
             } finally {
