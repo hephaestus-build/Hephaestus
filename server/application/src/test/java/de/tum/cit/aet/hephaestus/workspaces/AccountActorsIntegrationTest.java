@@ -68,17 +68,6 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldReadPeopleWithTheirTeamsInOneIndexedStatement() {
-        var user = persistUser("team-member");
-
-        var read = reads.measure(() -> members.withTeams(List.of(user.getId())));
-
-        assertThat(read.value()).extracting(User::getId).containsExactly(user.getId());
-        assertThat(read.cost().statements()).isOne();
-        assertThat(plans.fullScans(read.sql())).isEmpty();
-    }
-
-    @Test
     void shouldReadSeveralActorsAndTheirProviderInstancesInTheSameQueryCountAsOne() {
         var first = persistUser("batch-first");
         var second = gitLabUser("batch-second");

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import java.util.List;
 import java.util.Set;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -18,12 +17,4 @@ public interface ScmMemberRepository extends Repository<User, Long> {
         WHERE m.workspace_id = :workspaceId AND m.hidden
         """, nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
-
-    @WorkspaceAgnostic(
-            "The caller resolves the ids in one workspace. Their teams belong to the shared provider mirror.")
-    @Query("""
-        SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.teamMemberships tm LEFT JOIN FETCH tm.team t
-        LEFT JOIN FETCH t.organization WHERE u.id IN :ids
-        """)
-    List<User> withTeams(@Param("ids") List<Long> ids);
 }

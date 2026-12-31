@@ -50,7 +50,7 @@ class ActivityBySourceService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<OwnActivitySourceDTO> own(long workspaceId, ActivityPeopleRangeParams params, @Nullable String team) {
-        long accountId = SecurityUtils.getCurrentAccountIdOrThrow();
+        long accountId = SecurityUtils.getCurrentAccountId().orElseThrow();
         var range = fixedEnd(params);
         var page = references.page(workspaceId);
         var verified = CurrentScmIdentityHolder.getAccountActorIds();
