@@ -33,7 +33,8 @@ public interface StoredWorkRowsRepository extends Repository<Issue, Long> {
         LEFT JOIN PullRequest p ON p.id=w.id
         LEFT JOIN w.author a
         LEFT JOIN w.milestone ms ON ms.providerId=r.providerId AND NOT ms.authoredTextErased
-        WHERE w.id=:sourceId AND (:type='PULL_REQUEST')=(p.id IS NOT NULL)
+        WHERE w.id=:sourceId
+          AND ((:type='PULL_REQUEST' AND p.id IS NOT NULL) OR (:type<>'PULL_REQUEST' AND p.id IS NULL))
           AND w.state IS NOT NULL AND w.deletedAt IS NULL
           AND NOT w.authoredTextErased AND NOT w.hiddenAsConfidential AND w.providerId=r.providerId
           AND (a.id IS NULL OR (a.providerId=r.providerId
