@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -237,7 +236,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 mapper.createObjectNode().put("issue_id", issue.getId()).put("repository_id", repository.getId());
         var fixture = ScmCaptureFixtures.context(metadata, workspaceId, true);
         var pinned = ItemFixtures.snapshot(fixture.pinned().item(), Map.of())
-                .version(revisions.of(ScmEventPayload.IssueData.from(issue)))
+                .version(revisions.of(issue.getId()))
                 .integration(new WorkspaceConnectionRef(
                         IntegrationKind.fromName(providerType.name()), workspaceId, null, 1L))
                 .build();

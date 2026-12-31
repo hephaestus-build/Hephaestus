@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestChecksRecord;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
@@ -64,6 +66,7 @@ class ChangeEvidenceTest {
     private final ReviewedDiff diffs = mock();
     private final PullRequestContentSource comments = mock();
     private final ScmCaptureConsent consent = mock();
+    private final StoredWorkReader stored = mock();
     private final JsonMapper json = new JsonMapper();
     private final ChangeEvidence evidence = new ChangeEvidence(
             List.of(store),
@@ -75,7 +78,8 @@ class ChangeEvidenceTest {
             comments,
             consent,
             json,
-            new ScmLinks(ScmLabelFixtures.manifests()));
+            new ScmLinks(ScmLabelFixtures.manifests()),
+            stored);
     private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
@@ -137,6 +141,9 @@ class ChangeEvidenceTest {
                 notes,
                 Instant.EPOCH);
         when(store.work(eq(1L), eq(7L), eq(2L), eq(tool), anyBoolean())).thenReturn(Optional.of(row));
+        when(stored.discussion(3))
+                .thenReturn(Optional.of(
+                        notes.equals("NONE") ? StoredDiscussion.WHOLE : new StoredDiscussion("INTERNAL_NOTES", false)));
     }
 
     @Test
@@ -343,8 +350,8 @@ class ChangeEvidenceTest {
         User writer = mock();
         when(writer.getId()).thenReturn(45L);
         when(writer.getNativeId()).thenReturn(42L);
-        when(comments.commentsForRead(eq(3L), eq(kind), any())).thenAnswer(call -> {
-            Predicate<User> refused = call.getArgument(2);
+        when(comments.commentsForRead(eq(3L), any())).thenAnswer(call -> {
+            Predicate<User> refused = call.getArgument(1);
             return refused.test(writer) ? json.createArrayNode() : rows;
         });
         assertThat(evidence.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);

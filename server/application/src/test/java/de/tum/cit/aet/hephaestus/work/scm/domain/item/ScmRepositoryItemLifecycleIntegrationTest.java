@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
@@ -90,6 +91,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MonitoredRepositoryQuery scope;
+
+    @Autowired
+    private StoredWorkReader stored;
 
     @Autowired
     private ScmRepositoryAccess access;
@@ -592,7 +596,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         access.authorize(
                 fixture.workspace().getId(),
                 WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                stopped);
+                stored.repository(stopped.getId()).orElseThrow());
 
         monitorService.removeRepositoryFromMonitor(
                 fixture.workspace().getWorkspaceSlug(),
@@ -605,14 +609,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> access.authorize(
                         fixture.workspace().getId(),
                         WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                        stopped))
+                        stored.repository(stopped.getId()).orElseThrow()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         denied -> assertThat(denied.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
         access.authorize(
                 fixture.workspace().getId(),
                 WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                sibling);
+                stored.repository(sibling.getId()).orElseThrow());
         assertThat(repositories.findById(stopped.getId())).isPresent();
         assertActive(fixture.workspace(), holder, true);
         memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);

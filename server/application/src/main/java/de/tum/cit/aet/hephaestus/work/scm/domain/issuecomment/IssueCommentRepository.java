@@ -4,13 +4,11 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -159,47 +157,6 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
             + "WHERE ic.issue.id = :issueId ORDER BY ic.createdAt DESC NULLS FIRST, ic.id DESC")
     List<StoredMessage> findMessages(@Param("issueId") long issueId);
 
-    /**
-     * The non-empty comments, oldest first, as stored. Delivery provenance is applied by the caller. A projection rather than
-     * entities: in the transaction that wrote a comment, an entity is the managed instance with the values Java
-     * set, while the column holds them as PostgreSQL rounded them, so a digest of entities would differ from the
-     * same digest taken after commit.
-     */
-    @Query("SELECT ic.id AS id, ic.nativeId AS nativeId, a.id AS authorUserId, a.login AS authorLogin, "
-            + "a.nativeId AS authorNativeId, a.type AS authorType, ic.createdAt AS createdAt, ic.updatedAt AS updatedAt, ic.body AS body "
-            + "FROM IssueComment ic LEFT JOIN ic.author a "
-            + "WHERE ic.issue.id = :issueId AND ic.body IS NOT NULL AND TRIM(ic.body) <> '' "
-            + "ORDER BY ic.createdAt ASC NULLS LAST, ic.id ASC")
-    List<StoredComment> findStoredByIssueId(@Param("issueId") long issueId);
-
     @Query("SELECT COUNT(ic) FROM IssueComment ic WHERE ic.issue.id = :issueId")
     long countByIssueId(@Param("issueId") long issueId);
-
-    interface StoredComment {
-        Long getId();
-
-        Long getNativeId();
-
-        /** The mirror id of the author; the issue revision digest does not include it. */
-        @Nullable
-        Long getAuthorUserId();
-
-        @Nullable
-        String getAuthorLogin();
-
-        /** Native attribution; the issue revision digest does not include account metadata. */
-        @Nullable
-        Long getAuthorNativeId();
-
-        User.@Nullable Type getAuthorType();
-
-        @Nullable
-        Instant getCreatedAt();
-
-        @Nullable
-        Instant getUpdatedAt();
-
-        @Nullable
-        String getBody();
-    }
 }

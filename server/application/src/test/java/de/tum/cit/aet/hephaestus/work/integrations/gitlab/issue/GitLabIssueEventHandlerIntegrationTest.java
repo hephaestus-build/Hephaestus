@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -311,7 +310,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             Issue before = issueRepository
                     .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
-            var previousVersion = issueVersions.of(ScmEventPayload.IssueData.from(before));
+            var previousVersion = issueVersions.of(before.getId());
             eventListener.clear();
 
             processor.processFromSync(
@@ -348,7 +347,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
                     .orElseThrow();
             assertThat(after.getTitle()).isEqualTo("Updated title");
-            assertThat(issueVersions.of(ScmEventPayload.IssueData.from(after))).isNotEqualTo(previousVersion);
+            assertThat(issueVersions.of(after.getId())).isNotEqualTo(previousVersion);
         }
 
         @Test
@@ -692,9 +691,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         /** The revision the capture fence compares a review against. */
         private String reviewRevision() {
-            return Objects.requireNonNull(transactionTemplate.execute(status -> issueVersions
-                    .of(ScmEventPayload.IssueData.from(currentIssue()))
-                    .value()));
+            return Objects.requireNonNull(transactionTemplate.execute(
+                    status -> issueVersions.of(currentIssue().getId()).value()));
         }
 
         private @Nullable NoLongerHolds lapsed(UUID resultId) {
@@ -714,9 +712,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                                 savedWorkspace.getId(),
                                 Objects.requireNonNull(savedWorkspace.getMembershipConnectionId()),
                                 current,
-                                issueVersions
-                                        .of(ScmEventPayload.IssueData.from(current))
-                                        .value(),
+                                issueVersions.of(current.getId()).value(),
                                 at);
                 fixtureJdbc.update(
                         "UPDATE account SET ai_choice='IN_HOUSE_ONLY',ai_choice_at=? WHERE id=?",
