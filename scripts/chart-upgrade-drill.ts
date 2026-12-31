@@ -39,6 +39,11 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 /** The candidate's review fixture, and the review it seeds with its practice and item. */
 const FIXTURE = "server/application/src/test/resources/db/practice-native/result-parent.sql";
 const REVIEW = "00000000-0000-0000-0000-000000978011";
+/** The fixture's pull request. The fixture also fits releases whose items have no tool, and the migrated schema requires one. */
+const FIXTURE_ITEM = `INSERT INTO item(id,workspace_id,kind,source_id)
+VALUES(978006,978001,'scm.pull_request',42);`;
+const ITEM_WITH_TOOL = `INSERT INTO item(id,workspace_id,kind,source_id,source_tool)
+VALUES(978006,978001,'scm.pull_request',42,'GITHUB');`;
 /** A goal of a person in the previous release. The migration compares each goal with its copy before it drops the table. */
 const GOAL = {
 	account: 978_010,
@@ -343,7 +348,8 @@ async function removesLeftSandbox() {
 /** Saves a goal in the previous release, and answers false if that release has no table of personal goals. */
 async function savePersonalGoal(): Promise<boolean> {
 	const table = await psql("SELECT to_regclass('public.personal_goal') IS NOT NULL");
-	if (table !== "t") {
+	if (table.trim() !== "t") {
+		console.log("The previous release has no table of personal goals, so the drill checks none.");
 		return false;
 	}
 	await psql(`BEGIN;
@@ -454,8 +460,12 @@ async function previousReleaseTakesReview(release: string, previousRevision: num
  * § Start of a queued review).
  */
 async function takesQueuedReview(release: string, deployment: unknown) {
+	const fixture = await readFile(path.join(ROOT, FIXTURE), "utf8");
+	if (!fixture.includes(FIXTURE_ITEM)) {
+		throw new Error(`${FIXTURE} does not hold its pull request in the expected form.`);
+	}
 	try {
-		await psql(await readFile(path.join(ROOT, FIXTURE), "utf8"));
+		await psql(fixture.replace(FIXTURE_ITEM, ITEM_WITH_TOOL));
 	} catch (error) {
 		throw new Error(
 			`The candidate's fixture ${FIXTURE} does not fit the migrated schema: ${error instanceof Error ? error.message : String(error)}`,
