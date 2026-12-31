@@ -809,15 +809,22 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, repository, reader);
         if (gitLab) access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
         long account = signedIn(reader);
-        var issue = StoredWorkFixtures.work(
-                jdbc, repository, false, 2, "A question", null, reader.getId(), Instant.parse("2026-12-22T09:00:00Z"));
+        long stored = StoredWorkFixtures.work(
+                        jdbc,
+                        repository,
+                        false,
+                        2,
+                        "A question",
+                        null,
+                        reader.getId(),
+                        Instant.parse("2026-12-22T09:00:00Z"))
+                .id();
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
                 new ItemRegistration(space, ScmItemEvents.REPOSITORY, repository.id(), null),
                 WorkspaceTestFixtures.sourceId(space));
-        String id =
-                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, issue.id(), root.itemId()))
-                        .itemId());
+        String id = Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, root.itemId()))
+                .itemId());
 
         assertThat(as(workspace, account, "/items/" + id))
                 .hasEntrySatisfying("item", item -> assertThat(asMap(item)).containsEntry("id", id))
@@ -831,7 +838,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
                 .exchange()
                 .expectStatus()
-                .isNotFound();
+                .isNotFound()
+                .expectBody(Void.class);
     }
 
     @Test
