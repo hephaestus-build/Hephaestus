@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -371,13 +373,20 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"scm.pull_request", "chat.thread", "docs.document"})
-    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(String kind, @Autowired OpenWork openWork) {
+    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(
+            String kind,
+            @Autowired OpenWork openWork,
+            @Autowired SavedTrialInputs inputs,
+            @Autowired WorkReadAccess access) {
         if (!kind.equals("scm.pull_request"))
             scenario = data.onOtherWork(
                     scenario, new ItemKind(kind), scenario.item().getId() + 1_000_000_000_000L);
         var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);
         long workspace = scenario.workspace().getId();
         long item = scenario.item().getId();
+        // Keep the source and quote permissions fixed while the reader loses access to the work.
+        doReturn(false).when(inputs).withholdsLiveCopy(any());
+        doReturn(true).when(access).permitsTrialQuotes(any(), eq(requester()));
         doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         var trial = trialWithAnAnswer();
         var open = Objects.requireNonNull(getTrial(trial).outcome());
