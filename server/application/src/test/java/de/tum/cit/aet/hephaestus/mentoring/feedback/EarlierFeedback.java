@@ -159,6 +159,8 @@ public final class EarlierFeedback {
             return;
         }
         if (row.getDestination() != FeedbackDestination.ON_WORK) return;
+        // A copy that rests on a marked result ended here, before the send gave the others their markers.
+        context.getBean(FeedbackCopyRepository.class).withholdIncorrect(row.getWorkspaceId(), row.getId());
         var automatic = check(policy, row, FeedbackCheckStage.AUTOMATIC);
         if (!automatic.allowed()) {
             policy.withhold(row, Objects.requireNonNull(automatic.reason()));

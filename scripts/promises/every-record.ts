@@ -327,7 +327,10 @@ export async function everyRecordWithClient() {
 		grant: idOf(asRecord(grant, "grant")),
 		setup: idOf(asRecord(setup, "started setup")),
 		call: await storedCall(asString(base.values.workReview, "work review")),
-		privateCall: await storedCall(asString(base.values.review, "developer's review")),
+		privateCall: await storedCall(
+			asString(base.values.review, "developer's review"),
+			base.secrets.practicePage,
+		),
 	};
 	return { ...base, values, client };
 }

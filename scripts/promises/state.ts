@@ -69,10 +69,10 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
-/** How many calls of a model for a conversation the server has allowed in the workspace. */
+/** How many calls of a model for a conversation with a person the server has allowed in the workspace. */
 export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
 	const [row] = await query(
-		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN'",
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN' AND runtime_attempt->>'role' = 'mentor'",
 		[workspace.id],
 	);
 	return Number(row?.calls);
@@ -315,6 +315,15 @@ export async function waitIsOver(workspace: Pick<TeamWorkspace, "id">): Promise<
 	);
 }
 
+/** As `waitIsOver`, but it leaves alone a try that runs now. So a test can call it until a send has ended. */
+export async function nextTryIsNow(workspace: Pick<TeamWorkspace, "id">): Promise<void> {
+	await query(
+		`UPDATE agent_action SET next_attempt_at = now()
+		WHERE workspace_id = $1 AND state IN ('ADMITTED', 'EXECUTING') AND next_attempt_at > now() + interval '5 seconds'`,
+		[workspace.id],
+	);
+}
+
 /**
  * Backs up the rows of the workspace. The returned function puts them back, as a restore of the database does. Tables
  * without a workspace keep their rows.
@@ -419,7 +428,7 @@ export interface ReviewTexts {
 	result: string;
 	practicePage: string;
 	conversation: string;
-	/** The comment for the merge request. Its first post failed, so an administrator can send it again. */
+	/** The comment for the merge request, which an earlier release could not post. */
 	onWork: string;
 }
 
@@ -460,6 +469,9 @@ export async function openMergeRequest(
 		"INSERT INTO item (workspace_id, kind, parent_id, source_id, source_tool) VALUES ($1, 'scm.pull_request', $2, $3, 'GITLAB')",
 		[workspace.id, workspace.repositoryId, work?.id],
 	);
+	// The server calls this for each item that it stores. It writes what the lists show of the work and its people.
+	await query("SELECT item_refresh(ARRAY[$1::bigint])", [workspace.repositoryId]);
+	await query("SELECT item_refresh(ARRAY[$1::bigint])", [itemId]);
 	return {
 		itemId,
 		provider: { id: native, number, head },
@@ -483,7 +495,7 @@ export async function teamReviewRequest(teamId: string, request: MergeRequest): 
 export interface FinishedReview {
 	resultId: string;
 	problemId: string;
-	/** The feedback for the merge request. */
+	/** The feedback of an earlier release for the merge request. */
 	onWorkId: string;
 	/** The feedback that only the developer gets. */
 	privateIds: string[];
@@ -515,16 +527,6 @@ async function endReview(
 	const quote = board?.text ?? "A comment on the change";
 	await together(async (ask) => {
 		await ask("SELECT FROM review WHERE id = $1 FOR UPDATE", [reviewId]);
-		await ask(
-			`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
-			WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
-			[reviewId],
-		);
-		await ask(
-			`UPDATE review_job SET status = 'COMPLETED', processing_status = 'DONE', started_at = now(), completed_at = now()
-			WHERE review_id = $1`,
-			[reviewId],
-		);
 		await ask("UPDATE review_practice SET status = 'DONE', reason = NULL WHERE review_id = $1", [
 			reviewId,
 		]);
@@ -641,7 +643,7 @@ export async function finishedWorkReview(
 	);
 	await query(
 		`INSERT INTO review_item SELECT later.* FROM review_item i, jsonb_populate_record(i,
-			jsonb_build_object('review_id', $1::text, 'state', 'LISTED', 'job_id', NULL,
+			jsonb_build_object('review_id', $1::text, 'state', 'LISTED',
 				'evidence_copy_id', NULL, 'attempted_at', NULL, 'detail', NULL)) later WHERE i.review_id = $2`,
 		[id, reviewId],
 	);
@@ -696,16 +698,88 @@ export async function storedRun(result: string, marker: string) {
 	return { run: String(found.run), target: String(found.target), detail };
 }
 
-/** A model call that the run of a review made. The review has its run from `finishReview` or `finishedWorkReview`. */
-export async function storedCall(reviewId: string): Promise<string> {
+/** An answered call of a review, in an ended run. The run keeps `text`, which can be private. */
+export async function storedCall(
+	reviewId: string,
+	text = "The plan has no owner.",
+): Promise<string> {
+	const key = `call-${randomUUID()}`;
+	const digest = sha256(text);
+	const event = {
+		kind: "progress",
+		text,
+		progress: { node: "check", calls: [key], detail: { id: sha256(key), digest } },
+	};
 	return insert(
-		`INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
+		`WITH run AS (
+			INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies, queued_at, ended_at,
+				last_position)
+			SELECT workspace_id, id, gen_random_uuid(), '{}', '[]', now(), now(), 1 FROM review WHERE id = $1
+			RETURNING workspace_id, review_id, run_id
+		), event AS (
+			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
+			SELECT workspace_id, run_id, 1, $3, $4::jsonb FROM run
+		)
+		INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, model_kind, model,
 			started_at, dispatched_at, ended_at, occurred_at, runtime_call, runtime_attempt)
-		SELECT gen_random_uuid(), workspace_id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run_id, review_id, 'CHAT', 'own',
-			now(), now(), now(), now(), 'call-' || gen_random_uuid(), '{"end":"usable"}'
-		FROM review_assignment WHERE review_id = $1 LIMIT 1`,
-		[reviewId],
+		SELECT gen_random_uuid(), workspace_id, 'RUNTIME_REVIEW', 'REVIEW_JOB', run_id, review_id, 'CHAT', 'stand-in',
+			now(), now(), now(), now(), $2, '{"end":"usable"}'
+		FROM run`,
+		[reviewId, key, digest, JSON.stringify(event)],
 	);
+}
+
+/** A comment that Hephaestus plans for a piece of work: one problem, for one person. */
+export interface PlannedComment {
+	workspaceId: string;
+	itemId: string;
+	problemId: string;
+	accountId: string;
+}
+
+/** Plans the comment as the end of a review does, unless it is planned already. Returns the number of the last news. */
+export async function planned(comment: PlannedComment): Promise<number> {
+	const { workspaceId, itemId, problemId, accountId } = comment;
+	return together(async (ask) => {
+		await ask(
+			`INSERT INTO item_news_head (item_id, workspace_id, n, revision)
+			SELECT item_id, workspace_id, 1, coalesce(revision, '') FROM result
+			WHERE id IN (SELECT result_id FROM sighting WHERE problem_id = $1) ON CONFLICT DO NOTHING`,
+			[problemId],
+		);
+		await ask(
+			`INSERT INTO feedback_plan_problem (item_id, workspace_id, problem_id, state, version, revision, personal, serious,
+				places, names)
+			SELECT item_id, workspace_id, $2, 'OPEN', 1, revision, false, true, '{}', '{}' FROM item_news_head
+			WHERE item_id = $1 ON CONFLICT DO NOTHING`,
+			[itemId, problemId],
+		);
+		await ask(
+			`INSERT INTO feedback_plan (item_id, workspace_id, problem_id, person, account_id, place, state, owes, took_back,
+				unsure, elsewhere)
+			VALUES ($1, $2, $3, $4::bigint::text, $4::bigint, 'WORK', 'PLANNED', false, false, false, false)
+			ON CONFLICT DO NOTHING`,
+			[itemId, workspaceId, problemId, accountId],
+		);
+		const [head] = await ask("SELECT n FROM item_news_head WHERE item_id = $1", [itemId]);
+		return Number(head?.n);
+	});
+}
+
+/** The feedback stands on the work as the comment `note`, which an earlier release posted. */
+export async function postedEarlier(feedbackId: string, note: number): Promise<void> {
+	await together(async (ask) => {
+		await ask("UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE id = $1", [
+			feedbackId,
+		]);
+		await ask(
+			`UPDATE comment_placement SET state = 'POSTED', seen = 'PRESENT', last_error = NULL, write_started_at = now(),
+				write_sent_at = now(), posted_at = now(), external_ref = 'gid://gitlab/Note/' || $2::bigint,
+				thread_ref = 'gid://gitlab/Discussion/' || $2::bigint
+			WHERE owner_id = $1`,
+			[feedbackId, note],
+		);
+	});
 }
 
 /** A team at the provider with `member` and the workspace's repository. */

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.List;
 import java.util.Objects;
@@ -237,7 +238,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     }
 
     @Test
-    void queuesThePlannedCopiesWhenARestoreCheckProvesOnlyAnEarlierWrite() {
+    void endsThePlannedCopiesWhenARestoreCheckProvesOnlyAnEarlierWrite() {
         prepare(true);
         var attempt = claimSend(feedbackId);
         ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
@@ -256,11 +257,16 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(jdbc.queryForMap("SELECT state, restore_outcome FROM agent_action WHERE id = ?", attempt.id()))
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND");
-        assertThat(children())
-                .extracting(FeedbackCopy::getState)
-                .containsExactly(FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
-        // The check read only the earlier write, so the planned copies get a send of their own.
-        assertThat(newestAction()).isNotEqualTo(attempt.id());
+        assertThat(children()).hasSize(2).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+        });
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        // The check read only the earlier write. No send posts the planned copies any more.
+        assertThat(newestAction()).isEqualTo(attempt.id());
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isZero();
     }
 
     @Test

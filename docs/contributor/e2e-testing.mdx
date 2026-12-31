@@ -154,7 +154,7 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 ## Promises
 
 `scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
-Except for `state.ts`, it reaches the server only through the API, the webhooks and one stand-in.
+Except for `state.ts` and `work-session.ts`, it reaches the server only through the API, the webhooks and one stand-in.
 The stand-in answers for GitLab, Slack, the model provider and the mail server.
 The test in `restarts/` also starts and stops the server.
 Thus, a test stays valid when a module of the server is written again.
@@ -172,7 +172,8 @@ Thus, a test stays valid when a module of the server is written again.
 | `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
 | `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
 | `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
-| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file. |
+| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file and `work-session.ts`. |
+| `work-session.ts` | Sends the decision of a work session to say a comment, as the runtime sends it. A model takes that decision, and no model answers here. |
 | `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
@@ -184,7 +185,9 @@ Keep their run below 60 seconds.
 A developer asks a question, writes a goal and gets feedback on a practice page and for a conversation.
 A colleague, an owner, a workspace admin and an instance admin then ask these routes.
 The owner and the workspace admin get the feedback on the practice page, on exactly the two routes for feedback. No other answer holds one of the markers.
-An owner sends the public feedback again, and the comment that arrives at the stand-in holds none of them.
+
+An owner tries to send the private feedback to the work, and the server refuses it.
+The session of the work then says its comment. What arrives at the stand-in holds none of the markers.
 
 `Workspaces cannot see each other` sends each operation of a workspace two times for each input that names a record.
 The first request names a record of another workspace, and the second one names a record that does not exist.
@@ -238,7 +241,7 @@ GitLab gets no comment from them, but it gets the comment of a third workspace.
 The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
 
 `Silent Mode stops everything` turns Silent Mode on while a comment is on its way to GitLab.
-The developer then asks Hephaestus to remove an earlier comment, somebody writes to Hephaestus in Slack, and an admin sends a test email.
+The developer then asks Hephaestus to remove a comment that an earlier release posted. Somebody writes to Hephaestus in Slack, and an admin sends a test email.
 No comment, email or Slack message arrives at the stand-in, and the earlier comment stays. After the end of Silent Mode, the earlier comment goes. A new message in Slack gets its answer, and a new email arrives.
 
 `After a restore, no comment is there twice` puts the rows of a workspace back to the moment before its comment went out.
@@ -298,8 +301,10 @@ That no later model request holds the question needs a model. The `turn-removal`
 
 To run them, start `scripts/e2e-runtime.ts` and the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Give both the `HEPHAESTUS_EVIDENCE_*` values of the workflow.
-Set `HEPHAESTUS_MCP_ENABLED` to `true`.
-Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
+
+Give the tests the same `HEPHAESTUS_RUNTIME_PORT` and `HEPHAESTUS_RUNTIME_TOKEN` as the server.
+On the server, set `HEPHAESTUS_MCP_ENABLED` to `true`.
+Give the server a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` and `SPRING_MAIL_PORT`.
 Turn Slack and email on for the server with the other `SLACK_*`, `SPRING_MAIL_*` and `HEPHAESTUS_EMAIL_FROM` values of the job.
 

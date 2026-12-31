@@ -14,6 +14,7 @@ import { readEverything, type Read } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { comments, received, STAND_IN } from "./stand-in.ts";
 import { listedReaders } from "./state.ts";
+import { say } from "./work-session.ts";
 
 void test(
 	"what a person writes and hears in private reaches nobody else, admins read only the feedback on a practice page, and a saved key reaches nobody",
@@ -129,12 +130,20 @@ void test(
 		});
 
 		await t.test("the comment on the work has none of it", async () => {
-			// The owner tries it with the feedback for the other places too. What counts is what arrives.
+			// The owner tries it with the feedback for the other places. What counts is what arrives.
 			for (const feedback of review.privateIds) {
 				const { status } = await owner.request("POST", retry(feedback));
 				assert.ok(status >= 400, "feedback for another place was sent to the work");
 			}
-			await owner.json("POST", retry(review.onWorkId));
+			await say(
+				{
+					workspaceId: workspace.id,
+					itemId: ids.itemId,
+					problemId: review.problemId,
+					accountId: ids.accountId,
+				},
+				onWork,
+			);
 			const posted = await eventually("the comment", async () => {
 				const all = await comments(workspace.project);
 				return all.length === 0 ? undefined : all;

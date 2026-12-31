@@ -328,7 +328,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
             remove(second);
         }
         assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
-        if (!allMarked) sender.run(feedbackId);
+        // The send of the older feedback waits first in the lane of the work.
+        sender.run(feedbackId);
         newSender().send(workspaceId, newer);
 
         assertThat(current().getState()).isEqualTo(allMarked ? FeedbackState.WITHHELD : FeedbackState.REPLACED);

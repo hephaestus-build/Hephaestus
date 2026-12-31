@@ -85,6 +85,24 @@ function granted(answer: Awaited<ReturnType<typeof javaRequest>>, what: string):
 	throw answer.reason === "paused" ? new PausedError(what) : new Error(`${what} refused`);
 }
 
+const asks = 10;
+// Java fails a call while somebody writes what the call must hold, and it is then the engine that asks
+// again. Without that, one such moment costs the turn a try and leaves its reservation open. Java
+// answers a repeated reservation with the same grant, and permits one dispatch only once.
+async function reached<T>(ask: () => Promise<T>, signal: AbortSignal) {
+	for (let number = 1; ; number += 1) {
+		signal.throwIfAborted();
+		try {
+			return await ask();
+		} catch (error) {
+			if (number === asks) {
+				throw error;
+			}
+		}
+		await scheduler.wait(1000, { signal });
+	}
+}
+
 export async function waitForGrant(
 	request: () => Promise<unknown>,
 	signal: AbortSignal,
@@ -141,11 +159,10 @@ export function metered(
 		for (let number = 1; ; number += 1) {
 			const attempt = { owner, call, attempt: number, inputDigest, cause };
 			const res = await waitForGrant(async () => {
-				const reservation = await javaRequest(env, binding, "reserve", call, {
-					...attempt,
-					role,
-					maxInput,
-				});
+				const reservation = await reached(
+					async () => javaRequest(env, binding, "reserve", call, { ...attempt, role, maxInput }),
+					request.signal,
+				);
 				return granted(reservation, "Reservation");
 			}, request.signal);
 			const info = { ...attempt, lease: res.lease };
@@ -154,7 +171,10 @@ export function metered(
 				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
 				throw new Error("Model unavailable");
 			}
-			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
+			const dispatch = await reached(
+				async () => javaRequest(env, binding, "dispatch", call, info),
+				request.signal,
+			);
 			authorized.parse(granted(dispatch, "Dispatch"));
 			const result = await within(providerTimeoutMs, async (limit) => {
 				const signal = AbortSignal.any([request.signal, limit]);
