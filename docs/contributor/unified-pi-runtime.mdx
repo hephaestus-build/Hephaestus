@@ -278,5 +278,6 @@ Run these from `runtime/`, after `node build.ts`:
 | `node test/session-retention.ts` | Erasure by age |
 | `node test/session-absorption.ts` | One Mentor from two accounts |
 
+`node --test test/state.ts` runs scenarios against a bucket in a container. One of them, `session-stop`, proves that an ended turn does not delay the stop of the engine.
 `runtime/test/session-world.ts` has the invented workspace, a database in memory and a model that follows a script.
 These tests use no real model.

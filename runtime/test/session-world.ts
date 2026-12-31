@@ -430,6 +430,17 @@ export class World extends AsyncDisposableStack {
 		worker.kill("SIGKILL");
 		await exit;
 	}
+	/** Asks the process to stop, as Kubernetes does. Returns how many milliseconds it took. */
+	async leave() {
+		await this.down;
+		const worker = this.host?.worker;
+		assert.ok(worker);
+		const exit = once(worker, "exit");
+		const started = performance.now();
+		worker.kill("SIGTERM");
+		await exit;
+		return performance.now() - started;
+	}
 	// The process stops without a warning and starts again on the same disk.
 	async restart(then?: () => void) {
 		await this.down;
