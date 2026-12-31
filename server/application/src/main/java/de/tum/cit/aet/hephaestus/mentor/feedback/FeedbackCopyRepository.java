@@ -372,14 +372,6 @@ public class FeedbackCopyRepository {
         return changed;
     }
 
-    public int retryNotWritten(long workspaceId, UUID feedbackId) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        return plans.retryNotWritten(
-                workspaceId,
-                feedbackId,
-                removalAskedCopyIds(workspaceId, feedbackId).toArray(UUID[]::new));
-    }
-
     public void askCorrectionAgain(long workspaceId, UUID feedbackId, Collection<UUID> copyIds) {
         clearCorrectionReasons(workspaceId, feedbackId, copyIds);
         corrections.askCorrectionAgain(workspaceId, feedbackId, copyIds);

@@ -1007,7 +1007,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 null,
                 null,
                 context);
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 review,
                 List.of(new FeedbackDraft(

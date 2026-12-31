@@ -18,6 +18,8 @@ import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
@@ -25,7 +27,8 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
@@ -82,16 +85,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(
-                    DELIVERY + "WorkflowFeedbackStore",
-                    Set.of("write"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(
-                    DELIVERY + "delivery.WorkflowFeedbackPreparation",
-                    Set.of("prepare"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
-            new Door(
                     DELIVERY + "FeedbackSendQueue",
-                    Set.of("queue", "queueBySeal", "follow"),
+                    Set.of("queue", "follow"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(
                     InlineCommentWriter.class.getName(),
@@ -652,35 +647,35 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
-        void send(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        void send(FeedbackSendQueue queue) {
+            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class LegacyRelay {
-        public void publish(WorkflowFeedbackStore store) {
-            apply(store);
+        public void publish(FeedbackSendQueue queue) {
+            apply(queue);
         }
 
-        public void publishLater(WorkflowFeedbackStore store) {
-            Runnable later = () -> apply(store);
+        public void publishLater(FeedbackSendQueue queue) {
+            Runnable later = () -> apply(queue);
             later.run();
         }
 
-        private void apply(WorkflowFeedbackStore store) {
-            store.write(1L, UUID.randomUUID(), List.of());
+        private void apply(FeedbackSendQueue queue) {
+            queue.queue(mock(Feedback.class), FeedbackSendAction.POST, FeedbackSendState.PENDING);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class WorkPlaceShortcut {
-        void throughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publish(store);
+        void throughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
+            relay.publish(queue);
         }
 
-        void laterThroughTheRelay(LegacyRelay relay, WorkflowFeedbackStore store) {
-            relay.publishLater(store);
+        void laterThroughTheRelay(LegacyRelay relay, FeedbackSendQueue queue) {
+            relay.publishLater(queue);
         }
 
         CopyWriteResult onTheWork(

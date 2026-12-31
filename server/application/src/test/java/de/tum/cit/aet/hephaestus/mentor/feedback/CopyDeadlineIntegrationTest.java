@@ -331,18 +331,6 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
     }
 
     @Test
-    void shouldKeepOneSendWhenTheReviewIsPreparedTwice() {
-        prepare(false);
-        var first = newestAction();
-
-        prepare(false);
-
-        assertThat(newestAction()).isEqualTo(first);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE lane_key = ?", Long.class, lane()))
-                .isOne();
-    }
-
-    @Test
     void shouldGiveOnlyTheReviewsOwnSendADeadline() {
         sealedAgo(Duration.ofMinutes(30));
         prepare(false);

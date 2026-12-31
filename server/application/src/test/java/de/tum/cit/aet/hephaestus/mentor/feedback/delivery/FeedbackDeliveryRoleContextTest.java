@@ -14,8 +14,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackReadService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import java.util.Arrays;
@@ -33,17 +31,11 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackSendQueue.class,
             FeedbackGate.class,
             FeedbackHistoryQueryService.class,
-            PreviousPracticePageFeedback.class,
-            WorkflowFeedbackPreparation.class,
-            PracticePageAdmission.class,
-            PracticePageSupportReader.class,
             PracticePageFeedbackBasis.class,
             FeedbackLedgerRecorder.class,
             FeedbackDeliveryPolicy.class,
-            WorkflowFeedbackStore.class,
             FeedbackMarkListener.class,
-            FeedbackPublicHistory.class,
-            RepeatedSummaryCheck.class);
+            FeedbackPublicHistory.class);
 
     private static final Set<Class<?>> SERVER_READ_HELPERS =
             Set.of(FeedbackReadService.class, FeedbackBasisRead.class, FeedbackListReadQuery.class);

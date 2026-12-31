@@ -346,7 +346,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 4,
                 CitationSide.NEW,
                 second.toString()));
-        workflowStore.write(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
+        EarlierFeedback.write(context, workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
 
     /** The send that a recheck queued to reconcile {@code uncertain}. */

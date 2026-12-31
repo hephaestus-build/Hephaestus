@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -186,32 +185,6 @@ public class FeedbackGate {
                             reads));
         }
         return checks;
-    }
-
-    @Transactional(readOnly = true)
-    public FeedbackCheck evaluateComposition(
-            ReviewSnapshot review, long developerId, List<Result> support, FeedbackDestination destination) {
-        var candidate = Feedback.builder()
-                .id(review.id())
-                .workspaceId(review.workspaceId())
-                .reviewId(review.id())
-                .developerId(developerId)
-                .destination(destination)
-                .itemId(
-                        destination == FeedbackDestination.PRACTICE_PAGE
-                                ? null
-                                : review.item().itemId())
-                .build();
-        var ids = support.stream().map(Result::getId).distinct().toList();
-        return evaluate(
-                candidate,
-                FeedbackCheckStage.COMPOSITION,
-                support,
-                ids.size(),
-                !ids.isEmpty() && basis.hasIncorrectResults(review.workspaceId(), ids),
-                false,
-                freshness.sourceValidity(review.workspaceId(), support),
-                new GateReads(review.workspaceId()));
     }
 
     private FeedbackCheck evaluate(

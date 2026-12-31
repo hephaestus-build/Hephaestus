@@ -55,36 +55,26 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.Standing;
 import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
-import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -108,15 +98,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -125,12 +112,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A thread on the work follows the problems its note cites: Hephaestus resolves it when the newest result no longer sees
- * any of them. A person's change hands it to people for good.
+ * The steps that settle a stored request to resolve a thread on the work, when the newest result no longer sees any
+ * problem that the note cites. A person's change hands the thread to people for good.
  */
 class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionIntegrationTest {
-    private static final String CHANGED = "changed();";
-    private static final String OTHER = "other();";
     private static final String PERSON = "999";
 
     @Autowired
@@ -138,9 +123,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Autowired
     ReviewAdmissionData admissions;
-
-    @Autowired
-    ResultMarkService marks;
 
     @Autowired
     ResultRepository results;
@@ -185,9 +167,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Autowired
     JdbcTemplate jdbc;
-
-    @Autowired
-    JdbcClient jdbcClient;
 
     @Autowired
     ThreadEvidence resultEvidence;
@@ -304,6 +283,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
 
         sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var resolving = resolution(thread);
         assertThat(resolving.isResolved()).isTrue();
         assertThat(resolving.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
@@ -328,7 +308,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         provider.threads.put(thread, false);
         changed(thread, false, PERSON);
-        sealed("v4", 5, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
         assertThat(run(resolution(thread))).isEmpty();
         assertThat(provider.threads).containsEntry(thread, false);
@@ -341,6 +320,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         long tokenOwner = linked(IdentityProviderType.GITHUB, Threads.BOT);
         long sameKeyOnGitLab = linked(IdentityProviderType.GITLAB, Threads.BOT);
@@ -405,6 +385,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("a1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("a2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var pending = resolution(thread);
         var providerRow = identityProviders.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example"));
@@ -448,6 +429,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("w1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("w2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var pending = resolution(thread);
         long workspace = scenario.workspace().getId();
         // A restore can bring back a workspace with a pending action. Run the entire workspace purge.
@@ -464,61 +446,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false"})
-    void shouldPlanAgainWhenAnotherRevisionOwnsTheSamePendingChange(boolean earlierWrite, boolean shortLease) {
-        var first = sealed("m1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("m2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        long workspace = scenario.workspace().getId();
-        var pending = resolution(thread);
-        var original = copies.findByIdAndWorkspaceId(copyOf(thread), workspace).orElseThrow();
-        String lane = "feedback-thread:" + pending.getId();
-        if (earlierWrite) {
-            provider.loseAnswer = true;
-            assertThat(run(pending)).containsInstanceOf(ActionResult.Reread.class);
-            provider.reads.clear();
-            provider.writtenCopies.clear();
-        }
-        var before = resolution(thread);
-        provider.duringActor = () -> {
-            var replacement =
-                    postNote(first, problems(first), thread, Objects.requireNonNull(original.getExternalRef()));
-            transactions.executeWithoutResult(status -> {
-                var row = resolutions.lockById(pending.getId(), workspace).orElseThrow();
-                assertThat(messages.want(workspace, row.getId(), developer, false))
-                        .isEqualTo(Messages.Threads.Change.WAITING);
-                row.follow(replacement, Instant.now());
-            });
-            if (shortLease) shortenLease(workspace, lane);
-        };
-
-        if (shortLease) {
-            assertThat(run(pending)).containsInstanceOf(ActionResult.Abandoned.class);
-            ActionTestSupport.expireLease(jdbc, lane);
-        } else {
-            assertThat(run(pending)).containsInstanceOf(ActionResult.Defer.class);
-        }
-        assertThat(resolution(thread)).isEqualTo(before);
-        assertThat(jdbc.queryForObject("""
-                SELECT write_started_at IS NOT NULL FROM agent_action
-                WHERE workspace_id=? AND lane_key=? AND ended_at IS NULL
-                """, Boolean.class, workspace, lane)).isEqualTo(earlierWrite);
-        assertThat(provider.writtenCopies).isEmpty();
-        var current =
-                resolutions.findByIdAndWorkspaceId(pending.getId(), workspace).orElseThrow();
-        assertThat(current.getCopyId()).isNotEqualTo(original.getId());
-        assertThat(run(pending)).containsInstanceOf(ActionResult.Done.class);
-        assertThat(provider.writtenCopies).containsExactly(current.getCopyId());
-        assertThat(provider.reads).containsExactly(thread);
-        assertThat(provider.changes).containsExactly(thread);
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = {"connection", "server", "account"})
     void shouldRetryBeforeTheFenceWhenTheConnectionNoLongerMatches(String mismatch) {
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var now = switch (mismatch) {
             case "connection" ->
                 connection(2L, NOW.serverUrl(), target.integration().providerAccountId());
@@ -539,6 +472,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         when(sources.findActive(anyLong(), anyLong()))
                 .thenReturn(Optional.of(
                         connection(1L, NOW.serverUrl(), target.integration().providerAccountId())))
@@ -555,6 +489,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("f1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("f2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         when(targets.resolveExisting(any()))
                 .thenReturn(
                         target.at(new CommentTarget.Place(NOW.serverUrl(), "octo/old#1", NOW.nativeId(), null, null)))
@@ -570,6 +505,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("l1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("l2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var pending = resolution(thread);
         long workspace = scenario.workspace().getId();
         String lane = "feedback-thread:" + pending.getId();
@@ -604,6 +540,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("s1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("s2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         long workspace = scenario.workspace().getId();
         var pending = resolution(thread);
         String lane = "feedback-thread:" + pending.getId();
@@ -628,6 +565,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("c1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("c2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.loseAnswer = true;
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Reread.class);
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
@@ -637,55 +575,12 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).containsExactly(thread);
     }
 
-    /** The start limits what a review reads, not which note it closes. */
-    @Test
-    void shouldResolveAThreadOfAReviewFromBeforeTheHistoryStart() {
-        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
-
-        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-
-        var resolving = resolution(thread);
-        assertThat(resolving.isResolved()).isTrue();
-        assertThat(run(resolving)).containsInstanceOf(ActionResult.Done.class);
-        assertThat(provider.threads).containsEntry(thread, true);
-    }
-
-    @Test
-    void shouldResolveANoteThatCitesTwoProblemsOnlyWhenBothAreNoLongerPresent() {
-        var first = sealed(
-                "m1",
-                30,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-1", CHANGED), problem(1, "problem-2", OTHER))),
-                CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-
-        // One problem is gone, the other is still there: the thread stays open.
-        sealed(
-                "m2",
-                20,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                cited -> cited.quote().equals(CHANGED)
-                        ? CapturedTextProbe.Presence.GONE
-                        : CapturedTextProbe.Presence.PRESENT);
-        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
-
-        // The second one is gone too. The first stays gone, as no later review found it again.
-        sealed("m3", 10, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        var resolving = resolution(thread);
-        assertThat(resolving.isResolved()).isTrue();
-        assertThat(run(resolving)).containsInstanceOf(ActionResult.Done.class);
-        assertThat(provider.threads).containsEntry(thread, true);
-    }
-
     @Test
     void shouldHandAThreadToPeopleWhenAPersonResolvesItWhileHephaestusStillWaitsAndNeverReopenIt() {
         var first = sealed("r1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var pending = resolution(thread);
         assertThat(pending.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
 
@@ -708,6 +603,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("o1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("o2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.during = () -> changed(thread, true, Threads.BOT);
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
@@ -720,6 +616,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("n2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
 
         changed(thread, true, null);
@@ -733,6 +630,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "UPDATE comment_placement SET seen='UNKNOWN', readback='TRANSIENT' WHERE workspace_id=? AND copy_id=?",
@@ -748,6 +646,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("p1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("p2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         when(evidence.permitsAll(anyLong(), anyCollection(), any())).thenReturn(Set.of());
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
@@ -762,6 +661,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         var proof = sealed(
                 "r2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(ResultFacts::id)
@@ -784,6 +684,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("q1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("q2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.replied.add(thread);
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
@@ -794,10 +695,11 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     @Test
-    void shouldResolveAThreadOfAnotherAccountOnceThatAccountIsBack() {
+    void shouldNotResolveAThreadOfAnotherAccount() {
         var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.otherAccount.add(thread);
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Failed.class);
@@ -805,58 +707,20 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(provider.changes).isEmpty();
         assertThat(copies.findClosedAsFixed(scenario.workspace().getId(), List.of(copyOf(thread))))
                 .isEmpty();
-
-        provider.otherAccount.remove(thread);
-        // A second result without a problem changes the state of none, so it decides nothing. A new problem does.
-        sealed(
-                "v3",
-                10,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                CapturedTextProbe.NONE);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-        assertThat(provider.changes).containsExactly(thread);
     }
 
     @Test
-    void shouldLeaveAnOpenThreadAsItIsWhenTheProblemComesBackBeforeItsResolveRan() {
-        var first = sealed("u1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("u2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        provider.threads.put(thread, false);
-
-        sealed("u3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-
-        assertThat(run(resolution(thread))).isEmpty();
-        assertThat(resolution(thread).isResolved()).isFalse();
-        assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
-        assertThat(run(resolution(thread))).isEmpty();
-        assertThat(provider.changes).isEmpty();
-    }
-
-    @ParameterizedTest(name = "replaced by a newer ask: {0}, or its note is gone")
-    @ValueSource(booleans = {true, false})
-    void shouldLiftTheRestoreBarrierWhenAnAskHasNothingLeftToWrite(boolean replaced) {
+    void shouldLiftTheRestoreBarrierWhenTheNoteOfAnAskIsGone() {
         var first = sealed("r1", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("r2", 30, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         String lane = "feedback-thread:" + resolution(thread).getId();
         ActionTestSupport.raiseBarrier(context);
-        if (replaced) {
-            // The problem is back and gone again, so the thread has a newer ask that waits behind the first.
-            sealed("r3", 20, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-            sealed(
-                    "r4",
-                    10,
-                    ResultOutcome.MET,
-                    c -> withProblems(c, List.of()),
-                    cited -> CapturedTextProbe.Presence.GONE);
-        } else {
-            jdbc.update(
-                    "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND copy_id=?",
-                    scenario.workspace().getId(),
-                    copyOf(thread));
-        }
+        jdbc.update(
+                "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND copy_id=?",
+                scenario.workspace().getId(),
+                copyOf(thread));
 
         var checks = ActionTestSupport.restoreChecksWith(context, adapter);
         checks.runDue();
@@ -870,10 +734,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(barrier.isUp()).isFalse();
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
         assertThat(provider.changes).isEmpty();
-        if (replaced) {
-            assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-            assertThat(provider.changes).containsExactly(thread);
-        }
         assertThat(run(resolution(thread))).isEmpty();
     }
 
@@ -887,6 +747,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 ResultOutcome.MET,
                 c -> withProblems(c, List.of()),
                 cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         long workspaceId = scenario.workspace().getId();
         UUID resolutionId = resolution(thread).getId();
         assertThat(jdbc.queryForObject(
@@ -920,6 +781,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 ResultOutcome.MET,
                 c -> withProblems(c, List.of()),
                 cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
 
         changed(thread, false, Threads.BOT);
@@ -934,141 +796,13 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("t1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("t2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.taken.add(thread);
 
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Cancelled.class);
 
         assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.HUMAN_CONTROLLED);
         assertThat(humanControlled(thread)).isTrue();
-    }
-
-    /**
-     * The model chooses the key, so the second review can use it for another text. When that text goes, the text that
-     * the thread cites is still there.
-     */
-    @Test
-    void shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey() {
-        var first = sealed(
-                "o1",
-                30,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-1", "first();"))),
-                CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        var reused = sealed(
-                "o2",
-                20,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-1", "second();"))),
-                CapturedTextProbe.NONE);
-        String threadOfReused = note(reused, problems(reused));
-
-        sealed(
-                "o3",
-                10,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                cited -> cited.quote().equals("first();")
-                        ? CapturedTextProbe.Presence.PRESENT
-                        : CapturedTextProbe.Presence.GONE);
-
-        assertThat(resolutions.findAll())
-                .noneMatch(row -> List.of(thread, threadOfReused).contains(row.getThreadRef()));
-        assertThat(provider.changes).isEmpty();
-
-        // A later review proves that both texts are gone.
-        sealed(
-                "o4",
-                5,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                cited -> CapturedTextProbe.Presence.GONE);
-        assertThat(resolution(thread).isResolved()).isTrue();
-        assertThat(resolution(threadOfReused).isResolved()).isTrue();
-    }
-
-    /** The mark can be removed later, and then the text that the first review quoted counts again. */
-    @Test
-    void shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere() {
-        var first = sealed(
-                "s1",
-                30,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-1", "first();"))),
-                CapturedTextProbe.NONE);
-        marks.create(scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "Wrong");
-        var second = sealed(
-                "s2",
-                20,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-1", "second();"))),
-                CapturedTextProbe.NONE);
-        String thread = note(second, problems(second));
-
-        sealed(
-                "s3",
-                10,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                cited -> cited.quote().equals("first();")
-                        ? CapturedTextProbe.Presence.PRESENT
-                        : CapturedTextProbe.Presence.GONE);
-
-        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
-        assertThat(provider.changes).isEmpty();
-    }
-
-    /** A review that finds only another problem closes nothing while the quoted text can still be there. */
-    @ParameterizedTest
-    @EnumSource(names = {"PRESENT", "UNKNOWN"})
-    void shouldLeaveAThreadOpenWhenTheNextReviewFindsAnotherProblemWhileTheTextCanStand(
-            CapturedTextProbe.Presence quotedText) {
-        var first = sealed("n1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-
-        sealed(
-                "n2",
-                20,
-                ResultOutcome.NOT_MET,
-                c -> withProblems(c, List.of(problem(0, "problem-2", OTHER))),
-                cited -> quotedText);
-
-        assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
-        assertThat(provider.changes).isEmpty();
-    }
-
-    @Test
-    void shouldKeepAResolvedThreadWhenAPersonMarksItsProofIncorrect() {
-        var first = sealed("k1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        var proof = sealed(
-                "k2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-
-        marks.create(scenario.workspace().getId(), proof, ResultMarkKind.INCORRECT, developer, "The fix is not there.");
-
-        assertThat(run(resolution(thread))).isEmpty();
-        assertThat(provider.threads).containsEntry(thread, true);
-        assertThat(provider.changes).containsExactly(thread);
-    }
-
-    @Test
-    void shouldNotReopenAThreadWhenAPersonMarksTheResultItsNoteRestsOnIncorrect() {
-        // An earlier result saw the problem too, so the mark leaves the problem a result that saw it.
-        sealed("w0", 40, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        var first = sealed("w1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
-        String thread = note(first, problems(first));
-        sealed("w2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
-        int generation = resolution(thread).getGeneration();
-
-        // The note is wrong, so it is retracted. Its thread must not tell the developer that the problem is back.
-        marks.create(
-                scenario.workspace().getId(), first, ResultMarkKind.INCORRECT, developer, "This was never a problem.");
-
-        assertThat(resolution(thread).getGeneration()).isEqualTo(generation);
-        assertThat(resolution(thread).isResolved()).isTrue();
-        assertThat(provider.threads).containsEntry(thread, true);
     }
 
     @Test
@@ -1082,6 +816,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("g1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("g2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
         assertThat(resolution(thread).getProvider()).isEqualTo(IntegrationKind.GITLAB);
         int generation = resolution(thread).getGeneration();
@@ -1105,6 +840,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("e1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("e2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         // The plan finds the evidence permitted; the check just before the write no longer does.
         var checks = new AtomicInteger();
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
@@ -1130,6 +866,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         var first = sealed("h1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
         String thread = note(first, problems(first));
         sealed("h2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         provider.deferred.add(thread);
         assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.NotWritten.class);
 
@@ -1158,6 +895,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         var proof = sealed(
                 "x2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var pending = resolution(thread);
         assertThat(pending.isResolved()).isTrue();
         assertThat(resultEvidence.standing(workspaceId, problems(first)))
@@ -1189,6 +927,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         var proof = sealed(
                 "y2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        askToResolve(thread);
         var copy = copies.findById(copyOf(thread)).orElseThrow();
         UUID feedbackId = copy.getFeedbackId();
         UUID reviewId = results.findById(first).orElseThrow().getReviewId();
@@ -1209,9 +948,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .containsExactlyInAnyOrder(first, proof);
 
         // Real ids read in another workspace read as missing.
-        assertThat(resultEvidence.owner(workspaceId, proof))
-                .contains(new ThreadEvidence.Owner(developer, scenario.item().getId()));
-        assertThat(resultEvidence.owner(otherWorkspaceId, proof)).isEmpty();
         assertThat(resultEvidence.basis(otherWorkspaceId, feedbackId)).isEmpty();
         assertThat(resultEvidence.deciding(workspaceId, List.of(first, proof)))
                 .extracting(ResultFacts::id)
@@ -1250,29 +986,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 c.example(),
                 c.facts(),
                 problems);
-    }
-
-    private static ProblemCandidate problem(int position, String key, String quote) {
-        var digest = ProblemComparison.sha256(quote);
-        return new ProblemCandidate(
-                position,
-                key,
-                Severity.MAJOR,
-                "Check " + key,
-                "The captured change introduces " + key + ".",
-                List.of(new EvidenceCitation(
-                        new SourceKind("scm.pull-request.diff"),
-                        "inputs/sources/scm/diff.patch",
-                        "src/Main.java",
-                        CitationSide.NEW,
-                        "commit-1",
-                        1,
-                        1,
-                        quote,
-                        new CitationProof(CitationVerificationStatus.VERIFIED, digest, digest),
-                        null)),
-                new IntroducedBasis(0, "The problem is introduced here."),
-                "Correct " + key + ".");
     }
 
     private List<UUID> problems(UUID result) {
@@ -1349,6 +1062,19 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 WHERE id = ?
                 """, row.getId().toString(), trace, result.getReviewId());
         return copyId;
+    }
+
+    /** An earlier release asked to resolve the thread after a review found that every problem of its note was gone. */
+    private void askToResolve(String thread) {
+        long workspaceId = scenario.workspace().getId();
+        var id = UUID.randomUUID();
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                    VALUES (?,?,?,?,?,now())
+                    """, id, workspaceId, scenario.item().getId(), thread, copyOf(thread));
+            assertThat(messages.want(workspaceId, id, developer, false)).isEqualTo(Messages.Threads.Change.NEW);
+        });
     }
 
     private UUID copyOf(String thread) {

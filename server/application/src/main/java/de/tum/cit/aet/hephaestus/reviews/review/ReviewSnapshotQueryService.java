@@ -42,15 +42,6 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(review ->
-                        review.getItemId() == itemId && review.command().isPresent())
-                .isPresent();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return reviews.findAudienceRow(workspaceId, reviewId)
                 .flatMap(row -> items.find(workspaceId, row.itemId())
