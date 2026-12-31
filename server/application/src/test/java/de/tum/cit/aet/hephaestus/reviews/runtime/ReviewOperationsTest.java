@@ -95,7 +95,7 @@ class ReviewOperationsTest {
 
     @Test
     void shouldReturnTheNamedStepInPartsWithoutSplittingACharacter() {
-        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("available", text));
+        when(history.stepForRun(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("available", text));
         var first = invoke(true, "context", step(STEP)).required("value");
         assertThat(first.path("text").asString()).hasSize(524_287);
         var next = invoke(
@@ -112,7 +112,7 @@ class ReviewOperationsTest {
         assertThatThrownBy(() -> invoke(true, "context", step("a".repeat(64)))).hasMessage("denied");
         assertThatThrownBy(() -> invoke(false, "context", step(STEP))).hasMessage("denied");
         verifyNoInteractions(history);
-        when(history.step(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("expired", null));
+        when(history.stepForRun(any(), eq(source), eq(STEP))).thenReturn(new RunDetailDTO("expired", null));
         assertThat(invoke(true, "context", step(STEP)))
                 .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
     }

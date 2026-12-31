@@ -256,8 +256,9 @@ public class CalibrationOperations {
         var steps = new ArrayList<CalibrationDTO.StepDTO>();
         var ref = path == null ? null : reference(r, path);
         for (var step : r.steps()) {
-            String detail =
-                    ref != null && ref.equals(step.path("detail")) ? history.detail(ws, account, run, ref) : null;
+            String detail = ref != null && ref.equals(step.path("detail"))
+                    ? history.detail(ws, account, adminReport ? PersonAct.fromPrincipal() : null, run, ref)
+                    : null;
             steps.add(new CalibrationDTO.StepDTO(
                     step.path("path").toString(),
                     step.path("state").asString(),

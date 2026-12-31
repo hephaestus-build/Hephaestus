@@ -84,7 +84,8 @@ public class ReviewStepsService {
         var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
         if (found == null) return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
         if (found.isEmpty()) {
-            var calls = history.calls(new RunHistory.Reader(workspaceId, readerAccountId, null, () -> true), reviewId);
+            var calls = history.calls(
+                    RunHistory.Reader.of(workspaceId, PersonAct.fromPrincipal(), null, () -> true), reviewId);
             if (!calls.isEmpty()) return new ReviewCallsDTO(reviewId, state, calls, List.of());
         }
         var workflows = steps.workflows(workspaceId, reviewId, null);
@@ -184,7 +185,9 @@ public class ReviewStepsService {
             var call = ReviewRunDetails.of(
                     review,
                     () -> history.call(
-                            new RunHistory.Reader(workspaceId, readerAccountId, null, () -> true), reviewId, stepId));
+                            RunHistory.Reader.of(workspaceId, PersonAct.fromPrincipal(), null, () -> true),
+                            reviewId,
+                            stepId));
             if (call == null) throw unknown(stepId);
             return call.orElseThrow(() -> unknown(stepId));
         }

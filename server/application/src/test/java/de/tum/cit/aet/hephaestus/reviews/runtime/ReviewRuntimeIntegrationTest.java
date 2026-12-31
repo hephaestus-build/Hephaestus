@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -44,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.io.IOException;
 import java.time.Duration;
@@ -68,6 +71,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -182,6 +186,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Autowired
     private OwnItemTraceQueryService own;
+
+    @Autowired
+    private OpenWork openWork;
 
     @Autowired
     private JsonMapper json;
@@ -364,8 +371,11 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isTrue();
             return true;
         });
+        // The tool of the work decides this check, and each tool tests it. Here a person can open the work or not.
+        var opening = AopTestUtils.<OpenWork>getUltimateTargetObject(openWork);
+        doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
         if (audience == ReviewAudience.OPERATIONAL) {
-            var reader = new RunHistory.Reader(workspace, author, null, () -> true);
+            var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), null, () -> true);
             assertThat(details.detailForRequester(workspace, review, author).runs())
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
@@ -441,15 +451,22 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 assertThat(mine.outcomes())
                         .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
                 assertThat(mine.results()).hasSize(1);
-                var reader = new RunHistory.Reader(workspace, author, review, () -> false);
+                var reader = RunHistory.Reader.of(workspace, PersonActFixture.self(author), review, () -> false);
                 var step = history.events(reader, run, null, 100).content().stream()
                         .map(RunEventDTO::detailId)
                         .filter(Objects::nonNull)
                         .findFirst()
                         .orElseThrow();
                 assertThat(history.step(reader, run, step).state()).isEqualTo("available");
-                assertThatThrownBy(() ->
-                                history.step(new RunHistory.Reader(workspace, author, null, () -> true), run, step))
+                doReturn(false).when(opening).opens(eq(workspace), any(), eq(item));
+                assertThatThrownBy(() -> history.events(reader, run, null, 100))
+                        .isInstanceOf(EntityNotFoundException.class);
+                assertThatThrownBy(() -> history.step(reader, run, step)).isInstanceOf(EntityNotFoundException.class);
+                doReturn(true).when(opening).opens(eq(workspace), any(), eq(item));
+                assertThatThrownBy(() -> history.step(
+                                RunHistory.Reader.of(workspace, PersonActFixture.self(author), null, () -> true),
+                                run,
+                                step))
                         .isInstanceOf(EntityNotFoundException.class);
             } finally {
                 SecurityContextHolder.setContext(previous);

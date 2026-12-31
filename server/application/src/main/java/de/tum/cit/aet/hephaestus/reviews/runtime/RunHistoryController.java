@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -35,8 +34,7 @@ public class RunHistoryController {
     private final RunUpdates updates;
 
     private static RunHistory.Reader reader(WorkspaceContext ws, @Nullable UUID review) {
-        return new RunHistory.Reader(
-                ws.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), review, () -> true);
+        return RunHistory.Reader.of(ws.id(), PersonAct.fromPrincipal(), review, () -> true);
     }
 
     @GetMapping("/runs")

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -21,6 +22,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class RunUpdates {
+    private static final Duration HEARTBEAT = Duration.ofSeconds(15);
+
     private final ReviewRequestTransactions transactions;
     private final RunReaders readers;
     private final ReviewRunRepository runs;
@@ -60,7 +63,11 @@ class RunUpdates {
     }
 
     SseEmitter subscribe(RunHistory.Reader reader, UUID run) {
-        current(reader, run);
+        return subscribe(reader, run, HEARTBEAT);
+    }
+
+    SseEmitter subscribe(RunHistory.Reader reader, UUID run, Duration heartbeat) {
+        readers.requireOpen(reader, run);
         var stream = new SseEmitter(300_000L);
         var subscription = new Subscription(new Change(reader.workspace(), run), new ArrayBlockingQueue<>(1));
         subscriptions.add(subscription);
@@ -74,7 +81,13 @@ class RunUpdates {
         Thread.startVirtualThread(() -> {
             try {
                 @Nullable Cursor previous = null;
+                long asked = System.nanoTime();
                 while (subscriptions.contains(subscription)) {
+                    // A busy run signals often, so its signals do not each ask the tool of the work.
+                    if (System.nanoTime() - asked >= heartbeat.toNanos()) {
+                        readers.requireOpen(reader, run);
+                        asked = System.nanoTime();
+                    }
                     var cursor = current(reader, run);
                     if (!cursor.equals(previous)) {
                         stream.send(SseEmitter.event()
@@ -84,7 +97,7 @@ class RunUpdates {
                         previous = cursor;
                     } else stream.send(SseEmitter.event().comment("keepalive"));
                     // The access heartbeat also catches missed signals and writes from another replica.
-                    subscription.wake().poll(15, TimeUnit.SECONDS);
+                    subscription.wake().poll(heartbeat.toMillis(), TimeUnit.MILLISECONDS);
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();

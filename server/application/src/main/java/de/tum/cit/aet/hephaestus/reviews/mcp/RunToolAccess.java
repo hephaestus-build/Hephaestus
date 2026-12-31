@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -18,9 +18,9 @@ class RunToolAccess {
 
     RunHistory.Reader reader() {
         var workspace = WorkspaceContextHolder.getContext();
-        long account = SecurityUtils.getCurrentAccountId().orElseThrow();
-        return new RunHistory.Reader(workspace.id(), account, null, () -> {
-            access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
+        var act = PersonAct.fromPrincipal();
+        return RunHistory.Reader.of(workspace.id(), act, null, () -> {
+            access.requireCurrentAdmin(workspace.id(), workspace.slug(), act.requireSelf());
             return true;
         });
     }
