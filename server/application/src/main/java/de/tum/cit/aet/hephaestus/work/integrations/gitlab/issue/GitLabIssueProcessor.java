@@ -182,18 +182,18 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     private Claim claim(ProcessingContext context, int iid, long nativeId) {
         long projectId = context.project().getId();
-        var existing = locked(context, iid, nativeId);
+        var existing = locked(projectId, iid, context.providerId(), nativeId);
         if (existing.isPresent()) return new Claim(existing, false);
         boolean created = issueRepository.insertIfAbsent(context.providerId(), nativeId, projectId, iid) == 1;
-        return new Claim(locked(context, iid, nativeId), created);
+        return new Claim(locked(projectId, iid, context.providerId(), nativeId), created);
     }
 
-    private Optional<GitLabIssue> locked(ProcessingContext context, int iid, long nativeId) {
-        long projectId = context.project().getId();
+    private Optional<GitLabIssue> locked(long projectId, int iid, long providerId, long nativeId) {
         return issueRepository
                 .lock(projectId, iid)
-                .or(() -> issueRepository.lockHidden(projectId, iid, context.providerId(), nativeId));
+                .or(() -> issueRepository.lockHidden(projectId, iid, providerId, nativeId));
     }
+
     /** Hides the former public copy of the issue. A sync also applies this change if GitLab missed the webhook. */
     @Transactional
     public boolean purgeConfidential(GitLabIssueEventDTO event, ProcessingContext context) {
@@ -225,8 +225,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      */
     private boolean hideConfidential(
             long repositoryId, int number, long providerId, long nativeId, @Nullable Instant updatedAt) {
-
-        var issue = locked(repositoryId, number, nativeId).orElse(null);
+        var issue = locked(repositoryId, number, providerId, nativeId).orElse(null);
         if (issue == null
                 || issue.getNativeId() != nativeId
                 || issue.getProviderId() != providerId
@@ -342,7 +341,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         // Serialize the version check with webhook writes of this issue.
 
         var row = data.confidential()
-                ? new Claim(locked(repository.getId(), issueNumber, nativeId), false)
+                ? new Claim(locked(repository.getId(), issueNumber, repository.getProviderId(), nativeId), false)
                 : claim(context, issueNumber, nativeId);
         var issue = row.issue().orElse(null);
         if (issue == null) return new GitLabItemWrite.Skipped<>();
