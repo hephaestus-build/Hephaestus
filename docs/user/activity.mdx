@@ -107,7 +107,9 @@ Use the filters of **Work**. Each filter appears when your work has it.
 - **Type** shows one type of work, such as **Pull requests**.
 - **Status** shows work in one or more statuses. It appears when you choose a type.
 - **Repository** shows the work in one or more GitHub repositories. It appears when you select **GitHub** in the list of tools.
+- **Team** shows the work of the people in one or more GitHub teams, in the repositories of these teams.
 - **Project** shows the work in one or more GitLab projects. It appears when you select **GitLab**.
+- **Group** shows the work in the projects of one or more GitLab groups.
 - **Person**, on **Workspace**, shows the work of the people you choose. Open it and search by name.
 - **Role** stands above the table and changes only the table. It shows the work where you are the author, the assignee or a reviewer. If you chose people, it is their role.
 
@@ -121,12 +123,16 @@ On **Yours**, these choices show:
 | Open issues assigned to you | **Issues** | **Open** | **Assignee** |
 
 Work with an open status appears as it is now, whatever period you chose.
-With **Merged**, **Closed**, or only a role, a repository or a project, you see the work that changed in the period.
+With **Merged**, **Closed** or only a role, you see the work that changed in the period.
 To see how the work of one type is spread over its statuses, choose the type and then **Group by** **Status**.
 
-If you choose a person, a repository or a project, the page leaves out the counts and charts.
+A team includes its subteams, and a group includes its subgroups.
+A hidden team and its subteams stay out of the team filter. The same is true for a hidden group and its subgroups.
+If you choose a repository and a team, you see the work that is in both.
+
+If you choose a person, a repository, a team, a project or a group, the page leaves out the counts and charts.
 They count more work than your choice.
-If you select another tool, the repository or project filter goes away.
+If you select another tool, the filters of the last tool go away.
 
 ## Find Outline documents [#outline-documents]
 

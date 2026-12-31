@@ -75,9 +75,12 @@ export const workSearchSchema = periodSearchSchema.extend({
 	type: choices,
 	status: choices,
 	place: choices,
-	// The ids of GitHub's repositories and of GitLab's projects. Each needs its tool: `queryOf`.
+	// The ids of GitHub's repositories and teams, and of GitLab's projects and groups. Each needs
+	// its tool: `queryOf`.
 	repository: ids,
+	team: ids,
 	project: ids,
+	group: ids,
 	// Only the workspace's view narrows to a person.
 	person: choices,
 	role: z.enum(WORK_ROLES).optional().catch(undefined),

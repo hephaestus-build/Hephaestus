@@ -79,10 +79,9 @@ describe("the group of the table", () => {
 		expect(groupOf({})).toBe("type");
 		expect(groupOf(one)).toBe("week");
 		expect(groupOf({ type: ["github.pull_request", "github.issue"] })).toBe("type");
-		// The activity of a period has no status, no role and no repository.
+		// The activity of a period has no status and no role.
 		expect(groupOf({ ...one, status: ["open"] })).toBe("type");
 		expect(groupOf({ ...one, role: "reviewed" })).toBe("type");
-		expect(groupOf({ ...one, tool: ["github"], repository: ["19"] })).toBe("type");
 	});
 
 	it("can be the status of one type, unless one status is chosen", () => {
@@ -127,11 +126,24 @@ describe("the query of an address", () => {
 		expect(queryOf({ ...about, view: "yours" })).toStrictEqual({ role: "author" });
 	});
 
-	it("names a repository only under GitHub, and a project only under GitLab", () => {
-		const narrowed = workSearchSchema.parse({ repository: "19", project: ["7", "8"] });
+	it("names a repository and a team only under GitHub, and a project and a group only under GitLab", () => {
+		const narrowed = workSearchSchema.parse({
+			repository: "19",
+			team: "3",
+			project: ["7", "8"],
+			group: "5",
+		});
 		const under = (...tool: string[]) => queryOf({ ...narrowed, tool });
-		expect(under("github")).toStrictEqual({ tool: ["github"], repository: ["19"] });
-		expect(under("gitlab")).toStrictEqual({ tool: ["gitlab"], project: ["7", "8"] });
+		expect(under("github")).toStrictEqual({
+			tool: ["github"],
+			repository: ["19"],
+			team: ["3"],
+		});
+		expect(under("gitlab")).toStrictEqual({
+			tool: ["gitlab"],
+			project: ["7", "8"],
+			group: ["5"],
+		});
 		expect(under("github", "gitlab")).toStrictEqual({ tool: ["github", "gitlab"] });
 		expect(queryOf(narrowed)).toStrictEqual({});
 	});
@@ -166,7 +178,9 @@ describe("the choice of a tool", () => {
 			answered: false,
 			place: "org:17",
 			repository: "19",
+			team: "3",
 			project: "7",
+			group: "5",
 			detail: ["item:1"],
 		});
 		expect({ ...outline, ...toolSearch(outline, "github") }).toMatchObject({
@@ -177,7 +191,9 @@ describe("the choice of a tool", () => {
 			answered: undefined,
 			place: undefined,
 			repository: undefined,
+			team: undefined,
 			project: undefined,
+			group: undefined,
 			detail: undefined,
 		});
 	});

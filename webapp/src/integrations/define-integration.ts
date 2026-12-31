@@ -128,7 +128,7 @@ export type OwnItemRead = (
 export type WorkPage = "documents" | "threads" | "boards";
 
 /** A filter of Work by a noun of one tool, as an address names it. */
-export type WorkFilter = "repository" | "project";
+export type WorkFilter = "repository" | "team" | "project" | "group";
 
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;

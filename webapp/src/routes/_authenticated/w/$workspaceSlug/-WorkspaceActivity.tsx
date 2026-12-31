@@ -81,7 +81,7 @@ export function WorkspaceActivity() {
 function SharedWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkFrameOf }) {
 	const search = Route.useSearch();
 	return frame({
-		// The charts count all work of everyone, not that of a chosen person, repository or project.
+		// The charts count all work of everyone, not that of a chosen person or a part of a tool.
 		insights: queryOf(search).person === undefined && !narrowsTool(search) && (
 			<WorkspaceCharts workspaceSlug={workspaceSlug} />
 		),

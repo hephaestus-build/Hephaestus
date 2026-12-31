@@ -10,11 +10,13 @@ import { parseWorkQuery, toolKey, type WorkQuery } from "./work-address";
 
 /** What the controls of the Work page change in its address. The rest of the address stays. */
 
-type GroupFilters = Pick<WorkSearch, "tool" | "type" | "status" | "role" | WorkFilter>;
+type GroupFilters = Pick<WorkSearch, "type" | "status" | "role">;
 
 const NO_TOOL_FILTER = {
 	repository: undefined,
+	team: undefined,
 	project: undefined,
+	group: undefined,
 } satisfies Record<WorkFilter, undefined>;
 
 /** The filters of the one tool that an address names. Several or every tool have none in common. */
@@ -32,15 +34,18 @@ export function narrowsTool(search: Pick<WorkSearch, "tool" | WorkFilter>) {
 
 /**
  * The groups that the filters of an address offer, the first as their own. Only the activity of one
- * type counts by week, and only stored work has a status, a role, a repository or a project. The
- * statuses of two types are not one list, so they need one type.
+ * type counts by week, and only stored work has a status or a role. The statuses of two types are
+ * not one list, so they need one type.
  */
-export function groupsOf(search: GroupFilters): readonly [WorkGroup, ...WorkGroup[]] {
-	const { type, status, role } = search;
+export function groupsOf({
+	type,
+	status,
+	role,
+}: GroupFilters): readonly [WorkGroup, ...WorkGroup[]] {
 	if (type?.length !== 1 || status?.length === 1) {
 		return ["type"];
 	}
-	return status === undefined && role === undefined && !narrowsTool(search)
+	return status === undefined && role === undefined
 		? ["week", "type", "status"]
 		: ["type", "status"];
 }

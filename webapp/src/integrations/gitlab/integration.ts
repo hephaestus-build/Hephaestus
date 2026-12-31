@@ -42,5 +42,5 @@ export const adapter = {
 	],
 	scopeKind: "scm.project",
 	places: "Projects",
-	workFilters: ["project"],
+	workFilters: ["project", "group"],
 } satisfies LibraryAdapter;

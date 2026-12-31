@@ -1295,11 +1295,38 @@ describe("Workspace activity", () => {
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
 			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
-				"by=type&from=2026-09-01&repository=19&to=2026-10-01&tool=github",
+				"by=type&from=2026-09-01&of=activity&repository=19&to=2026-10-01&tool=github",
 			),
 		);
 		expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
 		await waitFor(() => expect(router.state.location.search).toHaveProperty("repository", "19"));
+	});
+
+	it("counts the weeks of a GitHub team, and offers no hidden team", async () => {
+		serveGitHubRequests();
+		const team = { server: "github.com", membersVisible: true };
+		server.use(
+			http.get("*/workspaces/acme/work/github/teams", () =>
+				HttpResponse.json([
+					{ ...team, id: "3", name: "Platform" },
+					{ ...team, id: "4", name: "Build", parentTeamId: "3" },
+					{ ...team, id: "5", name: "Secret", hidden: true },
+				]),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&tool=github&type=github.pull_request&from=2026-09-01&to=2026-09-30",
+		);
+		await user.click(await screen.findByRole("combobox", { name: "Team" }, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("option", { name: /^Build/u }));
+		expect(screen.queryByRole("option", { name: /Secret/u })).toBeNull();
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(lastQuestionOf(readsOf("/work/counts"))).toBe(
+				"by=week&from=2026-09-01&of=activity&team=4&to=2026-10-01&tool=github&type=github.pull_request",
+			),
+		);
 	});
 
 	it("keeps a project that it cannot name in the bar, and lets the reader remove it", async () => {

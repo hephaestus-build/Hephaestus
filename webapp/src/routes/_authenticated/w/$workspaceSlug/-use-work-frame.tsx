@@ -15,9 +15,11 @@ import { useWorkspaceTools } from "@/lib/workspace-tools";
 import type { ToolFilterProps } from "./-facet-status";
 import type { ToolWorkParts } from "./-ToolWork";
 import { useImportingTools } from "./-use-importing-tools";
+import { WorkGroupFilter } from "./-WorkGroupFilter";
 import { WorkPersonFilter } from "./-WorkPersonFilter";
 import { WorkProjectFilter } from "./-WorkProjectFilter";
 import { WorkRepositoryFilter } from "./-WorkRepositoryFilter";
+import { WorkTeamFilter } from "./-WorkTeamFilter";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
@@ -26,7 +28,9 @@ export type WorkFrameOf = (parts: ToolWorkParts & { notice?: ReactNode }) => Rea
 /** Each filter of a tool reads and names its own noun. The tool says which of them it has. */
 const TOOL_FILTERS = {
 	repository: WorkRepositoryFilter,
+	team: WorkTeamFilter,
 	project: WorkProjectFilter,
+	group: WorkGroupFilter,
 } satisfies Record<WorkFilter, ComponentType<ToolFilterProps>>;
 
 const NOBODY: readonly string[] = [];

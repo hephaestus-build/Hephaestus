@@ -99,7 +99,7 @@ function OwnWork({ workspaceSlug, frame }: { workspaceSlug: string; frame: WorkF
 		insights: (
 			<>
 				<YourAttention workspaceSlug={workspaceSlug} />
-				{/* The charts count all your work, not that of a chosen repository or project. */}
+				{/* The charts count all your work, not that of a chosen part of a tool. */}
 				{!narrowsTool(search) && <OwnCharts workspaceSlug={workspaceSlug} />}
 			</>
 		),

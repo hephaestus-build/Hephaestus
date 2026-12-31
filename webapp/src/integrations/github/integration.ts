@@ -36,5 +36,5 @@ export const adapter = {
 	],
 	scopeKind: "scm.repository",
 	places: "Repositories",
-	workFilters: ["repository"],
+	workFilters: ["repository", "team"],
 } satisfies LibraryAdapter;
