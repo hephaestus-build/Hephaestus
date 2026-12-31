@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -141,7 +140,7 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
             var current = issueRepository.findByIdWithRepository(issue.getId()).orElseThrow();
             var job = ScmCaptureFixtures.context(
                     objectMapper.createObjectNode().put("issue_id", current.getId()), 1L, true);
-            var pinned = ScmCaptureFixtures.withVersion(job, versions.of(ScmEventPayload.IssueData.from(current)));
+            var pinned = ScmCaptureFixtures.withVersion(job, versions.of(current.getId()));
             var captured = issueContentSource.capture(pinned, Set.of(IssueContentSource.CORE));
             assertThat(captured.files()).containsKey("context/metadata.json");
             return objectMapper.readTree(Objects.requireNonNull(captured.files().get("context/metadata.json")));

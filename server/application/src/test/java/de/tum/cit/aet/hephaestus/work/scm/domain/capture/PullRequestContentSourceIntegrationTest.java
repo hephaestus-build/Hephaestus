@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -75,6 +76,9 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private StoredWorkReader storedWork;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -163,8 +167,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         var source = new PullRequestContentSource(
                 mapper,
                 mock(GitRepositoryManager.class),
-                pullRequestRepository,
-                reviewCommentRepository,
+                storedWork,
                 mock(ReviewRepositoryPreparer.class),
                 mock(DeliveredPullRequestCommentLookup.class));
         var context =

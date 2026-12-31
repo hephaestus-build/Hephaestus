@@ -15,15 +15,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueMentions.Occurrence;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -45,11 +47,11 @@ class LinkedIssuesTest extends BaseUnitTest {
             new ItemSnapshot(ITEM, new ItemVersion("revision", null), null, Map.of(), List.of(), mock());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
 
-    private final IssueRepository issues = mock(IssueRepository.class);
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
-    private final LinkedIssues linked = new LinkedIssues(issues, discussions, items, consent);
+    private final LinkedIssues linked = new LinkedIssues(stored, discussions, items, consent);
     private final Repository repository = new Repository();
     private final PullRequest pull = new PullRequest();
     private final User ada = user(55);
@@ -58,20 +60,21 @@ class LinkedIssuesTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         repository.setId(7L);
+        pull.setId(3L);
         pull.setRepository(repository);
         when(consent.mayRead(eq(ada), any())).thenReturn(true);
     }
 
     @Test
     void readsWhatEachIssueSaysAndNamesWhatIsNotKnown() {
-        pull.getClosingIssues().add(issue(12, "Read a file twice", ada));
+        when(stored.closedBy(3)).thenReturn(List.of(issue(12, "Read a file twice", ada)));
         var branch = new Occurrence("source_branch", 0, 3, 12, true);
         names(new IssueMentions(
                 numbers(12, 20, 30, 40),
                 List.of(branch),
                 List.of(new IssueMentions.Elsewhere("acme/docs#4", false)),
                 true));
-        when(issues.findAllByRepositoryIdAndNumberIn(7, List.of(20, 30, 40), false))
+        when(stored.issues(7, List.of(20, 30, 40)))
                 .thenReturn(List.of(issue(20, "Private words", declined), issue(30, "Confidential", ada)));
         admits(ScmItemEvents.ISSUE, 12, 20);
 
@@ -98,7 +101,6 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     @Test
     void looksUpNoIssueForAReaderWhoMayNotReadIssues() {
-        pull.getClosingIssues().add(issue(12, "Read a file twice", ada));
         names(new IssueMentions(numbers(20), List.of(), List.of(), true));
 
         var read = read(IdentityProviderType.GITLAB, false, true);
@@ -106,17 +108,14 @@ class LinkedIssuesTest extends BaseUnitTest {
         assertThat(read.items()).isEmpty();
         assertThat(read.unresolved()).containsExactly(20);
         assertThat(read.related()).isEmpty();
-        assertThat(read.gaps())
-                .contains("The issues of this repository, which this reader may not read on GitLab")
-                .noneMatch(gap -> gap.contains("12"));
-        verifyNoInteractions(issues);
+        assertThat(read.gaps()).contains("The issues of this repository, which this reader may not read on GitLab");
+        verifyNoInteractions(stored);
     }
 
     @Test
     void knowsThatANumberIsAPullRequestWhereBothShareOneSequence() {
         names(new IssueMentions(numbers(12), List.of(), List.of(), true));
-        when(issues.findAllByRepositoryIdAndNumberIn(7, List.of(12), true))
-                .thenReturn(List.of(issue(12, "Another change", ada)));
+        when(stored.changesNumbered(7, List.of(12))).thenReturn(Map.of(12, 112L));
         admits(ScmItemEvents.PULL_REQUEST, 12);
 
         var read = read(IdentityProviderType.GITHUB, true, true);
@@ -149,7 +148,8 @@ class LinkedIssuesTest extends BaseUnitTest {
 
     private LinkedIssues.Linked read(IdentityProviderType type, boolean issuesReadable, boolean codeReadable) {
         var provider = new IdentityProviderLookup.Provider(8, type, "https://code.example.test");
-        return linked.read(PINNED, pull, provider, PURPOSE, issuesReadable, codeReadable);
+        return linked.read(
+                PINNED, SharedStoredWorkFixtures.stored(pull), provider, PURPOSE, issuesReadable, codeReadable);
     }
 
     private void names(IssueMentions mentions) {
@@ -171,7 +171,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         return new LinkedHashSet<>(List.of(numbers));
     }
 
-    private Issue issue(int number, String title, User author) {
+    private StoredIssue issue(int number, String title, User author) {
         var issue = new Issue();
         issue.setId(100L + number);
         issue.setNumber(number);
@@ -179,7 +179,7 @@ class LinkedIssuesTest extends BaseUnitTest {
         issue.setBody("It fails.");
         issue.setAuthor(author);
         issue.setRepository(repository);
-        return issue;
+        return SharedStoredWorkFixtures.stored(issue);
     }
 
     private static User user(long nativeId) {

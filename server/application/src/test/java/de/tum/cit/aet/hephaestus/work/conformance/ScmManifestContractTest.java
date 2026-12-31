@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
@@ -41,9 +39,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmMonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -65,10 +62,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     public abstract IntegrationManifest manifest();
 
     private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
-    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, repositories, providers);
+    private final ScmRepositoryAccess access = new ScmRepositoryAccess(connections, stored, providers);
 
     record Summary(SummaryCommentWriter writer, SummaryReceipt handle) {}
 
@@ -79,28 +76,25 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 token(connection.getKind(), connection.getId(), serverUrl), connection.getProviderAccountId());
     }
 
-    private Repository monitoredRepository(Connection connection) {
-        var repository = TestEntities.repository(SOURCE, "owner/repo");
-        repository.setProviderId(1L);
+    private StoredRepository monitoredRepository(Connection connection) {
         when(providers.findById(1L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         1L, connection.getKind().scmProviderType(), origin())));
-        when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE)).thenReturn(true);
+        when(stored.monitors(WORKSPACE, connection.getId(), SOURCE, false)).thenReturn(true);
         when(connections.findActive(WORKSPACE, connection.getId()))
                 .thenReturn(Optional.of(source(connection, origin())));
-        return repository;
+        return new StoredRepository(SOURCE, 1L, SOURCE, "owner/repo", null);
     }
 
     @Override
     Read readableItem(Connection connection) {
         var repository = monitoredRepository(connection);
-        when(repositories.findById(SOURCE)).thenReturn(Optional.of(repository));
+        when(stored.repository(SOURCE)).thenReturn(Optional.of(repository));
         var index = mock(ItemIndexService.class);
         var reader = new ScmItemSourceAccess(
                 items,
                 index,
-                repositories,
-                mock(PullRequestReviewRepository.class),
+                stored,
                 access,
                 mock(ScmPersonSourceIdentityContributor.class),
                 mock(Removals.class),
@@ -113,7 +107,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 denial -> {
                     switch (denial) {
                         case ITEM_WITHDRAWN ->
-                            when(repositories.monitors(WORKSPACE, connection.getId(), SOURCE))
+                            when(stored.monitors(WORKSPACE, connection.getId(), SOURCE, false))
                                     .thenReturn(false);
                         case DISCONNECTED ->
                             when(connections.findActive(WORKSPACE, connection.getId()))
@@ -123,11 +117,11 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                                     .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                                             1L, connection.getKind().scmProviderType(), "https://other.example")));
                         case OTHER_WORKSPACE ->
-                            when(repositories.monitors(WORKSPACE + 1, connection.getId(), SOURCE))
+                            when(stored.monitors(WORKSPACE + 1, connection.getId(), SOURCE, false))
                                     .thenReturn(false);
                     }
                 },
-                () -> verify(repositories, never()).save(any()));
+                () -> {} /* The reader has no write. */);
     }
 
     @Test

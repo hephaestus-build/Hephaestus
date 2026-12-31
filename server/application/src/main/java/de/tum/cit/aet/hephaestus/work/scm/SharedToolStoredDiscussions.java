@@ -122,7 +122,7 @@ public class SharedToolStoredDiscussions implements ToolStoredDiscussions {
                 Objects.requireNonNull(comment.getNativeId()),
                 thread == null || thread.getId() == null
                         ? null
-                        : new StoredLineComment.Thread(
+                        : new StoredLineComment.InThread(
                                 thread.getId(),
                                 thread.getNodeId(),
                                 thread.getState() == PullRequestReviewThread.State.RESOLVED),

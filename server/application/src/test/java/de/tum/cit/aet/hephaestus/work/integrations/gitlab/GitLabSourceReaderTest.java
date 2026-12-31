@@ -33,10 +33,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.SharedStoredWorkFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -44,6 +44,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -59,6 +62,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -79,6 +83,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     private final ScmItemService items = mock(ScmItemService.class);
     private final ScmItemAccess rows = mock(ScmItemAccess.class);
     private final PullRequestRepository pulls = mock(PullRequestRepository.class);
+    private final StoredWorkReader stored = mock(StoredWorkReader.class);
     private final ChangeDiscussion discussions = mock(ChangeDiscussion.class);
     private final LinkedIssues linked = mock(LinkedIssues.class);
     private final ClasspathSourceCatalogRegistry catalog = mock(ClasspathSourceCatalogRegistry.class);
@@ -95,7 +100,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             items,
             rows,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            new GitLabChanges(pulls, discussions, linked, items, permissions, catalog, mapper));
+            new GitLabChanges(pulls, stored, discussions, linked, items, permissions, catalog, mapper));
     private final GitLabSourceReader reader =
             new GitLabSourceReader(activity, items, new ChangeSections(items, mapper), mapper);
 
@@ -122,6 +127,20 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(8, IdentityProviderType.GITLAB, HOST)));
     }
 
+    private StoredChange hold(PullRequest pull) {
+        pull.setId(3L);
+        var change = SharedStoredWorkFixtures.stored(pull);
+        when(pulls.findById(3L)).thenReturn(Optional.of(pull));
+        when(stored.change(3L)).thenReturn(Optional.of(change));
+        return change;
+    }
+
+    private void revision(String head, @Nullable String branch, @Nullable String description) {
+        when(rows.work(ITEM.kind(), 3))
+                .thenReturn(Optional.of(
+                        new StoredRevision(3, true, 7L, false, "a".repeat(40), head, branch, "A title", description)));
+    }
+
     @Test
     void sameProjectAndIidOnAnotherInstanceCannotUseThisReaderGrant() {
         connect(HOST, 6, 1);
@@ -143,18 +162,11 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var sam = new People.AccountView(10, Account.Status.ACTIVE, "Sam", AiChoice.CLOUD, NOW, true);
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L))).thenReturn(Map.of(10L, sam));
-        when(pulls.findById(3L)).thenReturn(Optional.of(new PullRequest()));
-        when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
-                .thenReturn(ChangeDiscussion.Said.NOTHING);
+        hold(new PullRequest());
+        when(discussions.read(any(), any(), any(), any())).thenReturn(ChangeDiscussion.Said.NOTHING);
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
         assertThat(reader.authorize(ACCESS, ITEM, "old")).isEmpty();
-        var facts = mock(ScmItemQueryRepository.WorkFacts.class);
-        when(facts.getBaseRefOid()).thenReturn("a".repeat(40));
-        when(facts.getHeadRefOid()).thenReturn("b".repeat(40));
-        when(facts.getTitle()).thenReturn("A title");
-        when(facts.getBody()).thenReturn("Description");
-        when(rows.work(ITEM.kind(), 3)).thenReturn(Optional.of(facts));
-        when(facts.getHeadRefName()).thenReturn("work/114-fix");
+        revision("b".repeat(40), "work/114-fix", "Description");
         var proof = reader.authorize(ACCESS, ITEM, version.value()).orElseThrow();
         assertThat(proof.accounts()).containsExactly(10L);
         assertThat(proof.expiresAt()).isEqualTo(NOW.plusSeconds(5));
@@ -189,10 +201,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         "a".repeat(40),
                         "b".repeat(40));
         assertThat(record.entries().getLast().text()).isEqualTo("Description");
-        when(facts.getHeadRefName()).thenReturn("work/rename");
+        revision("b".repeat(40), "work/rename", "Description");
         assertThat(reader.authorize(ACCESS, ITEM, version.value()).orElseThrow().dependencies())
                 .isNotEqualTo(proof.dependencies());
-        when(facts.getHeadRefOid()).thenReturn("c".repeat(40));
+        revision("c".repeat(40), "work/rename", "Description");
         assertThat(reader.read(ACCESS, pinned)).isEmpty();
         var calibration = new Access(1, 6, "calibration", "case", 1, "OPERATIONAL");
         when(permissions.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
@@ -232,11 +244,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         when(people.find(10)).thenReturn(Optional.of(sam));
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 11L, kim, 12L, lee));
         when(items.currentVersion(ITEM)).thenReturn(Optional.of(version));
-        var facts = mock(ScmItemQueryRepository.WorkFacts.class);
-        when(facts.getBaseRefOid()).thenReturn("a".repeat(40));
-        when(facts.getHeadRefOid()).thenReturn(head);
-        when(facts.getTitle()).thenReturn("A title");
-        when(rows.work(ITEM.kind(), 3)).thenReturn(Optional.of(facts));
+        revision(head, null, null);
         var pull = new PullRequest();
         pull.setHeadRefOid(head);
         pull.observeHeadChecks(head, CheckState.PENDING, true, NOW);
@@ -248,10 +256,10 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
                 true,
                 null));
-        when(pulls.findById(3L)).thenReturn(Optional.of(pull));
+        var change = hold(pull);
         var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
-        when(discussions.read(any(), any(), any(), eq(IntegrationKind.GITLAB), any()))
+        when(discussions.read(any(), any(), any(), any()))
                 .thenReturn(new ChangeDiscussion.Said(
                         List.of(),
                         List.of(),
@@ -275,7 +283,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
             return true;
         });
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
-        when(linked.read(eq(pinned), eq(pull), any(), any(), eq(true), eq(true)))
+        when(linked.read(eq(pinned), eq(change), any(), any(), eq(true), eq(true)))
                 .thenReturn(new LinkedIssues.Linked(
                         List.of(),
                         List.of(),
