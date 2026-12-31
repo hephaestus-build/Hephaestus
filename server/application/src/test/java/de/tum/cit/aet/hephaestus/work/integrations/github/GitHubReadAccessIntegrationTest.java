@@ -167,15 +167,18 @@ class GitHubReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(both.getId());
     }
 
-    /** No listing names every reader of an internal repository, but each listed collaborator is one of them. */
+    /** No listing names every reader of an internal repository, but each collaborator listed with a known role is one. */
     @Test
     void shouldKeepTheCollaboratorListForAnInternalRepository() {
         Repository named = repository(Repository.Visibility.INTERNAL);
         Repository other = repository(Repository.Visibility.INTERNAL);
+        Repository unread = repository(Repository.Visibility.INTERNAL);
         record(monitor(workspace, named), new ReaderListing.NotListable());
         record(monitor(workspace, other), new ReaderListing.NotListable());
+        record(monitor(workspace, unread), new ReaderListing.NotListable());
         WorkspaceTestFixtures.completeListing(jdbc, id(named), Duration.ZERO, Map.of(id(reader), Permission.WRITE));
         WorkspaceTestFixtures.completeListing(jdbc, id(other), Duration.ZERO, Map.of());
+        WorkspaceTestFixtures.completeListing(jdbc, id(unread), Duration.ZERO, Map.of(id(reader), Permission.UNKNOWN));
 
         assertThat(confirmed()).containsExactly(named.getId());
 
