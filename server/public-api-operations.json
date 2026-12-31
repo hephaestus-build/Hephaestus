@@ -1295,10 +1295,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/sync/progress",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},

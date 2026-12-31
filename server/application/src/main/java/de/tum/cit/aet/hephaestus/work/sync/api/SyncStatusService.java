@@ -264,10 +264,6 @@ public class SyncStatusService implements ConnectionProgress {
         return new ResourceCountsDTO((long) resources.size(), erroredResources, pending, stale);
     }
 
-    public boolean isSyncing(long workspaceId) {
-        return syncJobRepository.existsByWorkspaceIdAndStatusIn(workspaceId, SyncJobStatus.ACTIVE);
-    }
-
     public List<SyncResourceStateDTO> getResources(Long workspaceId, long connectionId) {
         var connection = requireSource(workspaceId, connectionId);
         ConnectionSyncStateProvider provider = providerFor(connection.kind());

@@ -157,9 +157,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
 
     /** Reads of the workspace that every member has. */
-    private static final List<Operation> MEMBER = List.of(
-            new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null),
-            read(WORKSPACE + "/sync/progress"));
+    private static final List<Operation> MEMBER =
+            List.of(new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null));
 
     /** Reads of a member that show only what the tool shows to that person. */
     private static final List<Operation> OWN_SIGHT = List.of(
