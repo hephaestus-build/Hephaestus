@@ -598,14 +598,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/by-source",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/me/by-source",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
 		"access": "internal"
 	},
@@ -936,10 +928,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/activity/summary",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections",
 		"access": "internal"
 	},
@@ -957,10 +945,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/outline/insights",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/sources",
 		"access": "internal"
 	},
 	{
