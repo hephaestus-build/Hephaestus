@@ -24,19 +24,20 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.Group;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.group.GroupRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProject;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectVisibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -69,10 +70,10 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
-    private OrganizationRepository organizations;
+    private GroupRepository groups;
 
     @Autowired
-    private RepositoryRepository repositories;
+    private ProjectRepository projects;
 
     @Autowired
     private CommitRepository commits;
@@ -87,7 +88,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedProjectRepository connectedProjects;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -111,7 +112,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private Workspace workspace;
-    private Repository repository;
+    private Project project;
 
     @BeforeEach
     void setUpPush() {
@@ -120,29 +121,24 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() ->
                         providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
-        var organization = new Organization();
-        organization.setNativeId(1L);
-        organization.setLogin("hephaestustest");
-        organization.setName("HephaestusTest");
-        organization.setAvatarUrl("");
-        organization.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        organization.setCreatedAt(Instant.now());
-        organization.setUpdatedAt(Instant.now());
-        organization.setProviderId(Objects.requireNonNull(provider.getId()));
-        organization = organizations.save(organization);
+        long providerId = Objects.requireNonNull(provider.getId());
+        var group = new Group();
+        group.setNativeId(1L);
+        group.setProviderId(providerId);
+        group.setFullPath("hephaestustest");
+        group.setName("HephaestusTest");
+        group.setWebUrl("https://gitlab.lrz.de/hephaestustest");
 
-        var repository = new Repository();
-        repository.setNativeId(246765L);
-        repository.setName("demo-repository");
-        repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setDefaultBranch("main");
-        repository.setCreatedAt(Instant.now());
-        repository.setUpdatedAt(Instant.now());
-        repository.setOrganization(organization);
-        repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        Repository saved = repositories.save(repository);
+        var project = new Project();
+        project.setNativeId(246765L);
+        project.setProviderId(providerId);
+        project.setName("demo-repository");
+        project.setPathWithNamespace("hephaestustest/demo-repository");
+        project.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
+        project.setVisibility(ProjectVisibility.PRIVATE);
+        project.setDefaultBranch("main");
+        project.setGroup(groups.save(group));
+        this.project = projects.save(project);
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("push-fixture");
         workspace.setDisplayName("Push fixture");
@@ -157,20 +153,20 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNameWithOwner(repository.getNameWithOwner());
-        monitor.setNativeId(repository.getNativeId());
-        monitors.saveAndFlush(monitor);
+        var connected = new ConnectedProject();
+        connected.setWorkspaceId(workspace.getId());
+        connected.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        connected.setProviderId(providerId);
+        connected.setPathWithNamespace(project.getPathWithNamespace());
+        connected.setNativeId(project.getNativeId());
+        connectedProjects.saveAndFlush(connected);
 
         this.workspace = workspace;
-        this.repository = saved;
     }
 
     @Test
-    void shouldProcessPushWhenExistingOrganizationIsLazyOutsidePreparationTransaction() throws Exception {
-        Long repositoryId = repository.getId();
+    void shouldProcessPushWhenTheStoredGroupIsLazyOutsideThePreparationTransaction() throws Exception {
+        Long repositoryId = project.getId();
         GitLabPushEventDTO event;
         try (var input = new ClassPathResource("gitlab/push.json").getInputStream()) {
             event = objectMapper.readValue(input, GitLabPushEventDTO.class);
@@ -184,7 +180,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         "https://gitlab.lrz.de",
                         deliveryProofs)
-                .handle(workspace, repository, push, () -> handle(handler, push));
+                .handle(workspace, project, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var initial = commits.findByShaAndRepositoryId("9c5dedd52046bb5213189afc25f75e608a98d462", repositoryId)
@@ -211,7 +207,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         var first = Objects.requireNonNull(push.commits()).getFirst();
         assertThat(first.added()).containsExactly("README.md");
         String sha = Objects.requireNonNull(first.id());
-        long repositoryId = repository.getId();
+        long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
         new CommitObservation(repositoryId, sha, "Captured", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
@@ -229,7 +225,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         "https://gitlab.lrz.de",
                         deliveryProofs)
-                .handle(workspace, repository, push, () -> handle(handler, push));
+                .handle(workspace, project, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var captured = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
@@ -250,7 +246,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         }
         String sha = Objects.requireNonNull(
                 Objects.requireNonNull(push.commits()).getFirst().id());
-        long repositoryId = repository.getId();
+        long repositoryId = project.getId();
         var actor = new CommitObservation.Actor(null, null);
         new CommitObservation(repositoryId, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
                 .storeProviderCommit(commits, 0, 0, 0);
@@ -266,7 +262,7 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                         transactions,
                         "https://gitlab.lrz.de",
                         deliveryProofs)
-                .handle(workspace, repository, push, () -> handle(handler, push));
+                .handle(workspace, project, push, () -> handle(handler, push));
 
         transactions.executeWithoutResult(status -> {
             var erased = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
@@ -309,28 +305,28 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
         long delivery =
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;
-        Repository project = repository;
+        Project pushedTo = project;
         Consumer<EventSteps> handling = attempt ->
-                deliveries.handle(target, project, push, () -> TestEventAttempt.handle(handler, push, attempt));
+                deliveries.handle(target, pushedTo, push, () -> TestEventAttempt.handle(handler, push, attempt));
         ReflectionTestUtils.setField(pushCommits, "commitRepository", interrupted);
         try {
             assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling))
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(commits.findByShaAndRepositoryId(first.id(), repository.getId()))
+            assertThat(commits.findByShaAndRepositoryId(first.id(), project.getId()))
                     .isPresent();
-            assertThat(commits.findByShaAndRepositoryId(failedSha, repository.getId()))
+            assertThat(commits.findByShaAndRepositoryId(failedSha, project.getId()))
                     .isEmpty();
-            assertThat(commits.findByShaAndRepositoryId(thirdSha, repository.getId()))
+            assertThat(commits.findByShaAndRepositoryId(thirdSha, project.getId()))
                     .isPresent();
             StoredEventHandling.dispatch(inbox, delivery, 1, Instant.now(), handling);
             for (var commit : commitsInPush) {
-                assertThat(commits.findByShaAndRepositoryId(commit.id(), repository.getId()))
+                assertThat(commits.findByShaAndRepositoryId(commit.id(), project.getId()))
                         .isPresent();
             }
             assertThat(events.stream(
                                     ScmDomainEvent.CommitCreated.class,
                                     event -> event.commit().repositoryId(),
-                                    repository.getId())
+                                    project.getId())
                             .map(event -> event.commit().sha())
                             .toList())
                     .containsExactlyInAnyOrder(first.id(), failedSha, thirdSha);

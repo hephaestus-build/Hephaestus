@@ -18,17 +18,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService.IndexedItem;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService.Source;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -38,7 +41,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private static final String ORIGINAL = "https://first.example.org";
     private static final String PEER = "https://second.example.org";
     private final RepositoryMonitors monitors = mock();
-    private final RepositoryRepository repositories = mock();
+    private final StoredWorkReader work = mock();
     private final ItemIndexService items = mock();
     private final UnusedRepositories unused = mock();
     private final ActiveGitLabStops stops = mock();
@@ -46,7 +49,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     private final IdentityProviderLookup providers = mock();
     private final ApplicationEventPublisher events = mock();
     private final RepositoryRemovalRecoveryAdapter recovery = new RepositoryRemovalRecoveryAdapter(
-            monitors, repositories, items, unused, stops, connections, providers, events);
+            monitors, work, items, unused, stops, connections, providers, events);
 
     private void differentServers() {
         when(connections.findAll(1L))
@@ -65,10 +68,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldRejectAConnectionFromAnotherOriginEvenWhenTheNativeIdMatches() {
         differentServers();
-        var repository = new Repository();
-        repository.setNativeId(5L);
-        repository.setProviderId(6L);
-        when(repositories.findById(4L)).thenReturn(Optional.of(repository));
+        when(work.repository(4L)).thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null)));
         when(providers.findId(IdentityProviderType.GITLAB, PEER)).thenReturn(Optional.of(7L));
 
         assertThat(recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, 3L)).isFalse();
@@ -125,7 +125,10 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     @Test
     void shouldBlockRecoveryWhenAnAmbiguousProjectStillHasWork() {
         sameServer();
-        when(repositories.isIndexedByWorkspace(1L, 4L)).thenReturn(true);
+        var source = new Source(ScmItemEvents.REPOSITORY.value(), 4L);
+        var root = new ItemRef(1L, 8L, ScmItemEvents.REPOSITORY, 4L, null, null, "GITLAB");
+        when(items.idsOfSources(1L, List.of(source))).thenReturn(Map.of(8L, source));
+        when(items.findAllIndexed(1L, Set.of(8L))).thenReturn(Map.of(8L, new IndexedItem(root, false, null)));
 
         assertThatIllegalStateException().isThrownBy(() -> recovery.removeStoppedProjectAgain(1L, 4L, 8L, 5L, null));
         verifyNoInteractions(stops, monitors, events, unused);
@@ -151,10 +154,7 @@ class RepositoryRemovalRecoveryAdapterTest extends BaseUnitTest {
     }
 
     private void sameServer() {
-        var repository = new Repository();
-        repository.setNativeId(5L);
-        repository.setProviderId(6L);
-        when(repositories.findById(4L)).thenReturn(Optional.of(repository));
+        when(work.repository(4L)).thenReturn(Optional.of(new StoredRepository(4L, 6L, 5L, "group/project", null)));
         when(providers.findId(IdentityProviderType.GITLAB, ORIGINAL)).thenReturn(Optional.of(6L));
         when(connections.findAll(1L))
                 .thenReturn(List.of(

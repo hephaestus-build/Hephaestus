@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Collection;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -27,7 +29,7 @@ public class UnusedRepositories {
     private final ItemIndexService items;
 
     @PersistenceContext
-    private EntityManager entityManager;
+    private @Nullable EntityManager entityManager;
 
     /**
      * Two workspaces that stop using a repository at the same time each still see the other's use, and neither deletes
@@ -44,7 +46,7 @@ public class UnusedRepositories {
     }
 
     private void lock(long repositoryId) {
-        entityManager
+        Objects.requireNonNull(entityManager)
                 .createNativeQuery("SELECT count(pg_advisory_xact_lock(hashtextextended("
                         + "'repository-removal:' || CAST(:repositoryId AS text), 0)))")
                 .setParameter("repositoryId", repositoryId)
