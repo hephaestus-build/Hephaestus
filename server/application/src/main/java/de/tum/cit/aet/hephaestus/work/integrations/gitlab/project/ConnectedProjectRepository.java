@@ -179,10 +179,11 @@ public interface ConnectedProjectRepository extends JpaRepository<ConnectedProje
     List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
     /** Also through a connection that ended. */
-    @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
-    @Query("""
-            SELECT DISTINCT c.workspaceId FROM ConnectedProject c
-            WHERE c.providerId = :providerId AND c.nativeId = :nativeId ORDER BY c.workspaceId
+    @WorkspaceAgnostic(
+            "An exclusion and a review command ask which workspaces share the project, so the answer names all")
+    @NativeQuery("""
+            SELECT DISTINCT c.workspace_id FROM gitlab.connections_of_project(:providerId, :nativeId) c
+            ORDER BY c.workspace_id
             """)
     List<Long> findWorkspaceIds(@Param("providerId") long providerId, @Param("nativeId") long nativeId);
 
