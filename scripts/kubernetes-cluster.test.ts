@@ -32,6 +32,7 @@ import {
 	RELEASE,
 	restartedPods,
 	serversUseSlackFake,
+	slackTurnChecks,
 	loggedSlackRefusal,
 	signInPod,
 	statefulPods,
@@ -54,7 +55,7 @@ import {
 	type ReceivedCall,
 	slackDeliveryFailure,
 	type SlackTurnState,
-	slackTurnState,
+	slackReplyTs,
 	type SlackWatch,
 } from "./lib/slack-turn.ts";
 
@@ -754,18 +755,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 	assert.ok(env.some((variable) => variable.name === "KEEP"));
 });
 
-interface Entry {
-	text: string;
-	slackTs: string | null;
-}
-const row = (requestId: string, status: string, entries: Entry[], post: string | null) => ({
-	requestId,
-	status,
-	entries,
-	post,
-});
-
-await test("the drill reads what the Slack fake received, and the state of the Slack turn", () => {
+await test("the drill reads what the Slack fake received, and the ts in the receipt of the outbox", () => {
 	assert.deepEqual(
 		receivedCalls(
 			JSON.stringify([
@@ -797,68 +787,9 @@ await test("the drill reads what the Slack fake received, and the state of the S
 		],
 	);
 	assert.throws(() => receivedCalls('[{"method":1}]'), /method/u);
-	const ours = "slack:T:D:1.0";
-	const read = (entries: Entry[], status = "DONE", post: string | null = "DONE") =>
-		slackTurnState(JSON.stringify([row(ours, status, entries, post)]), ours);
-	assert.equal(slackTurnState("", ours), null);
-	assert.equal(slackTurnState("[]", ours), null);
-	assert.deepEqual(read([{ text: "a", slackTs: "1.2" }]), {
-		status: "DONE",
-		answer: "a",
-		replyTs: "1.2",
-		post: "DONE",
-	});
-	assert.deepEqual(read([], "QUEUED", null), {
-		status: "QUEUED",
-		answer: "",
-		replyTs: null,
-		post: null,
-	});
-	assert.throws(() => slackTurnState('[{"requestId":"r","status":"DONE"}]', "r"), /entries/u);
-	// The server records the ts on the entry that it posted as the answer, whatever that entry shows. The drill reads
-	// that entry and does not choose one: a tool call before the answer, or a final entry with no text that shows
-	// only feedback, may be the one.
-	assert.deepEqual(
-		read([
-			{ text: "", slackTs: null },
-			{ text: "History searches: .", slackTs: "1.2" },
-		]),
-		{ status: "DONE", answer: "History searches: .", replyTs: "1.2", post: "DONE" },
-	);
-	assert.deepEqual(
-		read([
-			{ text: "History searches: .", slackTs: null },
-			{ text: "", slackTs: "1.2" },
-		]),
-		{ status: "DONE", answer: "History searches: .", replyTs: "1.2", post: "DONE" },
-	);
-	assert.equal(
-		read([
-			{ text: "an answer", slackTs: null },
-			{ text: "", slackTs: null },
-		])?.replyTs,
-		null,
-		"no entry carries a ts yet",
-	);
-	assert.equal(
-		read([
-			{ text: "first", slackTs: null },
-			{ text: "last", slackTs: "1.3" },
-		])?.answer,
-		"first\n\nlast",
-	);
-	// Two turns: only the other one has a reply. It is not this turn's.
-	const two = JSON.stringify([
-		row("slack:T:D:2.0", "DONE", [{ text: "other", slackTs: "9.9" }], "DONE"),
-		row(ours, "RUNNING", [], null),
-	]);
-	assert.deepEqual(slackTurnState(two, ours), {
-		status: "RUNNING",
-		answer: "",
-		replyTs: null,
-		post: null,
-	});
-	assert.equal(slackTurnState(two, "slack:T:D:3.0"), null);
+	assert.equal(slackReplyTs("\n"), null, "the outbox has no receipt yet");
+	assert.equal(slackReplyTs('{"channelId":"D1","ts":"1.2","recipient":null}\n'), "1.2");
+	assert.throws(() => slackReplyTs('{"channelId":"D1"}'), /receipt ts/u);
 });
 
 const turn = (
@@ -1123,33 +1054,39 @@ await test("no call starts after the deadline", async () => {
 	assert.equal(receives, 1);
 });
 
-await test("a reply of another turn does not settle this turn", async () => {
-	const other: ReceivedCall = { ...accepted, ts: "1760000009.000100" };
-	const rows = JSON.stringify([
-		row("slack:T:D:2.0", "DONE", [{ text: "other", slackTs: other.ts }], "DONE"),
-		row("slack:T:D:1.0", "RUNNING", [], null),
-	]);
-	const { watch, waits } = clocked(0, [[other]], []);
-	watch.snapshot = async () => slackTurnState(rows, "slack:T:D:1.0");
-	await assert.rejects(awaitSlackReply(11_000, watch), /did not settle by the deadline/u);
-	assert.ok(waits.length > 1, "it kept waiting");
-	// The fake's accepted post must be the one whose ts this turn's answer holds.
+await test("only the post whose ts the outbox holds settles the turn, also when its text has more words", async () => {
+	// The fake's accepted post must be the one whose ts the receipt of this turn's answer holds, whatever it says.
 	const mismatch = clocked(0, [[accepted]], []);
-	mismatch.watch.snapshot = async () => turn("DONE", "DONE", "1760000009.000100");
+	mismatch.watch.snapshot = async () => turn("DONE", "DELIVERED", "1760000009.000100");
 	await assert.rejects(awaitSlackReply(11_000, mismatch.watch), /did not settle by the deadline/u);
-	// A tool-call entry before the answer does not hide the delivered answer.
-	const delivered = clocked(0, [[accepted]], []);
-	const entries = [
-		{ text: "", slackTs: null },
-		{ text: "History searches: .", slackTs: accepted.ts },
-	];
-	delivered.watch.snapshot = async () =>
-		slackTurnState(
-			JSON.stringify([row("slack:T:D:1.0", "DONE", entries, "DONE")]),
-			"slack:T:D:1.0",
-		);
+	assert.ok(mismatch.waits.length > 1, "it kept waiting");
+	// The first answer in a direct message also says that an AI system wrote it.
+	const labelled = {
+		...accepted,
+		text: "History searches: . Hephaestus is an AI system.",
+		blocksText: "History searches: .\nHephaestus is an AI system.",
+	};
+	const delivered = clocked(0, [[labelled]], []);
+	delivered.watch.snapshot = async () => turn("DONE", "DELIVERED", labelled.ts);
 	const settled = await awaitSlackReply(11_000, delivered.watch);
-	assert.equal(settled.turn.replyTs, accepted.ts);
+	assert.equal(settled.reply, labelled);
+});
+
+const failedSlackChecks = (call: ReceivedCall, state: SlackTurnState) =>
+	slackTurnChecks(call, state).filter((check) => check.failure !== undefined).length;
+
+await test("the Slack turn needs the answer in the blocks and in the notification, and the ts of the outbox", () => {
+	const reply = {
+		...accepted,
+		channel: "D0TURNROLL",
+		text: "History searches: . Hephaestus is an AI system.",
+	};
+	const delivered = turn("DONE", "DELIVERED", accepted.ts);
+	assert.equal(failedSlackChecks(reply, delivered), 0);
+	assert.equal(failedSlackChecks({ ...reply, blocksText: null }, delivered), 1);
+	assert.equal(failedSlackChecks({ ...reply, text: "You have an answer." }, delivered), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", null)), 1);
+	assert.equal(failedSlackChecks(reply, turn("DONE", "DELIVERED", "1.2")), 1);
 });
 
 await test("the drill reads the local port that kubectl port-forward reports", () => {

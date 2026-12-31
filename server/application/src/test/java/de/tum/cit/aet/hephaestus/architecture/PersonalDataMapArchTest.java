@@ -96,6 +96,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
+            // The instance's one emergency stop: whether it is on, since when and its revision, no account. The audit
+            // event
+            // records the admin.
+            "emergency_stop",
             // The time of an upgrade, from which a review is context for later reviews.
             "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
