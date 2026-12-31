@@ -423,6 +423,10 @@ export class Database {
 			}
 		}
 	}
+	// Whether a wake waits that nobody took.
+	get wakesWait() {
+		return this.wakes.length > 0;
+	}
 	takeWakes() {
 		const { wakes } = this;
 		this.wakes = [];

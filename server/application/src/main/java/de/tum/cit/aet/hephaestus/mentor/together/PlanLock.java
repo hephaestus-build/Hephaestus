@@ -139,9 +139,20 @@ class PlanLock {
             return n;
         }
 
+        /** Known only, so it stops no send, and the work session learns it now. */
+        long tellWork(String id, String what, List<String> touches) {
+            Long known = arrived(id);
+            if (known != null) {
+                return known;
+            }
+            long n = arrive(id, what, touches, Stops.NEVER, null);
+            wake(what, touches, null);
+            return n;
+        }
+
         /**
          * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
-         * until a session looks. All of it concerns the work session.
+         * until a session looks, unless {@link #tellWork} brings it. All of it concerns the work session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {
             Set<String> sessions = new LinkedHashSet<>();

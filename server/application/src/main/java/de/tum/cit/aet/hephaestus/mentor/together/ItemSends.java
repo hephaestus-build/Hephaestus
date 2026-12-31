@@ -291,14 +291,14 @@ public class ItemSends {
 
     /**
      * The sender stopped looking and nobody could prove what the try did. The entries stay held, because a second
-     * comment is worse than a late one. A person who looks decides with {@link #settle}; a receipt that still arrives
+     * comment is worse than a late one. After a restore of the database, the send can be saved without its try. A person who looks decides with {@link #settle}; a receipt that still arrives
      * decides it too.
      */
     @Transactional
     public long uncertain(long workspaceId, long itemId, String key) {
         PlanLock.Step step = locks.lock(workspaceId, itemId);
         SendIntent intent = intentRows.find(workspaceId, itemId, key).orElse(null);
-        if (intent == null || intent.getState() != Intent.State.ATTEMPTING) {
+        if (intent == null || !intent.open()) {
             return step.n();
         }
         intent.state(Intent.State.UNCERTAIN);

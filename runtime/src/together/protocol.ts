@@ -820,7 +820,8 @@ export function failed(item: Item, key: string, reason: string) {
  */
 export function uncertain(item: Item, key: string) {
 	const intent = item.intents[key];
-	if (intent?.state !== "attempting") {
+	// After a restore of the database, the send can be saved without its try.
+	if (intent?.state !== "attempting" && intent?.state !== "saved") {
 		return item.n;
 	}
 	intent.state = "uncertain";

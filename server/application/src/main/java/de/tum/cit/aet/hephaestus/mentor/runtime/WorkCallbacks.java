@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +23,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * What the session of one work item asks of Java. It acts for nobody: it goes on while the workspace is active and has
- * its practices on, with the model of the reviews. Only the session of a board goes on for the person who asked for the
- * review of the board, and with that person's choice of a model. What it may read of the item and its people, the database decides at
- * each call.
+ * its practices on, with the model of the reviews. Only its decision about a request that started no review needs neither.
+ * Only the session of a board goes on for the person who asked for the review of the board, and with that person's
+ * choice of a model. What it may read of the item and its people, the database decides at each call.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,6 +36,7 @@ class WorkCallbacks implements SessionCallbacks {
     private static final String ITEM = "work:";
 
     private final Members members;
+    private final WorkspaceLocks workspaces;
     private final Clock clock;
     private final SessionModel models;
     private final SessionCalls calls;
@@ -82,6 +84,8 @@ class WorkCallbacks implements SessionCallbacks {
         String session = session(b);
         if (op.equals("review")) return review(workspace, session, body);
         if (op.equals("offers")) return offers(workspace, session);
+        if (op.equals("asked")) return asked(workspace, item(session));
+        if (op.equals("answer")) return answer(workspace, item(session), body);
         if (op.equals("together") && body.path("op").asString("").equals("say")) {
             // The tool can answer slowly, so no transaction stays open meanwhile.
             transactions.executeWithoutResult(status -> hold(workspace, session));
@@ -126,6 +130,32 @@ class WorkCallbacks implements SessionCallbacks {
                             .put("at", earlier.at().toString()));
         }
         return answer;
+    }
+
+    /**
+     * A person asked, and the answer needs no model and shows no result. So it goes on while the workspace is active,
+     * also with its practices off or without a model.
+     */
+    private JsonNode asked(long workspace, long item) {
+        var answer = JsonNodeFactory.instance.objectNode();
+        var requests = answer.putArray("requests");
+        if (!Boolean.TRUE.equals(transactions.execute(status -> workspaces.holdActive(workspace)))) return answer;
+        var asked = work.asked(workspace, item);
+        asked.requests()
+                .forEach(request -> requests.addObject().put("id", request.id()).put("offered", request.offered()));
+        if (asked.read() != null) answer.put("read", asked.read());
+        return answer;
+    }
+
+    private JsonNode answer(long workspace, long item, JsonNode body) {
+        String request = SessionCalls.text(body, "id");
+        var say = body.path("say");
+        if (!say.isBoolean()) throw new IllegalArgumentException("invalid");
+        transactions.executeWithoutResult(status -> {
+            if (!workspaces.holdActive(workspace)) throw new IllegalStateException("The workspace is not active");
+            work.answer(workspace, item, request, say.asBoolean());
+        });
+        return JsonNodeFactory.instance.objectNode().put("recorded", true);
     }
 
     /** Only the address of the session names its item. */

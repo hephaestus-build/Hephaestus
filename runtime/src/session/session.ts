@@ -43,7 +43,7 @@ import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
-import { Java, offers, parts, profile } from "./java.ts";
+import { Java, offers, parts, profile, recorded, refusals } from "./java.ts";
 import { Journal, rejected, self, toolOf, transcriptOf, undecided, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import type { Posted } from "./timeline.ts";
@@ -1061,6 +1061,45 @@ export class Session extends Erasable<Env> {
 			journal.paid(owed);
 		}
 	}
+	// A comment asked for a review, and none started. This decision has a fixed rule and needs no model, so it also works
+	// without one: the person gets the reason, once, if Hephaestus may comment there. Java keeps the decision under the
+	// request, so the same decision again changes nothing. A turn can take the wake first, so the decisions have a mark
+	// of their own.
+	private async decideRequests(java: Java) {
+		const { journal } = this;
+		const { woken } = journal;
+		const closed = this.ctx.storage.kv.get<boolean>("closed") === true;
+		if (java.person !== undefined || closed || woken <= journal.decided) {
+			return;
+		}
+		let open = await java.call("asked", {}, refusals);
+		if (open.requests.length > 0) {
+			for (const { id: request, offered } of open.requests) {
+				await java.call("answer", { id: request, say: offered }, recorded);
+			}
+			open = await java.call("asked", {}, refusals);
+		}
+		// A request that arrives after this has a later wake.
+		journal.decided = woken;
+		const { read } = open;
+		if (read === undefined || open.requests.length > 0 || !journal.unread) {
+			return;
+		}
+		this.ctx.storage.transactionSync(() => {
+			// A later wake can hold other news. The next alarm asks again.
+			const turn = journal.woken === woken ? journal.wake() : undefined;
+			if (turn) {
+				journal.begin(turn, {
+					messages: [],
+					items: [{ item: parts(java.address).subject, n: read }],
+				});
+				journal.finish(turn, {
+					state: "quiet",
+					reason: "Decided about a request without a review",
+				});
+			}
+		});
+	}
 	// Starts the first waiting turn of each conversation. Returns whether one is open.
 	private start(harness: Harness, java: Java, sizes: Model) {
 		const { journal } = this;
@@ -1121,6 +1160,7 @@ export class Session extends Erasable<Env> {
 		let { sizes } = this;
 		try {
 			await this.expire(java);
+			await this.decideRequests(java);
 			await this.pay(java);
 			if (kv.get<boolean>("closed") === true || (!this.session && !this.working)) {
 				await this.reset();
@@ -1131,22 +1171,7 @@ export class Session extends Erasable<Env> {
 				sizes = await this.bound(java);
 			}
 		} catch (error) {
-			const answered = error instanceof RefusedError;
-			if (answered) {
-				// The same call has the same answer now, so nobody waits for it.
-				console.error(`The server refused a call that every turn needs: ${error.reason}`);
-				storage.transactionSync(() => {
-					for (const turn of journal.pending()) {
-						journal.finish(turn, { state: "failed", reason: "Hephaestus cannot answer here now." });
-					}
-				});
-				this.halt();
-			}
-			// Java is away. The alarm that is already set tries again, and later when only the
-			// retention waits for it.
-			if (answered || !this.working) {
-				await storage.setAlarm(Date.now() + 900_000);
-			}
+			await this.later(error);
 			return;
 		}
 		await this.reset();
@@ -1166,6 +1191,26 @@ export class Session extends Erasable<Env> {
 		const starts = this.start(harness, java, sizes);
 		if (!starts && !harness.wake().active && journal.owed().length === 0) {
 			await this.rest();
+		}
+	}
+	// Java is away. The alarm that is already set tries again, and later when only the retention waits
+	// for it. Java can also refuse, such as while practice review is off. The same call has the same
+	// answer now, so nobody waits for it.
+	private async later(error: unknown) {
+		const { storage } = this.ctx;
+		const { journal } = this;
+		const answered = error instanceof RefusedError;
+		if (answered) {
+			console.error(`The server refused a call that every turn needs: ${error.reason}`);
+			storage.transactionSync(() => {
+				for (const turn of journal.pending()) {
+					journal.finish(turn, { state: "failed", reason: "Hephaestus cannot answer here now." });
+				}
+			});
+			this.halt();
+		}
+		if (answered || !this.working) {
+			await storage.setAlarm(Date.now() + 900_000);
 		}
 	}
 	// Between turns, reads which model Java binds now.
