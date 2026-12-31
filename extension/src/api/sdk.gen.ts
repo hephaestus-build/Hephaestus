@@ -476,12 +476,6 @@ import type {
 	GetActivityBySourceData,
 	GetActivityBySourceErrors,
 	GetActivityBySourceResponses,
-	GetActivityFacetsData,
-	GetActivityFacetsErrors,
-	GetActivityFacetsResponses,
-	GetActivityPeopleData,
-	GetActivityPeopleErrors,
-	GetActivityPeopleResponses,
 	GetBoardEvidenceData,
 	GetBoardEvidenceErrors,
 	GetBoardEvidenceResponses,
@@ -650,9 +644,6 @@ import type {
 	GetOwnActivityBySourceData,
 	GetOwnActivityBySourceErrors,
 	GetOwnActivityBySourceResponses,
-	GetOwnActivityData,
-	GetOwnActivityErrors,
-	GetOwnActivityResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
@@ -806,9 +797,6 @@ import type {
 	GetSlackInsightsData,
 	GetSlackInsightsErrors,
 	GetSlackInsightsResponses,
-	GetSlackReadersNoticeData,
-	GetSlackReadersNoticeErrors,
-	GetSlackReadersNoticeResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -1130,24 +1118,12 @@ import type {
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
-	ListSlackChannelCandidatesData,
-	ListSlackChannelCandidatesErrors,
-	ListSlackChannelCandidatesResponses,
-	ListSlackChannelConsentEventsData,
-	ListSlackChannelConsentEventsErrors,
-	ListSlackChannelConsentEventsResponses,
 	ListSlackChannelMembersData,
 	ListSlackChannelMembersErrors,
 	ListSlackChannelMembersResponses,
-	ListSlackChannelsData,
-	ListSlackChannelsErrors,
-	ListSlackChannelsResponses,
 	ListSlackMembershipsData,
 	ListSlackMembershipsErrors,
 	ListSlackMembershipsResponses,
-	ListSlackOptOutsData,
-	ListSlackOptOutsErrors,
-	ListSlackOptOutsResponses,
 	ListSlackThreadMessagesData,
 	ListSlackThreadMessagesErrors,
 	ListSlackThreadMessagesResponses,
@@ -1217,9 +1193,6 @@ import type {
 	PostConnectionReadersNoticeData,
 	PostConnectionReadersNoticeErrors,
 	PostConnectionReadersNoticeResponses,
-	PostSlackReadersNoticeData,
-	PostSlackReadersNoticeErrors,
-	PostSlackReadersNoticeResponses,
 	PreviewCatalogPracticeUpdateData,
 	PreviewCatalogPracticeUpdateErrors,
 	PreviewCatalogPracticeUpdateResponses,
@@ -1286,9 +1259,6 @@ import type {
 	RegisterPasskeyData,
 	RegisterPasskeyErrors,
 	RegisterPasskeyResponses,
-	RegisterSlackChannelData,
-	RegisterSlackChannelErrors,
-	RegisterSlackChannelResponses,
 	ReleaseConnectionProviderResourceCleanupData,
 	ReleaseConnectionProviderResourceCleanupErrors,
 	ReleaseConnectionProviderResourceCleanupResponses,
@@ -1625,9 +1595,6 @@ import type {
 	UpdateReviewSettingsData,
 	UpdateReviewSettingsErrors,
 	UpdateReviewSettingsResponses,
-	UpdateSlackChannelConsentData,
-	UpdateSlackChannelConsentErrors,
-	UpdateSlackChannelConsentResponses,
 	UpdateSlackUserPreferencesData,
 	UpdateSlackUserPreferencesErrors,
 	UpdateSlackUserPreferencesResponses,
@@ -6747,46 +6714,6 @@ export const getActivityBySource = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the repositories and teams that activity can be narrowed to
- *
- * The same lists the people read carries, without counting anyone. No period, team or repository changes them.
- */
-export const getActivityFacets = <ThrowOnError extends boolean = false>(
-	options: Options<GetActivityFacetsData, ThrowOnError>,
-): RequestResult<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetActivityFacetsResponses, GetActivityFacetsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/activity/facets",
-			...options,
-		},
-	);
-
-/**
- * Read your activity in this workspace
- */
-export const getOwnActivity = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnActivityData, ThrowOnError>,
-): RequestResult<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetOwnActivityResponses, GetOwnActivityErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/activity/me",
-		...options,
-	});
-
-/**
  * List your contributions and open work by source
  */
 export const getOwnActivityBySource = <ThrowOnError extends boolean = false>(
@@ -6807,26 +6734,6 @@ export const getOwnActivityBySource = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/activity/me/by-source",
 		...options,
 	});
-
-/**
- * Count each contributor and automation account in one response
- */
-export const getActivityPeople = <ThrowOnError extends boolean = false>(
-	options: Options<GetActivityPeopleData, ThrowOnError>,
-): RequestResult<GetActivityPeopleResponses, GetActivityPeopleErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetActivityPeopleResponses, GetActivityPeopleErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/activity/people",
-			...options,
-		},
-	);
 
 /**
  * List the Mentoring Plans of the workspace
@@ -13432,202 +13339,6 @@ export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
-
-/**
- * List the workspace's allow-listed Slack channels with their consent state
- */
-export const listSlackChannels = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackChannelsData, ThrowOnError>,
-): RequestResult<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError>(
-		{
-			security: [
-				{
-					key: "bearerAuth",
-					scheme: "bearer",
-					type: "http",
-				},
-			],
-			url: "/workspaces/{workspaceSlug}/slack/channels",
-			...options,
-		},
-	);
-
-/**
- * Allow-list a Slack channel (lands in PENDING; idempotent on the natural key)
- */
-export const registerSlackChannel = <ThrowOnError extends boolean = false>(
-	options: Options<RegisterSlackChannelData, ThrowOnError>,
-): RequestResult<RegisterSlackChannelResponses, RegisterSlackChannelErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		RegisterSlackChannelResponses,
-		RegisterSlackChannelErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List Slack channels available to add to monitoring
- */
-export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackChannelCandidatesData, ThrowOnError>,
-): RequestResult<
-	ListSlackChannelCandidatesResponses,
-	ListSlackChannelCandidatesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListSlackChannelCandidatesResponses,
-		ListSlackChannelCandidatesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
-		...options,
-	});
-
-/**
- * List people whose Slack messages Hephaestus excludes
- */
-export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackOptOutsData, ThrowOnError>,
-): RequestResult<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs",
-		...options,
-	});
-
-/**
- * The exact text of the notice that tells a channel who can read it in Hephaestus
- */
-export const getSlackReadersNotice = <ThrowOnError extends boolean = false>(
-	options: Options<GetSlackReadersNoticeData, ThrowOnError>,
-): RequestResult<GetSlackReadersNoticeResponses, GetSlackReadersNoticeErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetSlackReadersNoticeResponses,
-		GetSlackReadersNoticeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice",
-		...options,
-	});
-
-/**
- * Post the notice about who can read a channel, in one channel or in several
- *
- * Safe to repeat: a channel that has the notice, waits for its post, or is not active stays as it is. A channel whose post failed gets a new attempt.
- */
-export const postSlackReadersNotice = <ThrowOnError extends boolean = false>(
-	options: Options<PostSlackReadersNoticeData, ThrowOnError>,
-): RequestResult<PostSlackReadersNoticeResponses, PostSlackReadersNoticeErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PostSlackReadersNoticeResponses,
-		PostSlackReadersNoticeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/readers-notice",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Transition a Slack channel to a target consent state (activate / pause / resume / revoke)
- */
-export const updateSlackChannelConsent = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateSlackChannelConsentData, ThrowOnError>,
-): RequestResult<
-	UpdateSlackChannelConsentResponses,
-	UpdateSlackChannelConsentErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateSlackChannelConsentResponses,
-		UpdateSlackChannelConsentErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * The immutable consent-transition audit trail of one Slack channel
- */
-export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackChannelConsentEventsData, ThrowOnError>,
-): RequestResult<
-	ListSlackChannelConsentEventsResponses,
-	ListSlackChannelConsentEventsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListSlackChannelConsentEventsResponses,
-		ListSlackChannelConsentEventsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
-		...options,
-	});
 
 /**
  * Stop using your personal context in this workspace's Slack direct messages
