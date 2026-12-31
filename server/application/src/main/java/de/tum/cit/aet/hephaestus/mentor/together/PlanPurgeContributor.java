@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PlanPurge implements WorkspaceBoundPurge {
+class PlanPurgeContributor implements WorkspaceBoundPurge {
     private final OwnerScope owners;
     private final ItemNumberRepository numbers;
     private final PersonQuietRepository quietRows;
