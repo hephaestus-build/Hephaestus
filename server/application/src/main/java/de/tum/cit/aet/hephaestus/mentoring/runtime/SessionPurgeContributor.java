@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 class SessionPurgeContributor implements WorkspacePurgeContributor {
     private final SessionRecordRepository sessions;
     private final ApplicationEventPublisher events;
+    private final CopyEnds copies;
 
     @Override
     public int getOrder() {
@@ -22,7 +23,9 @@ class SessionPurgeContributor implements WorkspacePurgeContributor {
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        for (String address : sessions.takeOfWorkspace(workspaceId))
-            events.publishEvent(new EraseSession(workspaceId, address));
+        // A member could still download what their Mentor said here.
+        copies.withdrawExports(workspaceId);
+        var addresses = sessions.takeOfWorkspace(workspaceId);
+        for (String address : addresses) events.publishEvent(new EraseSession(workspaceId, address));
     }
 }

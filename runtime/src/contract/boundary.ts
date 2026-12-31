@@ -233,6 +233,8 @@ export interface Java {
 			owner: Durable;
 			key: string;
 			to: Extract<Surface, { kind: "tool" }>;
+			// The name of this answer in the session. `removed` names it when it is gone.
+			message: string;
 			// The message that it answers, and the thread of the tool that this message is in.
 			answers: string;
 			replyTo?: string;

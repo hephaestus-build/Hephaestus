@@ -64,6 +64,7 @@ class PlanProblem {
     @Column(name = "places", nullable = false, columnDefinition = "text[]")
     private String[] places = new String[0];
 
+    /** The code names in the statement of the newest review. A name can be a login ({@link ErasedPlanWords}). */
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "names", nullable = false, columnDefinition = "text[]")
     private String[] names = new String[0];

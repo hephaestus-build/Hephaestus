@@ -2938,7 +2938,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // step's cascade already removed the
         // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
         // event to its actor and requester. The fixture asks the same person to review, so deleting the reviewer
-        // row also removes the requester before the requester step runs.
+        // row also removes the requester before the requester step runs. The step of the looks tells the sessions,
+        // which
+        // hold the words, and removes no row.
         for (String store : List.of(
                 "review_occasion",
                 "requested_reviewer_requester",
@@ -2948,6 +2950,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "privacy_journal",
                 "git_repository_history",
                 "installation_account",
+                "session_look",
                 "feedback_decision_actor",
                 "product_feedback_resolver")) {
             expectedReceipts.put(store, 0L);

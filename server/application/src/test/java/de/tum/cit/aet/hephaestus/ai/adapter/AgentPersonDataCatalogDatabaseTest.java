@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPersonalSources;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
@@ -412,7 +413,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
-                mock(OwnerScope.class));
+                mock(OwnerScope.class),
+                mock(ErasedPlanWords.class));
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}

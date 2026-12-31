@@ -20,7 +20,15 @@ import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
-import { Timeline, paused, tries, type Link, type Posted, type State } from "./timeline.ts";
+import {
+	Timeline,
+	interruptions,
+	paused,
+	tries,
+	type Link,
+	type Posted,
+	type State,
+} from "./timeline.ts";
 import type { Inspection } from "./wire.ts";
 
 export const self = "hephaestus";
@@ -67,6 +75,8 @@ export interface Turn {
 	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
 	try: number;
+	// How often the process stopped while the model had this turn.
+	stops?: number;
 	// The requests to the model that this turn made, and when it made the first one.
 	used?: { steps: number; since: number };
 	// What earlier turns that read the same news spent. See `Cost`.
@@ -135,13 +145,23 @@ export const transcriptOf = ({ room, asked }: Turn) => {
 	const place = toolOf(asked?.surface);
 	return place === undefined ? room : `${room}/${place}`;
 };
+// The epoch in which the model got a turn. A later process that finds it again knows that the one before stopped.
+const asking = (position: number) => `pi:asking:${String(position)}`;
+// The calls of a turn that look at other work and have no answer yet, each with the time of its start.
+const looking = (position: number) => `pi:looking:${String(position)}:`;
 const both = (one: Copied | undefined, other: Copied): Copied => ({
 	from: one && Date.parse(one.from) < Date.parse(other.from) ? one.from : other.from,
 	to: one && Date.parse(one.to) > Date.parse(other.to) ? one.to : other.to,
+	items:
+		(one && one.items === undefined) || other.items === undefined
+			? undefined
+			: [...new Set([...(one?.items ?? []), ...other.items])],
 });
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
 
+// The name of the answer of a turn in the conversation.
+export const replyId = ({ position }: Pick<Turn, "position">) => `reply:${position}`;
 // All writes run inside one storage.transactionSync. Each entry, message and turn has its own row.
 export class Journal {
 	private readonly kv: SyncKvStorage;
@@ -392,15 +412,25 @@ export class Journal {
 		this.save(turn);
 	}
 
+	// A turn that started again meanwhile is another one: what the old one still learns is not kept.
 	save(turn: Turn) {
-		if (this.kv.get(key("pending:", turn.position)) !== undefined) {
+		if (this.stands(turn)) {
 			this.kv.put(key("pending:", turn.position), turn);
 		}
+	}
+	private stands(turn: Turn) {
+		return this.turn(turn.position)?.epoch === turn.epoch;
+	}
+	private restart(turn: Turn) {
+		this.kv.put(key("pending:", turn.position), { ...turn, epoch: turn.epoch + 1 });
 	}
 	// A call is written with its key before it leaves. The key names the turn and what is
 	// asked: the same call again, after a stop of the process or in a new transcript, has
 	// the same key, and Java answers it as the first time.
 	call(turn: Turn, op: string, callKey: string, request: object, item?: string) {
+		if (!this.stands(turn)) {
+			throw new Error("Superseded");
+		}
 		if (!turn.calls.some((call) => call.key === callKey)) {
 			turn.calls.push({ op, key: callKey, request, item });
 			this.save(turn);
@@ -419,11 +449,12 @@ export class Journal {
 	}
 	sending(turn: Turn, callKey: string, request: object) {
 		const call = turn.calls.find((one) => one.key === callKey);
-		if (call) {
-			call.request = request;
-			call.sent = true;
-			this.save(turn);
+		if (!call || !this.stands(turn)) {
+			throw new Error("Superseded");
 		}
+		call.request = request;
+		call.sent = true;
+		this.save(turn);
 	}
 	answer(turn: Turn, callKey: string, result: unknown, late?: true) {
 		const call = turn.calls.find((one) => one.key === callKey);
@@ -460,12 +491,25 @@ export class Journal {
 			return told === undefined || told === callId;
 		});
 	}
+	// A call of this turn starts to look at other work. What it shows is known when it ends.
+	looks(position: number, call: string) {
+		this.kv.put(`${looking(position)}${call}`, new Date().toISOString());
+	}
+	// The call has its answer. It showed these items, or nobody can say which.
+	looked(position: number, call: string, items?: readonly string[]) {
+		const name = `${looking(position)}${call}`;
+		const to = new Date().toISOString();
+		const from = this.kv.get<string>(name) ?? to;
+		this.kv.delete(name);
+		if (items?.length !== 0) {
+			this.took(position, { from, to, items });
+		}
+	}
 	// The transcript of this turn took up a text of other work now, or a text that rests on one.
-	took(position: number, copied?: Copied) {
+	took(position: number, copied: Copied) {
 		const turn = this.turn(position);
 		if (turn) {
-			const at = new Date().toISOString();
-			turn.copied = both(turn.copied, copied ?? { from: at, to: at });
+			turn.copied = both(turn.copied, copied);
 			this.save(turn);
 			const name = `pi:copied:${transcriptOf(turn)}`;
 			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
@@ -485,7 +529,7 @@ export class Journal {
 		return (
 			!this.fenced &&
 			this.kv.get<boolean>("revoked") !== true &&
-			this.kv.get(key("pending:", turn.position)) !== undefined &&
+			this.stands(turn) &&
 			this.room(turn.room)?.state === "open"
 		);
 	}
@@ -504,20 +548,29 @@ export class Journal {
 			}
 		}
 	}
+	// The model gets the turn now. Returns whether an earlier process gave it the same try and stopped.
+	asks({ position, epoch }: Turn) {
+		const stopped = this.kv.get<number>(asking(position)) === epoch;
+		this.kv.put(asking(position), epoch);
+		return stopped;
+	}
 	// The turn ended without a decision: the process stopped during a model call, the model
 	// could not answer, or it called no tool. What the turn did has keys, so it can run again.
-	again(tried: Turn, reason: string) {
+	again(tried: Turn, reason: string, stopped = false) {
 		const turn = this.turn(tried.position);
 		// A turn whose transcript was built again meanwhile runs again anyway.
 		if (!turn || turn.epoch !== tried.epoch) {
 			return;
 		}
-		if (turn.try === tries) {
+		const next = stopped
+			? { ...turn, stops: (turn.stops ?? 0) + 1 }
+			: { ...turn, try: turn.try + 1 };
+		if (next.try > tries || next.stops === interruptions) {
 			this.finish(turn, { state: "failed", reason });
 			return;
 		}
 		this.kv.delete(`pi:input:${turn.position}`);
-		this.save({ ...turn, try: turn.try + 1, epoch: turn.epoch + 1 });
+		this.restart(next);
 	}
 	finish({ position }: Turn, end: End, text?: string, links?: Link[]) {
 		// The stored turn knows every call that it made. The caller's copy can be older.
@@ -527,6 +580,10 @@ export class Journal {
 		}
 		this.kv.delete(key("pending:", position));
 		this.kv.delete(`pi:said:${position}`);
+		this.kv.delete(asking(position));
+		for (const [name] of this.kv.list({ prefix: looking(position) })) {
+			this.kv.delete(name);
+		}
 		const reason = "reason" in end ? end.reason : undefined;
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const stands = end.state === "confirmed" || end.state === "pending";
@@ -578,7 +635,7 @@ export class Journal {
 		});
 	}
 	private spoke(turn: Turn, text: string | undefined, links?: Link[]) {
-		const copy = `reply:${turn.position}`;
+		const copy = replyId(turn);
 		if (text !== undefined) {
 			this.post(
 				{
@@ -963,32 +1020,58 @@ export class Journal {
 			true,
 		);
 	}
-	// Removes each answer and ends each note that was written after a look in this time.
+	// Removes each answer and ends each note that was written after a look in this time. If the end names items,
+	// what rests only on other items stays.
 	private uncopy(gone: Copied) {
+		const { items } = gone;
 		const during = (copied: Copied | undefined) =>
 			copied !== undefined &&
 			Date.parse(copied.from) <= Date.parse(gone.to) &&
-			Date.parse(copied.to) >= Date.parse(gone.from);
+			Date.parse(copied.to) >= Date.parse(gone.from) &&
+			(items === undefined ||
+				copied.items === undefined ||
+				copied.items.some((item) => items.includes(item)));
+		let told = [...this.kv.list<Copied>({ prefix: "pi:copied:" })].some(([, copied]) =>
+			during(copied),
+		);
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");
+				told = true;
 			}
 		}
 		for (const turn of this.pending()) {
-			if (during(turn.copied)) {
-				// The turn goes on. What it did stays done, without the words.
-				const calls = turn.calls.map((call) =>
-					call.result === undefined
-						? call
-						: { ...call, request: {}, result: "Removed", late: undefined },
-				);
+			// A call without an answer can hold the words already.
+			const open = [...this.kv.list<string>({ prefix: looking(turn.position) })];
+			if (
+				open.some(([, from]) => Date.parse(from) <= Date.parse(gone.to)) ||
+				during(turn.copied) ||
+				during(this.copied(turn))
+			) {
+				// The turn starts again. What it did stays done, without the words. A call that has no
+				// answer yet is not sent again, because its request holds the words.
+				const calls = turn.calls
+					.filter((call) => call.sent === true || call.result !== undefined)
+					.map((call) => ({
+						...call,
+						request: {},
+						result: call.result === undefined ? "Removed. Its answer is not known." : "Removed",
+						late: undefined,
+					}));
 				this.save({ ...turn, calls, copied: undefined });
+				for (const [name] of open) {
+					this.kv.delete(name);
+				}
+				told = true;
 			}
 		}
-		this.remove(
-			this.rows<Posted>("message:").filter((m) => m.sender === self && during(m.copied)),
-			true,
+		const named = this.rows<Posted>("message:").filter(
+			(m) => m.sender === self && during(m.copied),
 		);
+		// A session that shows nothing of it keeps its transcripts and its open turns.
+		if (told || named.length > 0) {
+			this.remove(named, true);
+		}
 	}
 	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
@@ -1027,11 +1110,17 @@ export class Journal {
 		}
 	}
 	// The rows of the database that name this message as a source go too.
-	private removed({ conversation, nativeId: message }: Posted) {
+	private removed({
+		conversation,
+		nativeId: message,
+		sender,
+		surface,
+	}: Pick<Posted, "conversation" | "nativeId" | "sender" | "surface">) {
+		const tool = sender === self && toolOf(surface) !== undefined;
 		this.owe({
 			op: "removed",
 			key: JSON.stringify([this.address, "removed", conversation, message]),
-			body: { session: this.address, conversation, message },
+			body: { session: this.address, conversation, message, ...(tool ? { tool } : {}) },
 		});
 	}
 	// The words of a message go. Its row stays, so the conversation keeps its order. What rests on
@@ -1049,6 +1138,16 @@ export class Journal {
 		});
 	}
 	private drop(turn: Turn) {
+		// An answer can be on its way to a tool, or wait there, before this session has it.
+		const { asked } = turn;
+		if (asked && turn.calls.some((call) => call.op === "reply" && call.sent === true)) {
+			this.removed({
+				conversation: turn.room,
+				nativeId: replyId(turn),
+				sender: self,
+				surface: asked.surface,
+			});
+		}
 		// The news that it took is still to be decided.
 		this.release(turn, { state: "superseded", reason: "Superseded" });
 		this.kv.delete(key("pending:", turn.position));
@@ -1150,11 +1249,29 @@ export class Journal {
 	}
 	// The transcripts are a cache. Drop them, and let every open turn start again.
 	reset() {
+		// An answer on its way to a tool still ends in this turn, and a deletion finds it by what it used.
+		const used = new Set(
+			this.pending()
+				.filter((turn) =>
+					turn.calls.some(
+						(call) => call.op === "reply" && call.sent === true && call.result === undefined,
+					),
+				)
+				.map((turn) => `pi:uses:${turn.position}`),
+		);
+		// The new transcript can repeat what a call showed before a stop of the process.
+		for (const { position } of this.pending()) {
+			for (const [, from] of this.kv.list<string>({ prefix: looking(position) })) {
+				this.took(position, { from, to: new Date().toISOString() });
+			}
+		}
 		for (const [id] of this.kv.list({ prefix: "pi:" })) {
-			this.kv.delete(id);
+			if (!used.has(id)) {
+				this.kv.delete(id);
+			}
 		}
 		for (const turn of this.pending()) {
-			this.save({ ...turn, epoch: turn.epoch + 1 });
+			this.restart(turn);
 		}
 		this.kv.put("reset", true);
 	}

@@ -3,20 +3,30 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,13 +36,28 @@ class MentorHistoryTest {
     private final OwnerScope owners = mock(OwnerScope.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    private final ExportSources exports = mock(ExportSources.class);
+    private final EventPublicationStore publications = mock(EventPublicationStore.class);
     private final MentorHistory history = new MentorHistory(
             mock(MentorAbsorption.class),
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
             owners,
-            events);
+            events,
+            new CopyEnds(
+                    new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+                    sessions,
+                    owners,
+                    exports,
+                    mock(TransactionTemplate.class),
+                    Clock.systemUTC()),
+            publications);
     private final JsonMapper json = new JsonMapper();
+
+    @BeforeEach
+    void nothingIsMarked() {
+        when(sessions.copiesGone(anyLong())).thenReturn("");
+    }
 
     private static SessionRecord mentor(long workspace, long account) {
         var row = mock(SessionRecord.class);
@@ -67,7 +92,9 @@ class MentorHistoryTest {
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
         when(sessions.takeOfWorkspace(12)).thenReturn(List.of("mentor:12/8", "work:5"));
-        new SessionPurgeContributor(sessions, events).deleteWorkspaceData(12L);
+        var copies = mock(CopyEnds.class);
+        new SessionPurgeContributor(sessions, events, copies).deleteWorkspaceData(12L);
+        verify(copies).withdrawExports(12);
         var order = inOrder(events);
         order.verify(events).publishEvent((Object) new EraseSession(12, "mentor:12/8"));
         order.verify(events).publishEvent((Object) new EraseSession(12, "work:5"));
@@ -101,5 +128,50 @@ class MentorHistoryTest {
         var result = history.sections(7, json).getFirst().value();
         assertThat(result.size()).isOne();
         assertThat(result.get(0).required("workspace").longValue()).isEqualTo(12);
+    }
+
+    /** The erasure of another person has reached the row, and not yet the session. */
+    @Test
+    void shouldEndTheCopiesInASessionBeforeItsExport() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var row = mentor(11, 7);
+        when(row.getCopiesGoneFrom()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
+        when(row.getCopiesGoneTo()).thenReturn(Instant.parse("2026-01-02T00:00:00Z"));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(List.of(row));
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+        verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
+
+        when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":1}}"));
+        when(runtime.post(eq("control"), eq(11L), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
+        history.sections(7, json);
+        var order = inOrder(runtime);
+        order.verify(runtime, times(2)).post(eq("event"), anyLong(), any(), any(), any(), any());
+        order.verify(runtime).post(eq("control"), anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseTheExportWhenAnErasureCameWhileItReadThePages() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var rows = List.of(mentor(11, 7));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(
+                        json.readTree(
+                                "{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[[\"note:1\",{\"text\":\"Erased\"}]]}}"));
+        when(sessions.copiesGone(7)).thenReturn("", "mentor:11/7 2026-01-01 2026-01-02 {4}");
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+
+        when(sessions.copiesGone(7)).thenReturn("");
+        assertThat(history.sections(7, json).getFirst().value().size()).isOne();
+
+        // A tool is disconnected, and a Mentor has not heard of it.
+        when(publications.hasOpen(eq(11L), any())).thenReturn(false, true);
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
     }
 }

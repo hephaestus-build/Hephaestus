@@ -55,6 +55,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private RefusedRequests requests;
 
     @Autowired
+    private SessionWords words;
+
+    @Autowired
     private SessionItemReadRepository reads;
 
     @Autowired
@@ -835,6 +838,32 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         review("review-2", "A", open(P1, maya), open(P2, maya));
         assertThat(entry(P2, maya, Place.PRIVATE).state()).isEqualTo(Entry.State.CLOSED);
         assertThat(entry(P2, maya, Place.WORK).state()).isEqualTo(Entry.State.PLANNED);
+    }
+
+    @Test
+    void shouldRemoveTheWordsOfSessionsFromThePlansOfOneWorkspaceAndKeepTheirDecisions() {
+        review("review-1", "A", open(P1, maya));
+        plans.advise(
+                ws,
+                item,
+                "advice-1",
+                Sessions.mentor(ws, maya),
+                maya,
+                new ItemPlans.Word(Advice.Kind.WAIT, "Copied from the work", "Copied too", true));
+        plans.leave(ws, item, work, key(P1, maya, Place.WORK), "Copied from the thread", Entry.Because.SAID_THERE);
+
+        words.forget(ws + 1);
+        assertThat(entry(P1, maya, Place.WORK).reason()).isEqualTo("Copied from the thread");
+        words.forget(ws);
+
+        assertThat(entry(P1, maya, Place.WORK))
+                .extracting(Entry::state, Entry::reason, Entry::because)
+                .containsExactly(Entry.State.CLOSED, null, Entry.Because.SAID_THERE);
+        assertThat(plans.picture(ws, item).advice()).singleElement().satisfies(advice -> {
+            assertThat(advice.kind()).isEqualTo(Advice.Kind.NOTHING);
+            assertThat(advice.text()).isNull();
+            assertThat(advice.until()).isNull();
+        });
     }
 
     @Test

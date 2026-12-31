@@ -11,6 +11,9 @@ const stops = new Map<string | undefined, string>([
 	[paused, "Hephaestus is paused on this instance. An instance admin stopped it. Ask again later."],
 ]);
 export const tries = 3;
+// So many stops of the process may interrupt one turn. A stop is no answer of the model, so it takes no try. A turn
+// that itself brings the process down still ends.
+export const interruptions = 10;
 export type Posted = Said & {
 	id: string;
 	position: number;

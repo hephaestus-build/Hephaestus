@@ -13,6 +13,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,6 +59,12 @@ public class SessionRecord {
     @Column(nullable = false)
     private Instant createdAt;
 
-    /** When the oldest text that the session must still remove was due. Null means that nothing waits. */
-    private @Nullable Instant retentionDue;
+    /** What the session wrote after a look in this time must end. Null means that nothing waits. */
+    private @Nullable Instant copiesGoneFrom;
+
+    private @Nullable Instant copiesGoneTo;
+
+    /** The items that such a look showed. Null means every look in this time. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    private long @Nullable [] copiesGoneItems;
 }

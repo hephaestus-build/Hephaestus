@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentoring.conversation.turn.exception.ConversationRefusedException;
 import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization;
+import de.tum.cit.aet.hephaestus.mentoring.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
@@ -42,6 +43,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class MentorOperations {
     /** Why an operation of the person's page needs no budget. */
     public static final String STARTS_NO_MODEL = "asks the person's own session and starts no model";
+
+    /** Each check waits at most 75 milliseconds for a held row, so a request waits about three seconds. */
+    static final int CHECKS = 40;
 
     private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
@@ -94,23 +98,37 @@ public class MentorOperations {
         return node;
     }
 
+    /**
+     * The person can save a setting at the same time, which holds their membership. Each check is a transaction of its
+     * own, so it holds nothing while the writer needs another row.
+     */
     private void check(long workspace, long account, boolean writes) {
-        transactions.executeWithoutResult(status -> {
+        for (int checks = 1; checks < CHECKS; checks++) if (isChecked(workspace, account, writes, OnBusy.RETRY)) return;
+        if (!isChecked(workspace, account, writes, OnBusy.FAIL_WORK))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    /** @return false if another writer holds a row that this must read */
+    private boolean isChecked(long workspace, long account, boolean writes, OnBusy onBusy) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
             // An erasure that starts now waits, so it finds the row of a store that this call makes.
             if (writes && !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
             // A live stream comes here for each read, so it ends when an admin blocks the account.
-            switch (authorization.holdMember(account, workspace)) {
+            switch (authorization.holdMember(account, workspace, onBusy)) {
                 case CURRENT -> absorption.check(workspace, account);
                 case STALE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-                case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+                case BUSY -> {
+                    return false;
+                }
             }
             if (writes) {
                 // The store can exist from now on, also when the answer of the runtime is lost.
                 owners.ofWorkspaceJob(workspace);
                 sessions.record(address(workspace, account), workspace, account, clock.instant());
             }
-        });
+            return true;
+        }));
     }
 
     public JsonNode inspect(long workspace, ObjectNode query) {
@@ -185,7 +203,8 @@ public class MentorOperations {
             return json.treeToValue(value, MentorPositionDTO.class);
         } finally {
             // The session can have the change although its answer is lost.
-            if (input.required("kind").asString().equals("edited") || deletes(input)) endExports(account);
+            if (Set.of("edited", "note").contains(input.required("kind").asString()) || deletes(input))
+                endExports(account);
         }
     }
 
@@ -259,6 +278,18 @@ public class MentorOperations {
                 "system",
                 event,
                 envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
+    }
+
+    /** Tells a session a fact of the server, in its own name. */
+    static JsonNode tell(
+            RuntimeClient runtime, long workspace, String address, String id, Instant at, ObjectNode input) {
+        return value(runtime.post(
+                "event", workspace, "session:" + address, "system", id, envelope(address, "event", id, id, at, input)));
+    }
+
+    /** Whether a session refused because it is erased. */
+    static boolean erased(ResponseStatusException failure) {
+        return failure.getStatusCode() == HttpStatus.FORBIDDEN;
     }
 
     static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {

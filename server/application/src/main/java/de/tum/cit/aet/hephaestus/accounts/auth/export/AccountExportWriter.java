@@ -52,6 +52,11 @@ public class AccountExportWriter implements ExportSources {
         accountExportRepository.expireReadyForOwner(accountId);
     }
 
+    @Override
+    public void withdrawReady(long accountId) {
+        accountExportRepository.expireReadyThatNobodyHolds(accountId);
+    }
+
     public AccountExport createPending(long accountId) {
         // Keep the account locked through the caller's durable publication.
         if (!admit(accountId)) {

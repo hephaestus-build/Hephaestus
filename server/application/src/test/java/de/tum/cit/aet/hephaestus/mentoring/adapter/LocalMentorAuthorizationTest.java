@@ -102,10 +102,13 @@ class LocalMentorAuthorizationTest {
                 .thenReturn(WorkspaceLocks.Hold.INACTIVE)
                 .thenReturn(WorkspaceLocks.Hold.BUSY);
 
-        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.CURRENT);
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE, OnBusy.FAIL_WORK))
+                .isEqualTo(Recheck.CURRENT);
         assertThat(count("membership", "recovered")).isEqualTo(1);
-        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.STALE);
-        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE)).isEqualTo(Recheck.BUSY);
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE, OnBusy.FAIL_WORK))
+                .isEqualTo(Recheck.STALE);
+        assertThat(authorization.holdMember(ACCOUNT, WORKSPACE, OnBusy.FAIL_WORK))
+                .isEqualTo(Recheck.BUSY);
         verify(members, times(3 + LocalMentorAuthorization.READS)).tryHold(WORKSPACE, ACCOUNT);
         assertThat(count("membership", "busy")).isEqualTo(1);
         assertThat(count("workspace", "busy")).isZero();

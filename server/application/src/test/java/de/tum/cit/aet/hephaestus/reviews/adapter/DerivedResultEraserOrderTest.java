@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -76,7 +77,14 @@ class DerivedResultEraserOrderTest {
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
-        when(erasure.eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL))
+        var problems = List.of(UUID.randomUUID());
+        var item = mock(ErasedOfItem.class);
+        when(item.getItemId()).thenReturn(41L);
+        when(item.getSince()).thenReturn(Instant.EPOCH);
+        when(rows.itemsOf(WORKSPACE, selected)).thenReturn(List.of(item));
+        when(rows.lockSightedProblems(WORKSPACE, selected)).thenReturn(problems);
+        var sighted = new FeedbackErasure.Sighted(List.of(41L), problems);
+        when(erasure.eraseBasedOn(WORKSPACE, ids, sighted, ResultErasureCause.WITHDRAWAL))
                 .thenReturn(3);
         when(rows.deleteResults(WORKSPACE, selected)).thenReturn(2);
 
@@ -85,7 +93,8 @@ class DerivedResultEraserOrderTest {
         var order = inOrder(context, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
+        order.verify(rows).lockSightedProblems(WORKSPACE, selected);
+        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, sighted, ResultErasureCause.WITHDRAWAL);
         order.verify(results).keepReplaced(WORKSPACE, selected);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
@@ -150,8 +159,10 @@ class DerivedResultEraserOrderTest {
         var item = mock(ErasedOfItem.class);
         when(item.getItemId()).thenReturn(41L);
         when(item.getSince()).thenReturn(since);
-        when(item.getPeople()).thenReturn(new Long[] {15L});
-        when(rows.itemsOf(WORKSPACE, ids.toArray(UUID[]::new))).thenReturn(List.of(item));
+        var later = mock(ErasedOfItem.class);
+        when(later.getItemId()).thenReturn(40L);
+        when(later.getSince()).thenReturn(since.plusSeconds(1));
+        when(rows.itemsOf(WORKSPACE, ids.toArray(UUID[]::new))).thenReturn(List.of(later, item));
 
         eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
         assertThat(events).isEmpty();
@@ -159,10 +170,31 @@ class DerivedResultEraserOrderTest {
         eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         assertThat(events).singleElement().isInstanceOfSatisfying(ResultsErased.class, event -> {
             assertThat(event.workspaceId()).isEqualTo(WORKSPACE);
-            assertThat(event.itemId()).isEqualTo(41L);
-            assertThat(event.people()).isEqualTo(Set.of(15L));
+            assertThat(event.items()).isEqualTo(Set.of(41L, 40L));
             assertThat(event.since()).isEqualTo(since);
         });
+    }
+
+    /** A session names what it read of a result by the work of the result. */
+    @Test
+    void shouldTellTheSessionsOfOtherWorkWhoseResultQuotesAnErasedItem() {
+        var source = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, null, 27L);
+        var since = Instant.parse("2026-01-02T00:00:00Z");
+        var quoting = mock(ErasedOfItem.class);
+        when(quoting.getItemId()).thenReturn(41L);
+        when(quoting.getSince()).thenReturn(since);
+        when(items.imports(source)).thenReturn(List.of(56L));
+        when(rows.quoting(WORKSPACE, new Long[] {56L})).thenReturn(List.of(quoting));
+
+        eraser.erase(WORKSPACE, ErasedWork.imports(source));
+
+        assertThat(events).singleElement().isInstanceOfSatisfying(ResultsErased.class, event -> {
+            assertThat(event.items()).isEqualTo(Set.of(41L));
+            assertThat(event.since()).isEqualTo(since);
+        });
+        var order = inOrder(rows);
+        order.verify(rows).quoting(WORKSPACE, new Long[] {56L});
+        order.verify(rows).endQuotesOf(WORKSPACE, new Long[] {56L});
     }
 
     @Test
@@ -172,7 +204,7 @@ class DerivedResultEraserOrderTest {
         eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.RETENTION);
+        verify(erasure).eraseBasedOn(eq(WORKSPACE), eq(ids), any(), eq(ResultErasureCause.RETENTION));
     }
 
     @Test
@@ -180,7 +212,7 @@ class DerivedResultEraserOrderTest {
         assertThat(eraser.erase(WORKSPACE, List.of(), ResultErasureCause.WITHDRAWAL))
                 .isZero();
 
-        verify(erasure, never()).eraseBasedOn(anyLong(), any(), any());
+        verify(erasure, never()).eraseBasedOn(anyLong(), any(), any(), any());
         verify(rows, never()).deleteResults(anyLong(), any());
     }
 }

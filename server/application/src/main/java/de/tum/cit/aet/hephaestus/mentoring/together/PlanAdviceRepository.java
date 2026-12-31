@@ -29,4 +29,10 @@ interface PlanAdviceRepository extends Repository<PlanAdvice, PlanAdvice.Id> {
             ORDER BY a.id.person
             """)
     List<PlanAdvice> of(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    @Query("""
+            SELECT a.id.itemId FROM PlanAdvice a
+            WHERE a.workspaceId = :workspaceId AND (a.text IS NOT NULL OR a.until IS NOT NULL)
+            """)
+    List<Long> itemsWithWords(@Param("workspaceId") long workspaceId);
 }

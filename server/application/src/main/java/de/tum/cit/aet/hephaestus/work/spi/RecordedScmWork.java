@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Whose SCM work an answer could read: asked when the answer reads the work, and when a person is erased. */
@@ -24,6 +26,12 @@ public interface RecordedScmWork {
 
     /** All workspaces with an issue or pull request of this person, including removed items. */
     Set<Long> workspacesOf(PersonScope person);
+
+    /**
+     * When Hephaestus stored the first item of this workspace that shows work of the person: an issue or a pull request
+     * that is theirs or has them as an assignee or a requested reviewer, or a repository with a commit of theirs.
+     */
+    Optional<Instant> firstStored(long workspaceId, PersonScope person);
 
     /** Repositories with a commit the person authored, committed or contributed to. An issue role alone does not count. */
     Set<Long> commitRepositoriesOf(PersonScope person);

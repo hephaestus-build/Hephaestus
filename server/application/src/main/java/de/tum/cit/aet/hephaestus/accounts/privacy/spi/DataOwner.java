@@ -89,6 +89,9 @@ public interface DataOwner {
 
     sealed interface Removal {}
 
+    /** Tells the readers that keep words of a store outside the database that an erasure is admitted. */
+    record Admit(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
+
     /** Stops the admitted writers of a store before any step runs. */
     record Prepare(String store, PersonDataSelection selection, PersonScope scope) implements Removal {}
 

@@ -60,6 +60,16 @@ public interface AccountExportRepository extends JpaRepository<AccountExport, Lo
                 """, nativeQuery = true)
     void expireReadyForOwner(@Param("accountId") long accountId);
 
+    @Modifying
+    @Query(value = """
+                WITH locked AS MATERIALIZED (
+                    SELECT id FROM account_export WHERE account_id = :accountId AND status = 'READY' ORDER BY id
+                    FOR UPDATE SKIP LOCKED
+                )
+                UPDATE account_export SET status = 'EXPIRED', payload = NULL WHERE id IN (SELECT id FROM locked)
+                """, nativeQuery = true)
+    void expireReadyThatNobodyHolds(@Param("accountId") long accountId);
+
     /** The ownership-scoped row, locked through the terminal state change. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM AccountExport e WHERE e.id = :id AND e.accountId = :accountId")

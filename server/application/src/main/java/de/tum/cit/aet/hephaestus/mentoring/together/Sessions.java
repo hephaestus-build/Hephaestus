@@ -27,7 +27,7 @@ public final class Sessions {
     }
 
     /** The person of a Mentor's address in this workspace. Null for another kind of session or another workspace. */
-    static @Nullable Long personOf(long workspaceId, String session) {
+    public static @Nullable Long personOf(long workspaceId, String session) {
         String prefix = MENTOR + workspaceId + "/";
         return session.startsWith(prefix) ? Long.valueOf(session.substring(prefix.length())) : null;
     }

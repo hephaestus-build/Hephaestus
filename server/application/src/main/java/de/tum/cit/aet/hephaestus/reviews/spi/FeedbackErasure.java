@@ -36,10 +36,21 @@ public interface FeedbackErasure {
      * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, each with its
      * whole quiet-edit lineage (ADR 0184), and returns the rows deleted. It locks and checks their copies as {@link
      * #requireAcknowledged} does and keeps where they are outside Hephaestus (#5584). Unless {@code cause} is {@link
-     * ResultErasureCause#RETENTION}, it redacts the answers that showed the feedback in a conversation. It refuses to
-     * run without a transaction.
+     * ResultErasureCause#RETENTION}, it redacts the answers that showed the feedback in a conversation. It also does
+     * {@link #forgetWords} for what the results sighted, even when no feedback cites them. It refuses to run without a
+     * transaction.
      */
-    int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, ResultErasureCause cause);
+    int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, Sighted sighted, ResultErasureCause cause);
+
+    /**
+     * Clears the places and the names that the feedback plans copied out of the statements about these problems. The
+     * plans keep who was told and where. The caller holds the locks of the results. It refuses to run without a
+     * transaction.
+     */
+    void forgetWords(long workspaceId, Sighted sighted);
+
+    /** The items that some results are about, and the problems that they say something about. */
+    record Sighted(Collection<Long> items, Collection<UUID> problems) {}
 
     /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
     void requireWorkspaceAcknowledged(long workspaceId);

@@ -275,6 +275,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 case "save" -> finish || fail;
                 case "lockSourceChange", "expireReadyForOwner" ->
                     origin.equals(writer.getMethod("changed", long.class));
+                case "expireReadyThatNobodyHolds" -> origin.equals(writer.getMethod("withdrawReady", long.class));
                 // Retention only expires existing rows and clears their payloads.
                 case "expireReadyBefore" -> true;
                 default -> NON_WRITING_REPOSITORY_METHODS.contains(operation);
@@ -321,9 +322,18 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
                                 + " AND status = 'READY' ORDER BY id FOR UPDATE ) UPDATE account_export SET status = 'EXPIRED',"
                                 + " payload = NULL WHERE id IN (SELECT id FROM locked)");
+        var withdrawal = classes.get(AccountExportRepository.class).getMethod("expireReadyThatNobodyHolds", long.class);
+        assertThat(SourceSql.annotationQueries(withdrawal, true))
+                .as("A withdrawal does the same, and waits for nobody")
+                .singleElement()
+                .asString()
+                .isEqualToNormalizingWhitespace(
+                        "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
+                                + " AND status = 'READY' ORDER BY id FOR UPDATE SKIP LOCKED ) UPDATE account_export"
+                                + " SET status = 'EXPIRED', payload = NULL WHERE id IN (SELECT id FROM locked)");
         assertThat(exportQueryViolations(classes.stream()
                         .flatMap(type -> type.getMethods().stream())
-                        .filter(method -> !method.equals(erasure) && !method.equals(expiry))))
+                        .filter(method -> !Set.of(erasure, expiry, withdrawal).contains(method))))
                 .as("Use AccountExportWriter for modifying queries on exports")
                 .isEmpty();
 

@@ -65,6 +65,13 @@ class PlanAdvice {
         n = atNumber;
     }
 
+    /** Advice without its words says nothing. */
+    void forgetWords() {
+        kind = Advice.Kind.NOTHING;
+        text = null;
+        until = null;
+    }
+
     Advice advice() {
         return new Advice(id.person(), kind, text, until, n);
     }

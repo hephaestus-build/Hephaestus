@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -43,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +76,8 @@ import org.springframework.web.server.ResponseStatusException;
  */
 class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEXT = "The upload has no error path.";
+    /** The read by which a purge learns of a started write. */
+    private static final String STARTED_WRITES = "AND write_started_at IS NOT NULL AND ended_at IS NULL)";
     /** Each step on a plan reads this row first, and holds it until its end. */
     private static final String PLAN_LOCK = "item_news_head";
 
@@ -388,6 +393,71 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(tool.writes).hasValue(0);
         assertThat(intent("w1").state()).isEqualTo(Intent.State.NOT_ATTEMPTED);
         assertThat(entry()).extracting(Entry::state, Entry::held).containsExactly(Entry.State.PLANNED, null);
+    }
+
+    @Test
+    void shouldRefuseAPurgeUntilTheOutcomeOfAStartedWriteIsKnown() {
+        tool.losesAnswer = true;
+        say("w1");
+        assertThat(run()).containsInstanceOf(ActionResult.Reread.class);
+
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace("door"))
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessageContaining("does not know yet whether its last write");
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
+
+        assertThat(run()).containsInstanceOf(ActionResult.Done.class);
+        lifecycle.purgeWorkspace("door");
+
+        assertThat(actionsLeft()).isZero();
+        assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldStartNoWriteAfterThePurgeReadWhichWritesStarted() {
+        say("w1");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> lifecycle.purgeWorkspace("door"), STARTED_WRITES), Tx.running(this::run));
+
+        assertThat(met.secondWaited()).as("the start waits for the purge").isTrue();
+        assertThat(tool.writes).hasValue(0);
+        assertThat(actionsLeft()).isZero();
+    }
+
+    @Test
+    void shouldRefuseThePurgeThatMeetsTheStartOfAWrite() {
+        tool.losesAnswer = true;
+        say("w1");
+
+        var met = meetings.meet(
+                Tx.stopping(this::run, "UPDATE agent_action SET write_started_at"),
+                Tx.running(() -> catchThrowable(() -> lifecycle.purgeWorkspace("door"))));
+
+        assertThat(met.secondWaited()).as("the purge waits for the start").isTrue();
+        assertThat(met.second()).isInstanceOf(WorkspacePurgeBlockedException.class);
+        assertThat(tool.writes).hasValue(1);
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
+    }
+
+    @Test
+    void shouldDeleteAWaitingSendWithTheWorkspaceAndNeverSendIt() {
+        say("w1");
+
+        lifecycle.purgeWorkspace("door");
+
+        assertThat(actionsLeft()).isZero();
+        assertThat(run()).isEmpty();
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    private long actionsLeft() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT (SELECT count(*) FROM agent_action WHERE workspace_id=?)"
+                        + " + (SELECT count(*) FROM tool_action WHERE workspace_id=?)",
+                Long.class,
+                ws,
+                ws));
     }
 
     /** The server stopped before the write, and the owner deleted the workspace meanwhile. Nobody can resume it. */

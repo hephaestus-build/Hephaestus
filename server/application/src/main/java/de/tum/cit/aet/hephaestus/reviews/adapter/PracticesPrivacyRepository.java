@@ -81,6 +81,15 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
 
+    /** The work whose results still hold a quote of these items, and when the first such result was recorded. */
+    @Query(value = """
+        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
+        FROM evidence e JOIN result r ON r.workspace_id=e.workspace_id AND r.id=e.result_id
+        WHERE e.workspace_id=:ws AND e.item_id=ANY(CAST(:itemIds AS bigint[])) AND e.quote IS NOT NULL
+        GROUP BY r.item_id ORDER BY r.item_id
+        """, nativeQuery = true)
+    List<ErasedOfItem> quoting(long ws, Long[] itemIds);
+
     /**
      * Ends the text of each quote of these items that a result of other work still holds. The row and its digest stay.
      */
@@ -112,26 +121,23 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         long getItemId();
 
         Instant getSince();
-
-        Long[] getPeople();
     }
 
-    /** For each item of these results: when the first was recorded, and the accounts that they are about. */
+    /** For each item of these results: when the first was recorded. */
     @Query(value = """
-        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since,
-          COALESCE(array_agg(DISTINCT r.about_account_id) FILTER(WHERE r.about_account_id IS NOT NULL),
-            CAST(ARRAY[] AS bigint[])) AS people
+        SELECT r.item_id AS "itemId",MIN(r.recorded_at) AS since
         FROM result r WHERE r.workspace_id=:ws AND r.id=ANY(CAST(:ids AS uuid[]))
         GROUP BY r.item_id ORDER BY r.item_id
         """, nativeQuery = true)
     List<ErasedOfItem> itemsOf(long ws, UUID[] ids);
 
-    /** The problems that these results say something about, seen or not. */
-    @Query(
-            value = "SELECT DISTINCT s.problem_id FROM sighting s"
-                    + " WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[]))",
-            nativeQuery = true)
-    List<UUID> sightedProblems(long ws, UUID[] ids);
+    /** Locks the problems that these results say something about, seen or not. */
+    @Query(value = """
+        SELECT p.id FROM problem p WHERE p.workspace_id=:ws AND p.id IN(
+          SELECT s.problem_id FROM sighting s WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[])))
+        ORDER BY p.id FOR UPDATE
+        """, nativeQuery = true)
+    List<UUID> lockSightedProblems(long ws, UUID[] ids);
 
     /** A problem goes with the last result that says something about it. */
     @Modifying
