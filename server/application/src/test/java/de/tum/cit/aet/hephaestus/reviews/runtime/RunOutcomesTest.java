@@ -215,7 +215,7 @@ class RunOutcomesTest {
                         eq(review),
                         argThat(closed -> target.getId().equals(closed.targetId())
                                 && "default".equals(closed.workflowKey())
-                                && closed.captured() == evidence.captured()
+                                && closed.captured().equals(evidence.captured())
                                 // The person of the target, and not the person who asked for the review.
                                 && About.account(13, "AUTHOR")
                                         .equals(closed.candidate().about())),
