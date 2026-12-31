@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Look;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.mentoring.together.ItemSends.Start;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -65,6 +67,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private SharedEventRecorder recorder;
 
+    @Autowired
+    private MeetingTransactions meetings;
+
     private long ws;
     private long item;
     private long maya;
@@ -112,6 +117,27 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEmpty();
         // The tool refused the text after the session had ended its turn, so the session hears it.
         assertThat(wokenBy(() -> sends.failed(ws, item, "w1", "no access"))).containsExactly(work);
+    }
+
+    /** The end of a review reads the plan before it takes the lock, and the session leaves an entry in between. */
+    @Test
+    void shouldEndAReviewOnThePlanAsTheSessionLeftIt() {
+        review("review-1", "A", open(P1, maya));
+        long before = n();
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> Objects.requireNonNull(transactions.execute(_ -> {
+                            plans.picture(ws, item);
+                            return plans.reviewEnded(ws, item, "ended-1");
+                        })),
+                        "feedback_plan_advice"),
+                Tx.running(() ->
+                        plans.leave(ws, item, work, key(P1, maya, Place.WORK), "It is fixed.", Entry.Because.FIXED)));
+
+        assertThat(met.second()).isInstanceOf(Done.class);
+        assertThat(met.first()).isEqualTo(before + 2).isEqualTo(n());
+        assertThat(entry(P1, maya, Place.WORK).state()).isEqualTo(Entry.State.CLOSED);
     }
 
     @Test

@@ -10,7 +10,11 @@ import { accountOf, teamWorkspace } from "./state.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
 
-/** What a member may change in a workspace: their own conversation, answers and settings, and the work of their team. */
+/**
+ * What a member may change in a workspace: their own conversation, answers and settings, and the work of their team.
+ * Only the author of the work may say whether a comment is posted. The requests here name no work, so the server test
+ * `FeedbackPlanControllerIntegrationTest` proves the refusal of another member.
+ */
 const MEMBER_MAY = [
 	`DELETE ${HERE}/conversation`,
 	`DELETE ${HERE}/conversation/entries/{entryId}`,
@@ -36,6 +40,7 @@ const MEMBER_MAY = [
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,
 	`PUT ${HERE}/practices/feedback/{feedbackId}/response`,
+	`PUT ${HERE}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/posted`,
 	`PUT ${HERE}/slack/me/personal-context`,
 ];
 

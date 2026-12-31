@@ -145,7 +145,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
         }
 
         /** The columns of a selected row that never change. */
-        protected Map<String, String> identity(PersonDataSelection.RowKey row) {
+        Map<String, String> identity(PersonDataSelection.RowKey row) {
             return row.columns();
         }
 
@@ -170,7 +170,7 @@ public class FeedbackPlanPersonDataCatalog implements PersonDataCatalog.MentorSt
 
         /** A claim after the selection can add the person to a send that they only settled. */
         @Override
-        protected Map<String, String> identity(PersonDataSelection.RowKey row) {
+        Map<String, String> identity(PersonDataSelection.RowKey row) {
             var identity = new LinkedHashMap<>(row.columns());
             identity.remove("only_settled");
             return identity;
