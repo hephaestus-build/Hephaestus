@@ -173,6 +173,27 @@ export const EmptyWithoutPeriod = meta.story({
 		await expect(canvas.getByText("No work here")).toBeVisible();
 	},
 });
+/** While a tool imports, an empty list is no claim that there is no work. */
+export const StillImporting = meta.story({
+	args: { state: ready([], 0), importing: ["GitHub"] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No work yet")).toBeVisible();
+		await expect(
+			canvas.getByText("GitHub is still importing, so work can be missing."),
+		).toBeVisible();
+	},
+});
+/** The list has work already. The line over it says that more can come. */
+export const StillImportingWithWork = meta.story({
+	args: { importing: ["GitHub"] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("GitHub is still importing, so work can be missing."),
+		).toBeVisible();
+		await expect(canvas.getByRole("status")).toHaveTextContent("2 results");
+	},
+});
+
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const ErrorState = meta.story({
 	name: "Error",

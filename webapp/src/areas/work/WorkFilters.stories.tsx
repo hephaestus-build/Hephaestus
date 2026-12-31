@@ -53,11 +53,11 @@ const tools: WorkTypeTool[] = [
 
 /**
  * What narrows the work of the chosen tools. Each filter stands only where the work has the fact:
- * a status needs one type, and a role needs a person and stored work.
+ * a status needs one type.
  */
 const meta = preview.meta({
 	component: WorkFilters,
-	args: { tools, search: {}, hasPerson: true, onChange: fn() },
+	args: { tools, search: {}, onChange: fn() },
 	argTypes: { children: { control: false }, person: { control: false } },
 	render: (args) => (
 		<StatefulPatch<Partial<WorkSearch>> initial={args.search}>
@@ -94,33 +94,22 @@ export const EveryType = meta.story({
 	},
 });
 
-/** The drafts of the reader: a type, a status in the words of its tool, and a role. */
-export const OwnDrafts = meta.story({
+/** The drafts of a type: its status is in the words of its tool. */
+export const Drafts = meta.story({
 	args: { search: { type: ["github.pull_request"], status: ["draft"] } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: "Type" })).toHaveTextContent("Pull requests");
 		await expect(canvas.getByRole("combobox", { name: "Status" })).toHaveTextContent("Draft");
-		const role = canvas.getByRole("combobox", { name: "Role" });
-		await expect(role).toHaveTextContent("Any role");
-		await userEvent.click(role);
-		await userEvent.click(await screen.findByRole("option", { name: "Author" }));
-		await expect(args.onChange).toHaveBeenLastCalledWith({ role: "author" });
+		await userEvent.click(canvas.getByRole("button", { name: "Clear status" }));
+		await expect(args.onChange).toHaveBeenLastCalledWith({ status: undefined });
 	},
 });
 
-/** Threads have no status and no role, so their work has no filter of either. */
+/** Threads have no status, so their work has no filter of it. */
 export const OneToolWithoutStatuses = meta.story({
 	args: { search: { tool: ["slack"] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("combobox")).toBeNull();
-	},
-});
-
-/** On the work of everyone, a role needs a person. */
-export const NobodyChosen = meta.story({
-	args: { hasPerson: false },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("combobox", { name: "Role" })).toBeNull();
 	},
 });
 
@@ -142,7 +131,7 @@ export const OfOneTool = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getAllByRole("combobox").map((filter) => filter.getAttribute("aria-label")),
-		).toStrictEqual(["Type", "Status", "Repository", "Role"]);
+		).toStrictEqual(["Type", "Status", "Repository"]);
 		// A repository that the reader cannot open stays, so they can remove it.
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toHaveTextContent(
 			"Unknown repository",
@@ -152,7 +141,7 @@ export const OfOneTool = meta.story({
 
 /** An address names choices that no tool of the reader has. Each stays and can go. */
 export const UnknownChoices = meta.story({
-	args: { search: { type: ["gitlab.epic"], status: ["waiting"], role: "reviewed" } },
+	args: { search: { type: ["gitlab.epic"], status: ["waiting"] } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: "Type" })).toHaveTextContent("Unknown type");
 		await expect(canvas.getByRole("combobox", { name: "Status" })).toHaveTextContent(
@@ -165,7 +154,7 @@ export const UnknownChoices = meta.story({
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	args: { search: { type: ["github.pull_request"], status: ["draft", "review"], role: "author" } },
+	args: { search: { type: ["github.pull_request"], status: ["draft", "review"] } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},

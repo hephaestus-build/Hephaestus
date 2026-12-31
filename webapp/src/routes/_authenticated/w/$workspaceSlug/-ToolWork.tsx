@@ -24,6 +24,8 @@ export interface ToolWorkProps {
 
 const PAGES = {
 	documents: lazy(async () => import("./-DocumentsWork")),
+	threads: lazy(async () => import("./-ThreadsWork")),
+	boards: lazy(async () => import("./-BoardsWork")),
 } satisfies Record<WorkPage, ComponentType<ToolWorkProps>>;
 
 function pageOf(tool: string) {

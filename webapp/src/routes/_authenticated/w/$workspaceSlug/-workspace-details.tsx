@@ -1,6 +1,6 @@
 import { lazyRouteComponent } from "@tanstack/react-router";
 import { z } from "zod";
-import type { DetailAddress, DetailView } from "@/components/patterns/details/DetailBoundary";
+import type { DetailAddress, DetailView } from "@/components/patterns/details/detail-destination";
 import { reviewSearch, validPracticeSlug } from "./-detail-address";
 
 export const WorkItem = lazyRouteComponent(async () => import("./-WorkItem"), "WorkItem");

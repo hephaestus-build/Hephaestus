@@ -4,7 +4,7 @@ import { useState } from "react";
 import { connectionScope, setupSource, type SyncSource } from "@/areas/connections/lib/settings";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { useScopeGlyph } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 
