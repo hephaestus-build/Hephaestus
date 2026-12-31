@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.CodeThread;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Comment;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.IssueDetail;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.IssueLimits;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Person;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Review;
 import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.ThreadComment;
