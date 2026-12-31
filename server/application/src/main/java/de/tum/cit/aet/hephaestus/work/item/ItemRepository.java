@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -142,6 +143,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             SELECT DISTINCT workspace_id FROM tree WHERE removed_at IS NULL
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsHoldingSources(@Param("kind") String kind, @Param("sourceIds") Long[] sourceIds);
+
+    boolean existsByWorkspaceIdAndKindAndSourceIdAndRemovedAtIsNull(long workspaceId, ItemKind kind, long sourceId);
 
     @WorkspaceAgnostic("A stored source outlives one workspace while another workspace still indexes it")
     @Query(
