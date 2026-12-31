@@ -14,7 +14,7 @@ import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
 import type { PeopleAdapter } from "./people/structure";
 
-export type Prefix = "GH" | "GL" | "SL" | "FG";
+export type Prefix = "GH" | "GL";
 export type PieceId = `${Prefix}-${number}`;
 export type Section =
 	| "brand"
