@@ -187,7 +187,7 @@ public abstract class GitLabTablesIntegrationTest extends BaseIntegrationTest {
         notes.saveAndFlush(note);
     }
 
-    private Project project(String path) {
+    protected Project project(String path) {
         var created = new Project();
         created.setNativeId(nativeId());
         created.setProviderId(providerId);

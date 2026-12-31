@@ -240,18 +240,27 @@ class GitHubStoredWorkIntegrationTest extends BaseIntegrationTest {
         var closed = issue(9, 0);
         var other = issue(10, 0);
         var pull = pullRequest(7, true);
-        jdbc.update(
-                "INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id) VALUES (?, ?)",
-                pull.getId(),
-                closed.getId());
+        long id = Objects.requireNonNull(pull.getId());
+        var deleted = pullRequest(11, true);
+        jdbc.update("UPDATE github.pull_request SET deleted_at = now() WHERE id = ?", deleted.getId());
+        long named = repository.getId();
+        repository = repositories.saveAndFlush(repository("elsewhere-" + UUID.randomUUID() + "/source"));
+        var elsewhere = issue(10, 0);
+        pullRequest(9, true);
+        for (var issue : List.of(elsewhere, closed))
+            jdbc.update(
+                    "INSERT INTO github.pull_request_closing_issue (pull_request_id, issue_id) VALUES (?, ?)",
+                    id,
+                    issue.getId());
 
-        assertThat(stored.closedBy(Objects.requireNonNull(pull.getId())))
+        assertThat(stored.closedBy(id))
+                .as("also of another repository, in the order of the repositories")
                 .extracting(found -> found.work().id())
-                .containsExactly(closed.getId());
-        assertThat(stored.issues(repository.getId(), List.of(7, 10)))
+                .containsExactly(closed.getId(), elsewhere.getId());
+        assertThat(stored.issues(named, List.of(7, 10, 11)))
                 .extracting(found -> found.work().id())
                 .containsExactly(other.getId());
-        assertThat(stored.changesNumbered(repository.getId(), List.of(7, 10))).containsOnlyKeys(7);
+        assertThat(stored.changesNumbered(named, List.of(7, 9, 10, 11))).containsOnly(Map.entry(7, id));
     }
 
     @Test
