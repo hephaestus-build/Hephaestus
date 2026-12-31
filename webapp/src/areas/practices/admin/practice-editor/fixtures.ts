@@ -13,13 +13,12 @@ import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
 function readSource(
 	source: string,
 	label: string,
-	complete = true,
 	citation?: ReadSourceOption["citation"],
 ): ReadSourceOption {
 	return {
 		source,
 		label,
-		needs: complete ? ["REQUIRED", "COMPLETE", "OPTIONAL"] : ["REQUIRED", "OPTIONAL"],
+		needs: ["REQUIRED", "COMPLETE", "OPTIONAL"],
 		citation: citation ?? { side: "FORBIDDEN", commit: "FORBIDDEN" },
 	};
 }
@@ -33,7 +32,7 @@ function event(
 	return { name, label, recommended, connected: true, raisedBy };
 }
 
-const repositoryTree = readSource("scm.repository.tree", "Repository files and history", true, {
+const repositoryTree = readSource("scm.repository.tree", "Repository files and history", {
 	side: "FORBIDDEN",
 	commit: "OPTIONAL",
 });
@@ -41,7 +40,7 @@ const repositoryTree = readSource("scm.repository.tree", "Repository files and h
 const pullRequestSources = [
 	readSource("scm.pull-request.core", "Pull request details"),
 	readSource("scm.pull-request.checks", "CI checks and merge status"),
-	readSource("scm.pull-request.diff", "Code changes", true, {
+	readSource("scm.pull-request.diff", "Code changes", {
 		side: "REQUIRED",
 		commit: "OPTIONAL",
 	}),
@@ -49,7 +48,7 @@ const pullRequestSources = [
 	readSource("scm.review-threads", "Review threads and decisions"),
 	readSource("scm.general-review-comments", "General review comments"),
 	repositoryTree,
-	readSource("scm.linked-work-items", "Linked work items", false),
+	readSource("scm.linked-work-items", "Linked work items"),
 ];
 
 const applicabilitySources = [

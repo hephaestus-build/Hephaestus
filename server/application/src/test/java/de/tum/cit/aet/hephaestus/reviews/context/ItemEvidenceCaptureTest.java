@@ -267,7 +267,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 0,
                 Set.of(new SourceKind("scm.pull-request.core"), new SourceKind("zz.uninstalled.source")),
-                "3.4.0",
+                "3.5.0",
                 3);
         var contexts = new ItemEvidenceCapture(
                 List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
@@ -280,7 +280,7 @@ class ItemEvidenceCaptureTest extends BaseUnitTest {
         var core = new SourceKind("scm.pull-request.core");
         var diff = new SourceKind("scm.pull-request.diff");
         assertThatThrownBy(() -> new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(diff), "3.4.0", 3, Set.of(core), null))
+                        UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(diff), "3.5.0", 3, Set.of(core), null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Selected capture sources are outside the permitted plan");
     }
