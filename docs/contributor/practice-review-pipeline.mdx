@@ -910,7 +910,9 @@ The digest stays in the evidence that a conversation or an agent reads.
 ## Write feedback [#compose-feedback]
 
 A reader names one person and one place: on the work or on the practice page.
-`RunOutcomes` publishes `ResultAccepted` for each accepted result that is about a person.
+`ResultAdmission` publishes `ResultsAdmitted` for each stored result.
+`AdmittedResults` puts what the result found into the feedback plan of the item, in the same transaction.
+The plan then wakes the session of the item, and the Mentor of each person who gets a private entry.
 A trial gives no feedback, and a backfill can finish with its observations alone.
 The conversation reads observations and delivered feedback when the developer asks.
 
@@ -938,6 +940,17 @@ An instance that had no review at the upgrade stores no time, and its reviews re
 The board rule belongs to the workspace, not to its members.
 When the workspace permits board reviews and the board still exists, the Mentor writes the board feedback after the review ends.
 Otherwise the review keeps its observations, and the board's [feedback record](#one-record-for-each-audience) ends as `SILENT` with the reason.
+
+`BoardFeedbackRuns` writes it with a [text run](./product-feedback.mdx) of the runtime: one model call without tools.
+The end of the review opens the feedback record and starts the run `board-text:<review>:1`.
+The model reads only the observations of this review and of the previous one of the board.
+Each practice must still let Hephaestus show its feedback on the work unasked.
+Before each call, and before the text is stored, the person who asked for the review must still permit it.
+
+The server stores the text only if the board still gives the exact text that the model read, and if the answer passes `BoardFeedbackReply`.
+If not, or if the run fails, a second run starts once. A reached budget or a missing model starts no second run.
+A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
+Each end erases the run from the runtime, and so does the erasure of the review.
 
 ### Store feedback
 

@@ -58,7 +58,8 @@ public class ReviewClosure {
         close(review, status, reason, at, false);
     }
 
-    void close(
+    /** @param completedAndSealed whether the review stored a result, so that a practice without one is no failed review */
+    public void close(
             Review review,
             ReviewStatus status,
             @Nullable ReviewStopReason reason,

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.Arrays;
@@ -60,6 +61,9 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private SharedEventRecorder events;
 
     @Autowired
     private JdbcClient jdbc;
@@ -127,11 +131,16 @@ class BoardFeedbackRecordIntegrationTest extends AbstractResultAdmissionIntegrat
                 false,
                 null);
 
-        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
-        assertThat(recorded(review)).containsExactly("OPEN:null");
-        record(port -> port.withheld(workspace, review, Cause.DEADLINE_PASSED));
-        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
+        // In one transaction, so the writer of the feedback finds a record that has ended.
+        transactions.executeWithoutResult(status -> {
+            ended.reviewEnded(end);
+            ended.reviewEnded(end);
+            feedback.withheld(workspace, review, Cause.DEADLINE_PASSED);
+            ended.reviewEnded(end);
+        });
 
+        assertThat(events.of(BoardFeedbackDue.class, BoardFeedbackDue::reviewId, review))
+                .containsExactly(new BoardFeedbackDue(workspace, review, 1));
         assertThat(recorded(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThatThrownBy(() -> record(port -> port.delivered(workspace, review)))
                 .isInstanceOf(IllegalStateException.class);

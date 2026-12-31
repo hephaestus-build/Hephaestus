@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Clock;
 import java.util.List;
@@ -22,7 +22,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -39,7 +38,6 @@ class RunAdmission {
     private final FeedbackModeQuery modes;
     private final ResultAdmission admission;
     private final JsonMapper json;
-    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /** Returns the ID of the official result, or null for a test. The caller holds the locks of the run. */
@@ -86,14 +84,14 @@ class RunAdmission {
                 now);
         var result = admitted.result();
         if (item.getState() == ReviewItemState.LISTED) item.judge();
-        var person = ResultNotificationAccess.recipient(review, target.getPerson());
-        if (person != null && admitted.lapsed() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
-            if (review.getAudience() == ReviewAudience.BOARD) {
-                var producer = reviews.findFeedbackProducer(ws, review.getId());
-                if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");
-                else require(producer.get().equals("BOARD"), "denied");
-            }
-            events.publishEvent(new ResultAccepted(ws, review.getId(), result.getId(), person));
+        if (review.getAudience() == ReviewAudience.BOARD
+                && review.getOrigin() != ReviewOrigin.BACKFILL
+                && review.getRequestedById() != null
+                && admitted.lapsed() == null
+                && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
+            var producer = reviews.findFeedbackProducer(ws, review.getId());
+            if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");
+            else require(producer.get().equals("BOARD"), "denied");
         }
         return result.getId();
     }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -16,6 +17,19 @@ public interface SealedReviewReads {
      * or based on a suppressed source returns none.
      */
     List<SealedBoardResult> forBoard(long workspaceId, long boardId, UUID reviewId);
+
+    /**
+     * The latest review of the same board that recorded its first result before {@code reviewId} did, with its rows as
+     * {@link #forBoard} reads them. Empty when {@link #forBoard} returns none for it: an older review is never read in
+     * its place.
+     */
+    Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId);
+
+    record PreviousBoardReview(UUID reviewId, List<SealedBoardResult> results) {
+        public PreviousBoardReview {
+            results = List.copyOf(results);
+        }
+    }
 
     /**
      * @param practiceName the name that the practice had in the version that made the result; a version from before each
