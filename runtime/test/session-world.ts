@@ -178,7 +178,10 @@ export class World extends AsyncDisposableStack {
 		return true;
 	}
 	private stop(then?: () => void) {
+		const before = this.down;
 		const again = async () => {
+			// Two stops can come close together. Two processes on one disk lock each other out.
+			await before;
 			await this.kill();
 			then?.();
 			await this.start();
