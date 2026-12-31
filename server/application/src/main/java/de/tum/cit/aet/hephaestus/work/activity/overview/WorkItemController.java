@@ -174,7 +174,7 @@ public class WorkItemController {
             String measure) {}
 
     @GetMapping("/overview")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkOverview",
@@ -191,7 +191,7 @@ public class WorkItemController {
     }
 
     @GetMapping("/items")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "listWorkItems",
@@ -220,7 +220,7 @@ public class WorkItemController {
     }
 
     @GetMapping("/counts")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkCounts",
@@ -243,7 +243,7 @@ public class WorkItemController {
     }
 
     @GetMapping("/durations")
-    @RateLimited(RateLimit.PROVIDER_CALL)
+    @RateLimited(RateLimit.WORK_READ)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(
             operationId = "getWorkDurations",
