@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Java } from "#src/contract/boundary.ts";
 import { WorkflowError } from "./channel.ts";
 import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
 import { id, type Start } from "./schema.ts";
@@ -161,6 +162,25 @@ export async function invocation(
 ) {
 	return sha(JSON.stringify([owner.workspace, owner.run, owner.mode, path]));
 }
+// The server can be busy for a moment, for example when another writer holds the review. The provider has no request
+// yet, so asking again until the reservation ends cannot buy an answer twice.
+async function permission(
+	host: Host,
+	key: string,
+	info: Java["dispatch"]["request"],
+	expires: string,
+) {
+	for (;;) {
+		try {
+			return await host.request("dispatch", key, info);
+		} catch (error) {
+			if (Date.now() + 1000 >= Date.parse(expires)) {
+				throw error;
+			}
+			await scheduler.wait(1000);
+		}
+	}
+}
 export async function model(
 	host: Host,
 	path: string[],
@@ -212,7 +232,7 @@ export async function model(
 					host.binding.workspace,
 					res,
 					messages,
-					async () => host.request("dispatch", key, info),
+					async () => permission(host, key, info, res.expires),
 					async (url, init) =>
 						host.env.PROVIDER.fetch(url, {
 							...init,

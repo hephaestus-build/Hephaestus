@@ -295,8 +295,10 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
-	"The stored runs have expired evidence. Only a step or target can return its expired state.":
-		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/events path (?:run|review)$/u,
+	"The evidence of the stored runs is gone. So a run has no events to read, and each step and target answers the same.":
+		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/(?:events path (?:run|review)|steps\/\{path\} path path|evidence\/\{id\} path id)$/u,
+	"No workspace here has a workflow package, so no saved case has a test.":
+		/\/calibration\/(?:cases\/\{caseId\}\/reports query practiceVersion|tests query cases)$/u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,

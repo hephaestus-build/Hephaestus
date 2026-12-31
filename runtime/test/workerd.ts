@@ -32,6 +32,7 @@ for (const scenario of [
 	"before-reserve",
 	"after-reserve",
 	"before-dispatch",
+	"busy",
 	"after-dispatch",
 	"provider",
 	"before-settle",

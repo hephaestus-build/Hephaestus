@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
@@ -22,4 +23,8 @@ interface SessionPersonRepository extends Repository<SessionPerson, SessionPerso
     @Modifying
     @NativeQuery("DELETE FROM text_source WHERE workspace_id = :workspaceId AND entry_id = :messageId")
     int forget(@Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
+
+    @Modifying
+    @Query("DELETE FROM SessionPerson x WHERE x.id.workspaceId = :workspaceId")
+    void deleteOf(@Param("workspaceId") long workspaceId);
 }

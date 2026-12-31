@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import com.github.benmanes.caffeine.cache.Cache;
-import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
+import de.tum.cit.aet.hephaestus.platform.security.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.util.ArrayList;
@@ -52,7 +52,7 @@ record PinnedRead(
                 && RepositoryRead.answers(request)
                 // The names of another commit say nothing about this one.
                 && (!request.op().equals("references")
-                        || Set.of(tree.revision(), snapshot.revision())
+                        || List.of(tree.revision(), snapshot.revision())
                                 .contains(query.path("index").asString()))) {
             var asked = new Asked(workspaceId, binding, query);
             var known = repositoryReads == null ? null : repositoryReads.getIfPresent(asked);
