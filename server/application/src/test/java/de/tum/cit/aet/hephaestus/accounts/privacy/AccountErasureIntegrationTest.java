@@ -288,10 +288,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     @Test
-    void shouldDetachPersonalCallsBeforeDeletingTheirRunsAndTheAccount() {
+    void shouldDetachPersonalCallsBeforeDeletingTheAccount() {
         assertThat(registry.stores())
                 .extracting(PersonDataRegistry.Store::store)
-                .containsSubsequence("llm_usage_event", "agent_run", "account");
+                .containsSubsequence("llm_usage_event", "account");
     }
 
     /**

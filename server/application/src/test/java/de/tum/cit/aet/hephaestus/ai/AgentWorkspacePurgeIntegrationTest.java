@@ -28,26 +28,16 @@ import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.jdbc.JdbcTestUtils;
 
 class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SystemSecrets systemSecrets;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @Autowired
     private WorkspaceLifecycleService lifecycleService;
@@ -76,9 +66,6 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private LlmUsageEventRepository usageRepository;
 
-    @Autowired
-    private List<WorkspacePurgeContributor> contributors;
-
     private LlmModel sharedModel;
 
     @BeforeEach
@@ -98,7 +85,6 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
         lifecycleService.purgeWorkspace(purgedWorkspace.getWorkspaceSlug());
 
-        assertThat(runsOf(purgedWorkspace)).isZero();
         assertThat(bindingRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(modelRepository.findByWorkspaceId(purgedWorkspace.getId())).isEmpty();
         assertThat(connectionRepository.findByWorkspaceId(purgedWorkspace.getId()))
@@ -106,7 +92,6 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(grantRepository.existsByIdModelIdAndIdWorkspaceId(sharedModel.getId(), purgedWorkspace.getId()))
                 .isFalse();
 
-        assertThat(runsOf(otherWorkspace)).isOne();
         assertThat(bindingRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(modelRepository.findByWorkspaceId(otherWorkspace.getId())).hasSize(1);
         assertThat(connectionRepository.findByWorkspaceId(otherWorkspace.getId()))
@@ -117,25 +102,6 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         assertThat(usageRepository.findById(purgedUsage)).isPresent();
         assertThat(usageRepository.findById(otherUsage)).isPresent();
         assertThat(instanceModelRepository.findById(sharedModel.getId())).isPresent();
-    }
-
-    /** Each owner deletes its own rows, so only the values keep a referencing row before the row it references. */
-    @Test
-    void shouldGiveRunsAndModelsTheirOwnPlacesInThatOrder() {
-        var orders = contributors.stream()
-                .collect(Collectors.toMap(
-                        contributor -> AopUtils.getTargetClass(contributor).getSimpleName(),
-                        WorkspacePurgeContributor::getOrder));
-
-        assertThat(Stream.of("AgentRunPurgeContributor", "WorkspaceModelPurgeContributor")
-                        .map(orders::get))
-                .doesNotContainNull()
-                .isSorted()
-                .doesNotHaveDuplicates();
-    }
-
-    private int runsOf(Workspace workspace) {
-        return JdbcTestUtils.countRowsInTableWhere(jdbc, "agent_run", "workspace_id = " + workspace.getId());
     }
 
     private UUID seedAgentData(Workspace workspace, String suffix) {
@@ -168,19 +134,12 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         grant.setGrantedAt(Instant.now());
         grantRepository.save(grant);
 
-        UUID run = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key) VALUES (?,?,'TURN','INTERACTIVE',?)",
-                run,
-                workspace.getId(),
-                "conversation:" + run);
-
         LlmUsageEvent usage = new LlmUsageEvent();
         usage.setId(UUID.randomUUID());
         usage.setWorkspaceId(workspace.getId());
         usage.setJobType("PULL_REQUEST_REVIEW");
         usage.setSourceType(UsageSourceType.REVIEW_JOB);
-        usage.setSourceId(run);
+        usage.setSourceId(UUID.randomUUID());
         usage.setOccurredAt(Instant.now());
         usage.setStartedAt(usage.getOccurredAt());
         usage.setPricingState(UsagePricingState.UNPRICED);

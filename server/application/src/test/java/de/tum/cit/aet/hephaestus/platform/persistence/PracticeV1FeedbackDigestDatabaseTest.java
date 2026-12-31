@@ -11,7 +11,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("database")
 class PracticeV1FeedbackDigestDatabaseTest {
     private static final String WORK = "00000000-0000-0000-0000-000000978041";
-    private static final String CHAT = "00000000-0000-0000-0000-000000978044";
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
@@ -78,40 +77,6 @@ class PracticeV1FeedbackDigestDatabaseTest {
                 "UPDATE feedback_copy SET body='Change the delay.' WHERE id='00000000-0000-0000-0000-000000997172'");
         assertThat(PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + WORK + "')"))
                 .isNotEqualTo(changedSide);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"prod", "dev"})
-    void shouldKeepShownConversationWordsSeparateFromThePreparedBrief(String context) throws Exception {
-        var database = NativePracticeFixture.feedbackParent(context);
-        var prepared = PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + CHAT + "')");
-        PracticeMigrationFixture.execute(database, """
-            UPDATE feedback_copy SET chat_state='WRITE_STARTED',chat_write_started_at=now(),
-                conversation_turn_id='00000000-0000-0000-0000-000000978053'
-            WHERE id='00000000-0000-0000-0000-000000978045';
-            UPDATE conversation_entry SET payload='{"type":"message","id":"native-answer","message":{"role":"assistant",
-                "content":[{"type":"toolCall","id":"call-1","name":"show_feedback","arguments":{
-                    "feedbackId":"00000000-0000-0000-0000-000000978044","text":"Actual shown words."}}]}}'::jsonb
-            WHERE id='00000000-0000-0000-0000-000000978052';
-            INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,payload,turn_id,created_at)
-            VALUES('00000000-0000-0000-0000-000000978054',978001,'00000000-0000-0000-0000-000000978051',978003,2,
-                'TOOL_RESULT','APP','','{"type":"message","id":"r1","message":{"role":"toolResult",
-                "toolCallId":"call-1","toolName":"show_feedback","isError":false,
-                "content":[{"type":"text","text":"Shown"}]}}'::jsonb,
-                '00000000-0000-0000-0000-000000978053',now());
-            UPDATE agent_run SET state='ENDED',leased_until=NULL,stop_reason='COMPLETED',ended_at=now()
-            WHERE id='00000000-0000-0000-0000-000000978058';
-            UPDATE conversation_turn SET status='DONE',finished_at=now() WHERE id='00000000-0000-0000-0000-000000978053';
-            UPDATE feedback_copy SET chat_state='POSTED',chat_posted_at=now(),
-                conversation_entry_id='00000000-0000-0000-0000-000000978052'
-            WHERE id='00000000-0000-0000-0000-000000978045';
-            """);
-        assertThat(PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + CHAT + "')"))
-                .isEqualTo(prepared);
-        PracticeMigrationFixture.execute(
-                database, "UPDATE feedback SET body='A different prepared brief.' WHERE id='" + CHAT + "'");
-        assertThat(PracticeMigrationFixture.column(database, "SELECT feedback_content_digest('" + CHAT + "')"))
-                .isNotEqualTo(prepared);
     }
 
     @ParameterizedTest

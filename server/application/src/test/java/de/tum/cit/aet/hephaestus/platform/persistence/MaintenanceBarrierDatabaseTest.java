@@ -23,11 +23,8 @@ import org.junit.jupiter.api.Test;
 class MaintenanceBarrierDatabaseTest {
 
     /** Tables that match the convention without a new lease of their own, and why. */
-    static final Map<String, String> NOT_LEASED = Map.of(
-            "conversation",
-            "scope_epoch counts history removals; agent_run leases conversation work",
-            "llm_usage_event",
-            "lease_epoch names the epoch of the run whose model call it counts");
+    static final Map<String, String> NOT_LEASED =
+            Map.of("llm_usage_event", "lease_epoch names the lease of the attempt whose model call it counts");
 
     static final String CONVENTION =
             "(a.attname ~ '(lease|heartbeat)' OR a.attname ~ '_epoch$' OR a.attname = 'next_attempt_at')";
@@ -69,7 +66,6 @@ class MaintenanceBarrierDatabaseTest {
         assertThat(PracticeMigrationFixture.column(database, GUARDED))
                 .contains(
                         "agent_action",
-                        "agent_run",
                         "product_feedback_filing",
                         "provider_event",
                         "provider_resource_operation",

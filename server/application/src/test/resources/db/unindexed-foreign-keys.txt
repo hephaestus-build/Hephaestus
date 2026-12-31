@@ -38,7 +38,6 @@ review.sfk_review_event
 review_batch.sfk_review_batch_cursor
 review_batch.sfk_review_batch_schedule
 review_batch_target.sfk_review_batch_target_batch
-review_item.sfk_review_item_job
 review_item.sfk_review_item_practice
 review_practice.sfk_review_practice_review
 review_practice.sfk_review_practice_version

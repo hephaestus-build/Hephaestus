@@ -599,7 +599,7 @@ final class PersonErasureAllStoresFixture {
                 workspace));
         seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
-        personalAnswer(person.account());
+        personalCall(person.account());
         seedMentoringPlanPerson(person);
         seedFeedbackPlan(person);
         seedMentorContactSettings(person);
@@ -1006,22 +1006,14 @@ final class PersonErasureAllStoresFixture {
                 now);
     }
 
-    private void personalAnswer(long account) {
-        UUID run = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp,
-                    state, started_at, lease_epoch, leased_until)
-                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}',
-                    'LEASED', now(), 1, now() + interval '1 minute')
-                """, run, account, "place:" + UUID.randomUUID());
-        seeded.add(new SeededRow("agent_run", Map.of("id", run)));
+    private void personalCall(long account) {
         UUID call = UUID.randomUUID();
         owner.update("""
                 INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, lease_epoch,
                     model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
                 VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, 1, 'CHAT', 'INSTANCE', ?,
                     'OPEN', 1, now() + interval '1 minute', now(), now())
-                """, call, run, account);
+                """, call, UUID.randomUUID(), account);
         seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
 
@@ -1793,7 +1785,6 @@ final class PersonErasureAllStoresFixture {
                 assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
-            if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();
             if (row.table().equals("board_feedback"))
                 assertThat(remaining)
                         .as("feedback that rests on an erased version")
@@ -1814,7 +1805,7 @@ final class PersonErasureAllStoresFixture {
                         && data.path("source_type").asString().equals("PERSONAL_CONVERSATION")) {
                     assertThat(data.path("call_state").asString()).isEqualTo("SETTLED");
                     assertThat(data.path("cost_bound_usd").asDouble()).isEqualTo(1);
-                    for (String link : List.of("run_id", "source_id", "payer_account_id")) {
+                    for (String link : List.of("source_id", "payer_account_id")) {
                         assertThat(data.path(link).isNull()).as(link).isTrue();
                     }
                 }

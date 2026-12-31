@@ -14,7 +14,8 @@ Verify that the writable copies are gone.
 The migration ends each open review with the reason that the engine changed. Start a new review where you need one.
 A model call that was open at the stop closes without a price.
 Results, sent feedback and goals stay. Nobody gets feedback again that they already received.
-Earlier conversations and the step details of earlier reviews do not move to the new runtime.
+The migration deletes earlier conversations and the step details of earlier reviews. Messages in Slack stay in Slack.
+A person who wants to keep a conversation downloads their data before the window.
 An unchanged copy of a shipped practice moves to the new files of its workflow.
 A workflow with changes of its own does not run until an admin publishes it again.
 It also changes the order in which the server erases personal data.

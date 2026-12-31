@@ -147,10 +147,6 @@ class RepositoryReviewRemovalMigrationTest {
             SELECT call_state FROM llm_usage_event WHERE workspace_id=974450 AND run_id IS NULL
                 AND pricing_state='UNPRICED' AND cost_usd IS NULL AND measurement_verification='UNVERIFIABLE'
             """)).containsExactly("SETTLED");
-        assertThat(column(owner, """
-            SELECT state FROM person_evidence_copy
-            WHERE workspace_id=974450 AND payload='{"sandboxId":"old-folder"}'::jsonb
-            """)).containsExactly("ERASED");
         assertThat(column(owner, "SELECT item_id FROM calibration_capture WHERE workspace_id=974450"))
                 .containsExactly("974452");
         assertThat(column(owner, """

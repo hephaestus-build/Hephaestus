@@ -29,22 +29,11 @@ final class TableOwners {
             Map.entry("restore_barrier", "actions"),
             Map.entry("review_history", "reviews"),
             Map.entry("review_person", "reviews"),
-            Map.entry("review_attempt_input", "reviews"),
-            Map.entry("person_evidence_copy", "reviews"),
             Map.entry("item_connection", "work"),
             Map.entry("item_stale", "work"),
             // The Slack tables of channels and messages belong to Work, whose package this still is.
             Map.entry("slack.channel_member", "mentoring.integrations.slack.domain"),
-            Map.entry("card_command", "mentoring"),
-            // The change to the runtime copies these rows and then drops the tables.
-            Map.entry("agent_sandbox", "ai"),
-            Map.entry("attempt_public_key", "mentoring"),
-            Map.entry("mentor_attempt", "mentoring"),
-            Map.entry("mentor_attempt_basis", "mentoring"),
-            Map.entry("mentor_attempt_basis_edge", "mentoring"),
-            Map.entry("mentor_board_owner", "mentoring"),
-            Map.entry("mentor_event", "mentoring"),
-            Map.entry("mentor_request", "mentoring"));
+            Map.entry("card_command", "mentoring"));
 
     /** Each mapped table and its owner module. */
     static Map<String, String> byTable(ApplicationModules modules) {

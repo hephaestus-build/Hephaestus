@@ -3,16 +3,22 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
 import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.ShippedWorkflows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -37,6 +43,38 @@ class StoredWorkMigrationTest {
                         "9811|ENDED|Write smaller pull requests.",
                         "9812|ACTIVE|Ask earlier.",
                         "9813|ENDED|Read more tests.");
+    }
+
+    @Test
+    void shouldDropTheOldGoalsOnlyWhileTheProfilesHoldEachOfThemUnchanged() throws Exception {
+        var database = stored("people");
+        PracticeMigrationFixture.upgradeBeforeChangeSet(database, "prod", "1798604671463-17");
+        String goal = "'00000000-0000-4000-8000-000000009812'";
+        String other = "'00000000-0000-4000-8000-000000009999'";
+        String change = "UPDATE learning_goal SET %s = %s WHERE id = " + goal;
+        for (var row : List.of(
+                List.of("words", "'ask earlier.'", "'Ask earlier.'"),
+                List.of("state", "'ENDED'", "'ACTIVE'"),
+                List.of("started_by", "'MENTOR'", "'PERSON'"),
+                List.of("account_id", "9818", "9812"),
+                List.of("id", other, goal))) {
+            execute(database, change.formatted(row.get(0), row.get(1)));
+            assertThatThrownBy(() -> migrate(database))
+                    .as(row.getFirst())
+                    .hasStackTraceContaining("1 goals are not in the profiles as they were");
+            assertThat(column(database, "SELECT count(*)::text FROM personal_goal"))
+                    .as("old goals after a changed %s", row.getFirst())
+                    .containsExactly("4");
+            String changed = row.getFirst().equals("id") ? other : goal;
+            execute(
+                    database,
+                    "UPDATE learning_goal SET %s = %s WHERE id = %s".formatted(row.get(0), row.get(2), changed));
+        }
+
+        migrate(database);
+
+        assertThat(column(database, "SELECT to_regclass('public.personal_goal') IS NULL"))
+                .containsExactly("t");
     }
 
     @Test
@@ -146,6 +184,195 @@ class StoredWorkMigrationTest {
                 .containsExactly(
                         Objects.requireNonNull(ShippedWorkflows.bundled().get(CHANGED))
                                 .get("workflow.ts"));
+    }
+
+    /** PostgreSQL checks no function body at a drop, so a purge or an account merge would find the missing table later. */
+    @Test
+    void shouldLeaveNoFunctionThatNamesATableOfTheEarlierEngine() throws Exception {
+        var database = stored("people");
+        String gone = """
+                conversation|conversation_turn|conversation_entry|personal_goal|mentor_check_in|review_job|review_step|review_attempt_input|\
+                person_evidence_copy|agent_run|agent_sandbox|attempt_public_key|mentor_request|mentor_event|mentor_attempt|\
+                mentor_attempt_basis|mentor_attempt_basis_edge|mentor_board_owner""";
+        String naming = "SELECT proname::text FROM pg_proc WHERE pronamespace IN ('public'::regnamespace,"
+                + " 'lifecycle_private'::regnamespace) AND prosrc ~* '\\m(from|join|into|update|table)\\s+(only\\s+)?(public\\.)?("
+                + gone + ")\\M' ORDER BY 1";
+        assertThat(column(database, naming)).contains("person_row_sweep");
+
+        migrate(database);
+
+        assertThat(column(database, naming)).isEmpty();
+        assertThat(column(
+                        database,
+                        "SELECT relname::text FROM pg_class WHERE relkind = 'r' AND relname ~ '^(" + gone + ")$'"))
+                .isEmpty();
+        // A name before a bracket is a call, or a table with its columns.
+        assertThat(column(database, """
+                SELECT DISTINCT p.proname || ' names ' || called[1] FROM pg_proc p,
+                    regexp_matches(p.prosrc, '\\mpublic\\.(\\w+)\\s*\\(', 'g') called
+                WHERE p.pronamespace IN ('public'::regnamespace, 'lifecycle_private'::regnamespace)
+                    AND to_regclass('public.' || called[1]) IS NULL
+                    AND NOT EXISTS (SELECT FROM pg_proc q
+                        WHERE q.pronamespace = 'public'::regnamespace AND q.proname = called[1])
+                """)).isEmpty();
+    }
+
+    /** A dropped table fires no delete trigger, so the change set itself ends the exports that hold the messages. */
+    @Test
+    void shouldExpireTheReadyExportOfAPersonWhoseMessagesTheUpgradeRemoves() throws Exception {
+        var database = stored("people");
+        execute(database, """
+                SET session_replication_role = replica;
+                INSERT INTO account (id, display_name, status) VALUES
+                    (9821, 'Invented Ida', 'ACTIVE'), (9822, 'Invented Jo', 'ACTIVE');
+                INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                SELECT ('00000000-0000-4000-8000-00000000' || a)::uuid, 9801, a, now(), now() FROM unnest(ARRAY[9821, 9822]) a;
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text, created_at, redacted_at)
+                VALUES ('00000000-0000-4000-8000-0000000198e1', 9801, '00000000-0000-4000-8000-000000009821', 9821, 1, 'USER', 'APP',
+                        'Invented words.', now(), NULL),
+                    ('00000000-0000-4000-8000-0000000198e2', 9801, '00000000-0000-4000-8000-000000009822', 9822, 1, 'USER', 'APP',
+                        '', now(), now());
+                INSERT INTO account_export (id, account_id, status, completed_at, expires_at, payload)
+                SELECT a, a, 'READY', now(), now() + interval '48 hours', '\\x01' FROM unnest(ARRAY[9821, 9822]) a;
+                RESET session_replication_role;
+                """);
+
+        migrate(database);
+
+        assertThat(column(database, """
+                SELECT concat_ws('|', account_id, status, payload IS NULL) FROM account_export
+                WHERE account_id IN (9821, 9822) ORDER BY account_id
+                """)).containsExactly("9821|EXPIRED|t", "9822|READY|f");
+    }
+
+    /** A build reads the old messages and publishes in one transaction, so the change set waits for it before it expires. */
+    @Test
+    void shouldExpireAnExportThatABuildPublishesWhileTheUpgradeWaits() throws Exception {
+        var database = stored("people");
+        execute(database, """
+                SET session_replication_role = replica;
+                INSERT INTO account (id, display_name, status) VALUES
+                    (9821, 'Invented Ida', 'ACTIVE'), (9822, 'Invented Jo', 'ACTIVE');
+                INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
+                SELECT ('00000000-0000-4000-8000-00000000' || a)::uuid, 9801, a, now(), now() FROM unnest(ARRAY[9821, 9822]) a;
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text, created_at)
+                SELECT ('00000000-0000-4000-8000-00000001' || a)::uuid, 9801, ('00000000-0000-4000-8000-00000000' || a)::uuid, a, 1,
+                    'USER', 'APP', 'Invented words.', now() FROM unnest(ARRAY[9821, 9822]) a;
+                INSERT INTO account_export (id, account_id, status) SELECT a, a, 'PENDING' FROM unnest(ARRAY[9821, 9822]) a;
+                RESET session_replication_role;
+                """);
+        PracticeMigrationFixture.upgradeBeforeChangeSet(database, "prod", "1798604671463-17");
+
+        try (var build = PracticeMigrationFixture.dataSource(database).getConnection();
+                var statement = build.createStatement();
+                var fence = build.prepareStatement(ReadyExportFence.LOCK)) {
+            build.setAutoCommit(false);
+            fence.setLong(1, 9821);
+            fence.execute();
+            statement.execute("""
+                    UPDATE account_export SET status = 'READY', completed_at = now(), expires_at = now() + interval '48 hours',
+                        payload = (SELECT convert_to(text, 'UTF8') FROM conversation_entry WHERE account_id = 9821)
+                    WHERE id = 9821
+                    """);
+            var upgrade = CompletableFuture.runAsync(() -> migrate(database));
+            await().atMost(Duration.ofSeconds(30))
+                    .until(() -> column(database, """
+                            SELECT 'waits' FROM pg_locks WHERE NOT granted AND relation = to_regclass('conversation_entry')
+                                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                            """).contains("waits"));
+            build.commit();
+            upgrade.join();
+        }
+
+        assertThat(column(database, """
+                SELECT concat_ws('|', account_id, status, payload IS NULL) FROM account_export
+                WHERE account_id IN (9821, 9822) ORDER BY account_id
+                """)).containsExactly("9821|EXPIRED|t", "9822|PENDING|t");
+    }
+
+    /** Erasure requests and exports that are open at the upgrade meet filled tables that no code named any more. */
+    @Test
+    void shouldLeaveNothingOfTheBoardQueueAndKeepOpenErasuresAndExportsUsable() throws Exception {
+        var database = stored("people", "results", "open-review", "board-queue");
+        execute(database, """
+                SET session_replication_role = replica;
+                INSERT INTO person_data_request (id, state, scope_json, selections_json, counts_json, completed_json, created_at,
+                    expires_at, version)
+                SELECT gen_random_uuid(), state, '{"accountId":9811}',
+                    '{"conversation_entry":{"rows":[]},"mentor_check_in":{"rows":[]},"review_job":{"rows":[]},"feedback":{"rows":[]}}',
+                    '{"conversation_entry":2,"mentor_check_in":1,"review_job":1,"feedback":3}',
+                    '{"conversation_entry":{"count":2,"completedAt":"2026-12-18T00:00:00Z"},
+                      "feedback":{"count":3,"completedAt":"2026-12-18T00:00:00Z"}}',
+                    now(), now() + interval '1 day', 1
+                FROM unnest(ARRAY['PREVIEW', 'ERASING', 'FAILED', 'COMPLETE']) state;
+                INSERT INTO account_export (id, account_id, status, completed_at, expires_at, payload) VALUES
+                    (9811, 9811, 'READY', now(), now() + interval '48 hours', '\\x01'), (9812, 9812, 'PENDING', NULL, NULL, NULL);
+                RESET session_replication_role;
+                """);
+        String tablesWithARow = """
+                SELECT c.relname::text FROM pg_class c
+                WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+                    AND (xpath('/row/n/text()', query_to_xml(format(
+                        'SELECT count(*) AS n FROM public.%I t WHERE t::text LIKE ''%%98979897%%''', c.relname),
+                        false, true, '')))[1]::text <> '0'
+                ORDER BY 1
+                """;
+        assertThat(column(database, tablesWithARow))
+                .containsExactlyInAnyOrder(
+                        "agent_sandbox",
+                        "attempt_public_key",
+                        "mentor_attempt",
+                        "mentor_attempt_basis",
+                        "mentor_attempt_basis_edge",
+                        "mentor_board_owner",
+                        "mentor_event",
+                        "mentor_request",
+                        "person_evidence_copy",
+                        "review_attempt_input");
+
+        migrate(database);
+
+        assertThat(column(database, tablesWithARow)).isEmpty();
+        // An open request selects its rows again under the stores that exist now. The receipt of a completed one stays.
+        assertThat(column(database, """
+                SELECT concat_ws('|', state, (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(selections_json::jsonb) k),
+                    (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(completed_json::jsonb) k))
+                FROM person_data_request WHERE scope_json = '{"accountId":9811}' ORDER BY state
+                """))
+                .containsExactly(
+                        "COMPLETE|conversation_entry,feedback,mentor_check_in,review_job|conversation_entry,feedback",
+                        "ERASING|feedback|feedback",
+                        "FAILED|feedback|feedback",
+                        "PREVIEW|feedback|feedback");
+        assertThat(column(database, """
+                SELECT concat_ws('|', account_id, status, payload IS NULL) FROM account_export
+                WHERE account_id IN (9811, 9812) ORDER BY account_id
+                """)).containsExactly("9811|EXPIRED|t", "9812|PENDING|t");
+    }
+
+    /** The check of a review item runs at the commit, so only a write after the upgrade shows that it still works. */
+    @Test
+    void shouldStillCheckTheItemOfAReviewWhenAWriteAfterTheUpgradeCommits() throws Exception {
+        var database = stored("people", "results");
+        execute(database, """
+                SET session_replication_role = replica;
+                INSERT INTO item (id, workspace_id, kind, source_id, removed_at) VALUES (9872, 9801, 'scm.pull_request', 72, now());
+                RESET session_replication_role;
+                """);
+
+        migrate(database);
+
+        String itemsOfTheReview = "SELECT item_id::text FROM review_item"
+                + " WHERE review_id = '00000000-0000-4000-8000-0000000097e6' AND detail = '{\"written\": true}'";
+        execute(
+                database,
+                "UPDATE review_item SET detail = '{\"written\": true}'"
+                        + " WHERE review_id = '00000000-0000-4000-8000-0000000097e6'");
+        assertThat(column(database, itemsOfTheReview)).containsExactly("9871");
+        assertThatThrownBy(() -> execute(database, """
+                        INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, item_kind)
+                        VALUES (9801, '00000000-0000-4000-8000-0000000097e6', 9851, 9872, 'r9', 'scm.pull_request')
+                        """)).hasStackTraceContaining("assignment is outside review scope");
     }
 
     /** A practice and its version name each other, so one transaction stores both. */

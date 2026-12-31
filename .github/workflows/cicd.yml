@@ -1094,9 +1094,7 @@ jobs:
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
-              - 'server/application/src/main/java/**/mentoring/conversation/**'
               - 'server/application/src/main/java/**/mentoring/runtime/**'
-              - 'server/application/src/main/java/**/ai/run/{AgentRuns,AgentRunRepository}.java'
               - 'server/application/src/main/resources/application*.yml'
               - 'docker/postgres/**'
               - '.github/workflows/ci-kubernetes.yml'

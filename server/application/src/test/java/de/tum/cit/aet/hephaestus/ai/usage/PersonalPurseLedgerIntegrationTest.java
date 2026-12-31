@@ -312,19 +312,14 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
                 VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
                 """, report, account);
-        UUID run = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO agent_run(id,kind,band,concurrency_key,state,lease_epoch,started_at,leased_until,deadline)
-                VALUES (?,'DRAFT_REPORT','BACKGROUND',?,'LEASED',1,clock_timestamp(),
-                    clock_timestamp()+interval '2 minutes',clock_timestamp()+interval '10 minutes')
-                """, run, "draft:" + report + ":1");
         UUID draft = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
-                    run_id,lease_epoch,initial_pricing_state,pricing_state,call_state,cost_bound_usd,occurred_at,started_at)
-                VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',?,1,'PRICED','UNPRICED',
+                    settle_after,initial_pricing_state,pricing_state,call_state,cost_bound_usd,occurred_at,started_at)
+                VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',
+                    clock_timestamp()+interval '10 minutes','PRICED','UNPRICED',
                     'OPEN',0.25,clock_timestamp(),clock_timestamp())
-                """, draft, report, run);
+                """, draft, report);
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
         var selection = store.select(scope);

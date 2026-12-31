@@ -97,6 +97,9 @@ final class NativePracticeFixture {
                                 "revision,about_account_id,about_role,outcome")
                         .replace("978003,'MET'", "978003,'AUTHOR','MET'");
             jdbc.execute(sql);
+            if (Boolean.TRUE.equals(
+                    jdbc.queryForObject("SELECT to_regclass('public.conversation') IS NOT NULL", Boolean.class)))
+                seed(database, "previous-conversation.sql");
             seed(
                     database,
                     PracticeMigrationFixture.column(database, "SELECT to_regclass('comment_placement') IS NULL")

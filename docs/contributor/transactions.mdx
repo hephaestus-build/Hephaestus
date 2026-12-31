@@ -225,19 +225,6 @@ The step that clears the requester also clears the link to the case.
 Retention skips a busy workspace or copy fence and tries again on its next pass.
 When the owner cancels a saved trial, the same transaction locks the workspace and then that trial.
 
-Before the erasure steps start, the preparation cancels active review jobs.
-It settles each selected job that still needs settlement in a separate transaction.
-A transient failure in either settlement transaction stops the pass before it removes the job.
-Settlement locks the review before the job, as the scheduled task does.
-The pass holds the exclusive copy fence. It holds no account or request row while it calls settlement.
-
-For a personal answer, take the write fence of the person with `Removals.holdForAccount` before the Mentor locks its rows.
-Once removal closes that fence, the preparation of the erasure calls `AgentRuns.cancelPersonalAnswers` in a separate transaction.
-It locks the open runs of the account and settles their open calls.
-It takes no Mentor lock and commits before the erasure steps start.
-The update of the run and the last write of the reaper both check the state under the run lock.
-The erasure steps detach the calls before they delete the runs.
-
 The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
 A write that stores the item shares it, and a deletion takes it exclusively.
 A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.

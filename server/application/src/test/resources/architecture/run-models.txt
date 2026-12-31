@@ -1,2 +1,2 @@
 # debt: shrink-only
-# Tables that set a lease expiry outside agent_run, agent_action and provider_event.
+# Tables that set a lease expiry outside agent_action and provider_event.

@@ -150,7 +150,6 @@ final class ErasureOrder {
             new Step(MENTOR, "session_person"),
             // This place decides no lock order, because each step is a transaction of its own.
             new Step(DELIVERY, "agent_action"),
-            new Step(AI, "agent_run"),
             new Step(Owner.INSTANCE, "product_feedback_filing"),
             new Step(CONNECTIONS, "connection_audit"),
             new Step(CONNECTIONS, "github_installation_decider"),

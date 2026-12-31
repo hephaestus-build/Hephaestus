@@ -132,9 +132,6 @@ class DatabaseReaderDatabaseTest {
             var asReader = jdbc(connection);
             assertThat(asReader.queryForObject("SELECT kind FROM public.item WHERE id = ?", String.class, ITEM_ID))
                     .isEqualTo("github.issue");
-            assertThat(asReader.queryForObject(
-                            "SELECT count(*) FROM public.agent_run WHERE state = 'QUEUED'", Long.class))
-                    .isNotNull();
             assertThat(asReader.queryForList("SELECT * FROM diagnosis.review_occasions() WHERE event_id=?", JOB_ID))
                     .singleElement()
                     .satisfies(row -> assertThat(row)
@@ -299,7 +296,6 @@ class DatabaseReaderDatabaseTest {
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.learning_goal",
                 "SELECT count(*) FROM public.account_export",
-                "SELECT count(*) FROM public.mentor_board_owner",
                 "SELECT count(*) FROM public.account",
             })
     void shouldRefuseTheReaderWhenItReadsAColumnOutsideTheAllowlist(String statement) throws SQLException {

@@ -30,6 +30,7 @@ class StoredRefusalDatabaseTest {
 
     private static final String REVIEW = "00000000-0000-0000-0000-000000978011";
     private static final String RESULT = "00000000-0000-0000-0000-000000978021";
+
     private static final String MONITORED_REPOSITORY = """
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,config)
             VALUES(978120,978001,'GITHUB','978120','DISCONNECTED','https://github.com','https://github.com',978120,'{"mode":"GITHUB_APP"}');

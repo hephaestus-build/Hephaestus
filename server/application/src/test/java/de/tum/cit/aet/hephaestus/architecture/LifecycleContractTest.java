@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmCallPermitState;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.ReviewFeedbackState;
@@ -43,7 +42,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewFeedbackState.class,
                         Set.of(ReviewFeedbackState.OPEN),
                         Set.of(ReviewFeedbackState.FEEDBACK)),
-                new Contract<>(AgentRunState.class, Set.of(AgentRunState.QUEUED), Set.of(AgentRunState.ENDED)),
                 new Contract<>(
                         LlmCallPermitState.class,
                         Set.of(LlmCallPermitState.WAITING),

@@ -7,8 +7,6 @@ BEGIN
     FOR stored IN SELECT table_name FROM information_schema.tables
         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
     LOOP
-        -- The words of a member's evidence copy say "goes" too, because each review has the same copy.
-        CONTINUE WHEN stored.table_name = 'person_evidence_copy';
         EXECUTE format('SELECT EXISTS (SELECT FROM public.%I kept WHERE to_jsonb(kept)::text ~ ''"goes|\\\\x676f6573'')',
             stored.table_name) INTO gone;
         IF gone THEN
@@ -25,11 +23,6 @@ BEGIN
         FROM review WHERE workspace_id = 979800)
         IS DISTINCT FROM ARRAY['16/PERSONAL/BOARD_REVIEWS_OFF/MENTOR'] THEN
         RAISE EXCEPTION 'The upgrade did not keep the reviews of the members and only those';
-    END IF;
-    IF (SELECT array_agg(concat_ws('/', right(id::text, 2), outcome) ORDER BY id)
-        FROM review_job WHERE workspace_id = 979800)
-        IS DISTINCT FROM ARRAY['46/BOARD_REVIEWS_OFF'] THEN
-        RAISE EXCEPTION 'The upgrade did not keep the jobs of the members, or their codes have the earlier names';
     END IF;
     IF (SELECT array_agg(right(id::text, 2) ORDER BY id) FROM result WHERE workspace_id = 979800)
         IS DISTINCT FROM ARRAY['36']
@@ -49,11 +42,6 @@ BEGIN
     IF EXISTS (SELECT FROM captured_work WHERE workspace_id = 979800 AND kind = 'design.board')
         OR EXISTS (SELECT FROM captured_version WHERE workspace_id = 979800) THEN
         RAISE EXCEPTION 'The upgrade kept an earlier board or captured version';
-    END IF;
-    -- A running server may already have removed the erased copies, so only a copy that kept its words is wrong.
-    IF EXISTS (SELECT FROM person_evidence_copy WHERE workspace_id = 979800
-        AND right(id::text, 1) IN ('1', '2', '3', '4', '5') AND (state <> 'ERASED' OR payload ? 'words')) THEN
-        RAISE EXCEPTION 'The upgrade left the evidence of a removed review';
     END IF;
     IF EXISTS (SELECT FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id IN (979801, 979803)
         AND concat_ws('/', p.kind, v.definition #> '{reads,sources}')

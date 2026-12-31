@@ -7,11 +7,11 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Runless calls have a durable deadline or an outbox claim instead of a run's settlement trigger. */
+/** Settles a call whose durable deadline passed and that nobody measured, such as one of a replica that stopped. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Recovery settles only runless probe and personal calls; it does not claim workspace work")
+@WorkspaceAgnostic("Recovery settles only calls whose deadline passed; it does not claim workspace work")
 class InstanceCallRecovery {
     private static final String INTERVAL = "PT30S";
 

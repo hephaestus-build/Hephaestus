@@ -309,13 +309,11 @@ public class PracticesPersonDataCatalog
     private final OwnerScope owners;
 
     @Override
-    public Found of(long accountId) {
-        var parameters = Map.of("account", accountId);
-        var reviews = jdbc.query(
+    public Set<UUID> reviewIds(long accountId) {
+        return Set.copyOf(jdbc.query(
                 "SELECT DISTINCT review_id FROM feedback WHERE person_account_id=:account",
-                parameters,
-                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class)));
-        return new Found(Set.copyOf(reviews), Set.of());
+                Map.of("account", accountId),
+                (row, n) -> Objects.requireNonNull(row.getObject(1, UUID.class))));
     }
 
     @Override

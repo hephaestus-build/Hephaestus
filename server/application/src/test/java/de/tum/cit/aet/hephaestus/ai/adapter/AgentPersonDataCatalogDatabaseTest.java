@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
@@ -46,7 +45,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -122,7 +120,7 @@ class AgentPersonDataCatalogDatabaseTest {
     }
 
     @Test
-    void shouldExportAndEraseAnswersAndProductRowsAgainstTheCutoverSchema() throws Exception {
+    void shouldExportAndEraseProductRowsAgainstTheCutoverSchema() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         var jdbc = new NamedParameterJdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
@@ -130,40 +128,14 @@ class AgentPersonDataCatalogDatabaseTest {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
 
-        var runs = mock(AgentRuns.class);
         var lateFeedback = mock(FeedbackResultErasure.class);
         var products = products(jdbc, mapper, lateFeedback);
         var runtime = new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                runs,
                 new ReviewPersonalSources(jdbc, sources(jdbc)),
                 products,
                 new ReportPersonalSources(jdbc));
-        UUID ownAnswer = UUID.randomUUID();
-        UUID anotherAnswer = UUID.randomUUID();
-        long otherAccount = Objects.requireNonNull(plain.queryForObject(
-                "INSERT INTO account(display_name) VALUES ('Other asker') RETURNING id", Long.class));
-        String answer = """
-                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
-                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}')
-                """;
-        plain.update(answer, ownAnswer, person.accountId(), "place:" + UUID.randomUUID());
-        plain.update(answer, anotherAnswer, otherAccount, "place:" + UUID.randomUUID());
-        var answers = runtime.contributors().stream()
-                .filter(store -> store.store().equals("agent_run"))
-                .findFirst()
-                .orElseThrow();
-        assertThat(answers.select(person).rows())
-                .singleElement()
-                .satisfies(row -> assertThat(row.columns()).containsEntry("id", ownAnswer.toString()));
-        assertThat(PersonDataBundles.records(answers, answers.select(person), person))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.propertyNames())
-                            .containsExactlyInAnyOrder("kind", "state", "created_at", "started_at", "ended_at");
-                    assertThat(row.path("kind").asString()).isEqualTo("ANSWER");
-                });
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -177,10 +149,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 .sorted(Comparator.comparingInt(
                         entry -> TestDataOwner.position(entry.store().store())))
                 .forEach(entry -> entry.store().erase(entry.selection(), person)));
-        assertThat(plain.queryForList(
-                        "SELECT id FROM agent_run WHERE id IN (?, ?)", UUID.class, ownAnswer, anotherAnswer))
-                .containsExactly(anotherAnswer);
-        verify(runs).cancelPersonalAnswers(992106L);
         assertThat(plain.queryForList(
                         "SELECT id FROM result WHERE id=?",
                         UUID.class,
@@ -211,13 +179,6 @@ class AgentPersonDataCatalogDatabaseTest {
             VALUES (?,992106,'BUG','Open',now(),now()), (?,992106,'BUG','Settled',now()-interval '1 minute',now()),
                    (?,992106,'BUG','Unused',now()-interval '2 minutes',now()), (?,992107,'BUG','Other',now(),now())
             """, report, settled, unused, other);
-        UUID conversation = UUID.randomUUID();
-        plain.update("""
-            INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)
-            VALUES (?,992101,992106,now(),now())
-            """, conversation);
-        UUID turn = turn(plain, conversation);
-        UUID waiting = turn(plain, conversation);
         UUID personal = UUID.randomUUID();
         UUID otherCall = UUID.randomUUID();
         UUID copiedReview = UUID.fromString("00000000-0000-0000-0000-000000992112");
@@ -227,12 +188,10 @@ class AgentPersonDataCatalogDatabaseTest {
                 call_state,review_id,payer_account_id,occurred_at,started_at)
             VALUES (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
                    (gen_random_uuid(),NULL,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,'CHAT','SETTLED',NULL,NULL,now(),now()),
-                   (gen_random_uuid(),992101,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,NULL,now(),now()),
-                   (gen_random_uuid(),992201,'CONVERSATION_TURN','CONVERSATION_TURN',?,'CHAT','ENDED',NULL,NULL,now(),now()),
                    (gen_random_uuid(),992101,'PRACTICE_REVIEW','REVIEW_JOB',?,'CHAT','ENDED',?,NULL,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',gen_random_uuid(),'CHAT','ENDED',NULL,992106,now(),now()),
                    (?,NULL,'PERSONAL_CONVERSATION','PERSONAL_CONVERSATION',?,'CHAT','ENDED',NULL,992107,now(),now())
-            """, settled, other, turn, turn, copiedRun, copiedReview, personal, otherCall, report);
+            """, settled, other, copiedRun, copiedReview, personal, otherCall, report);
         var ledger = catalog.contributors().stream()
                 .filter(store -> store.store().equals("llm_usage_event"))
                 .findFirst()
@@ -248,34 +207,25 @@ class AgentPersonDataCatalogDatabaseTest {
                         Map.of("source_id", report.toString()),
                         Map.of("source_id", settled.toString()),
                         Map.of("source_id", unused.toString()),
-                        Map.of("source_id", turn.toString(), "workspace_id", "992101"),
-                        Map.of("source_id", turn.toString(), "workspace_id", "992201"),
-                        Map.of("source_id", waiting.toString(), "workspace_id", "992101"),
                         Map.of("personal_call_id", personal.toString()));
-        UUID run = UUID.randomUUID();
-        plain.update("""
-            INSERT INTO agent_run(id,kind,band,concurrency_key,state,lease_epoch,started_at,leased_until,deadline)
-            VALUES (?,'DRAFT_REPORT','BACKGROUND',?,'LEASED',1,clock_timestamp(),
-                clock_timestamp()+interval '2 minutes',clock_timestamp()+interval '10 minutes')
-            """, run, "draft:" + report + ":1");
         UUID call = UUID.randomUUID();
         plain.update("""
             INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
-                run_id,lease_epoch,initial_pricing_state,pricing_state,call_state,occurred_at,started_at)
-            VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',?,1,'UNPRICED','UNPRICED','OPEN',
+                settle_after,initial_pricing_state,pricing_state,call_state,occurred_at,started_at)
+            VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',
+                clock_timestamp()+interval '10 minutes','UNPRICED','UNPRICED','OPEN',
                 clock_timestamp(),clock_timestamp())
-            """, call, report, run);
+            """, call, report);
         assertThat(PersonDataBundles.records(ledger, preview, person)).anySatisfy(row -> {
             assertThat(row.path("source_id").asString()).isEqualTo(report.toString());
             assertThat(row.path("calls").get(0).path("id").asString()).isEqualTo(call.toString());
         });
         assertThat(ledger.select(person)).isEqualTo(preview);
-        assertThat(ledger.erase(preview, person)).isEqualTo(8);
+        assertThat(ledger.erase(preview, person)).isEqualTo(5);
         assertThat(plain.queryForList(
-                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?,?)",
+                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?,?,?)",
                         UUID.class,
                         copiedRun,
-                        turn,
                         settled,
                         report,
                         other))
@@ -432,7 +382,6 @@ class AgentPersonDataCatalogDatabaseTest {
         return new AgentPersonDataCatalog(
                 jdbc,
                 mapper,
-                mock(AgentRuns.class),
                 new ReviewPersonalSources(jdbc, sources),
                 products(jdbc, mapper, mock(FeedbackResultErasure.class)),
                 new ReportPersonalSources(jdbc));
@@ -442,20 +391,6 @@ class AgentPersonDataCatalogDatabaseTest {
         return List.of(numbers).stream()
                 .map(number -> UUID.fromString("00000000-0000-0000-0000-000000992" + number))
                 .toList();
-    }
-
-    private static UUID turn(JdbcTemplate jdbc, UUID conversation) {
-        UUID run = UUID.randomUUID();
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key)
-            VALUES (?,992101,'TURN','INTERACTIVE',?)
-            """, run, "conversation:" + conversation);
-        jdbc.update("""
-            INSERT INTO conversation_turn(id,workspace_id,conversation_id,account_id,request_id,status,surface,run_id,created_at)
-            VALUES (?,992101,?,992106,?,'QUEUED','APP',?,now())
-            """, id, conversation, id.toString(), run);
-        return id;
     }
 
     private static PracticesPersonDataCatalog products(

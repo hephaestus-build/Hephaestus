@@ -43,7 +43,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     private static final String SLACK_PERSON_POLICY = "(((slack_team_id)::text, (slack_user_id)::text) IN ( SELECT"
             + " u.slack_team_id, u.slack_user_id"
             + " FROM current_owner_slack_users() u(slack_team_id, slack_user_id)))";
-    private static final String BOARD_OWNER = "(" + WORKSPACE_POLICY + " AND (board_id = current_owner_board()))";
     private static final List<Policy> ACCOUNT_POLICIES = List.of(new Policy("*", OWNER_POLICY, OWNER_POLICY));
 
     @Autowired
@@ -94,10 +93,6 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 List.of(
                                         new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
                                         new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
-                        assertInvokerViews(table);
-                    }
-                    case BOARD -> {
-                        assertPolicies(table, List.of(new Policy("*", BOARD_OWNER, BOARD_OWNER)));
                         assertInvokerViews(table);
                     }
                     default -> throw new AssertionError("Declare the owner policy of " + table);

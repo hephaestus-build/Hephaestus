@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
@@ -179,8 +178,6 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == Organization.class) return organization();
         // An identity refuses a provider id of zero.
         if (type == PersonIdentity.class) return new PersonIdentity(1, "x", null);
-        // A fence refuses an epoch of zero.
-        if (type == AgentRunFence.class) return new AgentRunFence(new UUID(0, 0), 0L, 1);
         if (type.isAnnotationPresent(Entity.class)) return reference(type);
         if (type.isRecord()) return record(type);
         Class<?>[] permitted = type.getPermittedSubclasses();

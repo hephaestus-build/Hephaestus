@@ -10,9 +10,6 @@ import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.ai.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.ai.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -20,7 +17,6 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -42,7 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The life of one model call's ledger row: opened before the call, measured at its end, settled with its claim. */
+/** The life of one model call's ledger row: opened before the call, measured at its end, settled at its deadline. */
 @Tag("integration")
 class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -61,9 +57,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageRecorder recorder;
-
-    @Autowired
-    private AgentRuns runs;
 
     @Autowired
     private LlmUsageRepricingSweeper sweeper;
@@ -90,53 +83,36 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldReadTheNewestFailureOfTheExactClaimByFailureTimeRatherThanCallOpenTime() {
-        LeasedRun lease = leasedRun("calls-failure-order");
-        UUID older = open(lease, lease.epoch(), PRICED);
-        UUID newer = open(lease, lease.epoch(), PRICED);
+    void shouldKeepTheFirstFailureOfACallAndRefuseAnotherWorkspace() {
+        long workspaceId = workspace("calls-first-failure");
+        UUID call = open(workspaceId, PRICED);
         var first = new ModelCallFailure("upstream_status", 502);
-        var last = new ModelCallFailure("upstream_stalled", null);
-        transactions.executeWithoutResult(tx -> recorder.complete(newer, lease.workspaceId(), null, first));
-        Instant firstTime = failedAt(newer);
-        transactions.executeWithoutResult(tx -> recorder.complete(older, lease.workspaceId(), null, last));
-        assertThat(failedAt(older)).isAfter(firstTime);
-        assertThat(occurredAt(older)).isBefore(occurredAt(newer));
-        assertThat(recorder.latestFailure(lease.workspaceId(), lease.runId(), lease.epoch()))
-                .isEqualTo(last);
+        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, first));
+        Instant firstTime = failedAt(call);
 
         transactions.executeWithoutResult(tx -> recorder.complete(
-                newer, lease.workspaceId(), LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
-        assertThat(failedAt(newer))
+                call, workspaceId, LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
+        assertThat(failedAt(call))
                 .as("a repeated completion cannot move a call's failure")
                 .isEqualTo(firstTime);
-        assertThat(failure(newer)).isEqualTo(first);
-        assertThat(row(newer)).containsEntry("call_state", "ENDED").containsEntry("unreported_calls", 1);
-        assertThat(recorder.latestFailure(lease.workspaceId(), lease.runId(), lease.epoch()))
-                .isEqualTo(last);
+        assertThat(failure(call)).isEqualTo(first);
+        assertThat(row(call)).containsEntry("call_state", "ENDED").containsEntry("unreported_calls", 1);
 
-        UUID anotherEpoch = open(lease, lease.epoch() + 1, PRICED);
-        transactions.executeWithoutResult(tx ->
-                recorder.complete(anotherEpoch, lease.workspaceId(), null, new ModelCallFailure("other_epoch", 500)));
-        assertThat(recorder.latestFailure(lease.workspaceId(), lease.runId(), lease.epoch()))
-                .isEqualTo(last);
-        assertThat(recorder.latestFailure(lease.workspaceId(), UUID.randomUUID(), lease.epoch()))
-                .isNull();
-        LeasedRun otherWorkspace = leasedRun("calls-failure-other");
-        assertThat(recorder.latestFailure(otherWorkspace.workspaceId(), lease.runId(), lease.epoch()))
-                .isNull();
-        transactions.executeWithoutResult(tx -> recorder.complete(
-                older, otherWorkspace.workspaceId(), null, new ModelCallFailure("wrong_workspace", 403)));
-        assertThat(failure(older)).isEqualTo(last);
+        UUID untouched = open(workspaceId, PRICED);
+        long otherWorkspace = workspace("calls-failure-other");
+        transactions.executeWithoutResult(
+                tx -> recorder.complete(untouched, otherWorkspace, null, new ModelCallFailure("wrong_workspace", 403)));
+        assertThat(row(untouched)).containsEntry("call_state", "OPEN");
     }
 
     @Test
     void shouldKeepReportedUsageWhenTheProviderReturnsANonStandardStatus() {
-        LeasedRun lease = leasedRun("calls-nonstandard-status");
-        UUID call = open(lease, lease.epoch(), PRICED);
+        long workspaceId = workspace("calls-nonstandard-status");
+        UUID call = open(workspaceId, PRICED);
 
         transactions.executeWithoutResult(tx -> recorder.complete(
                 call,
-                lease.workspaceId(),
+                workspaceId,
                 new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0),
                 new ModelCallFailure("upstream_status", 600)));
 
@@ -149,22 +125,20 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("0.000036");
         var failure = new ModelCallFailure("upstream_status", null);
         assertThat(failure(call)).isEqualTo(failure);
-        assertThat(recorder.latestFailure(lease.workspaceId(), lease.runId(), lease.epoch()))
-                .isEqualTo(failure);
     }
 
     @Test
     void shouldKeepMeasuredUsageWhenTheFirstFailureArrivesAfterCompletion() {
-        LeasedRun lease = leasedRun("calls-failure-after-usage");
-        UUID call = open(lease, lease.epoch(), PRICED);
-        complete(lease, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
+        long workspaceId = workspace("calls-failure-after-usage");
+        UUID call = open(workspaceId, PRICED);
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
         var measured = row(call);
         var failure = new ModelCallFailure("stream_failed", 200);
 
-        transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), null, failure));
+        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
         Instant failed = failedAt(call);
         transactions.executeWithoutResult(tx -> recorder.complete(
-                call, lease.workspaceId(), LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
+                call, workspaceId, LlmUsageRecorder.CallUsage.NONE, new ModelCallFailure("later", 503)));
 
         assertThat(row(call)).containsAllEntriesOf(measured);
         assertThat(failure(call)).isEqualTo(failure);
@@ -173,22 +147,22 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepTheFirstFailureWhenSettledUsageArrivesLate() {
-        LeasedRun lease = leasedRun("calls-failure-late");
-        UUID call = open(lease, lease.epoch(), PRICED);
-        transactions.executeWithoutResult(tx -> runs.end(fence(lease), AgentRunStopReason.COMPLETED));
+        long workspaceId = workspace("calls-failure-late");
+        UUID call = open(workspaceId, PRICED);
+        abandon(call);
         assertThat(endedAt(call)).as("nobody saw the call end yet").isNull();
         var failure = new ModelCallFailure("upstream_stalled", null);
-        transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), null, failure));
+        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
         Instant failed = failedAt(call);
         assertThat(row(call)).containsEntry("call_state", "SETTLED");
         Instant ended = endedAt(call);
         assertThat(ended).as("a call without usage ended too").isAfterOrEqualTo(failed);
-        transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), null, failure));
+        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, null, failure));
         assertThat(endedAt(call))
                 .as("a repeated end of a settled call cannot move the first")
                 .isEqualTo(ended);
 
-        complete(lease, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 2, 0, 0, 0, 0));
         assertThat(endedAt(call)).as("late usage cannot move the end").isEqualTo(ended);
 
         assertThat(row(call))
@@ -197,14 +171,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("output_tokens", 2L);
         assertThat(failedAt(call)).isEqualTo(failed);
         assertThat(failure(call)).isEqualTo(failure);
-        assertThat(recorder.latestFailure(lease.workspaceId(), lease.runId(), lease.epoch()))
-                .isEqualTo(failure);
     }
 
     @Test
     void shouldWriteOneMeasuredRowWhenACallOpensAndCompletes() {
-        LeasedRun lease = leasedRun("calls-measured");
-        UUID call = open(lease, lease.epoch(), PRICED);
+        long workspaceId = workspace("calls-measured");
+        UUID call = open(workspaceId, PRICED);
 
         assertThat(row(call))
                 .as("open before the call leaves, at zero until it ends")
@@ -213,11 +185,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsEntry("measurement_verification", "UNKNOWN");
         assertThat(endedAt(call)).as("an open call has no end").isNull();
 
-        complete(lease, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
 
         Instant ended = endedAt(call);
         assertThat(ended).isAfter(occurredAt(call));
-        complete(lease, call, new LlmUsageRecorder.CallUsage(1, 1, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1, 1, 0, 0, 0, 0));
         assertThat(endedAt(call))
                 .as("a repeated completion cannot move the end")
                 .isEqualTo(ended);
@@ -236,10 +208,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldEndACallWithoutUsageUnverifiableAndUnpricedNeverAtZero() {
-        LeasedRun lease = leasedRun("calls-no-usage");
-        UUID call = open(lease, lease.epoch(), PRICED);
+        long workspaceId = workspace("calls-no-usage");
+        UUID call = open(workspaceId, PRICED);
 
-        complete(lease, call, null);
+        complete(workspaceId, call, null);
 
         assertThat(row(call))
                 .containsEntry("call_state", "ENDED")
@@ -251,14 +223,13 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldSettleTheOpenCallsWhenTheRunEnds() {
-        LeasedRun lease = leasedRun("calls-settle");
-        UUID open = open(lease, lease.epoch(), PRICED);
-        UUID measured = open(lease, lease.epoch(), PRICED);
-        complete(lease, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
+    void shouldSettleOnlyTheOpenCallsAtTheirDeadline() {
+        long workspaceId = workspace("calls-settle");
+        UUID open = open(workspaceId, PRICED);
+        UUID measured = open(workspaceId, PRICED);
+        complete(workspaceId, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
 
-        transactions.executeWithoutResult(tx ->
-                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
+        abandon(open, measured);
 
         assertThat(row(open))
                 .containsEntry("call_state", "SETTLED")
@@ -273,15 +244,14 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldMeasureASettledCallAgainWhenItsAnswerArrivesAfterItsClaimEnded() {
-        LeasedRun lease = leasedRun("calls-late");
-        UUID call = open(lease, lease.epoch(), PRICED);
-        transactions.executeWithoutResult(tx ->
-                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
+    void shouldMeasureASettledCallAgainWhenItsAnswerArrivesAfterItsDeadline() {
+        long workspaceId = workspace("calls-late");
+        UUID call = open(workspaceId, PRICED);
+        abandon(call);
         Instant dated = occurredAt(call);
         assertThat(row(call)).containsEntry("measurement_verification", "UNVERIFIABLE");
 
-        complete(lease, call, new LlmUsageRecorder.CallUsage(500, 50, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(500, 50, 0, 0, 0, 0));
 
         // The measurement replaces the settlement at the price frozen before the call left.
         assertThat(row(call))
@@ -295,7 +265,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(occurredAt(call)).as("the call keeps its date").isEqualTo(dated);
 
         // A second answer of the same call changes nothing.
-        complete(lease, call, new LlmUsageRecorder.CallUsage(9_999, 0, 0, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(9_999, 0, 0, 0, 0, 0));
         assertThat(row(call)).containsEntry("input_tokens", 500L);
     }
 
@@ -303,8 +273,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @EnumSource(
             value = UsagePricingState.class,
             names = {"PRICED", "NO_CHARGE"})
-    void shouldPriceLateUsageAtTheFrozenModeWhenItsClaimEndedFirst(UsagePricingState state) {
-        LeasedRun lease = leasedRun(state == UsagePricingState.PRICED ? "calls-frozen-priced" : "calls-frozen-free");
+    void shouldPriceLateUsageAtTheFrozenModeWhenItsDeadlinePassedFirst(UsagePricingState state) {
+        long workspaceId = workspace(state == UsagePricingState.PRICED ? "calls-frozen-priced" : "calls-frozen-free");
         var price = new LlmPriceSnapshot(
                 UsageFundingSource.WORKSPACE,
                 state,
@@ -314,11 +284,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new BigDecimal("8.00"),
                 null,
                 null);
-        UUID call = open(lease, lease.epoch(), price, new BigDecimal("3.00"));
-        UUID error = open(lease, lease.epoch(), price, new BigDecimal("3.00"));
-        transactions.executeWithoutResult(tx -> runs.end(fence(lease), AgentRunStopReason.COMPLETED));
-        complete(lease, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
-        complete(lease, error, LlmUsageRecorder.CallUsage.NONE);
+        UUID call = open(workspaceId, price, new BigDecimal("3.00"));
+        UUID error = open(workspaceId, price, new BigDecimal("3.00"));
+        abandon(call, error);
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0));
+        complete(workspaceId, error, LlmUsageRecorder.CallUsage.NONE);
         assertThat(row(call)).containsEntry("pricing_state", state.name());
         assertThat((BigDecimal) row(call).get("cost_usd"))
                 .isEqualByComparingTo(state == UsagePricingState.PRICED ? "2.80" : "0");
@@ -328,9 +298,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseAReopenedOrResettledMeasuredCallAndAnEditedInitialPrice() {
-        LeasedRun lease = leasedRun("calls-transition-guard");
-        UUID call = open(lease, lease.epoch(), PRICED);
-        complete(lease, call, LlmUsageRecorder.CallUsage.NONE);
+        long workspaceId = workspace("calls-transition-guard");
+        UUID call = open(workspaceId, PRICED);
+        complete(workspaceId, call, LlmUsageRecorder.CallUsage.NONE);
         for (String state : new String[] {"OPEN", "SETTLED"})
             assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET call_state = ? WHERE id = ?", state, call))
                     .hasMessageContaining("Illegal usage call transition");
@@ -340,26 +310,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheCallsOfADeletedRunWithoutTheirRun() {
-        LeasedRun lease = leasedRun("calls-deleted-run");
-        UUID measured = open(lease, lease.epoch(), PRICED);
-        complete(lease, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
-        UUID open = open(lease, lease.epoch(), PRICED);
-
-        // A deleted turn deletes its run the same way.
-        jdbc.update("DELETE FROM agent_run WHERE id = ?", lease.runId());
-
-        assertThat(row(measured)).containsEntry("run_id", null).containsEntry("input_tokens", 10L);
-        assertThat(row(open))
-                .as("the run's deletion settles the call it left open")
-                .containsEntry("run_id", null)
-                .containsEntry("call_state", "SETTLED")
-                .containsEntry("measurement_verification", "UNVERIFIABLE");
-    }
-
-    @Test
     void shouldPriceAnUnpricedVerifiedCallOfAnOlderMonth() {
-        LeasedRun lease = leasedRun("calls-reprice-older");
+        long workspaceId = workspace("calls-reprice-older");
         LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection("calls-reprice-conn"));
         LlmModel model = models.save(LlmCatalogTestFixtures.model(connection, "calls-reprice-model", "gpt-calls"));
         LlmModelPrice price = new LlmModelPrice();
@@ -369,10 +321,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         price = prices.saveAndFlush(price);
         var unpriced = new LlmPriceSnapshot(
                 UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED, price.getId(), null, null, null, null, null);
-        UUID call = open(lease, lease.epoch(), unpriced);
+        UUID call = open(workspaceId, unpriced);
         var failure = new ModelCallFailure("stream_failed", 200);
         transactions.executeWithoutResult(tx -> recorder.complete(
-                call, lease.workspaceId(), new LlmUsageRecorder.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
+                call, workspaceId, new LlmUsageRecorder.CallUsage(1_000_000, 0, 0, 0, 0, 0), failure));
         Instant failed = failedAt(call);
         Instant threeMonthsAgo = Instant.now().minus(92, ChronoUnit.DAYS);
         jdbc.update(
@@ -395,17 +347,16 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /**
      * A provider timeout and a client abort both end the call without reported usage; a crash leaves it open until its
-     * claim ends. Each way, the call keeps the upper bound it opened with.
+     * deadline. Each way, the call keeps the upper bound it opened with.
      */
     @Test
-    void shouldKeepTheUpperBoundWhenACallEndsWithoutUsageOrItsClaimEndsFirst() {
-        LeasedRun lease = leasedRun("calls-bound-kept");
-        UUID cut = open(lease, lease.epoch(), PRICED, new BigDecimal("0.120000"));
-        UUID crashed = open(lease, lease.epoch(), PRICED, new BigDecimal("0.340000"));
+    void shouldKeepTheUpperBoundWhenACallEndsWithoutUsageOrItsDeadlinePasses() {
+        long workspaceId = workspace("calls-bound-kept");
+        UUID cut = open(workspaceId, PRICED, new BigDecimal("0.120000"));
+        UUID crashed = open(workspaceId, PRICED, new BigDecimal("0.340000"));
 
-        complete(lease, cut, null);
-        transactions.executeWithoutResult(tx ->
-                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
+        complete(workspaceId, cut, null);
+        abandon(cut, crashed);
 
         assertThat(row(cut)).containsEntry("call_state", "ENDED");
         assertThat(row(crashed)).containsEntry("call_state", "SETTLED");
@@ -420,11 +371,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldDropTheUpperBoundWhenTheCallNeedsARateItsPriceLacks() {
-        LeasedRun lease = leasedRun("calls-bound-dropped");
-        UUID call = open(lease, lease.epoch(), PRICED, new BigDecimal("0.500000"));
+        long workspaceId = workspace("calls-bound-dropped");
+        UUID call = open(workspaceId, PRICED, new BigDecimal("0.500000"));
 
         // The frozen price has no cache-read rate, so neither the cost nor the bound is known.
-        complete(lease, call, new LlmUsageRecorder.CallUsage(10, 10, 10, 0, 0, 0));
+        complete(workspaceId, call, new LlmUsageRecorder.CallUsage(10, 10, 10, 0, 0, 0));
 
         assertThat(row(call))
                 .containsEntry("measurement_verification", "VERIFIED")
@@ -434,52 +385,52 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCountEachOpenOrUnmeasuredCallAtItsUpperBoundAgainstTheMonthlyCap() {
-        LeasedRun lease = leasedRun("calls-bound-cap");
+        long workspaceId = workspace("calls-bound-cap");
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,
-                lease.workspaceId(),
+                workspaceId,
                 boundJdbc -> boundJdbc.update(
                         "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
-                        lease.workspaceId()));
-        UUID unmeasured = open(lease, lease.epoch(), PRICED, new BigDecimal("0.400000"));
-        complete(lease, unmeasured, null);
-        UUID measured = open(lease, lease.epoch(), PRICED, new BigDecimal("0.900000"));
-        complete(lease, measured, new LlmUsageRecorder.CallUsage(100_000, 0, 0, 0, 0, 0));
+                        workspaceId));
+        UUID unmeasured = open(workspaceId, PRICED, new BigDecimal("0.400000"));
+        complete(workspaceId, unmeasured, null);
+        UUID measured = open(workspaceId, PRICED, new BigDecimal("0.900000"));
+        complete(workspaceId, measured, new LlmUsageRecorder.CallUsage(100_000, 0, 0, 0, 0, 0));
 
-        assertThat(budgets.read(lease.workspaceId()).instance().spent())
+        assertThat(budgets.read(workspaceId).instance().spent())
                 .as("the unmeasured call at its bound, the measured one at its cost")
                 .isEqualByComparingTo("0.60");
-        assertThat(budget.decide(lease.workspaceId()).forFunding(UsageFundingSource.INSTANCE))
+        assertThat(budget.decide(workspaceId).forFunding(UsageFundingSource.INSTANCE))
                 .as("a bound keeps the month verifiable, and a later call within the cap may start")
                 .isEqualTo(LlmBudgetBlockReason.NONE);
 
         // A call at its provider holds its bound too, so the next one finds the cap reached.
-        open(lease, lease.epoch(), PRICED, new BigDecimal("0.400000"));
+        open(workspaceId, PRICED, new BigDecimal("0.400000"));
 
-        assertThat(budgets.read(lease.workspaceId()).instance().spent()).isEqualByComparingTo("1.00");
-        assertThat(budget.decide(lease.workspaceId()).forFunding(UsageFundingSource.INSTANCE))
+        assertThat(budgets.read(workspaceId).instance().spent()).isEqualByComparingTo("1.00");
+        assertThat(budget.decide(workspaceId).forFunding(UsageFundingSource.INSTANCE))
                 .isEqualTo(LlmBudgetBlockReason.EXHAUSTED);
     }
 
     @Test
     void shouldBlockTheCapWhenAnUnmeasuredCallHasNoUpperBound() {
-        LeasedRun lease = leasedRun("calls-no-bound-cap");
+        long workspaceId = workspace("calls-no-bound-cap");
         WorkspaceTestFixtures.inWorkspace(
                 jdbc,
-                lease.workspaceId(),
+                workspaceId,
                 boundJdbc -> boundJdbc.update(
                         "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
-                        lease.workspaceId()));
-        UUID call = open(lease, lease.epoch(), PRICED);
-        complete(lease, call, null);
+                        workspaceId));
+        UUID call = open(workspaceId, PRICED);
+        complete(workspaceId, call, null);
 
-        assertThat(budget.decide(lease.workspaceId()).forFunding(UsageFundingSource.INSTANCE))
+        assertThat(budget.decide(workspaceId).forFunding(UsageFundingSource.INSTANCE))
                 .isEqualTo(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
     }
 
     @Test
     void shouldNeverRepriceAnUnmeasuredCallThatCountsAtItsBound() {
-        LeasedRun lease = leasedRun("calls-bound-reprice");
+        long workspaceId = workspace("calls-bound-reprice");
         LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection("calls-bound-conn"));
         LlmModel model = models.save(LlmCatalogTestFixtures.model(connection, "calls-bound-model", "gpt-bound"));
         LlmModelPrice price = new LlmModelPrice();
@@ -498,8 +449,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 new BigDecimal("9.00"),
                 null,
                 null);
-        UUID call = open(lease, lease.epoch(), frozen, new BigDecimal("0.250000"));
-        complete(lease, call, null);
+        UUID call = open(workspaceId, frozen, new BigDecimal("0.250000"));
+        complete(workspaceId, call, null);
 
         sweeper.repriceNow();
 
@@ -513,10 +464,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldMeasureAnInstanceDraftWithoutAWorkspace() {
         UUID call = openInstanceDraft();
-        assertThat(row(call))
-                .containsEntry("workspace_id", null)
-                .containsEntry("run_id", null)
-                .containsEntry("call_state", "OPEN");
+        assertThat(row(call)).containsEntry("workspace_id", null).containsEntry("call_state", "OPEN");
         var usage = new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
         Boolean first = transactions.execute(tx -> recorder.complete(call, null, usage));
         Boolean duplicate = transactions.execute(tx -> recorder.complete(call, null, usage));
@@ -560,10 +508,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepAnInstanceCallsFirstFailureWhenItsSettledUsageArrivesLate() {
         UUID call = openInstanceDraft();
-        var other = leasedRun("instance-failure-other");
+        long other = workspace("instance-failure-other");
         var firstFailure = new ModelCallFailure("upstream_stalled", null);
-        Boolean wrongScope =
-                transactions.execute(tx -> recorder.complete(call, other.workspaceId(), null, firstFailure));
+        Boolean wrongScope = transactions.execute(tx -> recorder.complete(call, other, null, firstFailure));
         assertThat(wrongScope).isFalse();
         assertThat(jdbc.queryForObject("SELECT failed_at FROM llm_usage_event WHERE id=?", Timestamp.class, call))
                 .isNull();
@@ -582,7 +529,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(failedAt(call)).isEqualTo(firstTime);
         assertThat(row(call))
                 .containsEntry("workspace_id", null)
-                .containsEntry("run_id", null)
                 .containsEntry("call_state", "ENDED")
                 .containsEntry("input_tokens", 1_000_000L);
         assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
@@ -600,7 +546,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRecoverOnlyExpiredRunlessProbesAndAcceptTheirLateFrozenMeasurement(boolean workspaceProbe) {
-        Long workspaceId = workspaceProbe ? leasedRun("probe-scope").workspaceId() : null;
+        Long workspaceId = workspaceProbe ? workspace("probe-scope") : null;
         UUID expired = openProbe(workspaceId, Instant.now().minusSeconds(1));
         UUID live = openProbe(workspaceId, Instant.now().plusSeconds(60));
         recorder.recoverInstanceCalls();
@@ -613,8 +559,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(row(live)).containsEntry("call_state", "OPEN");
         assertThat((BigDecimal) row(expired).get("cost_bound_usd")).isEqualByComparingTo("0.25");
         var firstFailure = new ModelCallFailure("upstream_stalled", null);
-        Long wrongWorkspace =
-                workspaceProbe ? null : leasedRun("probe-wrong-scope").workspaceId();
+        Long wrongWorkspace = workspaceProbe ? null : workspace("probe-wrong-scope");
         Boolean wrongScope = transactions.execute(tx -> recorder.complete(expired, wrongWorkspace, null, firstFailure));
         assertThat(wrongScope).isFalse();
         assertThat(jdbc.queryForObject(
@@ -636,63 +581,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat((BigDecimal) row(expired).get("cost_usd")).isEqualByComparingTo("2.80");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = UsageSourceType.class,
-            names = {"PERSONAL_CONVERSATION", "MENTOR_ATTEMPT"})
-    void shouldRefuseAMentorCallThatNamesARun(UsageSourceType source) {
-        boolean personal = source == UsageSourceType.PERSONAL_CONVERSATION;
-        String scope = personal ? "personal" : "team";
-        long reviewed = Objects.requireNonNull(createWorkspace(
-                        "mentor-calls-" + scope,
-                        "Mentor",
-                        "mentor-org-" + scope,
-                        AccountType.ORG,
-                        persistUser("mentor-owner-" + scope))
-                .getId());
-        Long workspaceId = personal ? null : reviewed;
-        long asker = Objects.requireNonNull(persistAccount("Asker").getId());
-        Long payer = personal ? asker : null;
-        UUID run = UUID.randomUUID();
-        UUID call = UUID.randomUUID();
-        jdbc.update(
-                """
-                INSERT INTO agent_run(id, workspace_id, account_id, holder, kind, band, concurrency_key, deadline,
-                    state, started_at, lease_epoch, leased_until, authorization_stamp)
-                VALUES (?, ?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour',
-                    'LEASED', now(), 3, now() + interval '1 minute', CAST(? AS jsonb))
-                """,
-                run,
-                workspaceId,
-                payer,
-                "place:" + UUID.randomUUID(),
-                personal ? "{\"account\":1}" : "{\"workspace\":1}");
-        UUID attempt = UUID.randomUUID();
-        assertThatThrownBy(() -> jdbc.update(
-                        """
-                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,
-                    run_id, lease_epoch, model_kind, funding_source, payer_account_id, call_state, cost_bound_usd,
-                    settle_after, occurred_at, started_at)
-                VALUES (?, ?, ?, ?, ?, 3, ?, 3, 'CHAT', ?, ?, 'OPEN', 1, now() + interval '1 minute', now(), now())
-                """,
-                        call,
-                        workspaceId,
-                        source.name(),
-                        source.name(),
-                        attempt,
-                        run,
-                        personal ? "INSTANCE" : "WORKSPACE",
-                        payer))
-                .hasMessageContaining("ck_llm_usage_mentor_call_has_no_run");
-    }
-
     /**
-     * A legacy Mentor call has no run whose end settles it. A replica that stopped during the call leaves the row
-     * open, and recovery settles it unverifiable at its bound once its deadline passed.
+     * A replica that stopped during a call leaves the row open, and recovery settles it unverifiable at its bound once its deadline passed.
      */
     @Test
     void shouldSettleAnAbandonedMentorCallAfterItsDeadline() {
-        long workspaceId = leasedRun("mentor-crash").workspaceId();
+        long workspaceId = workspace("mentor-crash");
         UUID expired = openMentorCall(workspaceId, Instant.now().minusSeconds(1));
         UUID live = openMentorCall(workspaceId, Instant.now().plusSeconds(60));
 
@@ -718,8 +612,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null);
         return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
                 workspaceId,
-                null,
-                null,
                 UsageSourceType.MENTOR_ATTEMPT.name(),
                 UsageSourceType.MENTOR_ATTEMPT,
                 UUID.randomUUID(),
@@ -769,8 +661,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private UUID openUnpricedProbe() {
         return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
                 null,
-                null,
-                null,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
                 UUID.randomUUID(),
@@ -797,8 +687,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null);
         return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
                 workspaceId,
-                null,
-                null,
                 "MODEL_CAPABILITY_PROBE",
                 UsageSourceType.PROBE,
                 UUID.randomUUID(),
@@ -819,8 +707,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID probe = openProbe(null, Instant.now().plusSeconds(60));
         transactions.executeWithoutResult(
                 tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
-        var workspace = leasedRun("installation-control");
-        open(workspace, workspace.epoch(), PRICED);
+        open(workspace("installation-control"), PRICED);
         var first = draftCall();
         var second = draftCall();
         var holder = HeldTransaction.holdIn(
@@ -874,8 +761,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmUsageRecorder.OpenCall draftCall() {
         return new LlmUsageRecorder.OpenCall(
                 null,
-                null,
-                null,
                 "REPORT_DRAFT",
                 UsageSourceType.PRODUCT_FEEDBACK_DRAFT,
                 UUID.randomUUID(),
@@ -890,60 +775,42 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 Instant.now().plusSeconds(60));
     }
 
-    /** The deadline of the call passes without a measurement. */
-    private void abandon(UUID call) {
-        jdbc.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
+    /** The deadline of each call passes. */
+    private void abandon(UUID... calls) {
+        for (UUID call : calls)
+            jdbc.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
         recorder.recoverInstanceCalls();
     }
 
-    /** A run that a claim holds. */
-    private record LeasedRun(UUID runId, long workspaceId, int epoch) {}
-
-    /** A run of a new workspace, leased by its first claim. */
-    private LeasedRun leasedRun(String slug) {
-        Workspace workspace =
-                createWorkspace(slug, "Calls " + slug, slug + "-org", AccountType.ORG, persistUser(slug + "-owner"));
-        long workspaceId = workspace.getId();
-        String subject = "calls:" + UUID.randomUUID();
-        return Objects.requireNonNull(transactions.execute(tx -> {
-            UUID run = UUID.randomUUID();
-            jdbc.update(
-                    "INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,lease_epoch,started_at,leased_until)"
-                            + " VALUES (?,?,'REVIEW','BATCH',?,'LEASED',1,clock_timestamp(),clock_timestamp() + interval '5 minutes')",
-                    run,
-                    workspaceId,
-                    subject);
-            return new LeasedRun(run, workspaceId, 1);
-        }));
+    private long workspace(String slug) {
+        return Objects.requireNonNull(
+                createWorkspace(slug, "Calls " + slug, slug + "-org", AccountType.ORG, persistUser(slug + "-owner"))
+                        .getId());
     }
 
-    private static AgentRunFence fence(LeasedRun lease) {
-        return new AgentRunFence(lease.runId(), lease.workspaceId(), lease.epoch());
+    private UUID open(long workspaceId, LlmPriceSnapshot price) {
+        return open(workspaceId, price, new BigDecimal("1.00"));
     }
 
-    private UUID open(LeasedRun lease, int epoch, LlmPriceSnapshot price) {
-        return open(lease, epoch, price, null);
-    }
-
-    private UUID open(LeasedRun lease, int epoch, LlmPriceSnapshot price, @Nullable BigDecimal bound) {
+    private UUID open(long workspaceId, LlmPriceSnapshot price, BigDecimal bound) {
         return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
-                lease.workspaceId(),
-                lease.runId(),
-                epoch,
-                "PRACTICE_REVIEW",
-                UsageSourceType.REVIEW_JOB,
+                workspaceId,
+                UsageSourceType.MENTOR_ATTEMPT.name(),
+                UsageSourceType.MENTOR_ATTEMPT,
                 UUID.randomUUID(),
-                epoch - 1,
+                1,
                 null,
                 ModelKind.CHAT,
                 null,
                 "gpt-calls",
                 price,
-                bound))));
+                bound,
+                null,
+                Instant.now().plusSeconds(300)))));
     }
 
-    private void complete(LeasedRun lease, UUID call, LlmUsageRecorder.@Nullable CallUsage usage) {
-        transactions.executeWithoutResult(tx -> recorder.complete(call, lease.workspaceId(), usage));
+    private void complete(long workspaceId, UUID call, LlmUsageRecorder.@Nullable CallUsage usage) {
+        transactions.executeWithoutResult(tx -> recorder.complete(call, workspaceId, usage));
     }
 
     private Instant failedAt(UUID call) {
@@ -973,7 +840,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID call) {
         return jdbc.queryForMap(
-                "SELECT workspace_id, source_id, call_state, run_id, input_tokens, output_tokens, total_calls, unreported_calls, usage_provenance,"
+                "SELECT workspace_id, source_id, call_state, input_tokens, output_tokens, total_calls, unreported_calls, usage_provenance,"
                         + " measurement_verification, pricing_state, cost_usd, cost_bound_usd FROM llm_usage_event"
                         + " WHERE id = ?",
                 call);

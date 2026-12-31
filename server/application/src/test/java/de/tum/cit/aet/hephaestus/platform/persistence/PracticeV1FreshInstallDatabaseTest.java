@@ -27,8 +27,8 @@ class PracticeV1FreshInstallDatabaseTest {
                                 database,
                                 "SELECT count(*)::text FROM information_schema.tables WHERE table_schema='public' AND"
                                         + " table_name IN"
-                                        + " ('item','item_event','review','review_practice','review_item','review_job','result','problem','result_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
-                .containsExactly("19");
+                                        + " ('item','item_event','review','review_practice','review_item','result','problem','result_mark','membership','identity','identity_restriction','feedback','text_source','feedback_copy','feedback_decision','feedback_response','practice_version','catalog_entry')"))
+                .containsExactly("18");
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='sfk_result_version'"))

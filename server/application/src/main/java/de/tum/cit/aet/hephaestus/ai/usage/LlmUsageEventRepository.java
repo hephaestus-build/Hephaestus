@@ -16,7 +16,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -255,13 +254,13 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Modifying(flushAutomatically = true)
     @Query(value = """
         INSERT INTO llm_usage_event (
-            id, workspace_id, run_id, lease_epoch, action_id, settle_after, initial_pricing_state, call_state, job_type, source_type, source_id, source_attempt,
+            id, workspace_id, action_id, settle_after, initial_pricing_state, call_state, job_type, source_type, source_id, source_attempt,
             review_id, model_kind, practice_id, review_step_id, model, cost_usd, pricing_state, funding_source, applied_price_id,
             applied_workspace_model_id, applied_instance_model_id, applied_per_1m_input_usd, applied_per_1m_output_usd,
             applied_per_1m_cache_read_usd, applied_per_1m_cache_write_usd, cost_bound_usd, total_calls, started_at,
             occurred_at
         ) VALUES (
-            :id, :#{#call.workspaceId()}, :#{#call.runId()}, :#{#call.leaseEpoch()}, :#{#call.actionId()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()}, 'OPEN', :#{#call.jobType()},
+            :id, :#{#call.workspaceId()}, :#{#call.actionId()}, :#{#call.settleAfter()}, :#{#call.price().pricingState().name()}, 'OPEN', :#{#call.jobType()},
             :#{#call.sourceType().name()}, :#{#call.sourceId()}, :#{#call.sourceAttempt()}, :#{#call.reviewId()},
             :#{#call.modelKind().name()}, :#{#call.session()?.practiceId()},
             :#{#call.session()?.stepId()}, :#{#call.model()}, :costUsd,
@@ -314,10 +313,9 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     int raisePersonalBound(@Param("id") UUID id, @Param("bound") BigDecimal bound);
 
     /**
-     * Settles the open calls without a run whose deadline passed: capability probes, personal AI calls, mentor
+     * Settles the open calls whose deadline passed: capability probes, personal AI calls, mentor
      * attempts' calls and report drafts. A settled call keeps its upper bound, so a personal call still counts against both personal caps
-     * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound. None of these kinds
-     * has a run, and {@code run_id IS NULL} lets the query use {@code idx_llm_usage_runless_open}.
+     * at its bound, never as an unknown cost. A late measurement by call id still replaces the bound.
      */
     @WorkspaceAgnostic(
             "Recovery settles the expired calls of capability probes, report drafts, the personal purse and mentor attempts")
@@ -325,7 +323,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     @Query(value = """
         UPDATE llm_usage_event e SET call_state='SETTLED', measurement_verification='UNVERIFIABLE',
             pricing_state='UNPRICED', cost_usd=NULL, unreported_calls=1
-        WHERE e.call_state='OPEN' AND e.run_id IS NULL AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT','PRODUCT_FEEDBACK_DRAFT')
+        WHERE e.call_state='OPEN' AND e.source_type IN ('PROBE','PERSONAL_CONVERSATION','MENTOR_ATTEMPT','PRODUCT_FEEDBACK_DRAFT')
           AND e.settle_after <= clock_timestamp()
         """, nativeQuery = true)
     int settleAbandonedInstanceCalls();
@@ -370,16 +368,6 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         WHERE id = :id AND workspace_id IS NOT DISTINCT FROM :workspaceId AND ended_at IS NULL
         """, nativeQuery = true)
     int recordEnd(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
-
-    /** The newest failure of this claim, rather than the call that opened last. */
-    @NativeQuery(value = """
-        SELECT e.call_failure FROM llm_usage_event e
-        WHERE e.workspace_id = :workspaceId AND e.run_id = :runId AND e.lease_epoch = :epoch
-          AND e.call_failure IS NOT NULL
-        ORDER BY e.failed_at DESC, e.id DESC LIMIT 1
-        """)
-    Optional<ModelCallFailure> latestFailure(
-            @Param("workspaceId") long workspaceId, @Param("runId") UUID runId, @Param("epoch") int epoch);
 
     /**
      * Ends one call with its measurement and nothing else; see {@link LlmUsageRecorder#complete}. A {@code null} cost

@@ -97,8 +97,6 @@
 		"de.tum.cit.aet.hephaestus.platform.persistence.RestoreClosePublicPagesTest": 34,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ResultItemDatabaseTest": 10.3,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewFeedbackMigrationTest": 4.2,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewJobAttemptMigrationTest": 23.6,
-		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewJobOutcomeMigrationTest": 24.7,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewOperationPrivacyDatabaseTest": 3.2,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewSettingsMigrationTest": 18.6,
 		"de.tum.cit.aet.hephaestus.platform.persistence.ReviewSourceHoldMigrationTest": 3.9,

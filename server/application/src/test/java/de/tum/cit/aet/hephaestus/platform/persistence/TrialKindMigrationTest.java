@@ -9,20 +9,17 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
 
 @Tag("database")
 class TrialKindMigrationTest {
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepTrialOutcomesAndRefuseAChangeOfKindWhenUpgrading(boolean oldSchema) throws Exception {
+    @Test
+    void shouldKeepTrialOutcomesAndRefuseAChangeOfKindWhenUpgrading() throws Exception {
         String name = "trial_kind_" + UUID.randomUUID().toString().replace("-", "");
         var database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         var owner = PostgreSQLTestContainer.asOwner(database);
-        if (oldSchema) PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-trial-is-its-own-kind.xml");
-        else PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", "-feat-trial-is-its-own-kind.xml");
         PracticeMigrationFixture.execute(owner, seed("trial-kind.seed.sql"));
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");

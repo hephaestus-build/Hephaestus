@@ -1153,7 +1153,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         jdbc.update(
-                "UPDATE person_data_request SET selections_json=(selections_json::jsonb - 'agent_run')::text WHERE id=?",
+                "UPDATE person_data_request SET selections_json=(selections_json::jsonb - 'llm_usage_event')::text WHERE id=?",
                 request);
         unanswered(onItsWay);
 
