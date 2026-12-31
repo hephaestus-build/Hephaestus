@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { ProviderReference, TimeBucketSize, UserInfo, WorkItem } from "@/api/types.gen";
-import type { CalendarDay, CalendarMark } from "@/components/patterns/metrics/ActivityCalendar";
+import type { CalendarDay } from "@/components/patterns/metrics/ActivityCalendar";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import type { WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
 
@@ -159,14 +159,19 @@ export interface OverviewNewcomer {
 	at: Date;
 }
 
-/** The contributions of one tool by day. Two tools are two calendars: a contribution is counted within one tool. */
+/** The last year of one type of work by day. Two types are two calendars: no number adds two types. */
 export interface OverviewYear {
+	/** The key of the type, as the tools name it: `github.pull_request`. */
 	key: string;
+	/** The type as its tool names it: "Pull requests", "Threads". */
+	title: string;
 	provider: string;
 	span: DateSpan;
 	noun: Noun;
+	/** The pieces of work that were active on each day. */
 	days: readonly CalendarDay[];
-	marks: readonly CalendarMark[];
+	/** The pieces of work of each week, from a Monday. Not the sum of its days. */
+	weeks: readonly number[];
 }
 
 /** How much of the scope's history the numbers rest on. A complete and current history has none. */
@@ -204,8 +209,8 @@ export interface WorkOverviewData {
 	/** Code reviews, one entry per tool. Two tools never add up. */
 	reviewing?: readonly OverviewReviewing[];
 	newcomers?: { rows: readonly OverviewNewcomer[]; total?: { count: number; period: string } };
-	/** "Contributions in the last year", or for a shorter history its true length, and one calendar per tool. */
-	years?: { tools: readonly OverviewYear[] };
+	/** The last year, one calendar per type of one tool. */
+	years?: readonly OverviewYear[];
 	/** Repositories, projects, channels, collections, teams: one table per kind that the scope holds. */
 	places?: readonly OverviewPlaceTable[];
 }

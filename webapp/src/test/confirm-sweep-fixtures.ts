@@ -811,9 +811,6 @@ export function workspaceHandlers() {
 			HttpResponse.json({ total: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
-			HttpResponse.json([]),
-		),
 		http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
 			HttpResponse.json(onboarding),
 		),

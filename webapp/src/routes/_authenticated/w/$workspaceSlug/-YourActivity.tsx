@@ -55,6 +55,7 @@ import {
 	useActivityWork,
 	useOpenWork,
 } from "@/areas/work/hooks/use-activity";
+import { countedTypes, useYears } from "@/areas/work/hooks/use-overview-counts";
 import {
 	type ActivityAccount,
 	ActivityPage,
@@ -75,11 +76,13 @@ import { useArtworks, workType } from "@/integrations/registry";
 
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useNow } from "@/hooks/use-now";
 import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { capitalise, hasText } from "@/lib/text";
+import { useWorkspaceTools } from "@/lib/workspace-tools";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -155,6 +158,7 @@ export function YourActivity() {
 		workspaceSlug,
 		period,
 		selection,
+		repo: search.repo,
 		view,
 		account,
 		sources: ownSources(groups, singleAccount ? overview : undefined, provider),
@@ -323,8 +327,10 @@ interface OwnChartsRequest {
 	period: ActivityPeriod;
 	selection: Pick<
 		ReturnType<typeof activitySelection>,
-		"readOther" | "sourceKey" | "choices" | "otherSources"
+		"readOther" | "sourceKey" | "choices" | "codeSources" | "otherSources"
 	>;
+	/** The repositories of the address. The calendars have no such filter. */
+	repo: readonly string[] | undefined;
 	view: YourWorkView;
 	account: ActivityAccount;
 	/** The reader's own days of each code tool, for the card of the tool. */
@@ -332,18 +338,20 @@ interface OwnChartsRequest {
 }
 
 /**
- * The reads of the reader's own counts outside code: the period, for the charts and the trends,
- * and the last year, for the calendars of the charts.
+ * The reads of the reader's own counts: the period outside code, for the charts and the trends,
+ * and the last year of each type of work, for the calendars of the charts.
  */
 function useOwnCharts({
 	workspaceSlug,
 	period,
 	selection,
+	repo,
 	view,
 	account,
 	sources,
 }: OwnChartsRequest) {
-	const wanted = selection.readOther && account.status !== "loading" && account.status !== "error";
+	const known = account.status !== "loading" && account.status !== "error";
+	const wanted = selection.readOther && known;
 	const summary = useQuery({
 		...getSourceActivitySummaryOptions({
 			path: { workspaceSlug },
@@ -353,15 +361,12 @@ function useOwnCharts({
 		gcTime: 0,
 	});
 	const onCharts = wanted && view === "overview";
-	// The calendar of each tool counts the last year, whatever period the page counts.
-	const year = useQuery({
-		...getSourceActivitySummaryOptions({
-			path: { workspaceSlug },
-			query: { range: "1y", own: true, source: selection.sourceKey },
-		}),
-		enabled: onCharts,
-		gcTime: 0,
-	});
+	const { tools } = useWorkspaceTools();
+	const years = useYears(
+		workspaceSlug,
+		known && view === "overview" ? countedTypes({ tools, selection, search: { repo } }) : [],
+		{ own: true, today: new Date(useNow()) },
+	);
 	// Each tool names its own counts, so the charts take the words from the tools.
 	const artwork = useArtworks(selection.choices.map((choice) => choice.provider));
 	return {
@@ -373,15 +378,15 @@ function useOwnCharts({
 			},
 			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
 			summary: onCharts ? countsOfSources(summary.data, selection.otherSources) : undefined,
-			year: onCharts ? countsOfSources(year.data, selection.otherSources) : undefined,
 			activityLabel: (tool, kind) => {
 				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 				return noun === undefined ? undefined : capitalise(noun);
 			},
 			sources: view === "overview" ? sources : undefined,
 			workType,
+			years: years.years,
 		}),
-		failure: onCharts ? combineReadFailures([summary, year]) : undefined,
+		failure: combineReadFailures([onCharts ? summary : undefined, ...years.reads]),
 	};
 }
 

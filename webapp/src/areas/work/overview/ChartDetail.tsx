@@ -165,21 +165,24 @@ function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 		case "calendar": {
 			return (
 				<div className="space-y-6">
-					{chart.tools.map((year) => (
+					{chart.years.map((year) => (
 						<div key={year.key} className="min-w-0 space-y-2">
-							{chart.tools.length > 1 && <Tool provider={year.provider} />}
-							<ActivityCalendar
-								days={year.days}
-								span={year.span}
-								noun={year.noun}
-								marks={year.marks}
-								weekLink={(week) =>
-									markLink?.({
-										from: utcDay(week.getTime()),
-										to: utcDay(week.getTime() + WEEK_MS),
-									})
-								}
-							/>
+							<Tool provider={year.provider} />
+							<Section size="sm" level={4} title={year.title}>
+								<ActivityCalendar
+									days={year.days}
+									weeks={year.weeks}
+									span={year.span}
+									noun={year.noun}
+									weekLink={(week) =>
+										markLink?.({
+											type: [year.key],
+											from: utcDay(week.getTime()),
+											to: utcDay(week.getTime() + WEEK_MS),
+										})
+									}
+								/>
+							</Section>
 						</div>
 					))}
 				</div>

@@ -153,7 +153,7 @@ function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode
 			return (overview.places ?? []).length > 0;
 		}
 		case "years": {
-			return (overview.years?.tools ?? []).length > 0;
+			return (overview.years ?? []).length > 0;
 		}
 		case "trends": {
 			return trends !== undefined;
@@ -262,28 +262,29 @@ function OpenRequests({
 	);
 }
 
-/** One calendar for each tool, with the tool's name over it when there are two. */
+/** One calendar for each type of work, under the name of its tool. */
 function Years({
 	overview,
 	listLink,
 }: { overview: WorkOverviewData } & Pick<OverviewLinks, "listLink">) {
-	const tools = overview.years?.tools ?? [];
 	return (
 		<ul className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-2">
-			{tools.map((year) => (
+			{(overview.years ?? []).map((year) => (
 				<li key={year.key} className="min-w-0 space-y-2">
 					<Tool provider={year.provider} />
-					<ActivityCalendar
-						days={year.days}
-						span={year.span}
-						noun={year.noun}
-						marks={year.marks}
-						weekLink={(week) =>
-							listLink?.(
-								`tool=${year.provider.toLowerCase()}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
-							)
-						}
-					/>
+					<Section size="sm" level={4} title={year.title}>
+						<ActivityCalendar
+							days={year.days}
+							weeks={year.weeks}
+							span={year.span}
+							noun={year.noun}
+							weekLink={(week) =>
+								listLink?.(
+									`of=activity&type=${year.key}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
+								)
+							}
+						/>
+					</Section>
 				</li>
 			))}
 		</ul>
@@ -347,7 +348,7 @@ function Lanes({ title, lanes, axis, total: count, query, listLink }: LanesProps
 			actions={
 				all && (
 					<InlineLink tone="muted" render={all}>
-						Show all<span className="sr-only">{inSentence}</span>
+						Show all <span className="sr-only">{inSentence}</span>
 					</InlineLink>
 				)
 			}

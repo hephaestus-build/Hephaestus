@@ -251,10 +251,7 @@ export const SlackAndOutlineOnly = meta.story({
 				...everyTool,
 				measures: everyTool.measures?.filter(({ provider }) => NO_CODE.has(provider)),
 				places: everyTool.places?.filter(({ provider }) => NO_CODE.has(provider)),
-				years:
-					everyTool.years === undefined
-						? undefined
-						: { tools: everyTool.years.tools.filter(({ provider }) => NO_CODE.has(provider)) },
+				years: everyTool.years?.filter(({ provider }) => NO_CODE.has(provider)),
 			},
 		},
 	},
