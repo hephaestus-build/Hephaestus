@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { openWorkTypes } from "./use-overview-counts";
+import { countedRequestTypes } from "./use-overview-counts";
 
 const GITHUB = { provider: "GITHUB", sourceKey: "github:1" };
 const GITHUB_TWO = { provider: "GITHUB", sourceKey: "github:2" };
@@ -11,9 +11,9 @@ const typesOf = (
 	choices: readonly { provider: string; sourceKey: string }[],
 	codeSources: readonly string[],
 	search: { team?: string; repo?: readonly string[] } = {},
-) => openWorkTypes({ selection: { choices, codeSources }, search }).map(({ key }) => key);
+) => countedRequestTypes({ selection: { choices, codeSources }, search }).map(({ key }) => key);
 
-describe("openWorkTypes", () => {
+describe("countedRequestTypes", () => {
 	it("names the type of requests of each code tool that the page reads", () => {
 		expect(typesOf([GITHUB, GITLAB, SLACK], [GITHUB.sourceKey, GITLAB.sourceKey])).toStrictEqual([
 			"github.pull_request",

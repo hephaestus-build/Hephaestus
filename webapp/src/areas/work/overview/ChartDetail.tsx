@@ -159,11 +159,7 @@ function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 		}
 		case "steps": {
 			return (
-				<OverviewFlows
-					flows={chart.flows}
-					previous={period.previous}
-					listLink={(query) => markLink?.(filtersOf(query))}
-				/>
+				<OverviewFlows flows={chart.flows} listLink={(query) => markLink?.(filtersOf(query))} />
 			);
 		}
 		case "calendar": {
