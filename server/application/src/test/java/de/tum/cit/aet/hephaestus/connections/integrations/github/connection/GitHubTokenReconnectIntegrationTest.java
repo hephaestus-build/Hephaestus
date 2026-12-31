@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationNextAction;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
@@ -75,17 +73,12 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
     @BeforeEach
     void createAWorkspaceThatUsesAToken() {
         gitHub.account(ACCOUNT_ID, "acme");
-        workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "token-team",
-                        "Token team",
-                        "acme",
-                        null,
-                        IntegrationKind.GITHUB,
-                        "ghp_first",
-                        null,
-                        null,
-                        null),
+        workspace = createTokenWorkspace(
+                "token-team",
+                "Token team",
+                "acme",
+                new GitHubPatConfig(null, ACCOUNT_ID),
+                "ghp_first",
                 persistUser("token-owner"));
         ensureAdminMembership(workspace);
         connectionId = Objects.requireNonNull(connection().getId());

@@ -235,19 +235,6 @@ public class ActivityPeopleService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ActivityPersonDetailDTO person(
-            long workspace,
-            long userId,
-            ActivityPeopleRangeParams params,
-            @Nullable String team,
-            Set<String> repositoryKeys) {
-        var page = references.page(workspace);
-        var filters = memberFilters(workspace, page);
-        var scope = selected(filters, team, repositoryKeys);
-        return person(page, filters, scope, params, userId);
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ActivityPersonDetailDTO ownActivity(
             long workspace, ActivityPeopleRangeParams params, @Nullable String team, Set<String> repositoryKeys) {
         var page = references.page(workspace);

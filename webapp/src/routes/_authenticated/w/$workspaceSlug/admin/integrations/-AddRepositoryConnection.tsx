@@ -3,7 +3,7 @@ import { lazy, Suspense, useId } from "react";
 import {
 	createConnectionMutation,
 	getIntegrationCatalogOptions,
-	getProvidersOptions,
+	getInstanceToolsOptions,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
 	listConnectionsQueryKey,
@@ -60,7 +60,7 @@ export function AddRepositoryConnection({
 	// The link can outlive an offer cached by the list or the menu.
 	const catalog = useQuery({ ...catalogOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
-	const providers = useQuery({ ...getProvidersOptions(), refetchOnMount: "always" });
+	const instanceTools = useQuery({ ...getInstanceToolsOptions(), refetchOnMount: "always" });
 	const offer = selectedScmOffer(catalog.data, kind);
 	const connect = useMutation({
 		...createConnectionMutation(),
@@ -85,14 +85,14 @@ export function AddRepositoryConnection({
 			]);
 		},
 	});
-	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(providers)]);
+	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(instanceTools)]);
 	const levelHeader = <LevelHeader {...header} current={title} />;
 	const setupName = offer?.displayName ?? setupSource(kind).name;
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||
 		(!offer && connect.isPending) ||
-		!providers.isFetchedAfterMount
+		!instanceTools.isFetchedAfterMount
 	) {
 		return (
 			<>
@@ -113,7 +113,9 @@ export function AddRepositoryConnection({
 			</>
 		);
 	}
-	const serverUrl = providers.data?.available.find((provider) => provider.kind === kind)?.setupUrl;
+	const serverUrl = instanceTools.data?.available.find(
+		(provider) => provider.kind === kind,
+	)?.setupUrl;
 	const missing = <MissingConnection workspaceSlug={workspaceSlug} header={header} />;
 	if (!offer || kind !== "GITLAB" || !hasText(serverUrl)) {
 		return missing;

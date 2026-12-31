@@ -125,7 +125,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private void reviewAnIssue() {
         itemKind = "scm.issue";
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.issue',43,?) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.issue','GITHUB',43,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
                 Timestamp.from(AT))));

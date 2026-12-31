@@ -33,6 +33,12 @@ public record ConnectionRepositoryDTO(
         @Schema(description = "Its issues and pull requests are read up to this time; absent until both are read once")
         Instant updatedAt,
 
+        @Nullable
+        @Schema(
+                description = "When the oldest issue or pull request was created that Hephaestus stores for it."
+                        + " Absent until the older issues and pull requests are imported, and if it has none")
+        Instant historySince,
+
         @NonNull @Schema(description = "IDs of the other active connections of this workspace that read the repository")
         List<Long> alsoReadBy,
 
@@ -51,11 +57,13 @@ public record ConnectionRepositoryDTO(
 
     /**
      * @param imported the repository in Hephaestus, or null before its first import
+     * @param oldestWork when its oldest stored issue or pull request was created, or null if it has none
      * @param shared how the connections share the repository, or null if no other one reads it
      */
     static ConnectionRepositoryDTO from(
             ConnectedRepository monitor,
             @Nullable Repository imported,
+            @Nullable Instant oldestWork,
             @Nullable SharedRepository shared,
             RecordedConnection connection) {
         boolean active = connection.state() == ConnectionState.ACTIVE;
@@ -77,6 +85,7 @@ public record ConnectionRepositoryDTO(
                     case IMPORTING, READING, ARCHIVED -> null;
                 },
                 readUpTo(monitor),
+                monitor.isBackfillComplete() ? oldestWork : null,
                 shared == null
                         ? List.of()
                         : shared.connectionIds().stream()

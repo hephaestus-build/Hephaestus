@@ -471,8 +471,8 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(true)
-                .jsonPath("$.future[?(@.queue == 'review_occasion')].id")
-                .isEqualTo(List.of(id.toString()));
+                .jsonPath("$.future[?(@.id == '" + id + "')].queue")
+                .isEqualTo(List.of("review_occasion"));
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 
@@ -494,8 +494,8 @@ class EvaluationIntegrationTest {
 
     private long newItem(long workspace) {
         return jdbc.sql("""
-                    INSERT INTO item (workspace_id, kind, source_id)
-                    VALUES (:workspace, 'scm.pull_request', :workspace) RETURNING id
+                    INSERT INTO item (workspace_id, kind, source_tool, source_id)
+                    VALUES (:workspace, 'scm.pull_request', 'GITHUB', :workspace) RETURNING id
                     """).param("workspace", workspace).query(Long.class).single();
     }
 

@@ -3,11 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.integrations.github.installation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -17,18 +15,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -42,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssu
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.GitHubDeletionSweepService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.GitHubTeamSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -90,15 +84,11 @@ import reactor.core.publisher.Mono;
             GitHubIssueDependencySyncService.class,
             GitHubIssueTypeSyncService.class,
             GitHubSubIssueSyncService.class,
-            GitHubTeamSyncService.class,
-            GitLabInitializationService.class
+            GitHubTeamSyncService.class
         })
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
-
-    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
-    private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
     @TestBean(name = "monitoringExecutor")
     private AsyncTaskExecutor monitoringExecutor;
@@ -112,9 +102,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private GitHubDataSyncService dataSync;
-
-    @Autowired
-    private GitLabInitializationService gitLabInitialization;
 
     @Autowired
     private StubInstallationRepositoryListing repositories;
@@ -142,9 +129,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private GitHubPendingInstallationJob pendingInstallations;
-
-    @Autowired
-    private ConnectionProvisioning connect;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -389,36 +373,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL, INITIAL);
     }
 
-    @Test
-    void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
-        Workspace workspace = workspace();
-
-        startServer(new TokenBootstrap(() -> connect.withToken(
-                workspace.getId(), new GitHubPatConfig(null, accountId), login, "token", "bootstrap-" + login)));
-
-        assertJobs(workspace.getId(), INITIAL);
-        verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
-        assertThat(jdbc.queryForList(
-                        "SELECT actor_ref FROM connection_audit WHERE workspace_id = ?"
-                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'SYSTEM' AND actor_account_id IS NULL",
-                        String.class,
-                        workspace.getId()))
-                .containsExactly("connection-provisioner");
-    }
-
-    /** The first read records the job of GitLab. The start of the server adds none. */
-    @Test
-    void shouldInitializeOnceWhenTheServerStartConnectsAWorkspaceWithAGitLabToken() throws Exception {
-        Workspace workspace = workspace();
-
-        startServer(new TokenBootstrap(() -> connect.withToken(
-                workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
-
-        assertJobs(workspace.getId(), INITIAL);
-        verify(gitLabInitialization).syncNewConnection(eq(workspace.getId()), any());
-        verify(dataSync, never()).syncAllRepositories(anyLong(), any());
-    }
-
     /** The person's connection was checked at GitHub before the suspension, and it commits after the event. */
     @Test
     void shouldRecordTheSuspensionWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
@@ -565,19 +519,5 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForList(
                         "SELECT type FROM sync_job WHERE workspace_id = ? ORDER BY id", String.class, workspaceId))
                 .containsExactly(types);
-    }
-
-    /** The bootstrap by a configured token, which connects the workspace in its own transaction. */
-    private final class TokenBootstrap implements WorkspaceProvisioningHook {
-        private final Runnable connection;
-
-        private TokenBootstrap(Runnable connection) {
-            this.connection = connection;
-        }
-
-        @Override
-        public void reconcile() {
-            transactions.executeWithoutResult(status -> connection.run());
-        }
     }
 }

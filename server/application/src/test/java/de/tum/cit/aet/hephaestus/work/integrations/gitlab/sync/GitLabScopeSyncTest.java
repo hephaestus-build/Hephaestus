@@ -557,7 +557,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                 .id(78L)
                 .nativeId(sibling.getNativeId())
                 .scopeId(WORKSPACE_ID)
-                .repositoryNameWithOwner(sibling.getNameWithOwner())
+                .repositoryNameWithOwner(sibling.getPathWithNamespace())
                 .build();
         when(connected.findProjects(WORKSPACE_ID, 1L)).thenReturn(List.of(stopped, sibling));
         when(syncTargetProvider.getSyncTargetsForScope(WORKSPACE_ID, IntegrationKind.GITLAB))
@@ -1134,7 +1134,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         doAnswer(call -> {
                     var renewed = GitLabAdmissionTestFixtures.renew(projectAdmission, start);
-                    when(projectAdmission.capture(eq(WORKSPACE_ID), eq(project), any()))
+                    when(projectAdmission.capture(eq(WORKSPACE_ID), eq(project.getId()), any()))
                             .thenReturn(Optional.of(renewed));
                     return null;
                 })
@@ -1188,7 +1188,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var backfill = mock(GitLabCommitBackfillService.class);
         var subIssues = mock(GitLabSubIssueSyncService.class);
         mergeRequestSyncService = mergeRequests;
-        projectMembers = collaborators;
+        projectMembers = members;
         commitBackfillService = backfill;
         subIssueSyncService = subIssues;
         Project project = prepareProject();
@@ -1220,13 +1220,13 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     }
 
     /**
-     * The readers follow the collaborators: a collaborator that the mirror drops moves every monitor's proof on, so a
+     * The readers follow the members: a member who left moves every monitor's proof on, so a
      * listing that began before would be discarded.
      */
     @Test
-    void shouldRecordTheReadersOfAPrivateProjectAfterItsCollaborators() throws InterruptedException {
+    void shouldRecordTheReadersOfAPrivateProjectAfterItsMembers() throws InterruptedException {
         var members = mock(ProjectMemberSync.class);
-        projectMembers = collaborators;
+        projectMembers = members;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
         var listing = new ReaderListing.Listed(Set.of(21L, 22L));
@@ -1255,7 +1255,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldFinishTheProjectAndKeepAStandingProofWhenTheListingOfReadersStops(boolean proofStands)
             throws InterruptedException {
         var members = mock(ProjectMemberSync.class);
-        projectMembers = collaborators;
+        projectMembers = members;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
         when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
@@ -1276,7 +1276,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldRecordTheNextAnswerAtOnceAfterAListingThatStopped(boolean refused) throws InterruptedException {
         var members = mock(ProjectMemberSync.class);
-        projectMembers = collaborators;
+        projectMembers = members;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
         when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
@@ -1299,7 +1299,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     @Test
     void shouldFinishTheProjectWhenTheListingOfReadersFails() throws InterruptedException {
         var members = mock(ProjectMemberSync.class);
-        projectMembers = collaborators;
+        projectMembers = members;
         Project project = prepareProject();
         project.setVisibility(ProjectVisibility.PRIVATE);
         when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
@@ -1317,7 +1317,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     void shouldListNoReadersOfAProjectThatMorePeopleReadThanAListingNames(ProjectVisibility visibility)
             throws InterruptedException {
         var members = mock(ProjectMemberSync.class);
-        projectMembers = collaborators;
+        projectMembers = members;
         Project project = prepareProject();
         project.setVisibility(visibility);
         when(members.sync(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));

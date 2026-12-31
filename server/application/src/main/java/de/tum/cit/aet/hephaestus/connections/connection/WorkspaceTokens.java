@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.InstanceToolsDTO.InstanceToolDTO;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Checks tokens for workspace creation, additional connections and reconnects before any write transaction. */
+/** Checks tokens for new connections and reconnects before any write transaction. */
 @Component
 class WorkspaceTokens {
     private final Map<IntegrationKind, FirstSourceRules> rules;
@@ -35,30 +35,14 @@ class WorkspaceTokens {
         this.connect = connect;
     }
 
-    boolean canStartWorkspace(IntegrationKind tool) {
-        return rules.containsKey(tool);
-    }
-
-    /** The tools that a new workspace can start with now, one entry for each server, in a stable order. */
-    List<AvailableWorkspaceProviderDTO> available() {
+    /** The code hosts that a workspace can connect now, one entry for each server, in a stable order. */
+    List<InstanceToolDTO> available() {
         return rules.values().stream()
                 .sorted(Comparator.comparing(FirstSourceRules::kind))
                 .flatMap(tool -> tool.setupUrls().stream()
                         .filter(url -> !url.isBlank())
-                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url)))
+                        .map(url -> new InstanceToolDTO(tool.kind(), url)))
                 .toList();
-    }
-
-    boolean choosesRepositories(IntegrationKind tool) {
-        return rulesOf(tool).choosesRepositories();
-    }
-
-    boolean findsAccountById(IntegrationKind tool) {
-        return rulesOf(tool).findsAccountById();
-    }
-
-    void requireLinkedPerson(IntegrationKind tool, @Nullable String serverUrl) {
-        rulesOf(tool).requireLinkedPerson(serverUrl);
     }
 
     CheckedConnect.Install install(IntegrationKind kind, Question question) {
@@ -71,16 +55,8 @@ class WorkspaceTokens {
     }
 
     Confirmed confirmAdditional(Request request) {
-        requireLinkedPerson(request.tool(), request.serverUrl());
-        return confirm(request, true);
-    }
-
-    Confirmed confirm(Request request) {
-        return confirm(request, false);
-    }
-
-    private Confirmed confirm(Request request, boolean additional) {
         FirstSourceRules tool = rulesOf(request.tool());
+        tool.requireLinkedPerson(request.serverUrl());
         String serverUrl = tool.serverUrl(request.serverUrl());
         Set<Long> chosen = request.repositoryIds();
         var confirmed = checks.requireConfirmed(
@@ -92,7 +68,7 @@ class WorkspaceTokens {
                         request.account(),
                         List.of(),
                         chosen == null ? Set.of() : chosen),
-                additional ? "connected nothing" : "created no workspace");
+                "connected nothing");
         var account = Objects.requireNonNull(confirmed.account(), "The check of a named account confirms the account");
         return new Confirmed(
                 serverUrl,
@@ -106,12 +82,12 @@ class WorkspaceTokens {
                                                 new SelectedRepository(repository.nativeId(), repository.fullPath()))
                                         .toList())
                         : null,
-                new ConfirmedToken(connect, confirmed.config(), account.name(), request.token(), additional));
+                new ConfirmedToken(connect, confirmed.config(), account.name(), request.token()));
     }
 
     private FirstSourceRules rulesOf(IntegrationKind tool) {
         FirstSourceRules found = rules.get(tool);
-        if (found == null) throw new IllegalArgumentException(tool + " cannot start a workspace");
+        if (found == null) throw new IllegalArgumentException(tool + " connects no account by its token");
         return found;
     }
 
@@ -162,8 +138,7 @@ class WorkspaceTokens {
     }
 
     /** The token with the account that the tool confirmed for it, so nothing else can be connected with it. */
-    private record ConfirmedToken(
-            ConnectionProvisioning connect, ConnectionConfig config, String account, String token, boolean additional)
+    private record ConfirmedToken(ConnectionProvisioning connect, ConnectionConfig config, String account, String token)
             implements Attachment {
         @Override
         public long attach(long workspaceId) {
@@ -171,10 +146,7 @@ class WorkspaceTokens {
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw new IllegalStateException("A source must connect in the caller's transaction");
             }
-            if (additional) {
-                return connect.addSource(workspaceId, config, account, token, "add-source-" + UUID.randomUUID());
-            }
-            return connect.withToken(workspaceId, config, account, token, "create-workspace-" + workspaceId);
+            return connect.addSource(workspaceId, config, account, token, "add-source-" + UUID.randomUUID());
         }
 
         @Override

@@ -246,6 +246,27 @@ public class ScmPlaces implements PlaceReader {
                 });
     }
 
+    /**
+     * Whether the older work of every repository that the reader may read in this tool is imported. Such a repository
+     * covers every period, also one before its first work.
+     */
+    public boolean imported(IntegrationKind tool, long workspaceId, long accountId) {
+        var readable = access.features(workspaceId, accountId);
+        if (readable.isEmpty()) return true;
+        var page = references.page(workspaceId);
+        var imported = monitors.ofWorkspace(workspaceId).stream()
+                .filter(RepositoryMonitor::historyRead)
+                .map(RepositoryMonitor::id)
+                .collect(Collectors.toSet());
+        return monitors.repositories(workspaceId).stream()
+                .filter(row -> readable.containsKey(new RepositoryReadAccess.Source(row.connectionId(), row.id())))
+                .filter(row -> {
+                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
+                    return source != null && source.kind().equals(tool);
+                })
+                .allMatch(row -> imported.contains(row.monitorId()));
+    }
+
     private static Coverage coverage(@Nullable RepositoryMonitor monitor) {
         if (monitor == null) return new Coverage(null, null, false, null);
         var issues = monitor.issuesReadAt();

@@ -63,6 +63,19 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
         Instant getFinishedAt();
     }
 
+    /** When the first sync of each connection was asked for. */
+    @Query("""
+        SELECT j.connectionId AS connectionId, MIN(j.createdAt) AS createdAt FROM SyncJob j
+        WHERE j.workspaceId = :workspaceId GROUP BY j.connectionId
+        """)
+    List<FirstAsked> findFirstAsked(long workspaceId);
+
+    interface FirstAsked {
+        long getConnectionId();
+
+        Instant getCreatedAt();
+    }
+
     /** Most recent job that has actually finished — the source for connection health derivation. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);

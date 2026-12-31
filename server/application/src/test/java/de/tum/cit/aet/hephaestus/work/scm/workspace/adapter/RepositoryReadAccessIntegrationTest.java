@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -76,12 +75,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     private Workspace workspace = new Workspace();
     private User reader = new User();
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldFollowTheLastCompleteListingOfAPrivateRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldFollowTheLastCompleteListingOfAPrivateRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         assertThat(confirmed()).as("no listing yet").isEmpty();
@@ -93,13 +89,10 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).as("the next listing, without the reader").isEmpty();
     }
 
-    /** An invited group's member is no collaborator and has no mirrored role, but GitLab lets them read the work. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmAReaderWhomOnlyTheListingOfReadersNames(IdentityProviderType type) {
-        connect(type);
+    /** A reader can have no stored role. */
+    @Test
+    void shouldConfirmAReaderWhomOnlyTheListingOfReadersNames() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
@@ -110,12 +103,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** A grant that the listing does not name yet, such as one that came through a webhook, waits for the next one. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNotTakeAStoredCollaboratorForAReaderOfAPrivateRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldNotTakeAStoredCollaboratorForAReaderOfAPrivateRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
 
@@ -126,12 +116,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldForgetAReaderWhomTheProviderRemovedSinceTheListing(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldForgetAReaderWhomTheProviderRemovedSinceTheListing() {
+        connect(IdentityProviderType.GITHUB);
         Repository left = repository(Repository.Visibility.PRIVATE);
         Repository kept = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, left);
@@ -145,12 +132,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(confirmed()).containsExactly(kept.getId());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmNobodyFromAnOldListingOrOneThatStoppedOrWasRefused(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldConfirmNobodyFromAnOldListingOrOneThatStoppedOrWasRefused() {
+        connect(IdentityProviderType.GITHUB);
         Repository old = repository(Repository.Visibility.PRIVATE);
         Repository stopped = repository(Repository.Visibility.PRIVATE);
         Repository refused = repository(Repository.Visibility.PRIVATE);
@@ -172,12 +156,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Each workspace reads with its own credential, so another workspace's listing proves nothing here. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNotUseTheListingOfAnotherWorkspace(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldNotUseTheListingOfAnotherWorkspace() {
+        connect(IdentityProviderType.GITHUB);
         Repository repository = repository(Repository.Visibility.PRIVATE);
         monitor(workspace, repository);
         Workspace other = createWorkspace("other-readers", "Other readers", "other-readers", AccountType.ORG, reader);
@@ -191,12 +172,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** Shared activity shows a repository only when every member reads it. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldConfirmForSeveralAccountsOnlyWhereTheListingNamesThemAll(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldConfirmForSeveralAccountsOnlyWhereTheListingNamesThemAll() {
+        connect(IdentityProviderType.GITHUB);
         User second = user("second-reader");
         ensureMembership(workspace, second, Membership.WorkspaceRole.MEMBER);
         Repository both = repository(Repository.Visibility.PRIVATE);
@@ -212,12 +190,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** No listing names every reader of an internal repository, but each listed collaborator is one of them. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepTheCollaboratorListForAnInternalRepository(IdentityProviderType type) {
-        connect(type);
+    @Test
+    void shouldKeepTheCollaboratorListForAnInternalRepository() {
+        connect(IdentityProviderType.GITHUB);
         Repository named = repository(Repository.Visibility.INTERNAL);
         Repository other = repository(Repository.Visibility.INTERNAL);
         record(monitor(workspace, named), new ReaderListing.NotListable());
@@ -246,7 +221,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldCountOnlyReadableHistoryOnThisImportAndStopOnRevocation(
+    void shouldShowTheStoredHistoryOfTheWorkAndStopOnRevocation(
             IdentityProviderType type,
             @Autowired PullRequestRepository pulls,
             @Autowired ItemIndexService index,
@@ -300,20 +275,6 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         connectActivitySource(other, provider);
         monitor(other, repo);
         listed(other, repo, reader);
-        for (var target : List.of(workspace, other)) {
-            jdbc.update(
-                    """
-                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
-                    actor_id,repository_id,target_type,target_id)
-                VALUES (gen_random_uuid(),?,?, 'merge','PULL_REQUEST_MERGED',CAST(? AS timestamptz),?,?,'pull_request',?)
-                """,
-                    id(target),
-                    WorkspaceTestFixtures.sourceId(id(target)),
-                    merged.toString(),
-                    id(reader),
-                    id(repo),
-                    stored.getId());
-        }
         var one = reads.measure(() -> details.read(item, account, ref, revision).orElseThrow());
         assertThat(one.value().work().checks()).isNull();
         assertThat(one.value().testReport()).isNull();
@@ -326,7 +287,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(Objects.requireNonNull(merge.mergedBy()).id()).isEqualTo(merger.getId());
         assertThat(merge.mergeCommitSha()).isEqualTo("c".repeat(40));
         assertThat(merge.mergeable()).isTrue();
-        assertThat(merge.mergeStateStatus()).isNull();
+        assertThat(merge.mergeStatus()).isNull();
         // No mirror and no count from the tool: the commits are not known, which is not "no commits".
         var commits = Objects.requireNonNull(one.value().commits());
         assertThat(commits.total()).isNull();
@@ -339,17 +300,11 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isEqualTo(merger.getId().toString());
         });
 
-        jdbc.update(
-                """
-            WITH notes AS (
-              INSERT INTO issue_comment(native_id,provider_id,author_id,issue_id,body,created_at)
-              SELECT 900000+n,?,?,?,'Note '||n, CAST(? AS timestamptz) - n*interval '1 minute'
-              FROM generate_series(1,101) n RETURNING id,created_at,author_id
-            )
-            INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
-                actor_id,repository_id,target_type,target_id)
-            SELECT gen_random_uuid(),?,?,'note-'||id,'COMMENT_CREATED',created_at,author_id,?,'issue_comment',id FROM notes
-            """, repo.getProviderId(), id(merger), stored.getId(), merged.toString(), space, connection, id(repo));
+        jdbc.update("""
+            INSERT INTO issue_comment(native_id,provider_id,author_id,issue_id,body,created_at)
+            SELECT 900000+n,?,?,?,'Note '||n, CAST(? AS timestamptz) - n*interval '1 minute'
+            FROM generate_series(1,101) n
+            """, repo.getProviderId(), id(merger), stored.getId(), merged.toString());
         if (type == IdentityProviderType.GITLAB) {
             stored.observeHeadChecks(revision, CheckState.FAILURE, true, merged.plusSeconds(1));
             pulls.saveAndFlush(stored);
@@ -373,7 +328,8 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(many.value().history().get(1))
                 .extracting(SourceOccurrenceDTO::kind, SourceOccurrenceDTO::text)
                 .containsExactly("COMMENTED", "Note 1");
-        assertThat(many.value().omitted()).isEqualTo(2);
+        assertThat(one.value().earlier()).isFalse();
+        assertThat(many.value().earlier()).isTrue();
         var thread =
                 jdbc.queryForObject("""
                 INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,outdated)
@@ -384,19 +340,12 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         // On GitHub, Turn 3 belongs to a review that its author did not submit. Turn 4 belongs to no stored review.
         // GitLab has no unsubmitted reviews, so there Turn 3 belongs to none either.
         for (int i = 0; i < 5; i++) {
-            long owner = i == 2 ? id(other) : space;
             var comment = jdbc.queryForObject(
                     """
-                    WITH note AS (
-                        INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,
-                            author_id,created_at,line,original_line,path,side,commit_id,body)
-                        VALUES (?,?,?,?,?,CAST(? AS timestamptz),7,4,'Route.java','LEFT',?,?)
-                        RETURNING id,created_at,author_id
-                    )
-                    INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
-                        actor_id,repository_id,target_type,target_id)
-                    SELECT gen_random_uuid(),?,?,'discussion-'||id,'REVIEW_COMMENT_CREATED',created_at,
-                        author_id,?,'review_comment',id FROM note RETURNING target_id
+                    INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,
+                        author_id,created_at,line,original_line,path,side,commit_id,body)
+                    VALUES (?,?,?,?,?,CAST(? AS timestamptz),7,4,'Route.java','LEFT',?,?)
+                    RETURNING id
                     """,
                     Long.class,
                     nativeIds.incrementAndGet(),
@@ -406,10 +355,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                     id(reader),
                     merged.plusSeconds(i + 1).toString(),
                     revision,
-                    "Turn " + i,
-                    owner,
-                    WorkspaceTestFixtures.sourceId(owner),
-                    id(repo));
+                    "Turn " + i);
             if (i == 0) {
                 jdbc.update("UPDATE pull_request_review_thread SET root_comment_id=? WHERE id=?", comment, thread);
             }
@@ -421,15 +367,12 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
             }
         }
         var shown = type == IdentityProviderType.GITHUB
-                ? List.of("Turn 0", "Turn 1")
-                : List.of("Turn 0", "Turn 1", "Turn 3", "Turn 4");
+                ? List.of("Turn 0", "Turn 1", "Turn 2")
+                : List.of("Turn 0", "Turn 1", "Turn 2", "Turn 3", "Turn 4");
         assertThat(details.read(item, account, ref, revision).orElseThrow().history())
                 .extracting(SourceOccurrenceDTO::text)
-                .containsAll(shown)
-                .doesNotContain(
-                        type == IdentityProviderType.GITHUB
-                                ? new String[] {"Turn 2", "Turn 3", "Turn 4"}
-                                : new String[] {"Turn 2"});
+                .filteredOn(text -> text != null && text.startsWith("Turn"))
+                .containsExactlyInAnyOrderElementsOf(shown);
         // The Mentor finds a thread by the id of the tool, so the page names it by the same one.
         jdbc.update("UPDATE pull_request_review_thread SET node_id='PRRT_7' WHERE id=?", thread);
         var discussions =
@@ -463,13 +406,6 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                 merged.plusMillis(100).toString(),
                 id(merger),
                 stored.getId());
-        for (var at : List.of(merged.minusSeconds(1), merged)) {
-            jdbc.update("""
-                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
-                    actor_id,repository_id,target_type,target_id)
-                VALUES (gen_random_uuid(),?,?,?,'PULL_REQUEST_CLOSED',CAST(? AS timestamptz),?,?,'pull_request',?)
-                """, space, connection, "close-" + at, at.toString(), id(reader), id(repo), stored.getId());
-        }
         long group = requestTeam(workspace, stored, merged);
         requestTeam(other, stored, merged);
         var updated = details.read(item, account, ref, revision).orElseThrow();
@@ -488,11 +424,22 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(request.requestedAt()).isEqualTo(merged.minusSeconds(30));
             assertThat(Objects.requireNonNull(request.requestedBy()).id()).isEqualTo(id(reader));
         });
-        assertThat(updated.history())
+        // GitLab and GitHub close what they merge: that is one event, not two.
+        assertThat(updated.history()).extracting(SourceOccurrenceDTO::kind).doesNotContain("PULL_REQUEST_CLOSED");
+        jdbc.update("UPDATE issue SET state='CLOSED', merged_at=NULL WHERE id=?", stored.getId());
+        assertThat(details.read(item, account, ref, revision).orElseThrow().history())
                 .filteredOn(event -> event.kind().equals("PULL_REQUEST_CLOSED"))
-                .extracting(
-                        event -> event.actor() == null ? null : event.actor().id())
-                .containsExactly(merger.getId().toString(), null);
+                .extracting(event -> Objects.requireNonNull(event.actor()).id())
+                .containsExactly(merger.getId().toString());
+        // Reopened work shows its present state, also while the tool still names the earlier close.
+        jdbc.update("UPDATE issue SET state='OPEN' WHERE id=?", stored.getId());
+        assertThat(details.read(item, account, ref, revision).orElseThrow().history())
+                .extracting(SourceOccurrenceDTO::kind)
+                .doesNotContain("PULL_REQUEST_CLOSED", "PULL_REQUEST_MERGED");
+        jdbc.update(
+                "UPDATE issue SET state='MERGED', merged_at=CAST(? AS timestamptz) WHERE id=?",
+                merged.toString(),
+                stored.getId());
         if (type == IdentityProviderType.GITLAB) {
             jdbc.update("UPDATE repository SET repository_access='DISABLED' WHERE id=?", id(repo));
             // GitLab gives no revision to a reader without the repository files.
@@ -568,34 +515,6 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private User user(String login) {
         return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
-    }
-
-    @Test
-    void shouldApplyEachFeatureLevelToTheReaderOfAPublicGitLabProject() {
-        connect(IdentityProviderType.GITLAB);
-        var project = repository(Repository.Visibility.PUBLIC);
-        var source = monitor(workspace, project);
-        jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
-                        + " public_observation_at = statement_timestamp(), " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
-                        + " WHERE workspace_id = ? AND id = ?",
-                id(workspace),
-                source.getId());
-        jdbc.update(
-                "UPDATE repository SET issues_access='DISABLED', merge_requests_access='PRIVATE' WHERE id = ?",
-                id(project));
-        var key = new RepositoryReadAccess.Source(source.getConnectionId(), id(project));
-        long account = accountId(reader);
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
-        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.FILES);
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of(id(reader), Permission.TRIAGE));
-        assertThat(access.features(id(workspace), account).get(key))
-                .containsExactlyInAnyOrder(Feature.CHANGES, Feature.FILES);
-        jdbc.update(
-                "UPDATE repository SET repository_access = NULL, merge_requests_access='ENABLED' WHERE id = ?",
-                id(project));
-        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
-        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.CHANGES);
     }
 
     private Set<Long> confirmed() {

@@ -145,16 +145,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldRefuseWorkspaceCreationBeforeAskingANonAdminToSignInAgain() {
         long member = accountId(persistUser("member"));
-        var request = new CreateWorkspaceRequestDTO(
-                "test-workspace",
-                "Test Workspace",
-                login,
-                null,
-                IntegrationKind.GITHUB,
-                "test-token",
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("test-workspace", "Test Workspace");
 
         client.post()
                 .uri("/workspaces")

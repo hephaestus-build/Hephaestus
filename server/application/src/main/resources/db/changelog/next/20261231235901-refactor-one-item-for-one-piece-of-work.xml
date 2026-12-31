@@ -13,6 +13,8 @@ DO $$ DECLARE twice bigint; BEGIN
     SELECT count(*) INTO twice FROM (SELECT FROM public.item i WHERE i.source_id IS NOT NULL AND (i.source_tool IS NOT NULL OR (i.kind NOT LIKE 'scm.%' AND i.kind <> 'docs.document'))
         GROUP BY i.workspace_id, i.kind, i.source_id HAVING count(*) > 1) t;
     IF twice > 0 THEN RAISE EXCEPTION '% pieces of work have more than one item in a workspace. Only an unreleased version of Hephaestus stores that, and no upgrade leads on from it. This change set stopped.', twice; END IF; END $$;
+-- An import without a tool is retired, also one that the change before did not reach because it has no repository above it.
+UPDATE public.item SET removed_at = now() WHERE source_tool IS NULL AND removed_at IS NULL AND (kind LIKE 'scm.%' OR kind = 'docs.document');
 CREATE TABLE public.item_connection (
     item_id bigint NOT NULL,
     workspace_id bigint NOT NULL,

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
@@ -55,7 +54,7 @@ class WorkspaceCreationControllerTest {
     @Test
     void shouldCreateWorkspaceWhenAdminUsesAdminOnlyPolicy() {
         authenticate(List.of(SecurityUtils.APP_ADMIN_AUTHORITY));
-        var request = request(IntegrationKind.GITHUB);
+        var request = new CreateWorkspaceRequestDTO("test-workspace", "Test Workspace");
         var dto = mock(WorkspaceDTO.class);
         when(workspaceCreation.create(request)).thenReturn(11L);
         when(workspaceQueryService.createdWorkspace(11L)).thenReturn(dto);
@@ -79,11 +78,6 @@ class WorkspaceCreationControllerTest {
                 workspaces,
                 workspaceCreation,
                 workspaceQueryService);
-    }
-
-    private static CreateWorkspaceRequestDTO request(IntegrationKind kind) {
-        return new CreateWorkspaceRequestDTO(
-                "test-workspace", "Test Workspace", "test-org", null, kind, "test-token", null, null, null);
     }
 
     private static void authenticate(List<String> roles) {

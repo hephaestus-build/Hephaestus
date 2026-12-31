@@ -842,7 +842,7 @@ class GitLabEventPreparationTest {
             String member = """
                 {"event_name":"user_remove_from_group","group_id":%d,"user_id":9}\
                 """;
-            var maintainer = new GroupReads.ReportedGrant(MemberOrigin.DIRECT, 40, null, null);
+            var maintainer = new GroupReads.ReportedGrant(MemberOrigin.DIRECT, "MAINTAINER", null, null);
             when(groupReads.fetchMembership(WORKSPACE_ID, GROUP, GROUP_ID, 9L))
                     .thenReturn(Optional.of(List.of(maintainer)));
             AtomicReference<GitLabEventPreparation.@Nullable ReportedMembership> seen = new AtomicReference<>();
@@ -872,15 +872,15 @@ class GitLabEventPreparationTest {
 
         @Test
         void shouldHandleWorkOnlyOnARepositoryOfTheInstanceThisWorkspaceMonitorsInsideTheGroup() {
-            assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "-other/p")))
+            assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "-other/p")))
                     .isFalse();
             Project elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
             IdentityProvider github = new IdentityProvider();
             github.setId(PROVIDER_ID + 1);
             elsewhere.setProviderId(Objects.requireNonNull(github.getId()));
-            assertThat(routeWrites.admitRepository(route, elsewhere)).isFalse();
+            assertThat(routeWrites.admitProject(route, elsewhere)).isFalse();
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
-            assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
+            assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
                     .isFalse();
             verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
@@ -899,7 +899,7 @@ class GitLabEventPreparationTest {
             assertThat(admit(
                             WORKSPACE_ID,
                             new Message(workEvent(PROJECT_A, GROUP + "/selected"), webhook()),
-                            () -> assertThat(routeWrites.admitRepository(route, selected))
+                            () -> assertThat(routeWrites.admitProject(route, selected))
                                     .isTrue()))
                     .isTrue();
             verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
@@ -909,7 +909,7 @@ class GitLabEventPreparationTest {
         void shouldWriteNothingOnceTheConnectionLeftActive() {
             noActiveConnection();
 
-            assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/a")))
+            assertThat(routeWrites.admitProject(route, repository(PROJECT_A, GROUP + "/a")))
                     .isFalse();
             verify(locks).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB, CONNECTION_ID);
             verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());

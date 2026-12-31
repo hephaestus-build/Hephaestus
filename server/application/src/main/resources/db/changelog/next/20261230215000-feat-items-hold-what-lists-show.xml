@@ -261,8 +261,8 @@ DECLARE
 BEGIN
     FOR read IN SELECT d.refobjid AS source, c.relname, string_agg(DISTINCT quote_ident(a.attname), ', ') AS columns,
             string_agg(DISTINCT 'OLD.' || quote_ident(a.attname), ', ') AS was, string_agg(DISTINCT 'NEW.' || quote_ident(a.attname), ', ') AS now
-        FROM pg_rewrite v JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid AND d.refclassid = 'pg_class'::regclass AND d.refobjsubid > 0
-            JOIN pg_class c ON c.oid = d.refobjid AND c.relkind = 'r' JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+        FROM pg_catalog.pg_rewrite v JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_rewrite'::regclass AND d.objid = v.oid AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.refobjsubid > 0
+            JOIN pg_catalog.pg_class c ON c.oid = d.refobjid AND c.relkind = 'r' JOIN pg_catalog.pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
         WHERE v.ev_class IN ('public.item_roots'::regclass, 'public.item_facts'::regclass, 'public.item_people'::regclass)
           AND d.refobjid <> 'public.identity_provider'::regclass
         GROUP BY d.refobjid, c.relname

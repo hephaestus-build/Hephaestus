@@ -43,7 +43,7 @@ public final class ConversationFeedbackRows {
     private static void feedback(
             JdbcTemplate jdbc, long workspaceId, long developerAccountId, String body, UUID feedback) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',"
                         + "(SELECT COALESCE(max(source_id),0)+1 FROM item),now()) RETURNING id",
                 Long.class,
                 workspaceId));
