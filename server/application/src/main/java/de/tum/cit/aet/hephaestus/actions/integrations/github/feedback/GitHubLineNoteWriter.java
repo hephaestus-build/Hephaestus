@@ -41,7 +41,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.event.Level;
@@ -426,8 +429,8 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         if (summary != null) return Objects.requireNonNull(summary.writeMarker(), "A package summary has a marker");
         var marker = DeliveryKeys.workMarkerOf(publication.notes().getFirst().writeMarker())
                 .orElseThrow();
-        return DeliveryKeys.workMarker(
-                Objects.requireNonNull(marker.lane()), Objects.requireNonNull(marker.gen()), marker.key(), "package");
+        if (marker.lane() == null) return DeliveryKeys.actionMarker(marker.key(), "package");
+        return DeliveryKeys.workMarker(marker.lane(), Objects.requireNonNull(marker.gen()), marker.key(), "package");
     }
 
     private static Set<String> noteMarkers(CommentBatch publication) {
@@ -642,6 +645,39 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
                 });
     }
 
+    @Override
+    public List<CopyUpdateReceipt> changeWords(
+            CommentTarget target, List<CopyReceipt> copies, UnaryOperator<String> words) {
+        return own.correctOnItem(
+                target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
+                    if (!"PullRequestReview".equals(type)) return write(access, copy, type, words.apply(original));
+                    egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
+                    String review = Objects.requireNonNull(copy.externalRef());
+                    var response = execute(
+                            access, "UpdateFeedbackReview", Map.of("id", review, "body", words.apply(original)));
+                    String id = response.field("updatePullRequestReview.pullRequestReview.id")
+                            .getValue();
+                    return review.equals(id)
+                            ? CopyUpdateReceipt.edited(copy.copyId(), new SummaryReceipt(review, copy.externalUrl()))
+                            : CopyUpdateReceipt.transientFailure(
+                                    copy.copyId(), "Provider did not confirm the existing copy");
+                });
+    }
+
+    @Override
+    public Optional<String> words(CommentTarget target, CopyReceipt copy) {
+        var found = new AtomicReference<String>();
+        var read = own.correctOnItem(
+                target.integration(),
+                targets.subject(target, kind()),
+                List.of(copy),
+                (access, address, type, original) -> {
+                    found.set(original);
+                    return GitHubOwnComments.unverified(address);
+                });
+        return InlineCommentWriter.wordsOf(found.get(), read.getFirst());
+    }
+
     /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
     @FunctionalInterface
     private interface Rewrite {
@@ -653,31 +689,34 @@ public class GitHubLineNoteWriter implements InlineCommentWriter {
         return own.correct(
                 target.integration(), targets.subject(target, kind()), copies, (access, copy, type, original) -> {
                     String rewritten = rewrite.body(copy, original);
-                    if (rewritten == null) return GitHubOwnComments.unverified(copy);
-                    String externalRef = Objects.requireNonNull(copy.externalRef());
-                    egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
-                    boolean fileCopy = "IssueComment".equals(type);
-                    String resultPath = fileCopy
-                            ? "updateIssueComment.issueComment"
-                            : "updatePullRequestReviewComment.pullRequestReviewComment";
-                    var write = new GraphQlWrite(egressGuard);
-                    var request = access.graphQl(GRAPHQL_TIMEOUT, write)
-                            .document(
-                                    fileCopy
-                                            ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
-                                            : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
-                            .variable("id", externalRef)
-                            .variable("body", rewritten);
-                    var response = write.send(request);
-                    if (response == null || !response.getErrors().isEmpty())
-                        return CopyUpdateReceipt.transientFailure(
-                                copy.copyId(), "Provider did not confirm the correction");
-                    String id = response.field(resultPath + ".id").getValue();
-                    String url = response.field(resultPath + ".url").getValue();
-                    return id == null || !id.equals(externalRef)
-                            ? CopyUpdateReceipt.transientFailure(
-                                    copy.copyId(), "Provider did not confirm the existing copy")
-                            : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
+                    return rewritten == null
+                            ? GitHubOwnComments.unverified(copy)
+                            : write(access, copy, type, rewritten);
                 });
+    }
+
+    private CopyUpdateReceipt write(GitHubCalls.Access access, CopyReceipt copy, String type, String rewritten) {
+        String externalRef = Objects.requireNonNull(copy.externalRef());
+        egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
+        boolean fileCopy = "IssueComment".equals(type);
+        String resultPath = fileCopy
+                ? "updateIssueComment.issueComment"
+                : "updatePullRequestReviewComment.pullRequestReviewComment";
+        var write = new GraphQlWrite(egressGuard);
+        var request = access.graphQl(GRAPHQL_TIMEOUT, write)
+                .document(
+                        fileCopy
+                                ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
+                                : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
+                .variable("id", externalRef)
+                .variable("body", rewritten);
+        var response = write.send(request);
+        if (response == null || !response.getErrors().isEmpty())
+            return CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
+        String id = response.field(resultPath + ".id").getValue();
+        String url = response.field(resultPath + ".url").getValue();
+        return id == null || !id.equals(externalRef)
+                ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the existing copy")
+                : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
     }
 }

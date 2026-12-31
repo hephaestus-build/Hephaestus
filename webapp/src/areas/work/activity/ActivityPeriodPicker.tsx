@@ -12,7 +12,9 @@ import { fromDayParam, toDayParam } from "@/lib/date-range-search";
 import {
 	ACTIVITY_PRESET_OPTIONS,
 	type ActivityPeriod,
+	daysOf,
 	EARLIEST_CUSTOM_DAY,
+	LONGEST_PERIOD_DAYS,
 	periodLabel,
 } from "./activity-period";
 
@@ -110,6 +112,7 @@ function CustomRange({
 	const from = fromDayParam(anchor ?? draft?.[0]);
 	const to = anchor === null ? fromDayParam(draft?.[1]) : from;
 	const picked: CustomPeriod | undefined = from && to ? { kind: "custom", from, to } : undefined;
+	const tooLong = picked !== undefined && daysOf(picked) > LONGEST_PERIOD_DAYS;
 
 	return (
 		<>
@@ -141,9 +144,11 @@ function CustomRange({
 			</div>
 			<div className="flex shrink-0 items-center justify-between gap-3 border-t p-2">
 				<p className="text-xs text-muted-foreground" aria-live="polite">
-					{picked ? periodLabel(picked) : "Pick the first day"}
+					{tooLong && `Choose at most ${LONGEST_PERIOD_DAYS} days`}
+					{picked && !tooLong && periodLabel(picked)}
+					{!picked && "Pick the first day"}
 				</p>
-				<Button size="sm" disabled={!picked} onClick={() => picked && onApply(picked)}>
+				<Button size="sm" disabled={!picked || tooLong} onClick={() => picked && onApply(picked)}>
 					Apply
 				</Button>
 			</div>

@@ -96,7 +96,8 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(
                     InlineCommentWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
+                    // The last one posts only a comment that a session proposed, through the outbox.
+                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", BASE_PACKAGE + ".actions.integrations.scm.")),
             new Door(
                     SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),

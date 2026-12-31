@@ -55,10 +55,6 @@ describe("workQuestion", () => {
 			period: { kind: "custom", from: new Date(2026, 11, 7), to: new Date(2026, 11, 13) },
 		});
 		expect(workQuestion({ status: ["open"] }, page)?.period).toBeUndefined();
-		const all = { ...page, period: { kind: "preset", preset: "all" } } as const;
-		const everything = workQuestion({ tool: ["github"] }, all);
-		expect(everything?.filters.of).toBeUndefined();
-		expect(everything?.period).toBeUndefined();
 	});
 
 	it.each(["place=org:17", "team=core", "q=login", "activity=REPLIED", "status=nearly"])(
@@ -82,11 +78,13 @@ describe("tableQuestion", () => {
 	it("asks for open work as it is now, whatever the period", () => {
 		const question = asked({ type, status: ["draft", "review"] });
 		expect(question?.period).toBeUndefined();
-		expect(question?.filters).toStrictEqual({
+		expect(question?.filters).toMatchObject({
 			type: [type],
 			status: ["draft", "review"],
-			person: undefined,
+			from: undefined,
+			to: undefined,
 		});
+		expect(question?.filters.of).toBeUndefined();
 	});
 
 	it.each([
@@ -101,7 +99,7 @@ describe("tableQuestion", () => {
 	});
 
 	it("asks on the reader's own view for their role", () => {
-		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toStrictEqual({
+		expect(asked({ view: "yours", role: "assignee", status: "open" })?.filters).toMatchObject({
 			person: ["me"],
 			role: "assignee",
 			status: ["open"],

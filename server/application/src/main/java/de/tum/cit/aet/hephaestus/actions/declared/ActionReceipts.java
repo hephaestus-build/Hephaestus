@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,6 +20,8 @@ public interface ActionReceipts {
      * @param outcome an ended outcome, never {@link ActionOutcome#PENDING}
      * @param nativeId how the tool names what the action wrote; null when nothing is confirmed
      * @param reason why the action did not happen, in one sentence; null when it is confirmed
+     * @param missing the parts of a confirmed action that the tool proved not to have, by the names of {@link
+     *     NativeParts}. Usually empty
      */
     record Receipt(
             long workspaceId,
@@ -27,5 +30,10 @@ public interface ActionReceipts {
             ActionName name,
             ActionOutcome outcome,
             @Nullable String nativeId,
-            @Nullable String reason) {}
+            @Nullable String reason,
+            List<String> missing) {
+        public Receipt {
+            missing = List.copyOf(missing);
+        }
+    }
 }
