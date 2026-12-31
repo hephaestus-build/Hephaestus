@@ -1126,6 +1126,10 @@ export class Journal {
 				}
 				break;
 			}
+			case "deleted": {
+				this.deleteAgain(body, at);
+				break;
+			}
 			case "uncopy": {
 				this.uncopy(body);
 				this.record(cause, body, at);
@@ -1188,6 +1192,24 @@ export class Journal {
 		);
 		return this.remove(named, message === undefined, message === undefined ? room : undefined);
 	}
+	private deleteAgain({ conversation, message }: Change<"deleted">, at: string) {
+		const rooms = [
+			conversation,
+			...this.rooms().flatMap(({ id }) =>
+				this.kv.get(`parent:${id}`) === conversation ? [id] : [],
+			),
+		];
+		const named = rooms
+			.flatMap((room) => this.messages(room))
+			.filter((m) =>
+				message === undefined
+					? Date.parse(m.at) <= Date.parse(at)
+					: m.conversation === conversation && m.nativeId === message && m.sender !== self,
+			);
+		if (named.length > 0) {
+			this.remove(named, message === undefined);
+		}
+	}
 	// `whole` removes the rows of the named messages too. Without it a message of a person keeps
 	// its place. `gone` is a conversation that ends with them.
 	private remove(named: readonly Posted[], whole: boolean, gone?: string) {
@@ -1204,7 +1226,7 @@ export class Journal {
 			}
 			if (
 				body.conversation === gone ||
-				("message" in body && ids.has(body.message)) ||
+				("message" in body && body.message !== undefined && ids.has(body.message)) ||
 				("turn" in body && ids.has(body.turn))
 			) {
 				this.kv.delete(id);

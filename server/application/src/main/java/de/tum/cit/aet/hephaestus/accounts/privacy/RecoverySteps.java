@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSessionDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackChannelErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackMessageChanges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
@@ -31,6 +32,7 @@ class RecoverySteps {
     private final RestoredWorkspacePurges purges;
     private final RestoredCollectionErasures collections;
     private final RestoredOwnerContent content;
+    private final RestoredSessionDeletions sessions;
     private final RestoredSlackChannelErasures slackChannels;
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
@@ -78,6 +80,15 @@ class RecoverySteps {
                     Objects.requireNonNullElse((Instant) fact.refs().get("copiesErasedThrough"), erasedAt),
                     (Boolean) fact.refs().get("collected"));
         }
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.CONVERSATION_DELETED))
+            // A fact of an earlier release names no conversation of a session.
+            if (fact.refs().get("conversation") instanceof String conversation)
+                sessions.deleteAgain(
+                        RecoveryOrder.id(fact, "workspaceId"),
+                        RecoveryOrder.id(fact, "accountId"),
+                        conversation,
+                        (String) fact.refs().get("message"),
+                        RecoveryOrder.instant(fact, "through"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_MESSAGE_CHANGED))
             slackMessages.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"),

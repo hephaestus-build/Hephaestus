@@ -105,6 +105,16 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNameTheConversationOfASessionAndItsMessageByIdOnly() {
+        assertThat(parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"main","message":"m-1"}
+                """)).containsEntry("conversation", "main").containsEntry("message", "m-1");
+        assertThatThrownBy(() -> parsed("""
+                {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05Z","conversation":"two words"}
+                """)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldRefuseEntryIdsThatAreNotAListOfIds() {
         for (String ids : List.of("\"00000000-0000-4000-8000-000000000001\"", "[7]", "[\"seven\"]")) {
             assertThatThrownBy(() -> parsed(

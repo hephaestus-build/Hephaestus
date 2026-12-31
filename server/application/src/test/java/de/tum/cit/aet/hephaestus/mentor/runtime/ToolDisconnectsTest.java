@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.DeleteAgain;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetTool;
@@ -96,6 +97,27 @@ class ToolDisconnectsTest {
         events.forEach(event -> disconnects.forget((ForgetLooks) event));
         String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
         assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+    }
+
+    @Test
+    void shouldDeleteAgainAfterARestoreOnlyInTheMentorOfThePerson() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    JsonNode envelope = call.getArgument(5);
+                    told.add(call.getArgument(2) + " " + envelope.required("at").asString() + " "
+                            + envelope.required("body"));
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        var through = Instant.parse("2026-01-01T00:00:00Z");
+        disconnects.deleteAgain(11, 7, "main", "m-1", through);
+        disconnects.deleteAgain(11, 7, "main", null, through);
+        events.forEach(event -> disconnects.forget((DeleteAgain) event));
+        String to = "session:mentor:11/7 " + through + " {\"kind\":\"deleted\",\"conversation\":\"main\"";
+        assertThat(told).containsExactly(to + ",\"message\":\"m-1\"}", to + "}");
     }
 
     @Test
