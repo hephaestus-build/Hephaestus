@@ -619,11 +619,14 @@ console.log("ok a direct message, a closed history and erasure");
 	for (const raw of after) {
 		assert.doesNotMatch(raw, /In the tool|You said: Again|In the app|in the app again|the audit/u);
 	}
-	const [matches, page] = looked.at(-1) ?? [];
+	const [matches, around] = looked.at(-1) ?? [];
 	assert.deepEqual(matches?.match(/"nativeId":"[^"]+"/gu), ['"nativeId":"ts-7"']);
-	assert.match(page ?? "", /Again in the tool/u);
+	assert.match(around ?? "", /Again in the tool/u);
 	// An answer there rests on nothing that a tool or the app showed, so it outlives the end of such a source.
-	const stands = async () => (await world.answers("6")).includes("You said: What is left?");
+	const stands = async () => {
+		const left = await world.answers("6");
+		return left.includes("You said: What is left?");
+	};
 	assert.ok(await stands());
 	await accepted(
 		world.post(noor, "event", "source", {
