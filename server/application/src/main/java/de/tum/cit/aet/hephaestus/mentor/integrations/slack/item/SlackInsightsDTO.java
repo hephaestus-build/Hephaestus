@@ -15,12 +15,12 @@ public record SlackInsightsDTO(
         @NonNull WorkCountDTO threads,
 
         @Nullable
-        @Schema(
-                description =
-                        "Threads that are known to have no reply; absent if the filter asks for threads with one")
+        @Schema(description = "Threads that are known to have no reply; absent if the filter asks for threads with one")
         WorkCountDTO unanswered,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Messages of these threads that you can read")
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Messages of these threads that you can read")
         int messages,
 
         @NonNull Instant asOf,

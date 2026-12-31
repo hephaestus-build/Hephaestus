@@ -209,7 +209,12 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["channel", "channelId", "slackChannelId", "slackChannelIds"],
+	"No test connects a Slack channel yet.": [
+		"channel",
+		"channelId",
+		"slackChannelId",
+		"slackChannelIds",
+	],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -234,7 +239,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The workspace has no Slack connection.":
 		/\/work\/slack\/(?:(?:threads|insights|memberships) query person|threads\/\{itemId\}(?:\/messages)? path itemId)$/u,
-	"The item of this suite is no submitted board.": /\/work\/figma\/boards\/\{itemId\} path itemId$/u,
+	"The item of this suite is no submitted board.":
+		/\/work\/figma\/boards\/\{itemId\} path itemId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

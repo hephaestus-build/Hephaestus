@@ -33,7 +33,8 @@ public sealed interface FigJamNodeDTO {
             @NonNull String id,
             @Nullable String parentId,
             @NonNull String name,
-            @Nullable Bounds bounds) implements FigJamNodeDTO {}
+            @Nullable Bounds bounds)
+            implements FigJamNodeDTO {}
 
     @Schema(name = "FigJamNoteNode")
     record Note(
@@ -53,20 +54,30 @@ public sealed interface FigJamNodeDTO {
             @Nullable @Schema(description = "The table cell that the note lies on, if it is exactly one")
             String cellId,
 
-            @Nullable Bounds bounds) implements FigJamNodeDTO {}
+            @Nullable Bounds bounds)
+            implements FigJamNodeDTO {}
 
     @Schema(name = "FigJamTableNode", description = "A table. The plugin does not say where it lies")
     record Table(
             @NonNull @Schema(allowableValues = "TABLE") String kind,
             @NonNull String id,
             @Nullable String parentId,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rows,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int columns,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean headerRow,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean headerColumn,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int rows,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            int columns,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean headerRow,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean headerColumn,
 
             @NonNull @Schema(description = "The submitted cells. A position without one was left out")
-            List<Cell> cells) implements FigJamNodeDTO {}
+            List<Cell> cells)
+            implements FigJamNodeDTO {}
 
     @Schema(name = "FigJamCell")
     record Cell(
@@ -87,7 +98,8 @@ public sealed interface FigJamNodeDTO {
             @Nullable String parentId,
             @NonNull String text,
             @NonNull End from,
-            @NonNull End to) implements FigJamNodeDTO {}
+            @NonNull End to)
+            implements FigJamNodeDTO {}
 
     @Schema(
             name = "FigJamConnectorEnd",
