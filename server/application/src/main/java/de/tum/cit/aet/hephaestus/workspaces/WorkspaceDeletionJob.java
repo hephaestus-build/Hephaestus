@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * Finishes the owners' workspace deletions that failed or whose server stopped in the middle. The connections of such
  * a workspace may be gone already, so nothing else ends its deletion. A deletion that cannot end yet, for example
- * because a review still runs, stays for the next run, and the overdue gauge reports it to the operator.
+ * because a sync still runs, stays for the next run, and the overdue gauge reports it to the operator.
  */
 @Component
 @ConditionalOnServerRole
