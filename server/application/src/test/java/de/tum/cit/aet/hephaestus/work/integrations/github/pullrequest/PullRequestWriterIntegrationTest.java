@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
+class PullRequestWriterIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PullRequestRepository pullRequests;

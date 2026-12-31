@@ -9,7 +9,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class PullRequestChecksReadinessTest extends BaseUnitTest {
+class PullRequestChecksRecordTest extends BaseUnitTest {
     private static final String HEAD = "b".repeat(40);
     private static final Instant READ_AT = Instant.parse("2026-10-30T12:00:00Z");
 

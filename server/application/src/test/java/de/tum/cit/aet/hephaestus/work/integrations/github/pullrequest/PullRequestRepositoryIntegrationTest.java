@@ -37,7 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * Backfill reaches this count with no bypass open, on a manual run and on the scheduled GitHub cycle: a scheduler's
  * marker does not follow the work onto the monitoring executor, which the test context replaces with a no-op.
  */
-class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
+class PullRequestRepositoryIntegrationTest extends BaseIntegrationTest {
 
     private static final long SCOPE_ID = 1L;
 
@@ -128,9 +128,9 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
         // Rows from earlier tests stay: a fixed native id on the shared provider could collide with one of them.
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
         jdbc.update("""
-                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
-                    created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
-                VALUES ('PULL_REQUEST',?,?,?,?,now(),'OPEN',0,false,false,'Work',false,0,0,0,0)
+                INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,
+                    created_at,state,comments_count,is_locked,merged,title,draft,additions,deletions,changed_files,commits)
+                VALUES (?,?,?,?,now(),'OPEN',0,false,false,'Work',false,0,0,0,0)
                 """, nativeId, repository.getProviderId(), repository.getId(), nativeId % 1_000_000_000L);
     }
 }
