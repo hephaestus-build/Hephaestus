@@ -310,6 +310,7 @@ export interface Refusal {
 		| "trial"
 		| "unknown"
 		| "unbound"
+		| "paused"
 		| "outOfOrder";
 }
 export type Wire = Runtime & Java;
