@@ -4,6 +4,7 @@ import type { Envelope, Note } from "#src/contract/session.ts";
 import { failures, Journal, longest, steps, undecided, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
+import { interruptions } from "#src/session/timeline.ts";
 import { unsaidNow, type Desk } from "#src/session/tools.ts";
 import type { Readers } from "#src/together/forms.ts";
 
@@ -240,6 +241,25 @@ await test("a claimed account is the person, and an erasure that arrived first w
 	claim("tool:81", "8");
 	assert.deepEqual(journal.memory.current(), []);
 });
+await test("a stop of the process takes no try, and a turn that brings it down each time ends", () => {
+	const journal = new Journal(store(), "mentor:17/7", standing);
+	wake(journal);
+	const { position } = journal.wake() ?? {};
+	assert.ok(position !== undefined);
+	const now = () => {
+		const turn = journal.turn(position);
+		assert.ok(turn);
+		return turn;
+	};
+	for (let n = 1; n < interruptions; n += 1) {
+		assert.equal(journal.asks(now()), false, "the model gets this try for the first time");
+		assert.equal(journal.asks(now()), true, "another process finds the try of the one before");
+		journal.again(now(), "It stopped", true);
+		assert.equal(now().try, 1);
+	}
+	journal.again(now(), "It stopped", true);
+	assert.deepEqual(journal.pending(), []);
+});
 await test("a turn that never decides ends after three tries and gives back what it holds", () => {
 	const journal = new Journal(store(), "mentor:17/7", standing);
 	wake(journal);
@@ -443,4 +463,158 @@ await test("a finding that may not be said now gives no reminder, and one that m
 	// The reminder of the held one was not used up.
 	entries = [point("old"), point("new")];
 	assert.deepEqual(await unsaidNow(desk, "three"), ["old|7|work"]);
+});
+await test("a source that is gone takes the words of a call without an answer with it", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const started = journal.wake();
+	assert.ok(started);
+	const look = new Date().toISOString();
+	journal.took(started.position, { from: look, to: look });
+	const turn = journal.turn(started.position);
+	assert.ok(turn);
+	journal.call(turn, "say", "left", { text: "Copied" });
+	journal.sending(turn, "left", { text: "Copied" });
+	journal.call(turn, "say", "stays", { text: "Copied too" });
+	const at = new Date().toISOString();
+	journal.apply(
+		{
+			at,
+			cause: { source: "event", id: "u", at },
+			body: { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at },
+		},
+		"u",
+	);
+	// The tool of the old transcript still runs. It learns nothing more, and sends nothing more.
+	journal.answer(turn, "left", { text: "Copied again" });
+	assert.throws(() => journal.sending(turn, "stays", { text: "Copied too" }), /Superseded/u);
+	assert.throws(() => journal.call(turn, "say", "new", { text: "Copied" }), /Superseded/u);
+	assert.equal(journal.current(turn), false);
+	const now = journal.turn(turn.position);
+	assert.ok(now && journal.current(now));
+	assert.deepEqual(
+		now.calls.map(({ key, request, result }) => ({ key, request, result })),
+		[{ key: "left", request: {}, result: "Removed. Its answer is not known." }],
+	);
+});
+const answerStays = (looked: (journal: Journal, position: number) => void) => {
+	const journal = new Journal(store(), "mentor:1/7", standing);
+	const at = new Date().toISOString();
+	const message = {
+		conversation: "main",
+		surface: { kind: "app" },
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "What did you see?",
+		attachments: [],
+	} as const;
+	const cause = { source: "event", id: "e", at } as const;
+	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = journal.pending();
+	assert.ok(turn);
+	looked(journal, turn.position);
+	const now = journal.turn(turn.position);
+	assert.ok(now);
+	journal.finish(now, { state: "confirmed", nativeId: "answer" }, "The answer");
+	const body = {
+		kind: "uncopy",
+		from: "2026-01-01T00:00:00Z",
+		to: new Date().toISOString(),
+		items: ["pr1"],
+	} as const;
+	journal.apply({ at, cause, body }, "gone");
+	return journal.messages("main").some((one) => one.text === "The answer");
+};
+const showing = (items?: string[]) => (journal: Journal, position: number) => {
+	journal.looks(position, "one");
+	journal.looked(position, "one", items);
+};
+// One look that names nothing leaves the whole answer without names.
+const partlyNamed = (journal: Journal, position: number) => {
+	showing(["pr2"])(journal, position);
+	showing()(journal, position);
+	showing(["pr2"])(journal, position);
+};
+await test("the end of an item keeps what rests only on other items", () => {
+	assert.equal(answerStays(showing([])), true);
+	assert.equal(answerStays(showing(["pr2"])), true);
+	assert.equal(answerStays(showing(["pr2", "pr1"])), false);
+	assert.equal(answerStays(showing()), false);
+	assert.equal(answerStays(partlyNamed), false);
+});
+await test("a session that shows nothing of what ends keeps its open turns and its transcripts", () => {
+	const kv = store();
+	const journal = new Journal(kv, "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.looked(turn.position, "one", ["pr1"]);
+	const at = new Date().toISOString();
+	const body = { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at } as const;
+	const end = (id: string) => {
+		journal.apply({ at, cause: { source: "event", id, at }, body: { ...body, items: [id] } }, id);
+	};
+	end("pr2");
+	assert.equal(kv.get("reset"), undefined);
+	assert.equal(journal.turn(turn.position)?.epoch, turn.epoch);
+	end("pr1");
+	assert.equal(kv.get("reset"), true);
+	assert.equal(journal.turn(turn.position)?.epoch, turn.epoch + 1);
+});
+await test("a look that a stop of the process left open counts for the next transcript", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.looks(turn.position, "one");
+	journal.reset();
+	const { copied } = journal.turn(turn.position) ?? {};
+	assert.ok(copied);
+	assert.equal(copied.items, undefined, "nobody can say what it showed");
+});
+await test("the end of an item starts a turn again whose call still looks", () => {
+	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
+	wake(journal);
+	const turn = journal.wake();
+	assert.ok(turn);
+	journal.looks(turn.position, "one");
+	journal.call(turn, "say", "stays", { text: "Copied" });
+	const at = new Date().toISOString();
+	const body = { kind: "uncopy", from: "2026-01-01T00:00:00Z", to: at, items: ["pr9"] } as const;
+	journal.apply({ at, cause: { source: "event", id: "u", at }, body }, "u");
+	assert.equal(journal.current(turn), false);
+	assert.deepEqual(journal.turn(turn.position)?.calls, []);
+});
+await test("a deleted question names its answer on the way to a tool", () => {
+	const journal = new Journal(store(), "mentor:1/7", standing);
+	const surface = { kind: "tool", connection: "T", channel: "D7" } as const;
+	const at = new Date().toISOString();
+	const cause = { source: "event", id: "e", at } as const;
+	const message = {
+		conversation: "main",
+		surface,
+		sender: "7",
+		nativeId: "asked",
+		revision: "1",
+		at,
+		text: "Said by mistake",
+		attachments: [],
+	};
+	journal.apply({ at, cause, body: { kind: "said", message } }, "asked");
+	const [turn] = journal.pending();
+	assert.ok(turn);
+	journal.call(turn, "reply", "one", { text: "An answer" });
+	journal.sending(turn, "one", { text: "An answer" });
+	journal.apply({ at, cause, body: { kind: "unsaid", surface, nativeId: "asked" } }, "gone");
+	assert.deepEqual(journal.pending(), []);
+	const session = "mentor:1/7";
+	assert.deepEqual(
+		journal.owed().flatMap(({ op, body }) => (op === "removed" ? [body] : [])),
+		[
+			{ session, conversation: "main", message: "asked" },
+			{ session, conversation: "main", message: `reply:${turn.position}`, tool: true },
+		],
+	);
 });

@@ -497,6 +497,8 @@ An account that you create after the restore sees no banner.
    After the replay, the recovery Pod raises the restore barrier.
    It also turns on the emergency stop and silent mode.
    The backup cannot know that an admin stopped Hephaestus after it. Thus, each restore stops the work until an admin releases it.
+   Reviews that ran at the recovery point end, and keep the results that they have. Hephaestus does not start them again.
+   Reviews that waited can start after the release in step 12.
    If the backup stores no public address, it also holds changes to webhooks and tokens at the providers.
    A restart keeps check progress only while the hold that this recovery started is active.
    After the hold ends, a restart of the recovery profile starts another hold.

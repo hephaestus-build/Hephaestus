@@ -41,7 +41,7 @@ class MigratedErasureHoldIntegrationTest {
     private static final long WORKSPACE = 981700;
     private static final UUID REQUEST = UUID.fromString("00000000-0000-4000-8000-000000981796");
     private static final UUID FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981719");
-    private static final UUID ONLY_ITS_JOB_FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981720");
+    private static final UUID NAMES_THE_ERASED_PERSON = UUID.fromString("00000000-0000-4000-8000-000000981720");
     private static final TestDatabase DATABASE = upgraded();
 
     @Autowired
@@ -77,15 +77,15 @@ class MigratedErasureHoldIntegrationTest {
 
         // Without the erased person, only the frozen row holds a result. The other one is held by whom the copy names.
         jdbc.update("DELETE FROM identity_restriction WHERE active_request_id = ?", REQUEST);
-        assertThat(readable()).containsExactly(ONLY_ITS_JOB_FROZEN);
+        assertThat(readable()).containsExactly(NAMES_THE_ERASED_PERSON);
 
         // Nothing else withholds them.
         jdbc.update("DELETE FROM person_data_request WHERE id = ?", REQUEST);
-        assertThat(readable()).containsExactly(FROZEN, ONLY_ITS_JOB_FROZEN);
+        assertThat(readable()).containsExactly(FROZEN, NAMES_THE_ERASED_PERSON);
     }
 
     private List<UUID> readable() {
-        return List.of(FROZEN, ONLY_ITS_JOB_FROZEN).stream()
+        return List.of(FROZEN, NAMES_THE_ERASED_PERSON).stream()
                 .filter(id -> reader.permitsHistory(WORKSPACE, id, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .toList();
     }
@@ -117,18 +117,16 @@ class MigratedErasureHoldIntegrationTest {
                         completed_json, selections_json)
                     VALUES ('%s', 'ERASING', now(), now() + interval '1 day', 1, '{}', '{}', '{
                         "result": {"rows": [{"columns": {"id": "%s", "workspace_id": 981700}}]},
-                        "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}},
-                            {"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
+                        "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}}]},
                         "person_evidence_copy": {"rows": [
-                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}},
-                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981772"}}]}}');
+                            {"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}}]}}');
                     INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind,
                         active_request_id)
                     SELECT gen_random_uuid(), id, 'named', '', 'ERASED', '%s'
                     FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
                     """.formatted(REQUEST, FROZEN, REQUEST));
             PostgreSQLTestContainer.applyDatabaseRoles(name);
-            PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+            PostgreSQLTestContainer.runDatabaseMigration(PostgreSQLTestContainer.asOwner(database), "prod");
             return PostgreSQLTestContainer.asApplication(database);
         } catch (Exception failure) {
             throw new IllegalStateException("The database was not upgraded", failure);

@@ -173,7 +173,7 @@ class MigratedPersonDataIntegrationTest {
                     VALUES (9819, 'Invented Admin', 'ACTIVE', 'APP_ADMIN')
                     """);
             PostgreSQLTestContainer.applyDatabaseRoles(name);
-            PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+            PostgreSQLTestContainer.runDatabaseMigration(PostgreSQLTestContainer.asOwner(database), "prod");
             return database;
         } catch (Exception failure) {
             throw new IllegalStateException("The database was not upgraded", failure);

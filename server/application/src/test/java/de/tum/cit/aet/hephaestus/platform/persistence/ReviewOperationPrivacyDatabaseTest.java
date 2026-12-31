@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -68,7 +69,8 @@ class ReviewOperationPrivacyDatabaseTest {
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
-                mock(OwnerScope.class));
+                mock(OwnerScope.class),
+                mock(ErasedPlanWords.class));
         var stores = catalog.contributors().stream()
                 .filter(store ->
                         Set.of("review", "review_batch", "review_schedule").contains(store.store()))

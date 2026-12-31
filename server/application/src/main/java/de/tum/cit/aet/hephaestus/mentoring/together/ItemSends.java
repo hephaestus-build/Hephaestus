@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentoring.together.Answer.Refused;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,6 +34,7 @@ public class ItemSends {
     private final PlanEntryRepository entryRows;
     private final SendIntentRepository intentRows;
     private final SendPassRepository passes;
+    private final WorkspaceLocks workspaces;
     private final Clock clock;
 
     /**
@@ -465,6 +468,12 @@ public class ItemSends {
         return locks.unread(workspaceId, itemId, intent.getBy(), intent.getSeen()).stream()
                 .filter(news -> news.touches().stream().anyMatch(touches::contains))
                 .toList();
+    }
+
+    /** A purge waits for the caller's transaction, or the caller for the purge. Call it before any other lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdWorkspace(long workspaceId) {
+        workspaces.holdActive(workspaceId);
     }
 
     /** Who said last whether a send about an entry is on the work. */

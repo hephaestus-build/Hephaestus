@@ -54,7 +54,7 @@ class ResultRowsMigrationTest {
             """;
 
     private static final UUID FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981719");
-    private static final UUID ONLY_ITS_JOB_FROZEN = UUID.fromString("00000000-0000-4000-8000-000000981720");
+    private static final UUID NAMES_THE_ERASED_PERSON = UUID.fromString("00000000-0000-4000-8000-000000981720");
     private static final String REQUEST = "00000000-0000-4000-8000-000000981796";
     private static final String JOB_OF_THE_LATER_REVIEW =
             "{\"review_job\": {\"rows\": [{\"columns\": {\"id\": \"00000000-0000-4000-8000-000000981772\"}}]}}";
@@ -167,7 +167,7 @@ class ResultRowsMigrationTest {
     @ValueSource(strings = {"ERASING", "FAILED"})
     void shouldStillHoldTheResultsOfAnOpenErasureWhenItsJobsAreGone(String state) throws Exception {
         var database = beforeTheDrop();
-        // The request froze the first result with its job. Of the second result it froze only the job.
+        // The request froze the first result with its job. The second result only names the erased person.
         execute(database, """
                 INSERT INTO identity_provider (type, server_url)
                 SELECT 'GITHUB', 'https://github.com' WHERE NOT EXISTS (
@@ -176,10 +176,8 @@ class ResultRowsMigrationTest {
                     selections_json)
                 VALUES ('00000000-0000-4000-8000-000000981796', '%s', now(), now() + interval '1 day', 1, '{}', '{}', '{
                     "result": {"rows": [{"columns": {"id": "%s", "workspace_id": 981700}}]},
-                    "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}},
-                        {"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
-                    "person_evidence_copy": {"rows": [{"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}},
-                        {"columns": {"job_id": "00000000-0000-4000-8000-000000981772"}}]}}');
+                    "review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981771"}}]},
+                    "person_evidence_copy": {"rows": [{"columns": {"job_id": "00000000-0000-4000-8000-000000981771"}}]}}');
                 INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind, active_request_id)
                 SELECT gen_random_uuid(), id, 'named', '', 'ERASED', '00000000-0000-4000-8000-000000981796'
                 FROM identity_provider WHERE type = 'GITHUB' AND server_url = 'https://github.com';
@@ -190,14 +188,14 @@ class ResultRowsMigrationTest {
         var source = PracticeMigrationFixture.dataSource(database);
         var removals = new PersonRemovals(
                 new JdbcTemplate(source), JsonMapper.builder().build(), new DataSourceTransactionManager(source));
-        assertThat(removals.held(Removals.Held.RESULT, List.of(FROZEN, ONLY_ITS_JOB_FROZEN)))
+        assertThat(removals.held(Removals.Held.RESULT, List.of(FROZEN, NAMES_THE_ERASED_PERSON)))
                 .containsExactly(FROZEN);
         assertThat(column(database, """
                 SELECT r.id::text FROM result r
                 JOIN review_item_copied_identity c USING (workspace_id, review_id, practice_id, item_id)
                 JOIN identity_provider p ON p.type = c.provider_type AND p.server_url = c.provider_origin
                 WHERE person_identity_erased(p.id, c.subject, COALESCE(c.team_id, '')) ORDER BY r.id
-                """)).containsExactly(FROZEN.toString(), ONLY_ITS_JOB_FROZEN.toString());
+                """)).containsExactly(FROZEN.toString(), NAMES_THE_ERASED_PERSON.toString());
     }
 
     /**
@@ -257,21 +255,32 @@ class ResultRowsMigrationTest {
         assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
     }
 
-    /** The erased receipt withholds the result for good, so the open erasure does not stop the upgrade. */
+    /** The server compares the id of a selected result exactly, so a selection in capitals withholds nothing. */
     @Test
-    void shouldNotStopForAnErasureWhoseResultStaysWithheldWithoutTheJob() throws Exception {
+    void shouldStopWhenTheErasureSelectedTheResultOnlyInCapitals() throws Exception {
+        var database = withAnOpenErasure("ERASING", """
+                {"review_job": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-000000981772"}}]},
+                 "result": {"rows": [{"columns": {"id": "00000000-0000-4000-8000-0000009817AB"}}]}}""");
+        execute(database, """
+                SET session_replication_role = 'replica';
+                UPDATE result SET id = '00000000-0000-4000-8000-0000009817ab'
+                WHERE id = '00000000-0000-4000-8000-000000981720';
+                SET session_replication_role = 'origin';
+                """);
+
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
+    }
+
+    /** The server reads the refusal of a review only of an item that was judged, and this one never was. */
+    @Test
+    void shouldStopAlsoWhenTheReceiptOfTheResultIsErased() throws Exception {
         var database = withAnOpenErasure("ERASING", JOB_OF_THE_LATER_REVIEW);
         execute(
                 database,
                 "UPDATE person_evidence_copy SET state='ERASED', payload='{}'"
                         + " WHERE job_id='00000000-0000-4000-8000-000000981772'");
 
-        migrate(database);
-
-        assertThat(column(database, "SELECT detail->'custody'->>'refused' FROM review_item WHERE " + LATER_REVIEW))
-                .containsExactly("true");
-        assertThat(column(database, "SELECT state FROM person_data_request WHERE id='" + REQUEST + "'"))
-                .containsExactly("ERASING");
+        assertThatThrownBy(() -> migrate(database)).hasStackTraceContaining("(person_data_request: " + REQUEST + ")");
     }
 
     private static TestDatabase withAnOpenErasure(String state, String selections) throws Exception {

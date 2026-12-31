@@ -262,6 +262,7 @@ public class PersonDataService implements AccountErasure {
                 });
             }
             r.startErasure(administratorId);
+            registry.admit(selections(r), scopes.forErasure(person));
             shipping.pendingErasureReply(id);
             return;
         }
@@ -294,6 +295,7 @@ public class PersonDataService implements AccountErasure {
         if (person.accountId() != null) accounts.startErasure(person.accountId());
         TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         r.startErasure(administratorId);
+        registry.admit(selected, scopes.forErasure(person));
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
             ListedCopies.stopped(meters, id, unresolved);
@@ -345,6 +347,7 @@ public class PersonDataService implements AccountErasure {
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
+        registry.admit(selected, scopes.forErasure(person));
         TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;

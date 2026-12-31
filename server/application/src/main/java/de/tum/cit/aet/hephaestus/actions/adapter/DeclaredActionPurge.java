@@ -4,15 +4,33 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionSettings;
 import de.tum.cit.aet.hephaestus.actions.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-/** Deletes the proposed actions and the action settings of a purged workspace. A personal space has no settings. */
+/**
+ * Deletes the proposed actions and the action settings of a purged workspace. A personal space has no settings. An
+ * action that waits is deleted and never sent. A purge waits for one whose write started, because the check of that
+ * write needs the connection. It is the first guard: a write that ends without proof while the guards run is then found
+ * by one of them.
+ */
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @Component
 @RequiredArgsConstructor
-public class DeclaredActionPurge implements WorkspacePurgeContributor, WorkspaceBoundPurge {
+public class DeclaredActionPurge implements WorkspacePurgeContributor, WorkspaceBoundPurge, WorkspacePurgeGuard {
     private final DeclaredActions actions;
     private final ActionSettings settings;
+
+    @Override
+    public Optional<String> reasonToWait(long workspaceId) {
+        return actions.anyWriteUnderWay(workspaceId)
+                ? Optional.of("Hephaestus does not know yet whether its last write to a connected tool arrived."
+                        + " It can check this only while silent mode is off. Try again when the check has ended.")
+                : Optional.empty();
+    }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {

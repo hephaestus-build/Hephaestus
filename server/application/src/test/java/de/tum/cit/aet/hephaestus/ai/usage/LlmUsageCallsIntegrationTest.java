@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ReportFilings;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -28,10 +29,12 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -768,16 +771,52 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
+    /** The server checks this before it opens the call. The database holds it too, as the role of the server. */
+    @ParameterizedTest
+    @CsvSource({
+        "DRAFT_QUEUED, true",
+        "DRAFTING, true",
+        "DRAFT_WAITING, true",
+        "ANSWERED, false",
+        "SAVED, false",
+        ", false"
+    })
+    void shouldOpenACallOnlyForAReportThatWaitsForItsDraft(@Nullable String state, boolean admitted) {
+        assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
+        var call = draftCall(state == null ? UUID.randomUUID() : report(state));
+        Supplier<UUID> open = () -> Objects.requireNonNull(transactions.execute(tx -> recorder.open(call)));
+
+        if (admitted) assertThat(row(open.get())).containsEntry("call_state", "OPEN");
+        else
+            assertThatThrownBy(open::get)
+                    .hasStackTraceContaining("An open report call needs a report that waits for its draft");
+    }
+
+    private UUID report(String state) {
+        UUID report = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
+                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
+                """, report, accountId(persistUser("draft-" + report)));
+        ReportFilings.in(jdbc, state, report);
+        return report;
+    }
+
     private UUID openInstanceDraft() {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(draftCall())));
+        var call = draftCall();
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(call)));
     }
 
     private LlmUsageRecorder.OpenCall draftCall() {
+        return draftCall(report("DRAFTING"));
+    }
+
+    private static LlmUsageRecorder.OpenCall draftCall(UUID report) {
         return new LlmUsageRecorder.OpenCall(
                 null,
                 "REPORT_DRAFT",
                 UsageSourceType.PRODUCT_FEEDBACK_DRAFT,
-                UUID.randomUUID(),
+                report,
                 1,
                 null,
                 ModelKind.CHAT,

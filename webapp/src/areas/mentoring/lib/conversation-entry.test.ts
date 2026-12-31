@@ -15,7 +15,7 @@ const ENTRY = {
 	position: 1,
 	seq: 4,
 	kind: "ANSWER",
-	surface: "SLACK",
+	surface: "TOOL",
 	text: "Answer",
 	createdAt: "2026-10-08T09:12:00.123456Z",
 	deleted: false,
@@ -48,7 +48,7 @@ describe("parseLiveEvent", () => {
 		expect(event.entry.thread?.lastReplyAt).toStrictEqual(new Date("2026-10-08T10:00:00Z"));
 		expect(event.entry.position).toBe(ENTRY.position);
 		expect(event.entry.thread?.position).toBe(ENTRY.thread.position);
-		expect(event.entry.surface).toBe("SLACK");
+		expect(event.entry.surface).toBe("TOOL");
 		expect(event.entry.links).toStrictEqual(ENTRY.links);
 	});
 

@@ -150,12 +150,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/items",
-            W + "/work/items/{itemId}",
-            W + "/work/counts",
-            W + "/work/overview",
-            W + "/work/figma/boards",
-            BOARD_PAGE);
+            W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts", W + "/work/figma/boards", BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
@@ -333,6 +328,25 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
+            Map.entry(
+                    W + "/conversation",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversation/entries",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversation/events",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/conversations",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/mentor/activity",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(
+                    W + "/mentor/notes",
+                    "The caller's own Mentor session, addressed by their account. No session runs here."),
+            Map.entry(W + "/work/overview", "WorkOverviewDTO: counts of work by type, status and day; no title."),
             Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(
                     W + "/work/figma/insights",

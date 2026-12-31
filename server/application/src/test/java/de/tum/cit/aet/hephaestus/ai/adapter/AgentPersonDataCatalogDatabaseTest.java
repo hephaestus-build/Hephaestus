@@ -25,11 +25,13 @@ import de.tum.cit.aet.hephaestus.mentoring.adapter.privacy.PracticesPersonDataCa
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPersonalSources;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
+import de.tum.cit.aet.hephaestus.testconfig.ReportFilings;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
@@ -208,6 +210,7 @@ class AgentPersonDataCatalogDatabaseTest {
                         Map.of("source_id", settled.toString()),
                         Map.of("source_id", unused.toString()),
                         Map.of("personal_call_id", personal.toString()));
+        ReportFilings.in(plain, "DRAFTING", report);
         UUID call = UUID.randomUUID();
         plain.update("""
             INSERT INTO llm_usage_event(id,job_type,source_type,source_id,source_attempt,model_kind,funding_source,
@@ -412,7 +415,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(RunningActions.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
-                mock(OwnerScope.class));
+                mock(OwnerScope.class),
+                mock(ErasedPlanWords.class));
     }
 
     private record Selected(PersonDataContributor store, PersonDataSelection selection) {}

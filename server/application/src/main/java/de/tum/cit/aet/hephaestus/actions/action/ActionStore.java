@@ -415,6 +415,15 @@ class ActionStore {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(this::lane);
     }
 
+    Optional<LaneAction> newestOfAccount(long workspaceId, long account, ActionKind kind, String suffix) {
+        return actions.newestOfAccount(workspaceId, account, kind.name(), suffix)
+                .map(this::lane);
+    }
+
+    void lockName(long workspaceId, String name) {
+        actions.lockName(workspaceId, name);
+    }
+
     Optional<LaneAction> newestWithKeyPrefixExcept(
             long workspaceId, String prefix, String suffix, @Nullable Instant before) {
         return actions.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before)

@@ -11,8 +11,14 @@ import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -109,6 +115,116 @@ class SessionAndProfileMergeDatabaseTest {
             assertThat(owner.queryForList("SELECT status FROM account_export", String.class))
                     .as("the ready exports of both accounts end, because the rows of both changed")
                     .containsExactly("EXPIRED", "EXPIRED");
+        }
+    }
+
+    @Test
+    void shouldKeepWhatEitherSessionMustStillEndAndBringNothingBackWhenItRunsAgain() throws Exception {
+        var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_copies", SEEDED);
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection).execute("""
+                    INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
+                    SELECT n, 'org-' || n, 'ORG', 'Org', 'org-' || n, 'ACTIVE' FROM generate_series(3, 7) n;
+                    INSERT INTO session (address, workspace_id, account_id, copies_gone_from, copies_gone_to,
+                        copies_gone_items)
+                    VALUES ('mentor:3/12', 3, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
+                           ('mentor:3/11', 3, 11, NULL, NULL, NULL),
+                           ('mentor:4/12', 4, 12, NULL, NULL, NULL),
+                           ('mentor:4/11', 4, 11, '2026-12-03Z', '2026-12-06Z', '{8}'),
+                           ('mentor:5/12', 5, 12, '2026-12-02Z', '2026-12-05Z', '{8,9}'),
+                           ('mentor:5/11', 5, 11, '2026-12-03Z', '2026-12-06Z', '{7,8}'),
+                           ('mentor:6/12', 6, 12, '2026-12-02Z', '2026-12-05Z', NULL),
+                           ('mentor:7/12', 7, 12, '2026-12-02Z', '2026-12-05Z', '{7}'),
+                           ('mentor:7/11', 7, 11, '2026-12-03Z', '2026-12-06Z', NULL);
+                    """);
+        }
+        assertThat(absorbSessions(database)).hasSize(7);
+        // Workspaces 1 and 2: neither session had something to end, with a new row and with one that was there.
+        assertThat(copiesGone(database))
+                .containsExactly(
+                        "mentor:1/11 -",
+                        "mentor:2/11 -",
+                        "mentor:3/11 02-05 {7}",
+                        "mentor:4/11 03-06 {8}",
+                        "mentor:5/11 02-06 {7,8,9}",
+                        "mentor:6/11 02-05",
+                        "mentor:7/11 02-06");
+
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection)
+                    .update(
+                            "UPDATE session SET copies_gone_from = NULL, copies_gone_to = NULL, copies_gone_items = NULL"
+                                    + " WHERE address = 'mentor:3/11'");
+        }
+        assertThat(absorbSessions(database)).isEmpty();
+        assertThat(copiesGone(database))
+                .as("a session that has confirmed has nothing to end again, and the others keep theirs")
+                .containsExactly(
+                        "mentor:1/11 -",
+                        "mentor:2/11 -",
+                        "mentor:3/11 -",
+                        "mentor:4/11 03-06 {8}",
+                        "mentor:5/11 02-06 {7,8,9}",
+                        "mentor:6/11 02-05",
+                        "mentor:7/11 02-06");
+    }
+
+    /** The Mentor that stays has no row in workspace 1 yet, so only the row that goes can hold the erasure. */
+    @Test
+    void shouldKeepTheEndThatAnErasureStillWritesWhenTheMergeStarts() throws Exception {
+        var database = TestDatabaseCleanup.copyDatabase("hephaestus_session_merge_open", SEEDED);
+        try (var erasure = connect(PostgreSQLTestContainer.asOwner(database));
+                var observer = connect(PostgreSQLTestContainer.asOwner(database))) {
+            erasure.setAutoCommit(false);
+            jdbc(erasure).update("""
+                    UPDATE session SET copies_gone_from = '2026-12-02Z', copies_gone_to = '2026-12-05Z', copies_gone_items = '{7}'
+                    WHERE address = 'mentor:1/12'
+                    """);
+            int holder = Objects.requireNonNull(jdbc(erasure).queryForObject("SELECT pg_backend_pid()", Integer.class));
+            var merge = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return absorbSessions(database);
+                } catch (Exception failure) {
+                    throw new CompletionException(failure);
+                }
+            });
+            try {
+                Awaitility.await()
+                        .atMost(Duration.ofSeconds(30))
+                        .until(() -> merge.isDone()
+                                || Boolean.TRUE.equals(jdbc(observer)
+                                        .queryForObject(
+                                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()"
+                                                        + " AND ? = ANY (pg_blocking_pids(pid)))",
+                                                Boolean.class,
+                                                holder)));
+                assertThat(merge).as("the merge waits for the erasure").isNotDone();
+            } finally {
+                erasure.commit();
+            }
+            assertThat(merge.get(30, TimeUnit.SECONDS)).hasSize(2);
+        }
+        assertThat(copiesGone(database)).containsExactly("mentor:1/11 02-05 {7}", "mentor:2/11 -");
+    }
+
+    private static List<@Nullable String> absorbSessions(TestDatabase database) throws Exception {
+        try (var connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+            connection.setAutoCommit(false);
+            admit(database, connection, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
+            var taken = jdbc(connection)
+                    .queryForList("SELECT address FROM public.take_sessions('ACCOUNT_ABSORB', 12, 11)", String.class);
+            connection.commit();
+            return taken;
+        }
+    }
+
+    private static List<@Nullable String> copiesGone(TestDatabase database) throws Exception {
+        try (var connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            return jdbc(connection).queryForList("""
+                    SELECT address || ' ' || COALESCE(to_char(copies_gone_from AT TIME ZONE 'UTC', 'DD') || '-'
+                        || to_char(copies_gone_to AT TIME ZONE 'UTC', 'DD') || COALESCE(' ' || copies_gone_items::text, ''), '-')
+                    FROM session WHERE account_id = 11 ORDER BY address
+                    """, String.class);
         }
     }
 

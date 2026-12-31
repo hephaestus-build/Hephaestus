@@ -144,11 +144,13 @@ const work = "work:pr1" as const;
 console.log("ok a work session that cannot write yet, and one that never ends its turn");
 // Stand-ins for a model that never comes to an end. Each also runs with a stop of the process in the middle.
 // The news costs at most this many requests. The one that a stop interrupted counts, and it reached the model.
-for (const { label, answer, most, end, reason } of [
+for (const { label, answer, most, stopped, end, reason } of [
 	{
 		label: "only writes words",
 		answer: { words: "I will think about it." },
 		most: 3,
+		// The request that a stop interrupted is no try of the model.
+		stopped: 4,
 		end: "failed",
 		reason: "The turn ended without a decision.",
 	},
@@ -156,28 +158,30 @@ for (const { label, answer, most, end, reason } of [
 		label: "always calls a tool",
 		answer: { name: "practices", arguments: {} },
 		most: 40,
+		stopped: 40,
 		end: "limited",
 		reason: "The turn used too many steps.",
 	},
 ] as const) {
 	for (const stops of [false, true]) {
 		await using world = new World(facts);
+		const asked = stops ? stopped : most;
 		world.script = () => (stops && world.prompts.length === 2 ? "stop" : answer);
 		await world.open();
 		world.db.reply("pr1", "a reply", "t9");
 		await world.settled(`the end of the news, ${label}`, work);
 		await delay(alarm);
 		const own = () => world.prompts.filter(({ owner }) => owner === `session:${work}`).length;
-		assert.equal(own(), most, label);
+		assert.equal(own(), asked, label);
 		assert.deepEqual(world.ends, [`session:${work}|${end}`]);
 		assert.deepEqual(world.unfinished, [`pr1: ${reason}`]);
 		await world.restart();
 		await delay(alarm);
-		assert.equal(own(), most, "a restart does not start it again");
+		assert.equal(own(), asked, "a restart does not start it again");
 		world.script = () => ({ name: "end", arguments: { reason: "Read" } });
 		world.db.reply("pr1", "another reply", "t9");
 		await world.until("the next news", () => world.ends.length === 2);
-		assert.equal(own(), most + 1);
+		assert.equal(own(), asked + 1);
 		assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply /u, "nothing is lost");
 	}
 	console.log(`ok a model that ${label}, also over a restart`);
@@ -190,10 +194,23 @@ for (const { label, answer, most, end, reason } of [
 	await world.until("the failed turn", () => world.ends.length === 1);
 	await delay(alarm);
 	// The next of its four turns starts after a minute. `journal.test.ts` counts all of them.
-	assert.equal(world.prompts.length, 3, "three tries, with the one that the stop interrupted");
+	assert.equal(world.prompts.length, 4, "three tries, and the one that the stop interrupted");
 	assert.deepEqual(world.unfinished, []);
 }
 console.log("ok a model that fails each time waits before it is asked again, also over a restart");
+{
+	await using world = new World(facts);
+	// The process stops each time while the model answers, more often than a turn has tries.
+	world.script = () =>
+		world.prompts.length <= 4 ? "stop" : { name: "reply", arguments: { text: "Yes." } };
+	await world.open();
+	await accepted(world.say("7", "Is this fine?"));
+	await world.settled("the answer after the stops", world.mentor("7"));
+	const answers = await world.answers("7");
+	assert.deepEqual(answers, ["Yes."]);
+	assert.deepEqual(world.ends, [`session:${world.mentor("7")}|decided`]);
+}
+console.log("ok a question outlives four stops of the process");
 {
 	await using world = new World(facts);
 	const step = { name: "practices", arguments: {} };

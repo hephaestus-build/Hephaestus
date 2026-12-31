@@ -259,8 +259,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Waiting",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.BoardFeedbackDoor$Words",
             "de.tum.cit.aet.hephaestus.mentoring.feedback.OverdueFeedback",
-            // Which results were erased, by id and time.
+            // Which results and items were erased, by id and time, and since when a person's work is gone.
             "de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased",
+            "de.tum.cit.aet.hephaestus.work.evidence.ItemsErased",
+            "de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased",
+            "org.springframework.context.event.EventListener",
             // The lock of a workspace. It logs the ids of workspaces and the time of a long hold only.
             "de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence",
             "org.hibernate.exception.ConstraintViolationException",

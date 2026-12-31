@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -29,6 +31,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,6 +56,9 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticesPersonDataCatalog practices;
+
+    @Autowired
+    private OwnerScope owners;
 
     private Scenario scenario;
     private PersonScope person;
@@ -85,6 +92,31 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback WHERE body=?", BODY))
                 .as("no body of the late feedback remains")
                 .isZero();
+    }
+
+    /** The entry is of somebody else, so the person's own step on the plan does not reach the problem. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldForgetTheWordsThatAPlanTookFromAnErasedResultAndKeepWhoWasTold(boolean accountBound) {
+        UUID result = result();
+        var told = PlannedWords.of(result);
+        var kept = PlannedWords.of(data.result(
+                        data.inAnotherWorkspace(scenario),
+                        ResultOutcome.NOT_MET,
+                        Instant.now().minus(Duration.ofHours(1)))
+                .getId());
+        var ofResults = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
+                "id", result.toString(),
+                "workspace_id", String.valueOf(scenario.workspace().getId())))));
+
+        transactions.executeWithoutResult(status -> {
+            if (accountBound) owners.ofJob(Objects.requireNonNull(person.accountId()));
+            store("result").erase(ofResults, person);
+        });
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
+        assertThat(told.forgotten()).isTrue();
+        assertThat(kept.forgotten()).isFalse();
     }
 
     @Test

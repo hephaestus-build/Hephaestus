@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackResultErasure;
+import de.tum.cit.aet.hephaestus.mentoring.together.ErasedPlanWords;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -53,6 +54,7 @@ class ResultStepLockOrderTest {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var context = mock(ConversationContextLocks.class);
         var lateFeedback = mock(FeedbackResultErasure.class);
+        var planWords = mock(ErasedPlanWords.class);
         var step = new PracticesPersonDataCatalog(
                         jdbc,
                         JsonMapper.builder().build(),
@@ -70,7 +72,8 @@ class ResultStepLockOrderTest {
                         mock(RunningActions.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         context,
-                        mock(OwnerScope.class))
+                        mock(OwnerScope.class),
+                        planWords)
                 .contributors().stream()
                         .filter(store -> store.store().equals("result"))
                         .findFirst()
@@ -89,16 +92,28 @@ class ResultStepLockOrderTest {
                 })
                 .when(jdbc)
                 .query(contains("SELECT f.workspace_id,f.id"), anyMap(), any(RowCallbackHandler.class));
+        var problem = UUID.randomUUID();
+        var sighted = mock(ResultSet.class);
+        when(sighted.getLong(1)).thenReturn(41L);
+        when(sighted.getObject(2, UUID.class)).thenReturn(problem);
+        doAnswer(invocation -> {
+                    invocation.<RowCallbackHandler>getArgument(2).processRow(sighted);
+                    return null;
+                })
+                .when(jdbc)
+                .query(contains("SELECT p.item_id,p.id FROM problem"), anyMap(), any(RowCallbackHandler.class));
         var result = UUID.randomUUID();
         var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
                 Map.of("id", result.toString(), "workspace_id", Long.toString(RESULTS)))));
 
         step.erase(selection, new PersonScope(3L, List.of(), List.of()));
 
-        var order = inOrder(jdbc, context, lateFeedback);
+        var order = inOrder(jdbc, context, lateFeedback, planWords);
         order.verify(jdbc).queryForList(contains("DISTINCT f.workspace_id"), anyMap(), eq(Long.class));
         order.verify(context).exclude(eq(Set.of(RESULTS, COPIES)));
         order.verify(lateFeedback).lockResults(eq(RESULTS), anyCollection());
+        // Its own transaction ends before this step locks feedback, placements or actions.
+        order.verify(planWords).forgetFirst(RESULTS, Set.of(41L), Set.of(problem));
         order.verify(jdbc).query(contains("SELECT f.workspace_id,f.id"), anyMap(), any(RowCallbackHandler.class));
         order.verify(context).exclude(eq(Set.of(RESULTS, COPIES, LATE)));
         order.verify(lateFeedback).delete(eq(RESULTS), anyCollection(), anyCollection());

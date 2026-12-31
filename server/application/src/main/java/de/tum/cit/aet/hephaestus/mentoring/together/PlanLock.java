@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +57,12 @@ class PlanLock {
     Step lock(long workspaceId, long itemId) {
         bind(workspaceId);
         return new Step(numbers.lock(workspaceId, itemId).orElseGet(() -> start(workspaceId, itemId)));
+    }
+
+    /** For an end that a session still reports after a purge deleted the plan. It must not start the plan again. */
+    Optional<Step> lockExisting(long workspaceId, long itemId) {
+        bind(workspaceId);
+        return numbers.lock(workspaceId, itemId).map(Step::new);
     }
 
     /** The first step on an item. Two first steps at the same time make one number, and the second waits for the first. */

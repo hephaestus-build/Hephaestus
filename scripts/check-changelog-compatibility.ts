@@ -454,10 +454,10 @@ export function personDataStores(
 			unreadable.push(`${file}: names @PersonDataStores, but the guard reads no annotation there`);
 		}
 		for (const match of annotations) {
-			const elements = (match.groups?.body ?? "")
+			const names = (match.groups?.body ?? "")
 				.replaceAll(/@(?:PersonDataStores\.)?Dependent\b|[(){}]/gu, "")
 				.split(",");
-			for (const element of elements) {
+			for (const element of names) {
 				const value = element
 					.trim()
 					.replace(/^(?:(?:value|dependents|table|store)\s*=\s*)+/u, "")

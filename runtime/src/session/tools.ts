@@ -32,6 +32,8 @@ export interface Desk {
 	storage: DurableObjectStorage;
 	journal: Journal;
 	java: Java;
+	// The items that the answer of a call showed, by the id of the call. Without them, nobody can say what it showed.
+	showed: Map<string, readonly string[]>;
 }
 export function report(text: string, terminate = false): ToolExecutionResult {
 	return { output: [{ type: "text", text }], control: { terminate } };
@@ -52,7 +54,12 @@ export const source = (room: Conversation): Source => ({
 	readers: room.readers,
 });
 // The texts for the model name a subject as item:<id>, so a model names the item of a call that way too.
-export const itemId = (text: string) => text.trim().replace(/^item:/u, "");
+// Java reads "+04" as 4, and a look must name the item as Java does.
+export const itemId = (text: string) =>
+	text
+		.trim()
+		.replace(/^item:/u, "")
+		.replace(/^\+?0*(?=[1-9]\d*$)/u, "");
 // The key is in the store before the call leaves. See `Journal.call`.
 export async function keyed(desk: Desk, turn: Turn, op: string, request: object, item?: string) {
 	const key = await sha(JSON.stringify([desk.java.address, turn.id, op, request]));
@@ -89,6 +96,9 @@ export async function repeat(desk: Desk, turn: Turn) {
 	for (const { op, key, request } of turn.calls.filter(
 		(call) => call.sent === true && call.result === undefined,
 	)) {
+		if (!desk.journal.current(turn)) {
+			return;
+		}
 		const result = await desk.java.again(op, key, request);
 		desk.storage.transactionSync(() => desk.journal.answer(turn, key, result, true));
 		// Java can also refuse the call as such. That is no answer of the plan.
@@ -344,6 +354,8 @@ export function shared(desk: Desk) {
 				if (a.about.length > 0) {
 					// Erasure finds this session by the people that its notes are about.
 					await java.call("appears", { subjects: a.about }, recorded);
+					// What the note says can be gone meanwhile.
+					placed(desk, api);
 				}
 				const name = a.id ?? api.callId;
 				const note = storage.transactionSync(() => {
@@ -447,6 +459,7 @@ export function shared(desk: Desk) {
 					.read(itemId(a.work), a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
+				desk.showed.set(api.callId, [itemId(a.work)]);
 				return report(
 					data
 						? JSON.stringify(numbered(data))

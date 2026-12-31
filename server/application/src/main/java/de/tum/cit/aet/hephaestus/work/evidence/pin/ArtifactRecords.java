@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
+import de.tum.cit.aet.hephaestus.work.evidence.EvidenceWriters;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.AddedRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.CandidateRow;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRepository.Reservation;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -33,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ArtifactRecords implements ArtifactIndex, CopiedItems {
+public class ArtifactRecords implements ArtifactIndex, CopiedItems, EvidenceWriters {
     /** What the {@code metadata} column keeps. The people and the sources of a copy have rows of their own. */
     record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
@@ -41,6 +43,7 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     private final ObjectMapper mapper;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
+    private final WorkspaceLocks workspaces;
 
     private void bind(long workspaceId) {
         if (workspaceId <= 0) throw new SecurityException();
@@ -110,6 +113,8 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     @Override
     public boolean begin(long workspaceId, String request, UUID id, Instant expires, Metadata metadata) {
         bind(workspaceId);
+        // A purge can end between the check of the source and this write. No later step would find the new copy.
+        if (!workspaces.holdActive(workspaceId)) return false;
         var details = new Details(metadata.requestDigest(), metadata.authority(), metadata.pin(), metadata.bytes());
         return rows.reserve(
                         workspaceId,
@@ -120,7 +125,15 @@ public class ArtifactRecords implements ArtifactIndex, CopiedItems {
     }
 
     @Override
-    public void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts) {
+    public void addWriters(long workspaceId, JsonNode pin, Writers writers) {
+        addPeople(
+                workspaceId,
+                UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id")),
+                writers.keys(),
+                writers.accounts());
+    }
+
+    private void addPeople(long workspaceId, UUID id, Collection<String> writers, Collection<Long> accounts) {
         if (writers.isEmpty() && accounts.isEmpty()) return;
         bind(workspaceId);
         rows.addPeople(workspaceId, id, writers.toArray(String[]::new), accounts.toArray(Long[]::new));

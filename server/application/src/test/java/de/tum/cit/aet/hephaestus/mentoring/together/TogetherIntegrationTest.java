@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,9 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemPlans plans;
+
+    @Autowired
+    private SharedEventRecorder recorder;
 
     @Autowired
     private ItemSends sends;
@@ -99,6 +103,23 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Another session has its own reading.
         assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
                 .hasSize(1);
+    }
+
+    @Test
+    void shouldTakeTheRemovalOfAnAnswerAndOfAMessageOfATool() {
+        for (String message :
+                List.of("reply:12", "1700000002.000001", UUID.randomUUID().toString()))
+            assertThat(call(mentor, "removed", "{'session':'%s','conversation':'main','message':'%s'}", mentor, message)
+                            .path("ok")
+                            .asBoolean())
+                    .isTrue();
+        // The first one is the answer that a tool can still hold.
+        assertThat(recorder.of(SessionMessageRemoved.class, SessionMessageRemoved::workspaceId, ws))
+                .hasSize(3)
+                .allSatisfy(removed -> assertThat(removed.session()).isEqualTo(mentor))
+                .first()
+                .extracting(SessionMessageRemoved::conversation, SessionMessageRemoved::message)
+                .containsExactly("main", "reply:12");
     }
 
     @Test

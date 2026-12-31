@@ -215,5 +215,7 @@ final class ErasureOrder {
             new Step(ACCOUNTS, "person_data_request"),
             // After the steps that erase what these events would write.
             new Step(CONNECTIONS, "provider_event"),
-            new Step(CONNECTIONS, "provider_event_replay"));
+            new Step(CONNECTIONS, "provider_event_replay"),
+            // After every step that erases a source: a session can look at one until then.
+            new Step(WORK, "session_look"));
 }

@@ -77,8 +77,24 @@ class MentorCallbacks implements SessionCallbacks {
             case "results" -> held(b, () -> results.read(b.workspace(), b.account(), body.path("request")));
             case "about" -> held(b, () -> subjects.now(b.workspace(), b.account(), body.path("subject")));
             case "reply" -> calls.held(caller, go -> reply(b, body));
+            case "together" -> together(b, caller, body);
             default -> calls.invoke(caller, op, body);
         };
+    }
+
+    /** A message that is gone from the session also goes from the tool that has it. */
+    private JsonNode together(Binding b, SessionCalls.Caller caller, JsonNode body) {
+        if (!SessionCalls.text(body, "op").equals("removed")) return calls.invoke(caller, "together", body);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            // The call checks the session and holds the person before the outbox is read.
+            var answer = calls.invoke(caller, "together", body);
+            var request = body.path("request");
+            if (request.path("tool").asBoolean(false)) {
+                String message = SessionCalls.text(request, "message");
+                replies.ifAvailable(tool -> tool.removed(b.workspace(), b.account(), message));
+            }
+            return answer;
+        }));
     }
 
     private JsonNode profile(Binding b, SessionCalls.Caller caller, JsonNode body) {
@@ -120,6 +136,7 @@ class MentorCallbacks implements SessionCallbacks {
                 b.workspace(),
                 b.account(),
                 new SessionReplies.Reply(
+                        SessionCalls.text(body, "message"),
                         SessionCalls.text(body, "key"),
                         SessionCalls.text(to, "connection"),
                         SessionCalls.text(to, "channel"),

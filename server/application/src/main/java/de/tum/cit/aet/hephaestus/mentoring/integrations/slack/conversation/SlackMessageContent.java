@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
-import com.slack.api.model.block.LayoutBlock;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
@@ -33,11 +32,12 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -130,9 +130,9 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return noticePost(
                 attempt,
                 new Destination(notice.channelId(), notice.threadTs(), oldestTs),
-                shown.blocks(),
-                shown.text(),
-                Set.of());
+                shown,
+                Set.of(),
+                () -> notices.heldBack(attempt, notice));
     }
 
     private Plan announcement(ActionAttempt attempt) {
@@ -156,30 +156,34 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return noticePost(
                 attempt,
                 new Destination(request.channelId(), null, request.oldestTs()),
-                SlackConsentBlocks.announcement(request.forReaders()),
-                SlackConsentBlocks.announcementFallbackText(request.forReaders()),
-                request.retry() ? activation.announcementKeys(workspace, request) : Set.of());
+                new SlackNoticeContent.Shown(
+                        SlackConsentBlocks.announcement(request.forReaders()),
+                        SlackConsentBlocks.announcementFallbackText(request.forReaders())),
+                request.retry() ? activation.announcementKeys(workspace, request) : Set.of(),
+                () -> null);
     }
 
     private Plan noticePost(
             ActionAttempt attempt,
             Destination destination,
-            List<LayoutBlock> blocks,
-            String text,
-            Set<String> earlierKeys) {
+            SlackNoticeContent.Shown shown,
+            Set<String> earlierKeys,
+            Supplier<@Nullable ActionResult> lastLook) {
         String key = attempt.deliveryKey();
         if (!key.startsWith("notify:v1:") && !key.startsWith("channel:v1:"))
             return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
         var post = new SlackMessageService.Outgoing(
                 destination.channelId(),
                 destination.threadTs(),
-                blocks,
-                text,
+                shown.blocks(),
+                shown.text(),
                 SlackConversationPosts.noticeMetadata(key));
         Predicate<Message> matches = message -> SlackConversationPosts.isNoticeOf(message, key)
                 || earlierKeys.stream().anyMatch(earlier -> SlackConversationPosts.isNoticeOf(message, earlier));
         return new Post(
-                pages -> read(attempt, destination, matches, pages), !earlierKeys.isEmpty(), () -> send(attempt, post));
+                pages -> read(attempt, destination, matches, pages),
+                !earlierKeys.isEmpty(),
+                () -> send(attempt, post, lastLook));
     }
 
     @Override
@@ -295,16 +299,26 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         }
     }
 
-    private ActionResult send(ActionAttempt attempt, SlackMessageService.Outgoing post) {
+    /**
+     * @param lastLook what stops the post after its write is marked, or null. A change of the source before this look
+     *     stops the post. One after it finds the mark, so the answer is taken out of Slack.
+     */
+    private ActionResult send(
+            ActionAttempt attempt, SlackMessageService.Outgoing post, Supplier<@Nullable ActionResult> lastLook) {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         if (client == null) return notConnected(attempt, workspace);
+        var stopped = new AtomicReference<@Nullable ActionResult>();
         try {
-            var posted =
-                    client.postAdmitted(workspace, post, () -> attempt.fence().beginWrite());
+            var posted = client.postAdmitted(workspace, post, () -> {
+                if (!attempt.fence().beginWrite()) return false;
+                stopped.set(lastLook.get());
+                return stopped.get() == null;
+            });
             return new Receipt(posted.channelId(), posted.ts(), null).confirmed(mapper);
         } catch (SlackSendException failed) {
-            if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
+            if ("not_admitted".equals(failed.slackError()))
+                return Objects.requireNonNullElseGet(stopped.get(), ActionResult.Abandoned::new);
             if (failed.isNotConnected()) return notConnected(attempt, workspace);
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);

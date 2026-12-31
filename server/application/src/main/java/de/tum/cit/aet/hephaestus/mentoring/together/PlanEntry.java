@@ -165,6 +165,10 @@ class PlanEntry {
         reason = why;
     }
 
+    void forgetReason() {
+        reason = null;
+    }
+
     void owes(boolean next) {
         owes = next;
     }

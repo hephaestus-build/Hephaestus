@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.mentoring.together.PlannedWords;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
@@ -90,6 +91,8 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         // No feedback cites these: their recording counts, also for the newest result of a piece of work.
         UUID unreferencedYoung = result(scenario, days(now, 399));
         UUID unreferencedOld = result(data.onOtherWork(scenario), days(now, 401));
+        var oldPlan = PlannedWords.of(unreferencedOld);
+        var youngPlan = PlannedWords.of(result(data.onOtherWork(scenario), days(now, 399)));
 
         assertThat(erasure.workspacesWithExpired(cutoff)).contains(workspace);
         retention.purgeWorkspace(workspace, cutoff);
@@ -107,6 +110,8 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", undeliveredOld)).isFalse();
         assertThat(exists("result", undeliveredResult)).isFalse();
         assertThat(exists("result", unreferencedOld)).isFalse();
+        assertThat(oldPlan.forgotten()).isTrue();
+        assertThat(youngPlan.forgotten()).isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM text_source WHERE workspace_id = ? AND feedback_id IN (?, ?)",
                         Long.class,

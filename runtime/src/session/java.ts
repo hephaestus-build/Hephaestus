@@ -45,7 +45,12 @@ const subjectNow = z.discriminatedUnion("state", [
 	z.strictObject({ state: z.enum(["open", "changed"]), words: z.string().optional() }),
 	z.strictObject({ state: z.literal("unavailable") }),
 ]);
-const observed = z.strictObject({ found: z.boolean(), text: z.string() });
+// `items` names the work that the text is about. Without it, some of that work has no name for this person.
+const observed = z.strictObject({
+	found: z.boolean(),
+	text: z.string(),
+	items: z.array(id).optional(),
+});
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };

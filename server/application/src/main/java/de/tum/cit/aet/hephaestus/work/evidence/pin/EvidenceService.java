@@ -314,15 +314,6 @@ class EvidenceService implements PinnedEvidence, CaseEvidence, UnreadEvidence {
         return heldPin(access, access.evidenceOwner(reviewId), pin).isPresent();
     }
 
-    @Override
-    public void addWriters(long workspaceId, JsonNode pin, Writers writers) {
-        index.addPeople(
-                workspaceId,
-                UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id")),
-                writers.keys(),
-                writers.accounts());
-    }
-
     private Optional<ArtifactIndex.Metadata> heldPin(PinnedSources.Access access, UUID reviewId, JsonNode pin) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || sources == null) return Optional.empty();
         try {

@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
@@ -41,26 +40,6 @@ public interface PinnedEvidence {
 
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
-
-    /**
-     * People whose words a run gets beside the pin.
-     *
-     * @param keys the {@link SourceDependencies#writer key} of each person
-     * @param accounts the account of each person who had one when the words were recorded
-     */
-    record Writers(Set<String> keys, Set<Long> accounts) {
-        public Writers {
-            keys = Set.copyOf(keys);
-            accounts = Set.copyOf(accounts);
-        }
-    }
-
-    /**
-     * Records {@code writers} with the pin, so that an erasure of one of them ends what the run got and said. Call it
-     * after {@link #permits}, in the transaction that decides what the run gets. The writers are no condition of the
-     * pin: the work itself can have lost their words since.
-     */
-    void addWriters(long workspaceId, JsonNode pin, Writers writers);
 
     /** Accounts covered by a current result receipt, absent if any source or the original authority is no longer valid. */
     Optional<List<Long>> resultAccounts(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);

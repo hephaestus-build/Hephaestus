@@ -89,6 +89,7 @@ Each input has a key. The same key with the same input gives the first answer ag
 5. A tool ends the turn: `reply` with an answer, or `end` with the reason for no answer.
 
 A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
+A stop of the process during the turn takes no try. After ten such stops the turn ends as failed too.
 
 ### The limits of a cause
 
@@ -230,11 +231,25 @@ The Mentor answers in the place where the person wrote.
 The session stores the answer and sends it to the server with its key.
 The server queues one outbox action, and the [outbox](./outbox.mdx) owns the post, its retry and its readback.
 Before the post, `MentorSlack.current` checks the connection, the person and the direct message again.
+
+The server then marks the write, and `MentorSlack.stands` asks the session for the answer.
+The answer goes to Slack only if the session holds it with the same words. If the session cannot be asked, the answer waits.
+A removal after this look finds the mark, so the server takes the answer out of Slack.
 The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
 An answer without a receipt stays uncertain and is never posted again.
 
 An answer that waits in the outbox repeats no work, no result and no feedback, because a turn in a direct message reads none.
 So the erasure of such a source does not withdraw it.
+
+When a message leaves the session, the session sends `removed` with its name to the server.
+It does so for the message and for each answer that could have read it.
+The field `tool` marks an answer that a tool can have or that waits to go there.
+`MentorSlack.removed` finds that answer in the outbox by the number in its name.
+An answer that waits is withdrawn. An answer that Slack can have gets a removal, if it is less than 24 hours old.
+
+The call that brings an answer can arrive after its `removed`.
+So the removal of an unknown answer leaves a cancelled removal in the outbox, and the server refuses that answer later.
+Both calls hold the name of the answer until their transaction ends.
 
 Slack receives no text while a turn runs.
 To stop a turn that was asked in Slack, use the app.
@@ -258,13 +273,39 @@ A restore can repeat the input with the recorded time.
 ### What a tool showed [#copies]
 
 A session can repeat what it read in other work, and nothing says which of its sentences does.
-So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
 
-The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
-It builds its transcripts again, and an open turn goes on.
+So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+It also names the items that these looks showed.
+
+A look has no names if nobody can say which items it showed.
+An example is a message from another session, or a result about work that the person cannot open now.
+One look without names leaves the whole answer without names.
+
+The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time.
+It also removes what rests on them.
+If `uncopy` also names items, an answer or a note that names only other items stays. One without names goes.
+
+The session then builds its transcripts again, and an open turn goes on.
+A session that shows nothing of it changes nothing.
+
 An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
 
-An erasure of withdrawn results publishes `ResultsErased` for each item. The session of the item and the Mentors of the people that the results are about get `uncopy`, from the time of the first result. The end of the retention of a result publishes nothing.
+Two erasures name items. Each session of the workspace hears of them, because any session can repeat what another one told it.
+
+An erasure of withdrawn results publishes `ResultsErased` with their items. The time starts at the first result.
+If an erased item was quoted in a result of other work, the event names that other work.
+The end of the retention of a result publishes nothing.
+
+`DocumentLooksErasure` publishes `ItemsErased` for documents that are deleted in Outline, for a removed collection and for the end of the connection.
+The time starts when the first document was stored.
+A document that is only too old ends nothing.
+
+The row of a session keeps the time and the items until the session has confirmed the end.
+The columns are `copies_gone_from`, `copies_gone_to` and `copies_gone_items`.
+An account export tells the session first, and it stops if the session does not confirm.
+It also stops while a session of the workspace has not heard of an erasure.
+It also stops if an erasure comes while it reads the pages.
+The exports that are ready end when the erasure starts.
 
 ## Live updates
 
@@ -316,6 +357,7 @@ The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
 | Limit | Value | Where |
 | --- | --- | --- |
 | Tries of one turn | 3 | `timeline.ts` (`tries`) |
+| Stops of the process in one turn | 10 | `timeline.ts` (`interruptions`) |
 | Requests to the model for one cause | 40 | `journal.ts` (`steps`) |
 | Time of the turns of one cause | 1 hour | `journal.ts` (`longest`) |
 | Turns of one cause that may fail | 4 | `journal.ts` (`failures`) |

@@ -191,21 +191,26 @@ public final class PostgreSQLTestContainer {
         validateDatabaseName(name);
         if (!migratedTemplateReady) {
             TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
-            int status = DatabaseMigration.run(new String[] {
-                "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
-                "--spring.liquibase.contexts=dev",
-                "--spring.datasource.url=" + template.jdbcUrl(),
-                "--spring.datasource.username=" + template.username(),
-                "--spring.datasource.password=" + template.password(),
-                "--spring.liquibase.user=" + template.username(),
-                "--spring.liquibase.password=" + template.password(),
-                "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
-                "--spring.main.banner-mode=off"
-            });
-            if (status != 0) throw new IllegalStateException("The application database template did not migrate");
+            runDatabaseMigration(template, "dev");
             migratedTemplateReady = true;
         }
         return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);
+    }
+
+    /** Runs the migration of the release, which also installs the sweep key that a server waits for. */
+    public static void runDatabaseMigration(TestDatabase database, String contexts) {
+        int status = DatabaseMigration.run(new String[] {
+            "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
+            "--spring.liquibase.contexts=" + contexts,
+            "--spring.datasource.url=" + database.jdbcUrl(),
+            "--spring.datasource.username=" + database.username(),
+            "--spring.datasource.password=" + database.password(),
+            "--spring.liquibase.user=" + database.username(),
+            "--spring.liquibase.password=" + database.password(),
+            "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
+            "--spring.main.banner-mode=off"
+        });
+        if (status != 0) throw new IllegalStateException("The database did not migrate");
     }
 
     public static synchronized TestDatabase createApplicationDatabase(String name) {
@@ -235,15 +240,15 @@ public final class PostgreSQLTestContainer {
         try (Connection connection = DriverManager.getConnection(
                         postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
                 Statement statement = connection.createStatement()) {
-            // A clone belongs to who creates it. The role script gave the template to the schema owner.
+            // PostgreSQL gives a copy to the role that makes it. A migration that creates a schema needs the owner.
             String owner;
             try (var found = statement.executeQuery(
-                    "SELECT quote_ident(pg_get_userbyid(datdba)) FROM pg_database WHERE datname = '" + templateName
-                            + "'")) {
+                    "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '" + templateName + "'")) {
                 found.next();
                 owner = found.getString(1);
             }
-            statement.execute("CREATE DATABASE \"" + name + "\" OWNER " + owner + " TEMPLATE \"" + templateName + "\"");
+            statement.execute(
+                    "CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\" OWNER \"" + owner + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to clone test database " + name, exception);
         }

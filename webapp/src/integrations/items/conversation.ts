@@ -27,9 +27,9 @@ export const conversationDeletion = surfaces
 	.map(({ deleteConversation }) => deleteConversation)
 	.join(" ");
 
-/** A message surface identifies the tool, never a particular connection or channel. */
+/** The tool whose direct message holds this. One tool has a direct message with Hephaestus, so the surface names none. */
 export function conversationSource(surface: ConversationEntry["surface"]) {
-	return surfaces.find(({ provider }) => provider === surface);
+	return surface === "TOOL" ? surfaces[0] : undefined;
 }
 
 export function incompleteDelivery(entry: ConversationEntry) {

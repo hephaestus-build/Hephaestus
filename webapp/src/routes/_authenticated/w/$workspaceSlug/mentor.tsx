@@ -37,7 +37,7 @@ const ACTIVITY_TITLES = new Map([
 	["failed", "Not finished"],
 ]);
 const personal = { gcTime: 0, staleTime: 0, retry: false };
-const chatSource = conversationSource("SLACK")?.source.name;
+const chatSource = conversationSource("TOOL")?.source.name;
 function Mentor() {
 	const path = Route.useParams();
 	const activity = useInfiniteQuery({

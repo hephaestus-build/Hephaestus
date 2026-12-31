@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798604671463-0" author="hephaestus">
-        <comment>Before the first change, stop if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
+        <comment>Before the first change, stop if a conversation event needs the previous release, if a Slack reply has not ended, if an unfinished erasure withholds a result only through a job that goes, if a row that stays needs a row of a repository review, or if a later step cannot keep a stored review. Print how many repository and file practices the upgrade deletes.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL row_security = off;
 DO $$
@@ -10,7 +10,16 @@ DECLARE
     too_large bigint;
     largest integer;
     replies bigint;
+    events bigint;
 BEGIN
+    -- Only the previous release can remove the Slack action keys after a redaction and settle a withdrawn attempt.
+    SELECT count(*) INTO events FROM public.event_publication WHERE completion_date IS NULL AND listener_id IN (
+        'de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.changed(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$EntryChanged)',
+        'de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion.billTakenBack(de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents$AttemptTakenBack)');
+    IF events > 0 THEN
+        RAISE EXCEPTION 'Some conversation events still wait for the previous release (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the events end.', events;
+    END IF;
+
     -- A later step keeps the place of each Slack reply. It cannot know the receipt of a reply that has not ended.
     SELECT count(*) INTO replies FROM public.agent_action
     WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
@@ -19,16 +28,17 @@ BEGIN
         RAISE EXCEPTION 'Some Slack replies still wait to be sent or removed (%). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and let the replies end.', replies;
     END IF;
 
-    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. The result stays
-    -- withheld only if the request selected it, if its words are refused, or if they name an erased person.
+    -- An unfinished erasure also withholds each result of a job that it froze. A later step drops the jobs. Then the request
+    -- withholds a result only if it selected the result itself. The people whom a review copied, and its refusal, are no reason to
+    -- go on: the server can ignore the record of an item. A job id in a stored document can have capitals. The server compares
+    -- the id of a selected result exactly (PersonRemovals), so this does too.
     WITH frozen AS MATERIALIZED (
-        SELECT r.id AS request_id, job.id AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
+        SELECT r.id AS request_id, lower(job.id) AS job_id FROM public.person_data_request r CROSS JOIN LATERAL (
             SELECT jsonb_path_query(r.selections_json::jsonb, '$.review_job.rows[*].columns.id') #>> '{}'
             UNION SELECT jsonb_path_query(r.selections_json::jsonb, '$.person_evidence_copy.rows[*].columns.job_id') #>> '{}'
         ) job(id)
         WHERE r.state IN ('ERASING', 'FAILED')
     ), source AS (
-        -- An id in a stored document can have capitals. The server reads it as the same id.
         SELECT s.id AS result_id, lower(job.id) AS job_id FROM public.result s
         JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
             = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
@@ -41,37 +51,17 @@ BEGIN
         ) job(id)
         -- The review of a migrated result has the id of its job.
         UNION ALL SELECT id, review_id::text FROM public.result
-    ), held AS MATERIALIZED (
-        SELECT DISTINCT f.request_id, s.result_id FROM frozen f JOIN source s ON s.job_id = f.job_id
     ), lost AS (
-        SELECT h.request_id FROM held h JOIN public.person_data_request r ON r.id = h.request_id
-        JOIN public.result s ON s.id = h.result_id
-        LEFT JOIN public.review_item m ON (m.workspace_id, m.review_id, m.practice_id, m.item_id)
-            = (s.workspace_id, s.review_id, s.practice_id, s.item_id)
-        CROSS JOIN LATERAL (SELECT jsonb_typeof(m.detail->'custody') IS NOT DISTINCT FROM 'object' AS own) kept
+        SELECT f.request_id FROM frozen f JOIN source s ON s.job_id = f.job_id
+        JOIN public.person_data_request r ON r.id = f.request_id
         WHERE NOT EXISTS (SELECT FROM (
-                SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
-                UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
-            ) selected(id) WHERE selected.id #>> '{}' = h.result_id::text)
-          AND NOT (kept.own AND m.detail->'custody'->'refused' IS NOT DISTINCT FROM 'true'::jsonb)
-          -- As in the later step: a capture that never ended counts only for a job without another receipt.
-          AND (kept.own OR NOT COALESCE((SELECT bool_or(c.state NOT IN ('READY', 'CAPTURING')) OR bool_and(c.state = 'CAPTURING')
-                FROM public.person_evidence_copy c WHERE (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)), false))
-          AND NOT EXISTS (SELECT FROM (
-                SELECT provider_type, provider_origin, subject, team_id FROM public.review_item_copied_identity i
-                WHERE (i.workspace_id, i.review_id, i.practice_id, i.item_id)
-                    = (m.workspace_id, m.review_id, m.practice_id, m.item_id)
-                UNION ALL SELECT person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
-                FROM public.person_evidence_copy c
-                CROSS JOIN LATERAL (SELECT jsonb_path_query(c.payload, '$.identities[*]')
-                    UNION ALL SELECT jsonb_path_query(c.payload, '$.writers[*]')) AS copied(person)
-                WHERE NOT kept.own AND c.state = 'READY' AND (c.workspace_id, c.job_id) = (m.workspace_id, m.job_id)) named
-            JOIN public.identity_provider p ON (p.type, p.server_url) = (named.provider_type, named.provider_origin)
-            WHERE public.person_identity_erased(p.id, named.subject, COALESCE(named.team_id, '')))
+            SELECT jsonb_path_query(r.selections_json::jsonb, '$.result.rows[*].columns.id')
+            UNION ALL SELECT jsonb_path_query(r.selections_json::jsonb, '$.migrated_result_text.rows[*].columns.id')
+        ) selected(id) WHERE selected.id #>> '{}' = s.result_id::text)
     )
     SELECT string_agg(DISTINCT request_id::text, ', ') INTO blocked FROM lost;
     IF blocked IS NOT NULL THEN
-        RAISE EXCEPTION 'An erasure is not finished, and it withholds reviews that this release would show again (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
+        RAISE EXCEPTION 'An erasure is not finished, and the upgrade cannot prove that the results it withholds stay withheld (person_data_request: %). The upgrade changed nothing. Restore the verified database backup from before the upgrade, start the previous release and finish this erasure there.', blocked;
     END IF;
 
     WITH gone_review AS (
@@ -2561,8 +2551,15 @@ CREATE TABLE public.session (
     account_id bigint CONSTRAINT sfk_session_account REFERENCES public.account(id) ON DELETE RESTRICT,
     state text NOT NULL DEFAULT 'OPEN' CONSTRAINT ck_session_state CHECK (state IN ('OPEN', 'CLOSED')),
     created_at timestamp with time zone NOT NULL DEFAULT now(),
-    -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
-    retention_due timestamp with time zone,
+    -- What the session wrote after a look in this time must end. NULL means that nothing waits.
+    copies_gone_from timestamp with time zone,
+    copies_gone_to timestamp with time zone,
+    -- The items that such a look showed. NULL means every look in this time.
+    copies_gone_items bigint[],
+    CONSTRAINT ck_session_copies_gone CHECK (CASE WHEN copies_gone_from IS NULL
+        THEN copies_gone_to IS NULL AND copies_gone_items IS NULL
+        ELSE copies_gone_to IS NOT NULL AND copies_gone_from <= copies_gone_to
+            AND (copies_gone_items IS NULL OR cardinality(copies_gone_items) > 0) END),
     CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
         THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
         ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)
@@ -2605,10 +2602,20 @@ BEGIN
         RETURN;
     END IF;
     -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
-    INSERT INTO public.session (address, workspace_id, account_id, state, created_at)
-    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at
-    FROM public.session s WHERE s.account_id = subject_id
-    ON CONFLICT (address) DO NOTHING;
+    -- What the other session must still end moves with its words. The lock comes first: a mark that an open transaction
+    -- writes would otherwise be read without it and then deleted.
+    INSERT INTO public.session AS stays (address, workspace_id, account_id, state, created_at, copies_gone_from, copies_gone_to,
+        copies_gone_items)
+    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at,
+        s.copies_gone_from, s.copies_gone_to, s.copies_gone_items
+    FROM public.session s WHERE s.account_id = subject_id ORDER BY s.address FOR UPDATE OF s
+    ON CONFLICT (address) DO UPDATE SET
+        copies_gone_from = LEAST(stays.copies_gone_from, excluded.copies_gone_from),
+        copies_gone_to = GREATEST(stays.copies_gone_to, excluded.copies_gone_to),
+        copies_gone_items = CASE WHEN stays.copies_gone_from IS NULL THEN excluded.copies_gone_items
+            WHEN excluded.copies_gone_from IS NULL THEN stays.copies_gone_items
+            WHEN stays.copies_gone_items IS NULL OR excluded.copies_gone_items IS NULL THEN NULL
+            ELSE ARRAY(SELECT DISTINCT unnest(stays.copies_gone_items || excluded.copies_gone_items) ORDER BY 1) END;
     RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
 END $$;
 REVOKE ALL ON FUNCTION public.take_sessions(text, bigint, bigint) FROM PUBLIC;
@@ -2702,9 +2709,24 @@ ALTER TABLE public.llm_usage_event
             AND source_id IS NOT NULL AND settle_after IS NOT NULL));
 CREATE UNIQUE INDEX uq_llm_usage_event_instance_runtime_call ON public.llm_usage_event (source_id, runtime_call, source_attempt)
     WHERE workspace_id IS NULL AND runtime_call IS NOT NULL;
+-- This checks the state of the report. Only the server checks the generation, which the row has inside the name of its call.
+CREATE FUNCTION public.guard_report_draft_call() RETURNS trigger
+    LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM public.product_feedback_filing f
+            WHERE f.feedback_id = NEW.source_id AND f.state IN ('DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING')) THEN
+        RAISE EXCEPTION 'An open report call needs a report that waits for its draft' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_event FOR EACH ROW
+    WHEN (NEW.source_type = 'PRODUCT_FEEDBACK_DRAFT' AND NEW.call_state = 'OPEN') EXECUTE FUNCTION public.guard_report_draft_call();
 ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+DROP TRIGGER llm_usage_report_draft_call ON public.llm_usage_event;
+DROP FUNCTION public.guard_report_draft_call();
 DROP INDEX public.uq_llm_usage_event_instance_runtime_call;
 ALTER TABLE public.llm_usage_event
     DROP CONSTRAINT ck_llm_usage_event_open_call,
