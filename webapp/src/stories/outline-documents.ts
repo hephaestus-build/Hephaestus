@@ -119,7 +119,7 @@ export const now: OutlineInsights = {
 
 export const period: OutlineInsights = {
 	...now,
-	documents: { count: 11, query: "", before: { count: 7, query: "" } },
+	documents: { count: 11, query: "" },
 	days: [2, 5, 6, 12, 13, 19, 27].map((day, index) => ({
 		day: new Date(month.from.getTime() + day * millisecondsInDay),
 		documents: { count: (index % 3) + 1, query: "" },

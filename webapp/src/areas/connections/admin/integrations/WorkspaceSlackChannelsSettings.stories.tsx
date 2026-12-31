@@ -157,7 +157,7 @@ export const ReadersNoticeMissing = meta.story({
 		channels: [active, { ...active, id: "7", slackChannelId: "C07ACTIVE007" }, paused],
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText("2 channels have no notice about who can read them");
+		canvas.getByText("2 channels need a thread access notice");
 		await userEvent.click(canvas.getByRole("button", { name: "Post notice…" }));
 		await expect(args.readersNotice.onOpen).toHaveBeenCalledWith(["C02ACTIVE002", "C07ACTIVE007"]);
 	},
@@ -167,7 +167,7 @@ export const ReadersNoticeMissing = meta.story({
 export const ReadersNoticeEverywhere = meta.story({
 	args: { channels: [{ ...active, readersNotice: "POSTED", readersNoticeAt: daysBefore(1) }] },
 	play: async ({ canvas }) => {
-		canvas.getByText("Everyone in the channel can read");
+		canvas.getByText("Thread access notice posted");
 		await expect(canvas.queryByRole("button", { name: "Post notice…" })).not.toBeInTheDocument();
 	},
 });

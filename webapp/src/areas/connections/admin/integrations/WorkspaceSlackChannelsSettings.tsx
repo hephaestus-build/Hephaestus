@@ -208,11 +208,12 @@ export function WorkspaceSlackChannelsSettings({
 								<UsersIcon />
 								<AlertTitle>
 									{unnoticed.length === 1
-										? "1 channel has no notice about who can read it"
-										: `${unnoticed.length} channels have no notice about who can read them`}
+										? "1 channel needs a thread access notice"
+										: `${unnoticed.length} channels need a thread access notice`}
 								</AlertTitle>
 								<AlertDescription>
-									Until the notice is posted, only the people who wrote in a thread can read it.
+									Until Slack confirms the post, only people who posted in a thread can read it in
+									Hephaestus.
 								</AlertDescription>
 								<AlertAction>
 									<Button

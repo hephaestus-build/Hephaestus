@@ -18,7 +18,6 @@ const scm = {
 	accountName: "group",
 	afterReconnect:
 		"Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.",
-	keepsStoppedWork: true,
 	checksExpiry: true,
 } as const;
 
