@@ -2338,13 +2338,12 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var stopped = stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(stopped)
                 .singleElement()
-                .satisfies(
-                        project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(holder.itemId())));
+                .satisfies(project -> assertThat(project.itemId()).isEqualTo(holder.itemId()));
         stoppedProjects.removeStoppedProject(
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
-                holder.itemId(),
-                stopped.getFirst().stopReceipt());
+                fixture.repository().getNativeId(),
+                stopped.getFirst().receipt());
 
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(

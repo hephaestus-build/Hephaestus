@@ -39,16 +39,16 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             WITH RECURSIVE below AS (
-                SELECT g.id, g.native_id, CAST(NULL AS bigint) AS parent_native_id,
+                SELECT g.id, g.native_id, false AS parent_unlisted,
                     EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id) AS held
                 FROM gitlab."group" g WHERE g.parent_group_id = :rootId
                 UNION
-                SELECT g.id, g.native_id, b.native_id,
+                SELECT g.id, g.native_id, b.native_id <> ALL (CAST(:listed AS bigint[])),
                     b.held OR EXISTS (SELECT FROM gitlab.workspace_group held WHERE held.group_id = g.id)
                 FROM gitlab."group" g JOIN below b ON g.parent_group_id = b.id)
             UPDATE gitlab."group" g SET parent_group_id = NULL FROM below b
             WHERE g.id = b.id AND b.held AND b.native_id <> ALL (CAST(:listed AS bigint[]))
-                AND (b.parent_native_id IS NULL OR b.parent_native_id = ANY (CAST(:listed AS bigint[])))
+                AND NOT b.parent_unlisted
             """, nativeQuery = true)
     int detachUnlistedHeldBelow(@Param("rootId") long rootId, @Param("listed") Long[] listedNativeIds);
 
