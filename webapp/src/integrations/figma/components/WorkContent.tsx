@@ -1,59 +1,38 @@
 import { cn } from "cn";
 import { use, type ReactElement } from "react";
-import type { FigJamDetail, FigJamElement, FigJamSection, FigJamBounds } from "@/api/types.gen";
-import { PersonAvatar } from "@/components/ui/avatar";
+import type { FigJamBoard, FigJamBounds, FigJamNoteNode, FigJamTableNode } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
 import type { ItemLinks } from "@/integrations/define-integration";
+import {
+	type BoardGroup,
+	boardGroups,
+	everyGroup,
+	notesOf,
+} from "@/integrations/figma/items/board/board-groups";
 import { JamCanvas, JamSection, StickyNote } from "@/integrations/figma/items/board/FigJam";
 import { BoardEntry } from "@/integrations/figma/items/board/Preview";
 import { ItemPartLink } from "@/integrations/items/ArrivalTarget";
-import { asDate } from "@/lib/dates";
-import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Timestamp } from "./Timestamp";
 import b from "./WorkContent.module.css";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
 
-interface WorkContentProps {
-	detail: FigJamDetail;
-	level: 2 | 3;
-}
-
-function boardSections({ sections }: FigJamDetail) {
-	return sections
-		.map((section) => ({
-			...section,
-			section,
-			title: hasText(section.title?.trim()) ? section.title : undefined,
-			entries: boardEntries(section),
-		}))
-		.filter(({ title, entries }) => hasText(title) || entries.length > 0);
-}
-
-export function WorkContent({ detail, level }: WorkContentProps) {
-	const sections = boardSections(detail);
-	if (sections.length === 0) {
-		return null;
+export function WorkContent({ board, level }: { board: FigJamBoard; level: 2 | 3 }) {
+	const groups = boardGroups(board);
+	if (groups.length === 0) {
+		return <p className={cn(styles.root, styles.muted)}>This submission has no words.</p>;
 	}
 	const Heading = level === 2 ? "h2" : "h3";
 	return (
 		<section data-agent-hidden className={cn(styles.root, "grid min-w-0 gap-3")}>
 			<Heading className="sr-only">Board</Heading>
 			<JamCanvas>
-				<div className="grid gap-4">
-					{sections.map(({ id, title, bounds, entries, section }, index) => (
-						<div key={id === undefined ? index : `section-${id}`} className="grid min-w-0 gap-2">
-							<JamSection name={title}>
-								{entries.length > 0 ? (
-									<SectionEntries entries={entries} title={title} bounds={bounds} />
-								) : undefined}
-							</JamSection>
-							<FindingTarget section={section} />
-						</div>
+				<div className="grid min-w-0 gap-4">
+					{groups.map((group) => (
+						<Group key={group.section?.id ?? "loose"} group={group} />
 					))}
 				</div>
 			</JamCanvas>
@@ -61,106 +40,208 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 	);
 }
 
-/** One section, or one sticky note of it, for a link to that part alone. */
-export function BoardPart({
-	section,
-	elementId,
-	review,
-}: {
-	section: FigJamSection;
-	elementId?: string;
-	review?: ReactElement;
-}) {
-	const title = hasText(section.title?.trim()) ? section.title : undefined;
-	const entries = boardEntries(section);
-	const note = entries.filter(({ element }) => element?.id === elementId);
+function titleOf({ section }: BoardGroup) {
+	return firstNonBlank(section?.name);
+}
+
+function Group({ group }: { group: BoardGroup }) {
+	const { section, notes, tables, connectors, sections } = group;
+	const title = titleOf(group);
 	return (
-		<div data-agent-hidden className={styles.root}>
-			<JamCanvas>
-				<JamSection name={title}>
-					{elementId === undefined ? (
-						<SectionEntries entries={entries} title={title} bounds={section.bounds} />
-					) : (
-						<Loose entries={note} title={title} />
-					)}
-				</JamSection>
-			</JamCanvas>
-			{review && <div hidden>{review}</div>}
-			<FindingTarget
-				section={
-					elementId === undefined
-						? section
-						: { ...section, elements: section.elements.filter(({ id }) => id === elementId) }
-				}
-			/>
+		<div className="grid min-w-0 gap-2">
+			<JamSection name={title}>
+				{notes.length + tables.length + connectors.length + sections.length > 0 && (
+					<div className="grid min-w-0 grid-cols-1 gap-4">
+						{notes.length > 0 && (
+							<SectionNotes notes={notes} title={title} bounds={section?.bounds} />
+						)}
+						{tables.map(({ table, notes: onTable }) => (
+							<BoardTable key={table.id} table={table} notes={onTable} />
+						))}
+						{connectors.length > 0 && (
+							<ul aria-label="Connectors" className="grid gap-1">
+								{connectors.map(({ connector, from, to }) => (
+									<li key={connector.id}>
+										<BoardEntry
+											kind="connector"
+											text={`${from} → ${to}${hasText(connector.text.trim()) ? `: ${connector.text}` : ""}`}
+										/>
+									</li>
+								))}
+							</ul>
+						)}
+						{sections.map((inside) => (
+							<Group key={inside.section?.id} group={inside} />
+						))}
+					</div>
+				)}
+			</JamSection>
+			<FindingTarget section={targetOf(group)} />
 		</div>
 	);
 }
 
-/** What Figma records about a board that someone submitted. */
-export function BoardFacts({
-	detail,
-	header = false,
-	partLink,
-}: Pick<WorkContentProps, "detail"> &
-	Pick<ItemLinks, "partLink"> & {
-		/** The page header already names who submitted the board and when. */
-		header?: boolean;
-	}) {
-	const now = useNow();
-	const { submittedBy } = detail;
-	const submitter =
-		!header && isAvailableReference(submittedBy)
-			? firstNonBlank(submittedBy.title, submittedBy.nativeLabel)
-			: undefined;
-	const submitted = header ? undefined : asDate(detail.submittedAt);
-	const sections = boardSections(detail);
-	const titles = sections.flatMap(({ title, id }) => (title === undefined ? [] : [{ title, id }]));
-	const entries = sections.flatMap((section) => section.entries);
-	const stickies = entries.filter(({ element }) => !element || element.kind === "sticky").length;
-	const others = entries.length - stickies;
-	const authors = [...new Set(entries.flatMap(({ author }) => (hasText(author) ? [author] : [])))];
-	if (submitter === undefined && !submitted && entries.length === 0 && titles.length === 0) {
-		return null;
-	}
+/** What a review can cite in one section, by the ids of the submission. */
+function targetOf(group: BoardGroup, onlyId?: string) {
+	const elements = [
+		...notesOf(group).map(({ id, form, text }) => ({ id, text, kind: form })),
+		...group.tables.flatMap(({ table }) =>
+			table.cells.map(({ id, text }) => ({ id, text, kind: "cell" })),
+		),
+		...group.connectors.map(({ connector: { id, text } }) => ({ id, text, kind: "connector" })),
+	];
+	return {
+		id: group.section?.id,
+		title: titleOf(group),
+		elements: onlyId === undefined ? elements : elements.filter(({ id }) => id === onlyId),
+	};
+}
+
+/** One section, or one sticky note of it, for a link to that part alone. */
+export function BoardPart({
+	group,
+	sticky,
+	review,
+}: {
+	group: BoardGroup;
+	sticky?: FigJamNoteNode;
+	review?: ReactElement;
+}) {
+	const title = titleOf(group);
 	return (
-		<dl
-			data-agent-hidden
-			aria-label={header ? undefined : "Board details"}
-			className={cn(styles.root, b.facts)}
+		<div data-agent-hidden className={styles.root}>
+			<JamCanvas>
+				{sticky ? (
+					<>
+						<JamSection name={title}>
+							<Loose notes={[sticky]} title={title} />
+						</JamSection>
+						<FindingTarget section={targetOf(group, sticky.id)} />
+					</>
+				) : (
+					<Group group={group} />
+				)}
+			</JamCanvas>
+			{review && <div hidden>{review}</div>}
+		</div>
+	);
+}
+
+/** FigJam does not say where a table lies, so it follows the notes of its section. */
+function BoardTable({ table, notes }: { table: FigJamTableNode; notes: FigJamNoteNode[] }) {
+	const cells = new Map(table.cells.map((cell) => [`${cell.row}:${cell.column}`, cell]));
+	return (
+		<div
+			role="group"
+			aria-label="Table"
+			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A scrollable region has to be keyboard-reachable; axe's `scrollable-region-focusable` fails without it.
+			tabIndex={0}
+			className={b.scroller}
 		>
-			{submitter !== undefined && (
-				<div>
-					<dt>Submitted by</dt>
-					<dd className={styles.inline}>
-						<PersonAvatar
-							size="sm"
-							person={{
-								name: submittedBy?.title,
-								login: submittedBy?.nativeLabel,
-								avatarUrl: address(submittedBy?.avatarUrl)?.href,
-							}}
-						/>
-						<bdi>{submitter}</bdi>
-					</dd>
-				</div>
-			)}
-			{submitted && (
-				<div>
-					<dt>Submitted</dt>
-					<dd>
-						<Timestamp at={submitted} now={now} />
-					</dd>
-				</div>
-			)}
+			<table className={b.table}>
+				<tbody>
+					{Array.from({ length: table.rows }, (_row, row) => (
+						<tr key={row}>
+							{Array.from({ length: table.columns }, (_column, column) => {
+								const cell = cells.get(`${row}:${column}`);
+								const heads =
+									(row === 0 && table.headerRow) || (column === 0 && table.headerColumn);
+								const Cell = heads ? "th" : "td";
+								return (
+									<Cell key={column} scope={heads ? scopeOf(row, table) : undefined}>
+										{cell ? (
+											<bdi>{cell.text}</bdi>
+										) : (
+											<span className={styles.subtitle}>Not sent</span>
+										)}
+										{notes
+											.filter(({ cellId }) => cellId === cell?.id)
+											.map((note) => (
+												<BoardNote key={note.id} note={note} />
+											))}
+									</Cell>
+								);
+							})}
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	);
+}
+
+function scopeOf(row: number, { headerRow }: FigJamTableNode) {
+	return row === 0 && headerRow ? "col" : "row";
+}
+
+const LEFT_OUT = new Map<string, readonly [string, string]>([
+	["HIDDEN", ["hidden layer", "hidden layers"]],
+	["EXCLUDED", ["item that you left out", "items that you left out"]],
+	["IMAGE", ["image", "images"]],
+	["MEDIA", ["video or GIF", "videos and GIFs"]],
+	["EMBED", ["embed", "embeds"]],
+	["WIDGET", ["widget", "widgets"]],
+	["DRAWING", ["drawing", "drawings"]],
+	["STAMP", ["stamp", "stamps"]],
+]);
+const UNREADABLE = [
+	"item that Hephaestus cannot read",
+	"items that Hephaestus cannot read",
+] as const;
+
+function leftOutWords({ reason, count }: FigJamBoard["leftOut"][number]) {
+	const [one, many] = LEFT_OUT.get(reason) ?? UNREADABLE;
+	return `${formatNumber(count)} ${count === 1 ? one : many}`;
+}
+
+/** What Hephaestus holds of a board: which part, what is on it, what was not sent, and for how long. */
+export function BoardFacts({
+	board,
+	partLink,
+}: { board: FigJamBoard } & Pick<ItemLinks, "partLink">) {
+	const now = useNow();
+	const { extent, submissions, leftOut, expiresAt } = board;
+	const groups = everyGroup(boardGroups(board));
+	const titles = groups.flatMap((group) => {
+		const title = titleOf(group);
+		return title === undefined || !group.section ? [] : [{ title, id: group.section.id }];
+	});
+	const notes = groups.flatMap(notesOf);
+	const stickies = notes.filter(({ form }) => form === "sticky").length;
+	const others = notes.length - stickies;
+	const tables = groups.reduce((sum, group) => sum + group.tables.length, 0);
+	const connectors = groups.reduce((sum, group) => sum + group.connectors.length, 0);
+	const authors = [
+		...new Set(
+			notes.flatMap(({ authorName }) => {
+				const name = firstNonBlank(authorName);
+				return name === undefined ? [] : [name];
+			}),
+		),
+	];
+	const counted = [
+		counts(stickies, "sticky note", "sticky notes"),
+		counts(others, "shape or text", "shapes and texts"),
+		counts(tables, "table", "tables"),
+		counts(connectors, "connector", "connectors"),
+	].filter(hasText);
+	const missing = leftOut.filter(({ reason }) => reason !== "NOT_PLACED");
+	// The words of such a note are here. Only its cell is not known.
+	const unplaced = leftOut.find(({ reason }) => reason === "NOT_PLACED");
+	return (
+		<dl data-agent-hidden aria-label="Board details" className={cn(styles.root, b.facts)}>
+			<div>
+				<dt>Submitted</dt>
+				<dd>{extent === "WHOLE_PAGE" ? "A whole page" : "Part of a page"}</dd>
+			</div>
 			{titles.length > 0 && (
 				<div>
 					<dt>Sections</dt>
 					<dd>
 						<ul className="grid gap-1">
-							{titles.map(({ title, id }, index) => (
-								<li key={index}>
-									{partLink && id !== undefined ? (
+							{titles.map(({ title, id }) => (
+								<li key={id}>
+									{partLink ? (
 										<InlineLink render={partLink(`section:${id}`)} tone="default">
 											<bdi>{title}</bdi>
 										</InlineLink>
@@ -173,18 +254,10 @@ export function BoardFacts({
 					</dd>
 				</div>
 			)}
-			{entries.length > 0 && (
+			{counted.length > 0 && (
 				<div>
 					<dt>On the board</dt>
-					<dd>
-						{[
-							stickies > 0 &&
-								`${formatNumber(stickies)} ${stickies === 1 ? "sticky note" : "sticky notes"}`,
-							others > 0 && `${formatNumber(others)} other ${others === 1 ? "item" : "items"}`,
-						]
-							.filter(Boolean)
-							.join(" · ")}
-					</dd>
+					<dd>{counted.join(" · ")}</dd>
 				</div>
 			)}
 			{authors.length > 0 && (
@@ -201,42 +274,50 @@ export function BoardFacts({
 					</dd>
 				</div>
 			)}
+			{missing.length > 0 && (
+				<div>
+					<dt>Not sent</dt>
+					<dd>
+						<ul className="grid gap-1">
+							{missing.map((entry) => (
+								<li key={entry.reason}>{leftOutWords(entry)}</li>
+							))}
+						</ul>
+					</dd>
+				</div>
+			)}
+			{unplaced && (
+				<div>
+					<dt>Cell not known</dt>
+					<dd>{counts(unplaced.count, "note on a table", "notes on a table")}</dd>
+				</div>
+			)}
+			{submissions.length > 1 && (
+				<div>
+					<dt>Your submissions</dt>
+					<dd>
+						<ul className="grid gap-1">
+							{submissions.map(({ revision, submittedAt }) => (
+								<li key={revision}>
+									<Timestamp at={submittedAt} now={now} />
+								</li>
+							))}
+						</ul>
+					</dd>
+				</div>
+			)}
+			<div>
+				<dt>Hephaestus deletes this submission</dt>
+				<dd>
+					<Timestamp at={expiresAt} />
+				</dd>
+			</div>
 		</dl>
 	);
 }
 
-interface Entry {
-	text: string;
-	element?: FigJamElement;
-	author?: string;
-}
-
-// A submission can include the same words on several notes. Match each occurrence once.
-function boardEntries({ elements, notes }: FigJamSection) {
-	const entries: Entry[] = [];
-	const remaining = new Map<string, number>();
-	for (const element of elements) {
-		const text = element.text.trim();
-		if (text === "") {
-			continue;
-		}
-		remaining.set(text, (remaining.get(text) ?? 0) + 1);
-		const author = element.authorName?.trim();
-		entries.push({ text: element.text, element, author: hasText(author) ? author : undefined });
-	}
-	for (const note of notes) {
-		const text = note.trim();
-		if (text === "") {
-			continue;
-		}
-		const copies = remaining.get(text) ?? 0;
-		if (copies > 0) {
-			remaining.set(text, copies - 1);
-		} else {
-			entries.push({ text: note });
-		}
-	}
-	return entries;
+function counts(count: number, one: string, many: string) {
+	return count > 0 ? `${formatNumber(count)} ${count === 1 ? one : many}` : undefined;
 }
 
 function visibleBounds(box?: FigJamBounds): box is Required<FigJamBounds> {
@@ -251,46 +332,51 @@ function visibleBounds(box?: FigJamBounds): box is Required<FigJamBounds> {
 	);
 }
 
-function stickyColor(element?: FigJamElement) {
-	return element?.kind === "sticky" &&
-		hasText(element.color) &&
-		/^#[\da-f]{6}$/iu.test(element.color)
-		? element.color
-		: undefined;
+function stickyColor({ form, color }: FigJamNoteNode) {
+	return form === "sticky" && hasText(color) && /^#[\da-f]{6}$/iu.test(color) ? color : undefined;
 }
 
-type Placed = Entry & { element: FigJamElement; box: Required<FigJamBounds> };
+interface Placed {
+	note: FigJamNoteNode;
+	box: Required<FigJamBounds>;
+}
 
 /** CSS pixels per board unit at which the words fit their own box. A sticky note sets type no smaller than 13px. */
-function legibleScale({ text, author, box }: Placed) {
-	const words = 15.5 * Math.sqrt(text.length) + (author === undefined ? 0 : 24);
+function legibleScale({ note, box }: Placed) {
+	const words =
+		15.5 * Math.sqrt(note.text.length) + (firstNonBlank(note.authorName) === undefined ? 0 : 24);
 	return words / Math.sqrt(box.width * box.height);
 }
 
-function BoardNote({ element, text, author }: Entry) {
+function BoardNote({ note }: { note: FigJamNoteNode }) {
 	const partLink = use(ItemPartLink);
-	const note = <StickyNote note={{ text, author }} fill={stickyColor(element)} />;
-	return partLink && element && hasText(element.id.trim()) ? (
-		<InlineLink className="grid" render={partLink(`sticky:${element.id}`)} tone="inherit">
-			{note}
+	const paper = (
+		<StickyNote
+			note={{ text: note.text, author: firstNonBlank(note.authorName) }}
+			fill={stickyColor(note)}
+		/>
+	);
+	return partLink ? (
+		<InlineLink className="grid" render={partLink(`sticky:${note.id}`)} tone="inherit">
+			{paper}
 		</InlineLink>
 	) : (
-		note
+		paper
 	);
 }
 
-function Loose({ entries, title }: { entries: Entry[]; title?: string }) {
+function Loose({ notes, title }: { notes: FigJamNoteNode[]; title?: string }) {
 	return (
 		<ul
 			aria-label={title}
 			className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12.5rem),1fr))] gap-3"
 		>
-			{entries.map(({ text, element, author }, index) => (
-				<li key={element ? `element-${element.id}` : index} className="min-w-0">
-					{element && element.kind !== "sticky" ? (
-						<BoardEntry kind={element.kind} text={text} />
+			{notes.map((note) => (
+				<li key={note.id} className="min-w-0">
+					{note.form === "sticky" ? (
+						<BoardNote note={note} />
 					) : (
-						<BoardNote text={text} author={author} element={element} />
+						<BoardEntry kind={note.form} text={note.text} />
 					)}
 				</li>
 			))}
@@ -298,25 +384,23 @@ function Loose({ entries, title }: { entries: Entry[]; title?: string }) {
 	);
 }
 
-function SectionEntries({
-	entries,
+function SectionNotes({
+	notes,
 	title,
 	bounds,
 }: {
-	entries: Entry[];
+	notes: FigJamNoteNode[];
 	title?: string;
 	bounds?: FigJamBounds;
 }) {
-	const placed = entries.flatMap((entry): Placed[] =>
-		entry.element && visibleBounds(entry.element.bounds)
-			? [{ ...entry, element: entry.element, box: entry.element.bounds }]
-			: [],
+	const placed = notes.flatMap((note): Placed[] =>
+		visibleBounds(note.bounds) ? [{ note, box: note.bounds }] : [],
 	);
 	// One box without its section says nothing about where the note is.
 	if (placed.length < 2 && !(placed.length === 1 && visibleBounds(bounds))) {
-		return <Loose entries={entries} title={title} />;
+		return <Loose notes={notes} title={title} />;
 	}
-	const loose = entries.filter(({ element }) => !visibleBounds(element?.bounds));
+	const loose = notes.filter((note) => !visibleBounds(note.bounds));
 	const boxes = placed.map(({ box }) => box);
 	if (visibleBounds(bounds)) {
 		boxes.push(bounds);
@@ -349,11 +433,11 @@ function SectionEntries({
 						"--board-ratio": `${width} / ${height}`,
 					}}
 				>
-					{reading.map(({ text, element, author, box }) => (
+					{reading.map(({ note, box }) => (
 						<li
-							key={element.id}
+							key={note.id}
 							className={b.placed}
-							data-kind={element.kind === "sticky" ? "sticky" : "other"}
+							data-kind={note.form === "sticky" ? "sticky" : "other"}
 							style={{
 								"--at-x": `${((box.x - x) / width) * 100}%`,
 								"--at-y": `${((box.y - y) / height) * 100}%`,
@@ -361,11 +445,11 @@ function SectionEntries({
 								"--tall": `${(box.height / height) * 100}%`,
 							}}
 						>
-							{element.kind === "sticky" ? (
-								<BoardNote text={text} author={author} element={element} />
+							{note.form === "sticky" ? (
+								<BoardNote note={note} />
 							) : (
-								<bdi className={b.words} data-kind={element.kind}>
-									{text}
+								<bdi className={b.words} data-kind={note.form}>
+									{note.text}
 								</bdi>
 							)}
 						</li>
@@ -375,7 +459,7 @@ function SectionEntries({
 			{loose.length > 0 && (
 				<div className="mt-4 grid gap-2">
 					<p className={styles.subtitle}>The board gave no position for these notes.</p>
-					<Loose entries={loose} />
+					<Loose notes={loose} />
 				</div>
 			)}
 		</>

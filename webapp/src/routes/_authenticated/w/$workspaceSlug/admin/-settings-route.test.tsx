@@ -2,7 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
-import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
@@ -44,6 +44,11 @@ beforeAll(
 );
 
 /** The settings page for an admin of acme, with the integrations the catalog lists. */
+// Installed before each test, not at render, so the connections that a test serves answer instead.
+beforeEach(() => {
+	server.use(http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])));
+});
+
 function renderSettingsRoute(
 	practicesEnabled: boolean,
 	catalog: JsonBodyType = [],
@@ -64,7 +69,6 @@ function renderSettingsRoute(
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled })]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json(catalog)),
 	);
 	return renderRouteAt("/w/acme/admin/settings", queryClient);

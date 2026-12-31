@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -128,10 +129,11 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
 
     private long item(String kind) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, ?, ?, now()) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_tool, source_id, created_at) VALUES (?, ?, ?, ?, now()) RETURNING id",
                 Long.class,
                 workspace,
                 kind,
+                WorkspaceTestFixtures.toolOf(kind),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
     }
 

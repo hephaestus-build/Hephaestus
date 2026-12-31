@@ -75,7 +75,10 @@ export function GitHubIdentity({
 	return (
 		<span className={cn(s.base, s.who, register === "compact" && s.compact)}>
 			<GitHubAvatar actor={actor} size={register === "compact" ? metrics.icon : metrics.avatar} />
-			<bdi>{firstNonBlank(actor.name?.trim(), actor.login)}</bdi>
+			<bdi>
+				{/* GitHub names a person by the login wherever it shows work. */}
+				{actor.kind === "person" ? actor.login : firstNonBlank(actor.name?.trim(), actor.login)}
+			</bdi>
 			{badge && <Badge text={badge} tone="secondary" />}
 			{actor.role && <Badge text={actor.role} tone="secondary" />}
 		</span>

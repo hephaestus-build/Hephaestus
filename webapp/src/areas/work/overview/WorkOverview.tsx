@@ -15,7 +15,7 @@ import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
-import { chartTitle, FIRST_ROW, OVERVIEW_ORDER, type OverviewBlock } from "./overview-order";
+import { chartTitle, OVERVIEW_ORDER, type OverviewBlock } from "./overview-order";
 import { OverviewFlows } from "./OverviewFlows";
 import { OverviewMeasures } from "./OverviewMeasures";
 import { OverviewReviewing } from "./OverviewReviewing";
@@ -28,10 +28,17 @@ import type {
 	WorkOverviewData,
 } from "./work-overview";
 
+export interface OverviewCharts {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	/** The charts that the page reads only when all charts are open: not asked for, on their way, or not loaded. Left out, they are here. */
+	rest?: "unread" | "loading" | "failed";
+}
+
 export interface WorkOverviewProps extends OverviewLinks {
 	state: PanelState<{ overview: WorkOverviewData }>;
-	/** Who owns whether all charts are open, where the page keeps it in the address. Left out, the overview keeps it. */
-	charts?: { open: boolean; onOpenChange: (open: boolean) => void };
+	/** Who owns whether all charts are open. Left out, the overview keeps it. */
+	charts?: OverviewCharts;
 }
 
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -66,31 +73,35 @@ export function WorkOverview({ state, charts, ...links }: WorkOverviewProps) {
 	}
 	const { overview } = state;
 	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview));
-	if (blocks.length === 0) {
-		return null;
-	}
 	const block = (key: OverviewBlock) => (
 		<Block key={key} block={key} overview={overview} links={links} />
 	);
-	const tools = (overview.measures ?? []).some(({ total }) => total > 0);
-	// Without a card of a tool, the first two charts stand where the cards would.
-	const first = tools ? [] : blocks.slice(0, FIRST_ROW);
-	const folded = blocks.slice(first.length);
+	const tools =
+		(overview.gaps ?? []).length > 0 ||
+		(overview.incompleteHistory ?? []).length > 0 ||
+		(overview.measures ?? []).some(({ total }) => total > 0);
+	if (blocks.length === 0 && !tools && !open && charts?.rest === undefined) {
+		return null;
+	}
+	// Without a card of a tool, the open work stands where the cards would.
+	const first = tools ? [] : blocks.filter((key) => key === "openRequests");
+	const folded = tools ? blocks : blocks.filter((key) => key !== "openRequests");
 	return (
 		<Section size="lg" title="Overview" className="@container">
 			<div className="space-y-8">
 				{tools && (
 					<OverviewToolCards
 						measures={overview.measures ?? []}
+						gaps={overview.gaps ?? []}
+						incompleteHistory={overview.incompleteHistory ?? []}
 						openWork={overview.openWork ?? []}
 						span={overview.period.span}
 						listLink={links.listLink}
 						chartLink={links.chartLink}
 					/>
 				)}
-				{first.length === 1 && first.map((key) => block(key))}
-				{first.length > 1 && <div className={TWO_IN_A_ROW}>{first.map((key) => block(key))}</div>}
-				{folded.length > 0 && (
+				{first.map((key) => block(key))}
+				{(folded.length > 0 || open || charts?.rest !== undefined) && (
 					<Collapsible
 						open={open}
 						onOpenChange={(next) => {
@@ -102,7 +113,17 @@ export function WorkOverview({ state, charts, ...links }: WorkOverviewProps) {
 							{open ? "Show fewer charts" : "Show all charts"}
 						</CollapsibleSummary>
 						<CollapsibleContent>
-							<div className="space-y-8 pt-6">{folded.map((key) => block(key))}</div>
+							<div className="space-y-8 pt-6">
+								{folded.map((key) => block(key))}
+								{charts?.rest === "loading" && (
+									<LoadingRegion label="Loading the charts…">
+										<Skeleton className="h-40 w-full" />
+									</LoadingRegion>
+								)}
+								{charts?.rest === undefined && folded.length === 0 && (
+									<p className="text-sm text-muted-foreground">There are no more charts</p>
+								)}
+							</div>
 						</CollapsibleContent>
 					</Collapsible>
 				)}

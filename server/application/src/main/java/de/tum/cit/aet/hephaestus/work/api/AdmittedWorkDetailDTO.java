@@ -23,7 +23,10 @@ public record AdmittedWorkDetailDTO(
         @Nullable MergeRequestDetailDTO gitlab,
         @Nullable FigJamDetailDTO figma,
         @NonNull List<SourceOccurrenceDTO> history,
-        @Nullable Integer omitted,
+
+        @Nullable @Schema(description = "True if older events than the listed ones are stored; absent otherwise")
+        Boolean earlier,
+
         @Nullable List<WorkResultDTO> results,
 
         @Nullable @Schema(description = "What the reader can ask Hephaestus to do with this work; absent if not known")

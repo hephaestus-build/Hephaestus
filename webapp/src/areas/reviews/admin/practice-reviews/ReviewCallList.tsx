@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type { ReviewCall, ReviewCallDetail as CallDetail } from "@/api/types.gen";
 import {
 	REVIEW_CALL_KIND_LABELS,
@@ -16,9 +16,15 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { asDate, durationBetween } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
-import { countOf } from "./lineage-chain";
+import { countOf } from "@/lib/text";
+import { CallDetailPending } from "./CallDetailPending";
 import { callTree, type CallNode, type CallNames, practiceName } from "./review-calls";
-import { ReviewCallDetail } from "./ReviewCallDetail";
+
+// The list says what each call did. What it asked and answered loads when a reader opens it.
+const ReviewCallDetail = lazy(async () => {
+	const { ReviewCallDetail: Detail } = await import("./ReviewCallDetail");
+	return { default: Detail };
+});
 
 const CALLS_OPEN = 10;
 export interface ReviewCallListProps {
@@ -134,7 +140,11 @@ function CallRow({ call, detail, names }: Options & { call: ReviewCall }) {
 						Call details
 					</CollapsibleSummary>
 					<CollapsibleContent>
-						{detail.selected === call.id && <ReviewCallDetail state={detail.state} names={names} />}
+						{detail.selected === call.id && (
+							<Suspense fallback={<CallDetailPending />}>
+								<ReviewCallDetail state={detail.state} names={names} />
+							</Suspense>
+						)}
 					</CollapsibleContent>
 				</Collapsible>
 			)}

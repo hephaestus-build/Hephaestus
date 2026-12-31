@@ -1,10 +1,8 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { groups as figma } from "@/integrations/figma/foundations/catalogue";
 import { groups as github } from "@/integrations/github/foundations/catalog";
 import { groups as gitlab } from "@/integrations/gitlab/foundations/Lifecycle/groups";
-import { groups as slack } from "@/integrations/slack/foundations/Lifecycle/catalog";
 import { narrowColumns } from "@/stories/integrations/columns";
 import { ProviderCatalog } from "@/stories/integrations/ProviderCatalog";
 import { nextFrame } from "@/test/async";
@@ -32,11 +30,7 @@ async function checkPages({ canvasElement, canvas }: StoryContext) {
 	const problems = new Set<string>();
 	const headings = frame.querySelectorAll("[data-catalog-group] > header > h2");
 	const expected = ["Components", "Items", "Citations", "Examples"];
-	if (
-		["GITLAB", "SLACK", "FIGMA"].includes(
-			canvasElement.querySelector<HTMLElement>("[data-source]")?.dataset.source ?? "",
-		)
-	) {
+	if (canvasElement.querySelector<HTMLElement>("[data-source]")?.dataset.source === "GITLAB") {
 		expected.unshift("Foundations");
 	}
 	await expect([...headings].map((h) => h.textContent)).toStrictEqual(expected);
@@ -78,22 +72,6 @@ export const GitLab = meta.story({
 	render: () => (
 		<div>
 			<ProviderCatalog tool="GITLAB" groups={gitlab} />
-		</div>
-	),
-	play: checkPages,
-});
-export const Slack = meta.story({
-	render: () => (
-		<div>
-			<ProviderCatalog tool="SLACK" groups={slack} />
-		</div>
-	),
-	play: checkPages,
-});
-export const Figma = meta.story({
-	render: () => (
-		<div>
-			<ProviderCatalog tool="FIGMA" groups={figma} />
 		</div>
 	),
 	play: checkPages,

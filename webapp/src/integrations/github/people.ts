@@ -10,6 +10,7 @@ import {
 } from "@/integrations/people/structure";
 import { Mark } from "./components/Mark";
 import { RepositoryIcon } from "./scope";
+import { tool } from "./tool";
 
 const role: PeopleColumn = {
 	title: "Role",
@@ -18,6 +19,7 @@ const role: PeopleColumn = {
 const holds = { title: "Repositories", icon: RepositoryIcon };
 
 export const people: PeopleAdapter = {
+	provider: tool.provider,
 	structures: new Map<string, StructureView>([
 		[
 			"ORGANIZATION",

@@ -1598,7 +1598,7 @@ A new top-level folder is such a path. The `Changes` job prints it.
 Add the path to a filter, and its next change runs only that leg.
 
 The seeded upgrade still reads the push diff. It runs when that diff changes an upgrade input, such as a migration, seed, or fixture.
-The drill also creates a workspace and checks a token, so the code that does this for GitHub and GitLab is an upgrade input too.
+The drill also creates a workspace and checks a token, so the code that does this is an upgrade input too.
 The CI gate requires the upgrade to succeed when selected. The [main status](#main-status) issue alerts maintainers if the job fails or times out.
 
 Selection does not override outer event guards.

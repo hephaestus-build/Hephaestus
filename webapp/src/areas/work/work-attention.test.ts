@@ -19,6 +19,8 @@ describe("attentionOf", () => {
 		const asked = new Date("2026-12-30T09:00:00Z");
 		const { items, more } = attentionOf({
 			reviews: { content: [row("1", "review", asked), row("2", "review")] },
+			// Work 1 asks the reader by name and through their team.
+			teamReviews: { content: [row("1", "review"), row("6", "review")] },
 			returned: {
 				content: [row("3", "failed"), { ...row("4", "changes"), reference: apiPull }],
 				nextCursor: "next",
@@ -30,6 +32,7 @@ describe("attentionOf", () => {
 		).toStrictEqual([
 			["1", "requests", asked],
 			["2", "requests", undefined],
+			["6", "requests", undefined],
 			["3", "failed", undefined],
 			["4", "changes", undefined],
 			["5", "approved", undefined],

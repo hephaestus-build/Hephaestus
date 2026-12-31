@@ -18,10 +18,9 @@ import {
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { durationBetween } from "@/lib/dates";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import {
-	countOf,
 	feedbackOf,
 	isSlowGap,
 	type LineageFeedback,

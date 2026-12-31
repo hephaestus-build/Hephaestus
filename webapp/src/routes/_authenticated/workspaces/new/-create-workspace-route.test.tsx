@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { IntegrationCatalogEntry, Workspace, WorkspaceProviders } from "@/api/types.gen";
+import type { IntegrationCatalogEntry, Workspace, InstanceTools } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -15,9 +15,9 @@ const SETUP = "/w/design-studio/admin/setup";
 
 beforeAll(async () => loadRouteCode("/workspaces/new", SETUP), ROUTE_RENDER_WAIT.timeout);
 
-function serveProviders(providers: WorkspaceProviders) {
+function serveTools(tools: InstanceTools) {
 	server.use(
-		http.get("*/workspaces/providers", () => HttpResponse.json(providers)),
+		http.get("*/api/tools", () => HttpResponse.json(tools)),
 		http.get("*/workspaces", () => HttpResponse.json([])),
 	);
 }
@@ -49,7 +49,7 @@ function serveNewWorkspace() {
 	} satisfies Workspace;
 	const created: unknown[] = [];
 	server.use(
-		http.post("*/workspaces/providers/without-source", async ({ request }) => {
+		http.post("*/workspaces", async ({ request }) => {
 			created.push(await request.json());
 			return HttpResponse.json(workspace, { status: 201 });
 		}),
@@ -70,7 +70,7 @@ function serveNewWorkspace() {
 describe("creating a workspace", () => {
 	it("creates the workspace from its name, then connects tools and adds people in it", async () => {
 		const user = userEvent.setup();
-		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
+		serveTools({ creationPolicy: "SELF_SERVICE", available: [] });
 		const { created } = serveNewWorkspace();
 		const { router } = renderRouteAtWithRouter("/workspaces/new");
 
@@ -111,7 +111,7 @@ describe("creating a workspace", () => {
 	});
 
 	it("offers no form where only an instance admin creates workspaces", async () => {
-		serveProviders({ creationPolicy: "ADMIN_ONLY", available: [] });
+		serveTools({ creationPolicy: "ADMIN_ONLY", available: [] });
 		server.use(
 			http.get("*/user", () =>
 				HttpResponse.json({ ...currentUser, appRole: "USER", roles: ["ROLE_USER"] }),
@@ -126,7 +126,7 @@ describe("creating a workspace", () => {
 	it("offers a retry when the server does not say who may create a workspace", async () => {
 		const user = userEvent.setup();
 		server.use(
-			http.get("*/workspaces/providers", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+			http.get("*/api/tools", () => HttpResponse.json({ status: 503 }, { status: 503 })),
 			http.get("*/workspaces", () => HttpResponse.json([])),
 		);
 		renderRouteAtWithRouter("/workspaces/new");
@@ -136,7 +136,7 @@ describe("creating a workspace", () => {
 			{},
 			ROUTE_RENDER_WAIT,
 		);
-		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
+		serveTools({ creationPolicy: "SELF_SERVICE", available: [] });
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByRole("textbox", { name: "Display name" });
 		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Create workspace" }));

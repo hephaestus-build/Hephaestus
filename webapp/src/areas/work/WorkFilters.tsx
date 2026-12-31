@@ -18,26 +18,17 @@ import { typeSearch } from "./work-pages";
 export interface WorkFiltersProps {
 	tools: readonly WorkTypeTool[];
 	/** The filters that the address names. A choice that no tool offers stays, so the reader can remove it. */
-	search: Pick<WorkSearch, "tool" | "type" | "status" | "role">;
-	/** Whose role the page can ask for: the reader's own, or that of the chosen person. */
-	hasPerson: boolean;
+	search: Pick<WorkSearch, "tool" | "type" | "status">;
 	onChange: (patch: Partial<WorkSearch>) => void;
 	/** The filters of the one chosen tool. */
 	children?: ReactNode;
 	person?: ReactNode;
 }
 
-/** What narrows the work of the chosen tools: its type, its status, the filters of the tool, and a person with a role. */
-export function WorkFilters({
-	tools,
-	search,
-	hasPerson,
-	onChange,
-	children,
-	person,
-}: WorkFiltersProps) {
-	const { type, status, role } = search;
-	const { types, statuses, roles } = workFilterChoices(tools, search);
+/** What narrows the work of the chosen tools: its type, its status, the filters of the tool, and a person. */
+export function WorkFilters({ tools, search, onChange, children, person }: WorkFiltersProps) {
+	const { type, status } = search;
+	const { types, statuses } = workFilterChoices(tools, search);
 	return (
 		<>
 			{(types.length > 1 || type !== undefined) && (
@@ -55,9 +46,6 @@ export function WorkFilters({
 			)}
 			{children}
 			{person}
-			{hasPerson && (roles.length > 0 || role !== undefined) && (
-				<RoleFilter roles={roles} selected={role} onChange={(next) => onChange({ role: next })} />
-			)}
 		</>
 	);
 }
@@ -117,38 +105,5 @@ function TypeName({
 			<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
 			<span className="min-w-0 truncate">{label}</span>
 		</span>
-	);
-}
-
-const ANY_ROLE = { value: "", label: "Any role" } as const;
-
-function RoleFilter({
-	roles,
-	selected,
-	onChange,
-}: {
-	roles: WorkFilterChoices["roles"];
-	selected: WorkSearch["role"];
-	onChange: (role: WorkSearch["role"]) => void;
-}) {
-	const options = [ANY_ROLE, ...roles];
-	return (
-		<Select
-			items={options}
-			value={selected ?? ANY_ROLE.value}
-			onValueChange={requireSelection((value) => onChange(value === "" ? undefined : value))}
-		>
-			<SelectTrigger aria-label="Role" size="sm" className="font-normal">
-				{options.find(({ value }) => value === (selected ?? ANY_ROLE.value))?.label ??
-					"Role of another type"}
-			</SelectTrigger>
-			<SelectContent align="start" aria-label="Role">
-				{options.map(({ value, label }) => (
-					<SelectItem key={value} value={value}>
-						{label}
-					</SelectItem>
-				))}
-			</SelectContent>
-		</Select>
 	);
 }

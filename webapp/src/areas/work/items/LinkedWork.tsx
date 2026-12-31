@@ -4,7 +4,7 @@ import type { VisibleReference } from "@/api/types.gen";
 import { Section } from "@/components/patterns/page/Section";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
+import { refKey } from "@/lib/item-reference";
 
 export interface WorkLink {
 	label: string;

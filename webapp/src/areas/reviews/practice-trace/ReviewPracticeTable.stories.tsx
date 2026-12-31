@@ -241,6 +241,12 @@ export const Filtered = meta.story({
 export const NarrowViewport = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table", { name: "Every practice in this review" });
+		const frame = table.parentElement?.getBoundingClientRect();
+		const link = canvas.getByRole("link", { name: `Open observation for ${notMet.practiceName}` });
+		await expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(frame?.right ?? 0);
+	},
 });
 
 export const Empty = meta.story({

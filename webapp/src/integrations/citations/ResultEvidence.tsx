@@ -4,8 +4,7 @@ import type { EvidencePiece, ProviderReference } from "@/api/types.gen";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
-import { isAvailableReference, type Visible } from "@/lib/item-reference";
+import { isAvailableReference, type Visible, refKey } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { LazyEvidenceExcerpt, Unavailable } from "./evidence-scope";
@@ -17,6 +16,7 @@ import {
 	type EvidenceState,
 	type ResultEvidenceProps,
 } from "./readers";
+import { ResultExcerpt, unavailable } from "./ResultExcerpt";
 import { reviewedLineDiff } from "./reviewed-line";
 
 function Disclosure({ label, children }: { label: string; children: ReactElement }) {
@@ -66,37 +66,6 @@ function labelFor(locator: EvidenceLocator) {
 			return "Show feedback text";
 		}
 	}
-}
-
-const unavailable: EvidenceState = { status: "ready", piece: { kind: "UNAVAILABLE" } };
-
-/** Reads a released header or posted comment only while the result is in view. */
-export function ResultExcerpt({
-	resultId,
-	piece,
-}: {
-	resultId: string;
-	piece: "HEADER" | "COMMENT";
-}) {
-	const scope = use(EvidenceReaderContext);
-	if (!scope) {
-		return null;
-	}
-	const { workspaceSlug, reader, Reader } = scope;
-	return (
-		<Reader
-			key={JSON.stringify([workspaceSlug, reader, resultId, piece])}
-			workspaceSlug={workspaceSlug}
-			reader={reader}
-			request={{ resultId, locator: { piece } }}
-		>
-			{(state) => (
-				<LazyEvidenceExcerpt
-					state={state.status === "ready" && state.piece.kind !== piece ? unavailable : state}
-				/>
-			)}
-		</Reader>
-	);
 }
 
 /** Place beside a citation on the signed-in developer’s own result. Opening it checks access again. */

@@ -2,19 +2,6 @@ import { ItemReference, ItemScope, refProps } from "./ItemReference";
 import { planSentence, type SentencePart } from "./phrasing";
 import { RefGroup } from "./RefGroup";
 
-export {
-	activity,
-	article,
-	count,
-	group,
-	mention,
-	sentence,
-	waitingFor,
-	writeSentence,
-	type SentencePart,
-} from "./phrasing";
-export { refText } from "./ladder";
-
 export interface SentenceProps {
 	parts: readonly SentencePart[];
 	/** Use plain tokens inside another control. */
