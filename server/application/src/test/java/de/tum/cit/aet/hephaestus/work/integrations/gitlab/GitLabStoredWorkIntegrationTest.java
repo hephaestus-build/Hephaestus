@@ -146,15 +146,20 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
         var closed = issue(7, 0);
         var other = issue(10, 0);
         var change = mergeRequest(7, true);
+        long named = project.getId();
+        project = projects.saveAndFlush(project("elsewhere-" + UUID.randomUUID()));
+        var elsewhere = issue(7, 0);
+        closes(change, elsewhere);
         closes(change, closed);
 
         assertThat(stored.closedBy(change.getId()))
+                .as("also of another project, in the order of the projects")
                 .extracting(found -> found.work().id())
-                .containsExactly(closed.getId());
-        assertThat(stored.issues(project.getId(), List.of(7, 10)))
+                .containsExactly(closed.getId(), elsewhere.getId());
+        assertThat(stored.issues(named, List.of(7, 10)))
                 .extracting(found -> found.work().id())
                 .containsExactlyInAnyOrder(closed.getId(), other.getId());
-        assertThat(stored.changesNumbered(project.getId(), List.of(7, 10))).isEmpty();
+        assertThat(stored.changesNumbered(named, List.of(7, 10))).isEmpty();
     }
 
     @Test
