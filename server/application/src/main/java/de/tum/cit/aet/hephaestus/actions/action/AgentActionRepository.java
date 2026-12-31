@@ -287,13 +287,6 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     boolean writeStarted(@Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("epoch") long epoch);
 
-    @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM agent_action
-             WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
-               AND write_started_at IS NOT NULL AND ended_at IS NULL)
-            """, nativeQuery = true)
-    boolean anyWriteUnderWay(@Param("workspaceId") long workspaceId, @Param("prefix") String prefix);
-
     interface LaneRow {
         UUID getId();
 

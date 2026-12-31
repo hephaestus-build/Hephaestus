@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +111,7 @@ class SessionsOfAPurgedWorkspaceIntegrationTest extends AbstractWorkspaceIntegra
         lifecycle.purgeWorkspace(scenario.workspace().getWorkspaceSlug());
 
         for (String session : List.of(mentor, work))
-            verify(runtime, timeout(Duration.ofSeconds(10)).atLeastOnce())
+            verify(runtime, timeout(10_000).atLeastOnce())
                     .post(eq("control"), eq(workspace), eq("session:" + session), eq("system"), eq("erase"), any());
         assertNothingIsLeft();
 

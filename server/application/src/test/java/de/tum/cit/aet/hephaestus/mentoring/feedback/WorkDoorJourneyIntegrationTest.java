@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,8 @@ import de.tum.cit.aet.hephaestus.mentoring.together.OnWork;
 import de.tum.cit.aet.hephaestus.mentoring.together.People;
 import de.tum.cit.aet.hephaestus.mentoring.together.Place;
 import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -54,6 +57,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEXT = "The upload has no error path.";
+    /** The read by which a purge learns of a started write. */
+    private static final String STARTED_WRITES = "AND write_started_at IS NOT NULL AND ended_at IS NULL)";
 
     @MockitoBean
     private PointsOnWork points;
@@ -63,6 +68,9 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private ProvenanceVerifier provenance;
@@ -211,7 +219,7 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThatThrownBy(() -> lifecycle.purgeWorkspace("door"))
                 .isInstanceOf(WorkspacePurgeBlockedException.class)
-                .hasMessageContaining("is writing to a connected tool");
+                .hasMessageContaining("does not know yet whether its last write");
         assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
 
         assertThat(run()).containsInstanceOf(ActionResult.Done.class);
@@ -219,6 +227,33 @@ class WorkDoorJourneyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(actionsLeft()).isZero();
         assertThat(tool.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldStartNoWriteAfterThePurgeReadWhichWritesStarted() {
+        say("w1");
+
+        var met = meetings.meet(
+                Tx.stopping(() -> lifecycle.purgeWorkspace("door"), STARTED_WRITES), Tx.running(this::run));
+
+        assertThat(met.secondWaited()).as("the start waits for the purge").isTrue();
+        assertThat(tool.writes).hasValue(0);
+        assertThat(actionsLeft()).isZero();
+    }
+
+    @Test
+    void shouldRefuseThePurgeThatMeetsTheStartOfAWrite() {
+        tool.losesAnswer = true;
+        say("w1");
+
+        var met = meetings.meet(
+                Tx.stopping(this::run, "UPDATE agent_action SET write_started_at"),
+                Tx.running(() -> catchThrowable(() -> lifecycle.purgeWorkspace("door"))));
+
+        assertThat(met.secondWaited()).as("the purge waits for the start").isTrue();
+        assertThat(met.second()).isInstanceOf(WorkspacePurgeBlockedException.class);
+        assertThat(tool.writes).hasValue(1);
+        assertThat(intent("w1").state()).isEqualTo(Intent.State.ATTEMPTING);
     }
 
     @Test

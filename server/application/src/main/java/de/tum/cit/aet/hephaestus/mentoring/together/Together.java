@@ -91,9 +91,7 @@ class Together implements TogetherCalls {
             case READ -> read(workspaceId, own(session, request, "session"), request);
             case LOOK -> look(workspaceId, own(session, request, "session"), request.required("matter"));
             case PERSON -> person(workspaceId, own(session, request, "session"), request);
-            case REMOVED -> {
-                yield removed(workspaceId, own(session, request, "session"), request);
-            }
+            case REMOVED -> removed(workspaceId, own(session, request, "session"), request);
             case ADVISE -> advise(workspaceId, own(session, request, "mentor"), request);
             case TAKE -> take(workspaceId, own(session, request, "mentor"), request);
             case SPOKEN -> spoken(workspaceId, own(session, request, "mentor"), request);

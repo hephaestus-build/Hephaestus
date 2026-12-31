@@ -442,7 +442,7 @@ public class DeclaredActions {
     /** Whether an action of the workspace may be in its tool now, and Hephaestus still has to learn its outcome. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean anyWriteUnderWay(long workspaceId) {
-        return outbox.anyWriteUnderWay(workspaceId, DeclaredActionAdapter.idempotencyKey(workspaceId, ""));
+        return rows.anyWriteUnderWay(workspaceId, DeclaredActionAdapter.idempotencyKey(workspaceId, ""));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

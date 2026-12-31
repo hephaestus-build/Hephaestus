@@ -463,6 +463,9 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean mayStart(long workspaceId, String key) {
+        // First of all locks. A purge reads which writes started while it holds the workspace, so none starts after
+        // that.
+        sends.holdWorkspace(workspaceId);
         owners.keepWorkspaceJob(workspaceId);
         var saved = sends.find(workspaceId, key).orElse(null);
         // An erasure or a purge deleted the send before its write started. What it takes back has a key of its own.
