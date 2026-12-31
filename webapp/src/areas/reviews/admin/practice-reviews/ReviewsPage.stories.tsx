@@ -16,8 +16,8 @@ import { STORY_NOW } from "@/stories/story-clock";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { reviews } from "./fixtures";
-import { REVIEWABLE_ON_DEMAND } from "./job-utils";
 import { reviewLevel } from "./review-levels";
+import { REVIEWABLE_ON_DEMAND } from "./review-runs";
 import { REVIEW_PAGE_SIZE, type ReviewsSearch, reviewsQuery } from "./review-search";
 import { type ReviewRequestActions, ReviewsPage } from "./ReviewsPage";
 import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";

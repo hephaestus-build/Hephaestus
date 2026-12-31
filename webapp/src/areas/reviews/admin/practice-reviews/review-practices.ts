@@ -44,15 +44,12 @@ function practiceReason(practice: ReviewPractice, active: boolean): string | nul
 		: NO_RECORD_OF_ITS_RUN;
 }
 
-/**
- * A review that waits for its next attempt has started before. Without its
- * jobs, as for a personal review, nobody can say which of the two a queued review is.
- */
-export function neverStarted(review: Pick<ReviewDetail, "status" | "runtime">): boolean {
+/** Staff read no start of a personal review, so nobody can say whether a queued one has run before. */
+export function neverStarted(
+	review: Pick<ReviewDetail, "status" | "audience" | "firstStartedAt">,
+): boolean {
 	return (
-		review.status === "QUEUED" &&
-		review.runtime !== null &&
-		review.runtime.jobs.every((job) => job.attempt === 0 && job.startedAt === null)
+		review.status === "QUEUED" && review.audience !== "PERSONAL" && review.firstStartedAt === null
 	);
 }
 

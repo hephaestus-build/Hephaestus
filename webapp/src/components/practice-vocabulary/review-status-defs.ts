@@ -7,14 +7,11 @@ import {
 	EyeOffIcon,
 	HourglassIcon,
 	LoaderIcon,
-	PackageXIcon,
 	StepForwardIcon,
-	TimerOffIcon,
 } from "lucide-react";
 
 import type {
 	FeedbackAfterReview,
-	ReviewJob,
 	ReviewPractice,
 	ReviewProgress,
 	ReviewStage,
@@ -39,8 +36,6 @@ export type ReviewStatus = ReviewRef["status"];
 export type KnownReviewStatus = keyof typeof REVIEW_STATUS_DEFS;
 export type ReviewStopReason = NonNullable<ReviewSummary["stopReason"]>;
 export type ReviewPracticeStatus = ReviewPractice["status"];
-export type ReviewJobStatus = ReviewJob["status"];
-export type ReviewJobProcessingStatus = ReviewJob["processingStatus"];
 
 // Review status describes execution; result outcomes and feedback delivery are separate facts.
 export const REVIEW_STATUS_DEFS = {
@@ -312,73 +307,6 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
 		description: "Reviewing it failed. It recorded no observation.",
-	},
-};
-
-export const REVIEW_JOB_STATUS_DEFS: StatusDefs<ReviewJobStatus> = {
-	QUEUED: {
-		label: "Queued",
-		icon: ClockIcon,
-		badgeVariant: "secondary",
-		description: "Waiting for capacity.",
-	},
-	RUNNING: {
-		label: "Running",
-		icon: LoaderIcon,
-		badgeVariant: "secondary",
-		description: "Running now.",
-	},
-	COMPLETED: {
-		label: "Completed",
-		icon: CircleCheckIcon,
-		badgeVariant: "success",
-		description: "It ran to the end.",
-	},
-	FAILED: {
-		label: "Failed",
-		icon: CircleAlertIcon,
-		badgeVariant: "destructive",
-		description: "It stopped on an error.",
-	},
-	TIMED_OUT: {
-		label: "Timed out",
-		icon: TimerOffIcon,
-		badgeVariant: "destructive",
-		description: "It ran past the time it is allowed and was stopped.",
-	},
-	CANCELLED: {
-		label: "Canceled",
-		icon: CircleSlashIcon,
-		badgeVariant: "outline",
-		description: "It was stopped before it finished.",
-	},
-};
-
-/** Whether one job's output was processed into results. Processing never proves delivery. */
-export const REVIEW_JOB_PROCESSING_DEFS: StatusDefs<ReviewJobProcessingStatus> = {
-	NONE: {
-		label: "Nothing to process",
-		icon: PackageXIcon,
-		badgeVariant: "outline",
-		description: "The job produced no output to process.",
-	},
-	PENDING: {
-		label: "Awaiting processing",
-		icon: ClockIcon,
-		badgeVariant: "secondary",
-		description: "Its output is waiting to be processed.",
-	},
-	DONE: {
-		label: "Processed",
-		icon: CircleCheckIcon,
-		badgeVariant: "success",
-		description: "Its output was processed. Feedback may still await approval or be withheld.",
-	},
-	FAILED: {
-		label: "Processing failed",
-		icon: CircleAlertIcon,
-		badgeVariant: "destructive",
-		description: "Processing its output failed.",
 	},
 };
 
