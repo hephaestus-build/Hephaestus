@@ -410,6 +410,11 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		if (await interrupt(`before-${op}`)) {
 			return;
 		}
+		if (fault === "busy" && op === "dispatch" && !interrupted) {
+			interrupted = true;
+			res.statusCode = 503;
+			return res.end();
+		}
 		repeated(receipt, raw, op === "reserve" ? body : undefined);
 	}
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
