@@ -57,9 +57,10 @@ async function everyTableIsLookedAt(start: string, found: Map<string, number>): 
 		"the run has a row of the table now, so take it off the list",
 	);
 	const read = new Set([...found.keys()].map((place) => place.split("public.")[1]));
+	const withRows = new Set(tables.filter((table) => !reasons.includes(table)));
 	const bytes = await columnsOfBytes();
 	assert.deepEqual(
-		bytes.filter((column) => tables.includes(column.split(".")[0] ?? "") && !read.has(column)),
+		bytes.filter((column) => withRows.has(column.split(".")[0] ?? "") && !read.has(column)),
 		listed(UNREADABLE),
 		"put a text of the person into the column, or list the reason why the search cannot find one there",
 	);
