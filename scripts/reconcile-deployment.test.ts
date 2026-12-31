@@ -2133,6 +2133,7 @@ for (const phase of [
 			const previous = { ...fixture.record, release: "v0.95.1" };
 			await writeFile(appliedFile, JSON.stringify(previous));
 			const stateFile = path.join(directory, "sandbox-resources.json");
+			const repaired = path.join(directory, "repaired");
 			const owned = {
 				name: "owned-conversation",
 				sandboxId: "11111111-1111-4111-8111-111111111111",
@@ -2147,10 +2148,10 @@ for (const phase of [
 				path.join(directory, "bin/kubectl"),
 				`#!/usr/bin/env -S node --
 import assert from "node:assert/strict";
-import {appendFileSync,readFileSync,writeFileSync} from "node:fs";
+import {appendFileSync,existsSync,readFileSync,writeFileSync} from "node:fs";
 const args=process.argv.slice(2);
 appendFileSync(${JSON.stringify(path.join(directory, "calls"))}, "kubectl "+args.join(" ")+"\\n");
-const phase=${JSON.stringify(phase)};
+const phase=existsSync(${JSON.stringify(repaired)}) ? "ready" : ${JSON.stringify(phase)};
 const file=${JSON.stringify(stateFile)};
 const state=JSON.parse(readFileSync(file,"utf8"));
 const namespace=args[args.indexOf("--namespace")+1];
@@ -2229,6 +2230,18 @@ if(args[0]==="api-resources") {
 				if (phase === "server draining") {
 					assert.equal(calls.length, 1, "a draining server's sandboxes remain untouched");
 				}
+				await writeFile(repaired, "");
+				const retried = fixture.run();
+				assert.equal(retried.status, 0, retried.stderr);
+				assert.deepEqual(
+					asRecord(parseJson(await readFile(stateFile, "utf8")), "sandbox resources"),
+					{
+						claims: [unrelated],
+						pods: [],
+					},
+				);
+				const appliedAfterRetry = await readApplied(appliedFile);
+				assert.equal(appliedAfterRetry?.release, "v1.0.0");
 			}
 		} finally {
 			await rm(directory, { recursive: true, force: true });
