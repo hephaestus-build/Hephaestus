@@ -42,8 +42,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -158,7 +156,6 @@ public class ScmWorkDetail {
      * Reads the mirror before the snapshot: a read of the mirror waits while a fetch writes it, and a page that waits
      * must hold no connection of the pool.
      */
-    @Transactional(propagation = Propagation.NEVER)
     public Optional<Read> read(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
         var mirror = mirror(item, accountId, reference, revision);
         return transactions.snapshot(() -> read(item, accountId, reference, revision, mirror));
