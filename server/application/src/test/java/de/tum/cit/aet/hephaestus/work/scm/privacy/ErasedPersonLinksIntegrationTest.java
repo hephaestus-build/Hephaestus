@@ -971,8 +971,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "scm.repository",
                                 "source_id",
                                 source,
-                                "connection_id",
-                                item,
                                 "source_tool",
                                 "GITHUB"));
                 rows.insert(
@@ -986,12 +984,11 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "scm.pull_request",
                                 "source_id",
                                 pullRequest,
-                                "connection_id",
-                                item,
                                 "source_tool",
                                 "GITHUB",
                                 "parent_id",
                                 item + 1));
+                jdbc.queryForObject("SELECT item_connect(?, ?, ?)", Boolean.class, item, item + 1, item);
                 refreshItems(List.of(item + 1));
             }
         });
