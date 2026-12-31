@@ -87,7 +87,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     // Partly delivered feedback counts: the developer saw the copy that appeared, as their own pages show it.
     @Query(value = """
-        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM text_source b JOIN feedback f
+        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body,
+          (SELECT string_agg(DISTINCT s.result_id::text, ',') FROM text_source s
+             WHERE s.workspace_id=f.workspace_id AND s.feedback_id=f.id) AS basis
+        FROM text_source b JOIN feedback f
           ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id
         WHERE b.workspace_id=:workspaceId AND b.result_id IN (:ids)
           AND (f.state='DELIVERED' OR (f.state IN ('FAILED','UNCONFIRMED') AND f.delivered_at IS NOT NULL))
@@ -101,6 +104,9 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         UUID getResultId();
 
         String getBody();
+
+        /** The ids of all results that the feedback was written from, separated by commas. */
+        String getBasis();
     }
 
     /** The results about these items, without those of migrated history. */
