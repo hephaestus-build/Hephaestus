@@ -18,16 +18,19 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlRe
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabAdmissionTestFixtures;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import static org.mockito.ArgumentMatchers.isNull;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,7 +51,6 @@ import reactor.core.publisher.Mono;
 class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 1L;
-    private static final long STORED_ID = 9L;
 
     @Mock
     private GitLabGraphQlClientProvider clients;
@@ -57,39 +59,42 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
     private GitLabMilestoneProcessor processor;
 
     @Mock
-    private MilestoneRepository milestones;
-
-    @Mock
     private GitLabProjectAdmission admission;
 
     @Mock
-    private GitLabOrganizationLinkService organizationLinkService;
+    private ActiveConnections connections;
 
-    private Repository repository;
+    @Mock
+    private RepositorySources sources;
+
+    private Project repository;
     private GitLabMilestoneSyncService service;
 
     @BeforeEach
     void setUp() {
-        repository = new Repository();
+        repository = new Project();
         repository.setId(7L);
         repository.setNativeId(4001L);
-        repository.setNameWithOwner("acme/widgets");
+        repository.setPathWithNamespace("acme/widgets");
         repository.setProviderId(77L);
         GitLabAdmissionTestFixtures.permit(admission, WORKSPACE_ID, repository, 3L);
         lenient().when(clients.getRateLimitRemaining(WORKSPACE_ID)).thenReturn(100);
-        var stored = new Milestone();
-        stored.setId(STORED_ID);
-        stored.setNumber(1);
-        lenient().when(milestones.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabMilestoneSyncService(
                 new GitLabListReader(
                         clients,
                         new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                         new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO)),
                 processor,
-                milestones,
                 admission,
-                organizationLinkService);
+                connections,
+                sources);
+    }
+
+    private void connectGroup() {
+        when(connections.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(1L, 501L, "https://gitlab.example")));
+        when(sources.providerId(WORKSPACE_ID, IntegrationKind.GITLAB.path())).thenReturn(Optional.of(77L));
+        GitLabAdmissionTestFixtures.connection(admission, WORKSPACE_ID, 77L, "acme");
     }
 
     @ParameterizedTest
@@ -111,10 +116,10 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
     void shouldKeepTheStoredMilestonesWhenTheAnswerIsNotAWholePageOfTheProject(String project) {
         answer(project);
 
-        var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
+        var result = service.syncMilestones(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong());
+        verify(processor, never()).removeUnlisted(anyLong(), any());
     }
 
     @Test
@@ -123,10 +128,10 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
                 + "\"pageInfo\":{\"hasNextPage\":false}}}},\"errors\":[{\"message\":\"Internal server error\","
                 + "\"path\":[\"project\",\"milestones\",\"nodes\",0]}]}");
 
-        var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
+        var result = service.syncMilestones(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isFalse();
-        verify(processor, never()).delete(anyLong());
+        verify(processor, never()).removeUnlisted(anyLong(), any());
     }
 
     @Test
@@ -134,41 +139,41 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         answer(
                 "{\"id\":\"gid://gitlab/Project/4001\",\"milestones\":{\"nodes\":[],\"pageInfo\":{\"hasNextPage\":false}}}");
 
-        var result = service.syncMilestonesForRepository(WORKSPACE_ID, repository);
+        var result = service.syncMilestones(WORKSPACE_ID, repository);
 
         assertThat(result.isCompleted()).isTrue();
-        verify(processor).delete(STORED_ID);
+        verify(processor).removeUnlisted(7L, Set.of());
     }
 
     @ParameterizedTest
     @CsvSource({"501,true", "502,false"})
     void shouldStoreTheMilestonesOfTheConnectedGroupOnly(long listedGroupId, boolean stored) {
-        when(organizationLinkService.connectedGroupId(WORKSPACE_ID)).thenReturn(Optional.of(501L));
+        connectGroup();
         answerWith("""
                 {"data":{"group":{"id":"gid://gitlab/Group/%d","milestones":{
                     "nodes":[{"id":"gid://gitlab/Milestone/31","iid":"3","title":"M","state":"active","groupMilestone":true}],
                     "pageInfo":{"hasNextPage":false}}}}}""".formatted(listedGroupId));
 
-        var result = service.syncMilestonesForGroup(WORKSPACE_ID, "acme", List.of(repository));
+        var result = service.syncGroupMilestones(WORKSPACE_ID);
 
         assertThat(result.isCompleted()).isEqualTo(stored);
-        verify(processor, times(stored ? 1 : 0)).process(any(), any(), any());
-        verify(processor, never()).delete(anyLong());
+        verify(processor, times(stored ? 1 : 0)).process(any(), eq(77L), isNull(), any());
+        verify(processor, never()).removeUnlisted(anyLong(), any());
     }
 
     @Test
     void shouldLeaveTheMilestonesOfTheGroupsProjectsToTheProjects() {
-        when(organizationLinkService.connectedGroupId(WORKSPACE_ID)).thenReturn(Optional.of(501L));
+        connectGroup();
         answerWith("""
                 {"data":{"group":{"id":"gid://gitlab/Group/501","milestones":{
                     "nodes":[{"id":"gid://gitlab/Milestone/31","iid":"3","title":"M","state":"active","groupMilestone":false},
                              {"id":"gid://gitlab/Milestone/32","iid":"3","title":"G","state":"active","groupMilestone":true}],
                     "pageInfo":{"hasNextPage":false}}}}}""");
 
-        service.syncMilestonesForGroup(WORKSPACE_ID, "acme", List.of(repository));
+        service.syncGroupMilestones(WORKSPACE_ID);
 
         var stored = ArgumentCaptor.forClass(GitLabMilestoneDTO.class);
-        verify(processor, atLeastOnce()).process(stored.capture(), any(), any());
+        verify(processor, atLeastOnce()).process(stored.capture(), eq(77L), isNull(), any());
         assertThat(stored.getAllValues())
                 .extracting(GitLabMilestoneDTO::nativeId)
                 .containsExactly(32L);

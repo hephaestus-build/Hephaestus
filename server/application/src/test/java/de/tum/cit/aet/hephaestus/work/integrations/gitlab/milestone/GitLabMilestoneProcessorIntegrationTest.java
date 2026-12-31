@@ -1,25 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -44,32 +34,23 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     private GitLabMilestoneProcessor milestoneProcessor;
 
     @Autowired
-    private MilestoneRepository milestoneRepository;
+    private GitLabMilestoneRepository milestoneRepository;
+
 
     @Autowired
-    private OrganizationRepository organizationRepository;
+    private ProjectRepository repositoryRepository;
 
-    @Autowired
-    private RepositoryRepository repositoryRepository;
-
-    @Autowired
-    private WorkspaceRepository workspaceRepository;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
-    private Repository testRepository;
-    private Workspace testWorkspace;
+    private Project testRepository;
     private IdentityProvider gitlabProvider;
 
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
         setupTestData();
-    }
-
-    private ProcessingContext testContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITLAB);
     }
 
     @Nested
@@ -90,19 +71,19 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:14Z");
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getNativeId()).isEqualTo(18066L);
-            assertThat(result.getNumber()).isEqualTo(2);
+            assertThat(result.getIid()).isEqualTo(2);
             assertThat(result.getTitle()).isEqualTo("v2.0.0");
             assertThat(result.getDescription()).isEqualTo("Second major release");
-            assertThat(result.getState()).isEqualTo(Milestone.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
             assertThat(result.getDueOn())
                     .isEqualTo(LocalDate.of(2026, 6, 1)
                             .atStartOfDay(ZoneOffset.UTC)
                             .toInstant());
-            assertThat(result.getHtmlUrl())
+            assertThat(result.getWebUrl())
                     .isEqualTo("https://gitlab.lrz.de/hephaestustest/demo-repository/-/milestones/2");
             assertThat(result.getCreatedAt()).isNotNull();
             assertThat(result.getUpdatedAt()).isNotNull();
@@ -110,13 +91,13 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldMapActiveStateToOpen() {
+        void shouldKeepTheActiveState() {
             GitLabMilestoneDTO dto = createDto(1, "active");
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getState()).isEqualTo(Milestone.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
         }
 
         @Test
@@ -134,16 +115,15 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:16Z");
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getState()).isEqualTo(Milestone.State.CLOSED);
-            assertThat(result.getClosedAt()).isNotNull();
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.CLOSED);
         }
 
         @Test
         @DisplayName("clears closedAt when milestone is reopened")
-        void shouldClearClosedAtOnReopen() {
+        void shouldRestoreTheActiveStateOnReopen() {
             // Create as closed
             GitLabMilestoneDTO closedDto = new GitLabMilestoneDTO(
                     18066L,
@@ -157,7 +137,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     false,
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:16Z");
-            milestoneProcessor.process(closedDto, testRepository, testContext());
+            milestoneProcessor.process(closedDto, testRepository.getProviderId(), testRepository, Instant.now());
 
             // Reopen
             GitLabMilestoneDTO reopenDto = new GitLabMilestoneDTO(
@@ -172,18 +152,17 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     false,
                     "2026-01-31T18:27:14Z",
                     "2026-01-31T18:27:19Z");
-            Milestone result = milestoneProcessor.process(reopenDto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(reopenDto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getState()).isEqualTo(Milestone.State.OPEN);
-            assertThat(result.getClosedAt()).isNull();
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
         }
 
         @Test
         void shouldUpdateExistingMilestone() {
             // Create
             GitLabMilestoneDTO createDto = createDto(2, "active");
-            milestoneProcessor.process(createDto, testRepository, testContext());
+            milestoneProcessor.process(createDto, testRepository.getProviderId(), testRepository, Instant.now());
 
             // Update
             GitLabMilestoneDTO updateDto = new GitLabMilestoneDTO(
@@ -198,7 +177,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     false,
                     "2026-01-31T18:27:14Z",
                     "2026-02-15T10:00:00Z");
-            Milestone result = milestoneProcessor.process(updateDto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(updateDto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getTitle()).isEqualTo("v2.0.0 - Updated");
@@ -208,7 +187,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                             .atStartOfDay(ZoneOffset.UTC)
                             .toInstant());
 
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+            assertThat(milestoneRepository.findAll())
                     .hasSize(1);
         }
 
@@ -217,23 +196,23 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldBeIdempotent() {
             GitLabMilestoneDTO dto = createDto(2, "active");
 
-            milestoneProcessor.process(dto, testRepository, testContext());
-            milestoneProcessor.process(dto, testRepository, testContext());
+            milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
+            milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+            assertThat(milestoneRepository.findAll())
                     .hasSize(1);
         }
 
         @Test
-        void shouldUseDeterministicIdForGroupMilestone() {
+        void shouldKeepTheGroupMilestonesNativeIdAndNumber() {
             GitLabMilestoneDTO dto = new GitLabMilestoneDTO(
                     99999L, 5, "Group Milestone", "Inherited", "active", null, null, null, true, null, null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getNativeId()).isNegative();
-            assertThat(result.getNumber()).isEqualTo(-99999);
+            assertThat(result.getNativeId()).isEqualTo(99999L);
+            assertThat(result.getIid()).isEqualTo(5);
         }
 
         @Test
@@ -251,10 +230,10 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getHtmlUrl())
+            assertThat(result.getWebUrl())
                     .isEqualTo("https://gitlab.lrz.de/hephaestustest/demo-repository/-/milestones/2");
         }
 
@@ -273,10 +252,10 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getHtmlUrl())
+            assertThat(result.getWebUrl())
                     .isEqualTo("https://gitlab.lrz.de/hephaestustest/demo-repository/-/milestones/2");
         }
 
@@ -285,7 +264,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneDTO dto = new GitLabMilestoneDTO(
                     18066L, 2, "v2.0.0", null, "active", "2026-06-01", null, null, false, null, null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getDueOn())
@@ -298,7 +277,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         void shouldHandleNullDescription() {
             GitLabMilestoneDTO dto = createDto(2, "active");
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getDescription()).isNull();
@@ -309,7 +288,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneDTO dto =
                     new GitLabMilestoneDTO(18066L, 2, "v2.0.0", null, "active", null, null, null, false, null, null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getDueOn()).isNull();
@@ -317,7 +296,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldReturnNullForNullDto() {
-            Milestone result = milestoneProcessor.process(null, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.findOrCreate(null, testRepository);
 
             assertThat(result).isNull();
         }
@@ -327,20 +306,20 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneDTO dto =
                     new GitLabMilestoneDTO(18066L, 0, "Invalid", null, "active", null, null, null, false, null, null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNull();
         }
 
         @Test
-        void shouldDefaultToOpenForNullState() {
+        void shouldDefaultToActiveForNullState() {
             GitLabMilestoneDTO dto =
                     new GitLabMilestoneDTO(18066L, 2, "v2.0.0", null, null, null, null, null, false, null, null);
 
-            Milestone result = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
-            assertThat(result.getState()).isEqualTo(Milestone.State.OPEN);
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.ACTIVE);
         }
     }
 
@@ -355,70 +334,63 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     18070L, 9, title, description, state, null, null, null, false, EARLIER, updatedAt);
         }
 
-        private ProcessingContext hook() {
-            return ProcessingContext.forWebhook(
-                    testWorkspace.getId(), testRepository, "update", IdentityProviderType.GITLAB);
-        }
-
-        private Milestone stored() {
+        private GitLabMilestone stored() {
             return milestoneRepository
-                    .findByNumberAndRepositoryId(9, testRepository.getId())
+                    .findByProject_IdAndIid(testRepository.getId(), 9)
                     .orElseThrow();
         }
 
         @Test
         void shouldKeepTheNewerMilestoneWhenAnOlderHookArrivesLate() {
-            milestoneProcessor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, hook());
-            Instant closedAt = stored().getClosedAt();
+            milestoneProcessor.process(snapshot("Release", "closed", "text 4", LATER), testRepository.getProviderId(), testRepository, null);
 
-            milestoneProcessor.process(snapshot("Draft", "active", "text 1", EARLIER), testRepository, hook());
+            milestoneProcessor.process(snapshot("Draft", "active", "text 1", EARLIER), testRepository.getProviderId(), testRepository, null);
 
             assertThat(stored().getTitle()).isEqualTo("Release");
-            assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
-            assertThat(stored().getClosedAt()).isEqualTo(closedAt);
+            assertThat(stored().getState()).isEqualTo(GitLabMilestone.State.CLOSED);
         }
 
         @Test
         void shouldKeepTheStoredMilestoneWhenAHookCarriesTheSameVersion() {
-            milestoneProcessor.process(snapshot("Release", "closed", "text 4", LATER), testRepository, hook());
+            milestoneProcessor.process(snapshot("Release", "closed", "text 4", LATER), testRepository.getProviderId(), testRepository, null);
 
-            milestoneProcessor.process(snapshot("Draft", "active", "text 1", LATER), testRepository, hook());
+            milestoneProcessor.process(snapshot("Draft", "active", "text 1", LATER), testRepository.getProviderId(), testRepository, null);
 
             assertThat(stored().getTitle()).isEqualTo("Release");
-            assertThat(stored().getState()).isEqualTo(Milestone.State.CLOSED);
+            assertThat(stored().getState()).isEqualTo(GitLabMilestone.State.CLOSED);
         }
 
         @Test
         void shouldRefreshTheDescriptionWhenASyncReadBegunAfterTheLastWriteCarriesTheSameVersion() {
-            milestoneProcessor.process(snapshot("Release", "active", "text 1", LATER), testRepository, hook());
-            ProcessingContext readAfterTheWrite =
-                    testContext().withObservedAt(Instant.now().plusSeconds(1));
+            milestoneProcessor.process(snapshot("Release", "active", "text 1", LATER), testRepository.getProviderId(), testRepository, null);
+            Instant readAfterTheWrite =
+                    Instant.now().plusSeconds(1);
 
             milestoneProcessor.process(
-                    snapshot("Release", "active", "text 3", LATER), testRepository, readAfterTheWrite);
+                    snapshot("Release", "active", "text 3", LATER), testRepository.getProviderId(), testRepository, readAfterTheWrite);
 
             assertThat(stored().getDescription()).isEqualTo("text 3");
         }
 
         @Test
         void shouldKeepTheStoredDescriptionWhenASyncReadBegunBeforeTheLastWriteCarriesTheSameVersion() {
-            ProcessingContext readBeforeTheWrite =
-                    testContext().withObservedAt(Instant.now().minusSeconds(60));
-            milestoneProcessor.process(snapshot("Release", "active", "text 1", LATER), testRepository, hook());
+            Instant readBeforeTheWrite =
+                    Instant.now().minusSeconds(60);
+            milestoneProcessor.process(snapshot("Release", "active", "text 1", LATER), testRepository.getProviderId(), testRepository, null);
 
             milestoneProcessor.process(
-                    snapshot("Release", "active", "text 3", LATER), testRepository, readBeforeTheWrite);
+                    snapshot("Release", "active", "text 3", LATER), testRepository.getProviderId(), testRepository, readBeforeTheWrite);
 
             assertThat(stored().getDescription()).isEqualTo("text 1");
         }
     }
 
     @Nested
-    class GroupMilestoneFanOut {
+    class GroupMilestones {
 
         @Test
-        void shouldFanOutGroupMilestoneToEveryRepoWhenProcessingOncePerRepo() {
-            Repository secondRepo =
+        void shouldShareTheGroupMilestoneAcrossProjects() {
+            Project secondRepo =
                     createRepository(246766L, "other-repository", FIXTURE_ORG_LOGIN + "/other-repository");
 
             GitLabMilestoneDTO groupDto = new GitLabMilestoneDTO(
@@ -434,61 +406,17 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-01-10T10:00:00Z",
                     "2026-01-10T10:00:00Z");
 
-            Milestone first = milestoneProcessor.process(groupDto, testRepository, testContext());
-            Milestone second = milestoneProcessor.process(
-                    groupDto,
-                    secondRepo,
-                    ProcessingContext.forSync(testWorkspace.getId(), secondRepo, IdentityProviderType.GITLAB));
+            GitLabMilestone first = milestoneProcessor.process(groupDto, testRepository.getProviderId(), testRepository, Instant.now());
+            GitLabMilestone second = milestoneProcessor.process(groupDto, secondRepo.getProviderId(), secondRepo, Instant.now());
 
             assertThat(first).isNotNull();
             assertThat(second).isNotNull();
-            assertThat(first.getId()).isNotEqualTo(second.getId());
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
-                    .hasSize(1);
-            assertThat(milestoneRepository.findAllByRepository_Id(secondRepo.getId()))
-                    .hasSize(1);
+            assertThat(first.getId()).isEqualTo(second.getId());
+            assertThat(second.getProject()).isNull();
         }
 
         @Test
-        void shouldUseDistinctNegativeNativeIdsWhenFanningOutSameGroupMilestone() {
-            Repository secondRepo =
-                    createRepository(246767L, "third-repository", FIXTURE_ORG_LOGIN + "/third-repository");
-
-            GitLabMilestoneDTO groupDto = new GitLabMilestoneDTO(
-                    42_001L,
-                    8,
-                    "Sprint 8",
-                    null,
-                    "active",
-                    null,
-                    null,
-                    null,
-                    true,
-                    "2026-02-01T10:00:00Z",
-                    "2026-02-01T10:00:00Z");
-
-            Milestone first = milestoneProcessor.process(groupDto, testRepository, testContext());
-            Milestone second = milestoneProcessor.process(
-                    groupDto,
-                    secondRepo,
-                    ProcessingContext.forSync(testWorkspace.getId(), secondRepo, IdentityProviderType.GITLAB));
-
-            // Both rows must carry the shared GitLab id …
-            assertNotNull(first);
-            assertThat(first.getNumber()).isEqualTo(-42_001);
-            assertNotNull(second);
-            assertThat(second.getNumber()).isEqualTo(-42_001);
-            // … but different deterministic negative nativeIds so (provider_id, native_id) stays
-            // unique.
-            assertThat(first.getNativeId()).isNegative();
-            assertThat(second.getNativeId()).isNegative();
-            assertThat(first.getNativeId()).isNotEqualTo(second.getNativeId());
-        }
-
-        @Test
-        void shouldPersistDescriptionAndDueOnWhenGroupMilestoneIsFannedOut() {
-            // Gap 4 notes that description, due_on, and closed_at were NULL on most rows.
-            // Verify all three survive the fan-out path.
+        void shouldPersistGroupDescriptionAndDueDate() {
             GitLabMilestoneDTO groupDto = new GitLabMilestoneDTO(
                     42_002L,
                     9,
@@ -502,7 +430,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-03-01T10:00:00Z",
                     "2026-03-30T23:59:59Z");
 
-            Milestone result = milestoneProcessor.process(groupDto, testRepository, testContext());
+            GitLabMilestone result = milestoneProcessor.process(groupDto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertThat(result).isNotNull();
             assertThat(result.getDescription()).isEqualTo("End-of-quarter milestone");
@@ -510,10 +438,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(LocalDate.of(2026, 3, 31)
                             .atStartOfDay(ZoneOffset.UTC)
                             .toInstant());
-            assertThat(result.getState()).isEqualTo(Milestone.State.CLOSED);
-            // closed_at is approximated from updatedAt on first transition to CLOSED — must not be
-            // null.
-            assertThat(result.getClosedAt()).isNotNull();
+            assertThat(result.getState()).isEqualTo(GitLabMilestone.State.CLOSED);
         }
 
         /** A project, its group and the group above it each count their milestones from 1. */
@@ -526,12 +451,12 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             for (int pass = 0; pass < 2; pass++) {
                 for (GitLabMilestoneDTO dto : List.of(group, own, parent)) {
-                    milestoneProcessor.process(dto, testRepository, testContext());
+                    milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
                 }
             }
 
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
-                    .extracting(Milestone::getTitle)
+            assertThat(milestoneRepository.findAll())
+                    .extracting(GitLabMilestone::getTitle)
                     .containsExactlyInAnyOrder("Project M1", "Group M1", "Parent M1");
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
@@ -545,21 +470,22 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneDTO own =
                     milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false);
             GitLabMilestoneDTO group = milestone(502L, "Group M1", "/groups/hephaestustest/-/milestones/1", true);
-            Milestone merged = Objects.requireNonNull(milestoneProcessor.process(group, testRepository, testContext()));
-            merged.setNumber(1);
-            merged.setNativeId(storedId);
+            GitLabMilestone merged = Objects.requireNonNull(milestoneProcessor.process(group, testRepository.getProviderId(), testRepository, Instant.now()));
+            merged.setProject(testRepository);
+            merged.setIid(storedId < 0 ? null : 1);
+            merged.setNativeId(storedId < 0 ? null : storedId);
             merged.setDescription("About the group's milestone");
             merged.setUpdatedAt(Instant.parse("2026-09-01T00:00:00Z"));
             milestoneRepository.saveAndFlush(merged);
 
             for (GitLabMilestoneDTO dto : groupFirst ? List.of(group, own) : List.of(own, group)) {
-                milestoneProcessor.process(dto, testRepository, testContext());
+                milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
             }
 
             assertThat(titleOf(501L)).isEqualTo("Project M1");
             assertThat(titleOf(502L)).isEqualTo("Group M1");
             assertThat(stored(501L).getDescription()).isNull();
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+            assertThat(milestoneRepository.findAll())
                     .hasSize(2);
         }
 
@@ -568,31 +494,28 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         @ValueSource(longs = {501, -1})
         void shouldGiveARowThatShowsAnotherProjectsMilestoneBackToTheProject(long storedId) {
             GitLabMilestoneDTO other = milestone(504L, "Other M1", "/hephaestustest/other/-/milestones/1", false);
-            Milestone mixed = Objects.requireNonNull(milestoneProcessor.process(other, testRepository, testContext()));
-            mixed.setNativeId(storedId);
+            GitLabMilestone mixed = Objects.requireNonNull(milestoneProcessor.process(other, testRepository.getProviderId(), testRepository, Instant.now()));
+            mixed.setNativeId(storedId < 0 ? null : storedId);
             mixed.setDescription("About the other project's milestone");
             mixed.setUpdatedAt(Instant.parse("2026-09-01T00:00:00Z"));
             milestoneRepository.saveAndFlush(mixed);
 
             milestoneProcessor.process(
-                    milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false),
-                    testRepository,
-                    testContext());
+                    milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false), testRepository.getProviderId(), testRepository, Instant.now());
 
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+            assertThat(milestoneRepository.findAll())
                     .singleElement()
-                    .returns(501L, Milestone::getNativeId)
-                    .returns("Project M1", Milestone::getTitle)
-                    .returns(null, Milestone::getDescription);
+                    .returns(501L, GitLabMilestone::getNativeId)
+                    .returns("Project M1", GitLabMilestone::getTitle)
+                    .returns(null, GitLabMilestone::getDescription);
         }
 
         private String titleOf(long gitLabId) {
-            return stored(gitLabId).getTitle();
+            return Objects.requireNonNull(stored(gitLabId).getTitle());
         }
 
-        private Milestone stored(long gitLabId) {
-            Long id = Objects.requireNonNull(milestoneProcessor.storedId(gitLabId, testRepository));
-            return milestoneRepository.findById(id).orElseThrow();
+        private GitLabMilestone stored(long gitLabId) {
+            return milestoneRepository.findByProviderIdAndNativeId(testRepository.getProviderId(), gitLabId).orElseThrow();
         }
 
         private GitLabMilestoneDTO milestone(long id, String title, String webPath, boolean groupMilestone) {
@@ -610,22 +533,15 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     "2026-01-10T10:00:00Z");
         }
 
-        private Repository createRepository(long nativeId, String name, String fullName) {
-            Organization org = organizationRepository
-                    .findByLoginIgnoreCaseAndProviderId(
-                            FIXTURE_ORG_LOGIN, Objects.requireNonNull(gitlabProvider.getId()))
-                    .orElseThrow(() -> new IllegalStateException("Test org not found"));
-
-            Repository repo = new Repository();
+        private Project createRepository(long nativeId, String name, String fullName) {
+            Project repo = new Project();
             repo.setNativeId(nativeId);
             repo.setName(name);
-            repo.setNameWithOwner(fullName);
-            repo.setHtmlUrl("https://gitlab.lrz.de/" + fullName);
-            repo.setVisibility(Repository.Visibility.PRIVATE);
+            repo.setPathWithNamespace(fullName);
+            repo.setWebUrl("https://gitlab.lrz.de/" + fullName);
             repo.setDefaultBranch("main");
             repo.setCreatedAt(testRepository.getCreatedAt());
             repo.setUpdatedAt(testRepository.getUpdatedAt());
-            repo.setOrganization(org);
             repo.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
             return repositoryRepository.save(repo);
         }
@@ -638,23 +554,14 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         @DisplayName("deletes milestone")
         void shouldDeleteMilestone() {
             GitLabMilestoneDTO dto = createDto(2, "active");
-            Milestone milestone = milestoneProcessor.process(dto, testRepository, testContext());
+            GitLabMilestone milestone = milestoneProcessor.process(dto, testRepository.getProviderId(), testRepository, Instant.now());
 
             assertNotNull(milestone);
-            milestoneProcessor.delete(milestone.getId());
+            assertThat(milestoneProcessor.removeUnlisted(testRepository.getId(), List.of())).isOne();
 
             assertThat(milestoneRepository.findById(milestone.getId())).isEmpty();
         }
 
-        @Test
-        void shouldHandleNullId() {
-            assertThatCode(() -> milestoneProcessor.delete(null)).doesNotThrowAnyException();
-        }
-
-        @Test
-        void shouldHandleNonExistentMilestone() {
-            assertThatCode(() -> milestoneProcessor.delete(-999L)).doesNotThrowAnyException();
-        }
     }
 
     /** An issue or a merge request can name a milestone that no listing stored yet. */
@@ -663,16 +570,16 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldStoreTheMilestoneOfAnItemOnceAndLetTheNextListingCompleteIt() {
-            Milestone stored =
+            GitLabMilestone stored =
                     Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
-            Milestone again =
+            GitLabMilestone again =
                     Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
 
             assertThat(again.getId()).isEqualTo(stored.getId());
             assertThat(stored.getNativeId()).isEqualTo(18066L);
             assertThat(stored.getTitle()).isEqualTo("v2.0.0");
-            assertThat(stored.getState()).isEqualTo(Milestone.State.CLOSED);
-            assertThat(stored.getHtmlUrl()).endsWith("/hephaestustest/demo-repository/-/milestones/4");
+            assertThat(stored.getState()).isEqualTo(GitLabMilestone.State.CLOSED);
+            assertThat(stored.getWebUrl()).endsWith("/hephaestustest/demo-repository/-/milestones/4");
 
             milestoneProcessor.process(
                     new GitLabMilestoneDTO(
@@ -686,32 +593,29 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                             null,
                             false,
                             "2026-01-01T00:00:00Z",
-                            "2026-02-01T00:00:00Z"),
-                    testRepository,
-                    testContext());
+                            "2026-02-01T00:00:00Z"), testRepository.getProviderId(), testRepository, Instant.now());
 
-            Milestone listed = milestoneRepository
-                    .findByNumberAndRepositoryId(4, testRepository.getId())
+            GitLabMilestone listed = milestoneRepository
+                    .findByProject_IdAndIid(testRepository.getId(), 4)
                     .orElseThrow();
             assertThat(listed.getId()).isEqualTo(stored.getId());
             assertThat(listed.getDescription()).isEqualTo("The second version");
             assertThat(listed.getUpdatedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
-            assertThat(listed.getClosedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
         }
 
         @Test
         void shouldGiveAGroupMilestoneOfAnItemTheIdThatTheListingGivesIt() {
-            Milestone stored =
+            GitLabMilestone stored =
                     Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("active", true), testRepository));
 
-            milestoneProcessor.process(ofItem("active", true), testRepository, testContext());
+            milestoneProcessor.process(ofItem("active", true), testRepository.getProviderId(), testRepository, Instant.now());
 
-            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+            assertThat(milestoneRepository.findAll())
                     .singleElement()
-                    .returns(stored.getId(), Milestone::getId)
-                    .returns(stored.getNativeId(), Milestone::getNativeId)
-                    .returns(-18066, Milestone::getNumber);
-            assertThat(stored.getNativeId()).isNegative();
+                    .returns(stored.getId(), GitLabMilestone::getId)
+                    .returns(stored.getNativeId(), GitLabMilestone::getNativeId)
+                    .returns(4, GitLabMilestone::getIid);
+            assertThat(stored.getNativeId()).isEqualTo(18066L);
         }
 
         private GitLabMilestoneDTO ofItem(String state, boolean groupMilestone) {
@@ -744,37 +648,16 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> gitProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
 
-        Organization org = new Organization();
-        org.setNativeId(1L);
-        org.setLogin(FIXTURE_ORG_LOGIN);
-        org.setCreatedAt(Instant.now());
-        org.setUpdatedAt(Instant.now());
-        org.setName("HephaestusTest");
-        org.setAvatarUrl("");
-        org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
-        org = organizationRepository.save(org);
-
-        testRepository = new Repository();
+        testRepository = new Project();
         testRepository.setNativeId(246765L);
         testRepository.setName("demo-repository");
-        testRepository.setNameWithOwner(FIXTURE_REPO_FULL_NAME);
-        testRepository.setHtmlUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
-        testRepository.setVisibility(Repository.Visibility.PRIVATE);
+        testRepository.setPathWithNamespace(FIXTURE_REPO_FULL_NAME);
+        testRepository.setWebUrl("https://gitlab.lrz.de/hephaestustest/demo-repository");
         testRepository.setDefaultBranch("main");
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setOrganization(org);
         testRepository.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
-        testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test-gitlab");
-        testWorkspace.setDisplayName("HephaestusTest GitLab");
-        testWorkspace.resume();
-        testWorkspace.setAccountLogin(FIXTURE_ORG_LOGIN);
-        testWorkspace.setAccountType(AccountType.ORG);
-        testWorkspace = workspaceRepository.save(testWorkspace);
-        WorkspaceTestFixtures.linkOrganization(testWorkspace, org.getId());
     }
 }
