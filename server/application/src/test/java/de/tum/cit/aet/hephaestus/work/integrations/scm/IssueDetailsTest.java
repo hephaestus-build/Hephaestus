@@ -68,7 +68,8 @@ class IssueDetailsTest extends BaseUnitTest {
                         comment(14, ada, "Feedback that Hephaestus sent"),
                         comment(13, declined, "Private words"),
                         comment(12, ada, "/hephaestus review"),
-                        comment(11, ada, "The export works now.")));
+                        comment(11, ada, "The export works now."),
+                        comment(10, ada, " ")));
 
         var said = Objects.requireNonNull(
                 details.read(issue, GITLAB, IntegrationKind.GITLAB, PURPOSE).said());

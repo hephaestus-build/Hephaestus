@@ -83,14 +83,14 @@ public class IssueDetails {
         for (var comment : comments.findRecentByIssueIdWithAuthor(issue.getId(), Pageable.unpaged())
                 .reversed()) {
             var body = comment.getBody();
-            if (posted.contains(comment.getNativeId()) || ReviewCommand.matches(body)) continue;
+            boolean erased = comment.isAuthoredTextErased();
+            // The version of the issue does not count a comment without words either.
+            if (posted.contains(comment.getNativeId())
+                    || ReviewCommand.matches(body)
+                    || (!erased && (body == null || body.isBlank()))) continue;
             var at = comment.getCreatedAt();
             var author = comment.getAuthor();
-            if (at == null
-                    || body == null
-                    || comment.isAuthoredTextErased()
-                    || author == null
-                    || !consent.mayRead(author, provider)) {
+            if (at == null || body == null || erased || author == null || !consent.mayRead(author, provider)) {
                 leftOut++;
                 continue;
             }
