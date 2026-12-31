@@ -98,6 +98,7 @@ public class CalibrationController {
     }
 
     @GetMapping("/test-cases")
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @Operation(operationId = "listTestCases", summary = "List the test cases of this workspace that you may open")
     public CursorPageDTO<CalibrationDTO.TestCaseDTO> listTestCases(
             WorkspaceContext workspace,

@@ -76,6 +76,7 @@ operations	Instance
 platform	platform
 practices	Practices
 practices.version.RuntimePackages	Practices	published
+practices.version.WorkflowDrafts	Practices	published
 reviews	Reviews
 reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.events	Mentor
