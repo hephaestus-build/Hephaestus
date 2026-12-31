@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
@@ -21,7 +22,6 @@ import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -128,11 +128,15 @@ public class ToolDisconnects {
 
     /** A restore repeats the end of a connection with its recorded time. */
     public void forgetTool(long workspace, String connection, Instant at) {
+        // The runtime can be away for hours, so the ready exports do not wait for the Mentors.
+        copies.withdrawExports(workspace);
         events.publishEvent(new ForgetTool(UUID.randomUUID(), workspace, connection, at));
     }
 
     /** {@code message} is the id that the tool gave the deleted message in {@code channel}. */
     public void forgetMessage(long workspace, String connection, String channel, String message, Instant at) {
+        // Nobody can say in whose export the message is, so this ends each one that can hold it.
+        copies.withdrawExports(workspace);
         events.publishEvent(new ForgetMessage(UUID.randomUUID(), workspace, connection, channel, message, at));
     }
 
@@ -142,22 +146,27 @@ public class ToolDisconnects {
      * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
      */
     public Instant forgetLooks(long workspace, Instant from) {
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, null, null));
+        publishLooks(workspace, from, null, null);
         return copies.until();
     }
 
     public void forgetLooks(long workspace, Instant from, Instant to) {
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, null));
+        publishLooks(workspace, from, to, null);
     }
 
     /** Ends what can repeat these items. What rests only on other items stays. */
     public void forgetItems(long workspace, Set<Long> items, Instant from) {
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, null, Set.copyOf(items)));
+        publishLooks(workspace, from, null, Set.copyOf(items));
     }
 
     /** As {@link #forgetItems(long, Set, Instant)}, for a restore that repeats an erasure with its recorded time. */
     public void forgetItems(long workspace, Set<Long> items, Instant from, Instant to) {
-        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, Set.copyOf(items)));
+        publishLooks(workspace, from, to, Set.copyOf(items));
+    }
+
+    private void publishLooks(long workspace, Instant from, @Nullable Instant to, @Nullable Set<Long> items) {
+        copies.mark(workspace, from, items);
+        events.publishEvent(new ForgetLooks(UUID.randomUUID(), workspace, from, to, items));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -168,18 +177,6 @@ public class ToolDisconnects {
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
         });
-    }
-
-    /** The runtime can be away for hours, so the ready exports do not wait for the Mentors. */
-    @EventListener
-    public void mark(ForgetTool event) {
-        copies.withdrawExports(event.workspaceId());
-    }
-
-    /** Nobody can say in whose export the message is, so this ends each one that can hold it. */
-    @EventListener
-    public void mark(ForgetMessage event) {
-        copies.withdrawExports(event.workspaceId());
     }
 
     /** A ready export of the person can hold the message. */
@@ -223,26 +220,18 @@ public class ToolDisconnects {
                 event.items());
     }
 
-    /** An export of now must not hold what the erasure ends, so the mark does not wait for the commit. */
-    @EventListener
-    public void mark(PersonWorkErased event) {
-        copies.mark(event.workspaceId(), event.since(), null);
-    }
-
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
         endLooks(event.workspaceId(), event.since(), copies.until(), null);
     }
 
-    @EventListener
-    public void mark(ForgetLooks event) {
-        copies.mark(event.workspaceId(), event.from(), event.items());
-    }
-
-    /** See {@link #mark(PersonWorkErased)}. */
-    @EventListener
-    public void mark(ResultsErased event) {
-        copies.mark(event.workspaceId(), event.since(), event.items());
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(ItemsErased event) {
+        endLooks(
+                event.workspaceId(),
+                event.since(),
+                Objects.requireNonNullElseGet(event.to(), copies::until),
+                event.items());
     }
 
     /**

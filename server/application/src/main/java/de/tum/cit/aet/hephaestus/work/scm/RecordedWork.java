@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Part;
 import de.tum.cit.aet.hephaestus.work.spi.ToolWorkPeople.Role;
 import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,14 @@ class RecordedWork implements RecordedScmWork {
     public Set<Long> workspacesOf(PersonScope person) {
         var ids = person.scmArtifactIds();
         return ids.isEmpty() ? Set.of() : records.findWorkspaces(ids.toArray(Long[]::new));
+    }
+
+    @Override
+    public Optional<Instant> firstStored(long workspaceId, PersonScope person) {
+        return Optional.ofNullable(records.findFirstStored(
+                workspaceId,
+                person.scmArtifactIds().toArray(Long[]::new),
+                person.userIds().toArray(Long[]::new)));
     }
 
     @Override

@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class ErasedPlanWords {
     private final ItemNumberRepository numbers;
     private final PlanProblemRepository problems;

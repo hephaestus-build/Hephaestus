@@ -6,21 +6,25 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.ArtifactRecords;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -44,20 +48,11 @@ import tools.jackson.databind.JsonNode;
 public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStores {
     static final String STORE = "session_look";
 
-    /** An item and a repository have the time when Hephaestus stored them, and no look was before it. */
+    /** What {@link RecordedScmWork} does not know. No look at a document was before Hephaestus stored it. */
     private static final String FIRST_WORK = """
             SELECT min(first) FROM (
                 SELECT min(i.created_at) AS first FROM item i
-                WHERE i.workspace_id=:workspace AND (
-                    (i.kind IN ('scm.issue','scm.pull_request') AND (i.source_id=ANY(:changes) OR i.source_id IN (
-                        SELECT a.issue_id FROM issue_assignee a WHERE a.user_id=ANY(:users)
-                        UNION ALL SELECT q.pull_request_id FROM pull_request_requested_reviewers q
-                        WHERE q.user_id=ANY(:users))))
-                    OR (i.kind='docs.document' AND i.source_id=ANY(:documents))
-                    OR (i.kind='scm.repository' AND i.source_id IN (
-                        SELECT c.repository_id FROM git_commit c WHERE c.author_id=ANY(:users) OR c.committer_id=ANY(:users)
-                        UNION ALL SELECT c.repository_id FROM commit_contributor p JOIN git_commit c ON c.id=p.commit_id
-                        WHERE p.user_id=ANY(:users))))
+                WHERE i.workspace_id=:workspace AND i.kind='docs.document' AND i.source_id=ANY(:documents)
                 UNION ALL SELECT min(e.occurred_at) FROM item_event e
                 WHERE e.workspace_id=:workspace AND e.actor_user_id=ANY(:users)
                 UNION ALL SELECT min(v.captured_at) FROM captured_version v
@@ -72,6 +67,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     private final NamedParameterJdbcTemplate jdbc;
     private final ArtifactRecords records;
     private final Workspaces spaces;
+    private final RecordedScmWork scm;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -79,7 +75,7 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
         return List.of(new Looks());
     }
 
-    private final class Looks implements PersonDataCatalog.Store {
+    private final class Looks implements PersonDataCatalog.Store, TellsReaders {
         @Override
         public String store() {
             return STORE;
@@ -138,13 +134,12 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
     }
 
     private Optional<Instant> firstWork(long workspace, PersonScope scope) {
-        return Optional.ofNullable(jdbc.queryForObject(
+        var other = Optional.ofNullable(jdbc.queryForObject(
                         FIRST_WORK,
                         new MapSqlParameterSource()
                                 .addValue("workspace", workspace)
                                 .addValue("account", scope.accountId(), Types.BIGINT)
                                 .addValue("users", bigints(scope.userIds()))
-                                .addValue("changes", bigints(scope.scmArtifactIds()))
                                 .addValue("documents", bigints(scope.outlineDocumentIds()))
                                 .addValue(
                                         "writers",
@@ -155,6 +150,8 @@ public class SessionLooksPersonDataCatalog implements PersonDataCatalog.WorkStor
                                                         .toArray())),
                         OffsetDateTime.class))
                 .map(OffsetDateTime::toInstant);
+        return Stream.concat(other.stream(), scm.firstStored(workspace, scope).stream())
+                .min(Comparator.naturalOrder());
     }
 
     private static SqlArrayValue bigints(List<Long> ids) {

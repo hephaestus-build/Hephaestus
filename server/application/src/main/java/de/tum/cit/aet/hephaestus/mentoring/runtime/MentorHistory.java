@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +55,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
             DeleteAgain.class,
             ResultsErased.class,
             PersonWorkErased.class,
+            ItemsErased.class,
             SessionSubject.class);
 
     /** A person who left a workspace still gets their own conversations there. */

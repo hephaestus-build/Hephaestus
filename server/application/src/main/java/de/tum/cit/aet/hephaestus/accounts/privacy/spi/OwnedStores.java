@@ -78,7 +78,10 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     public Result erase(Removal removal) {
         switch (removal) {
-            case Admit admit -> store(admit.store()).admitErasure(admit.selection(), admit.scope());
+            case Admit admit -> {
+                if (store(admit.store()) instanceof TellsReaders readers)
+                    readers.admitErasure(admit.selection(), admit.scope());
+            }
             case Prepare prepare -> store(prepare.store()).prepareErasure(prepare.selection(), prepare.scope());
             case LockWorkspaces lock ->
                 ((HoldsWorkspaceRows) store(lock.store())).holdWorkspaceRows(lock.selection(), lock.scope());

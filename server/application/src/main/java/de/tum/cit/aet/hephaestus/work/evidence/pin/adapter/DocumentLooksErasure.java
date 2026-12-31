@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentoring.runtime;
+package de.tum.cit.aet.hephaestus.work.evidence.pin.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
@@ -16,37 +18,39 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Ends in each session the answers and notes that rest on a document, when the document is gone. What rests only on
+ * Says which documents are gone, so that each session ends the answers and notes that rest on them. What rests only on
  * other work stays, and a document that only became too old ends nothing.
  */
 @Component
 @ConditionalOnServerRole
-@Order(2) // After Reviews, which also tells the sessions of the results that rest on the documents.
+@Order(2) // After Reviews, which says which results are gone that rest on the documents.
 @RequiredArgsConstructor
-class DocumentSessionErasure implements ItemErasure, ConnectionDataErasure {
-    /** As {@link CopyEnds} gives a look that began before the erasure committed. */
+class DocumentLooksErasure implements ItemErasure, ConnectionDataErasure {
+    /** A look that began before the erasure committed ends in this time. */
     private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
 
     private final ItemIndexService items;
-    private final ToolDisconnects sessions;
+    private final ItemRepository stored;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseDocuments(WorkspaceConnectionRef source, Collection<Long> sourceIds, Reason reason) {
         if (reason == Reason.TOO_OLD) return;
-        var gone = items.documentImports(source, sourceIds);
-        if (!gone.isEmpty())
-            sessions.forgetItems(source.workspaceId(), Set.copyOf(gone), items.firstStored(source.workspaceId(), gone));
+        erased(source.workspaceId(), items.documentImports(source, sourceIds));
     }
 
-    /** The integration of a conversation tool tells the sessions of the end of its own threads. */
+    /** The integration of a conversation tool says itself which of its threads are gone. */
     @Override
     public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {}
 
@@ -73,9 +77,7 @@ class DocumentSessionErasure implements ItemErasure, ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
-        var gone = items.imports(ref);
-        if (!gone.isEmpty())
-            sessions.forgetItems(ref.workspaceId(), Set.copyOf(gone), items.firstStored(ref.workspaceId(), gone));
+        erased(ref.workspaceId(), items.imports(ref));
         return ErasureProgress.DONE;
     }
 
@@ -85,8 +87,19 @@ class DocumentSessionErasure implements ItemErasure, ConnectionDataErasure {
     public void repeatOutside(WorkspaceConnectionRef ref, Instant erasedAt) {
         List<Long> gone = items.imports(ref);
         if (gone.isEmpty()) return;
-        var since = items.firstStored(ref.workspaceId(), gone);
-        if (since.isBefore(erasedAt))
-            sessions.forgetItems(ref.workspaceId(), Set.copyOf(gone), since, erasedAt.plus(OPEN_LOOKS));
+        var since = firstStored(ref.workspaceId(), gone);
+        if (since.isBefore(erasedAt)) publish(ref.workspaceId(), gone, since, erasedAt.plus(OPEN_LOOKS));
+    }
+
+    private void erased(long workspaceId, List<Long> gone) {
+        if (!gone.isEmpty()) publish(workspaceId, gone, firstStored(workspaceId, gone), null);
+    }
+
+    private Instant firstStored(long workspaceId, List<Long> gone) {
+        return stored.firstStored(workspaceId, gone.toArray(Long[]::new));
+    }
+
+    private void publish(long workspaceId, List<Long> gone, Instant since, @Nullable Instant to) {
+        events.publishEvent(new ItemsErased(UUID.randomUUID(), workspaceId, Set.copyOf(gone), since, to));
     }
 }

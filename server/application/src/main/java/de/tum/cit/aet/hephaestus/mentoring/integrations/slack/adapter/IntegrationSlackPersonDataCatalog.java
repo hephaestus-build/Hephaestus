@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackTeamUsers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -48,47 +49,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new SlackThreadPersonDataContributor(jdbc, mapper),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_message",
-                        "slack.message",
-                        "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
-                                + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
-                                + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
-                                + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
-                                + " i.\"teamId\"=t.slack_team_id)",
-                        "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
-                        "id",
-                        "") {
-                    @Override
-                    public void admitErasure(PersonDataSelection selection, PersonScope scope) {
-                        announce(selection);
-                    }
-
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope scope) {
-                        announce(selection);
-                        return super.erase(selection, scope);
-                    }
-
-                    @Override
-                    public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
-                        var rows = exportMatchingScope(selection, scope);
-                        for (var entry : rows) {
-                            if (entry instanceof ObjectNode row) {
-                                var details = row.remove("current_details");
-                                if (details == null) continue;
-                                for (var metadata : details.path("files")) {
-                                    if (metadata.hasNonNull("name"))
-                                        row.withArrayProperty("file_names")
-                                                .add(metadata.path("name").asString());
-                                }
-                            }
-                        }
-                        return rows;
-                    }
-                },
+                new Messages(),
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -171,5 +132,51 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
             }
         }
         return new PersonDataSelection(List.copyOf(keys));
+    }
+
+    private final class Messages extends JdbcPersonDataStore implements TellsReaders {
+        Messages() {
+            super(
+                    jdbc,
+                    mapper,
+                    "slack_message",
+                    "slack.message",
+                    "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
+                            + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
+                            + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
+                            + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
+                            + " i.\"teamId\"=t.slack_team_id)",
+                    "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
+                    "id",
+                    "");
+        }
+
+        @Override
+        public void admitErasure(PersonDataSelection selection, PersonScope scope) {
+            announce(selection);
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope scope) {
+            announce(selection);
+            return super.erase(selection, scope);
+        }
+
+        @Override
+        public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
+            var rows = exportMatchingScope(selection, scope);
+            for (var entry : rows) {
+                if (entry instanceof ObjectNode row) {
+                    var details = row.remove("current_details");
+                    if (details == null) continue;
+                    for (var metadata : details.path("files")) {
+                        if (metadata.hasNonNull("name"))
+                            row.withArrayProperty("file_names")
+                                    .add(metadata.path("name").asString());
+                    }
+                }
+            }
+            return rows;
+        }
     }
 }

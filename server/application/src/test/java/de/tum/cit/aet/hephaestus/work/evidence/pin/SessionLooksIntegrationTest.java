@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TellsReaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
@@ -75,7 +76,7 @@ class SessionLooksIntegrationTest extends BaseIntegrationTest {
 
         transactions.executeWithoutResult(status -> {
             owners.ofJob(account);
-            store().admitErasure(selected, person);
+            ((TellsReaders) store()).admitErasure(selected, person);
             status.setRollbackOnly();
         });
 

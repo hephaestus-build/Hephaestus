@@ -46,7 +46,7 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, Sighted sighted, ResultErasureCause cause) {
         var basedOn = lineages.lock(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
         // The number of an item comes after the feedback, and before the placements and the actions of its copies.
-        forgetWords(workspaceId, sighted);
+        planWords.forget(workspaceId, sighted.items(), sighted.problems());
         if (basedOn.isEmpty()) return 0;
         return lineages.erase(workspaceId, lineages.lockForErasure(workspaceId, basedOn));
     }

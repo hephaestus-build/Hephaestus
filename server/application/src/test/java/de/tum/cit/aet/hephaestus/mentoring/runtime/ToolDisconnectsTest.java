@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionMessageRemoved;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
@@ -58,6 +59,13 @@ class ToolDisconnectsTest {
     private final ExportSources exports = mock(ExportSources.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final SessionWords words = mock(SessionWords.class);
+    private final CopyEnds copies = new CopyEnds(
+            new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+            sessions,
+            owners,
+            exports,
+            new TransactionTemplate(transactions),
+            Clock.fixed(at, ZoneOffset.UTC));
     private final ToolDisconnects disconnects = new ToolDisconnects(
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
@@ -66,13 +74,7 @@ class ToolDisconnectsTest {
             new TransactionTemplate(transactions),
             events::add,
             Clock.fixed(at, ZoneOffset.UTC),
-            new CopyEnds(
-                    new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
-                    sessions,
-                    owners,
-                    exports,
-                    new TransactionTemplate(transactions),
-                    Clock.fixed(at, ZoneOffset.UTC)),
+            copies,
             words);
     private final MarkedSessions marks = new MarkedSessions(sessions);
 
@@ -207,12 +209,15 @@ class ToolDisconnectsTest {
         disconnects.forget(new ResultsErased(UUID.randomUUID(), 11, Set.of(4L, 3L), since));
         disconnects.forgetItems(11, Set.of(9L), since);
         disconnects.forget((ForgetLooks) events.getFirst());
+        disconnects.forget(new ItemsErased(UUID.randomUUID(), 11, Set.of(6L), since, null));
         assertThat(told)
                 .containsExactly(
                         "session:mentor:11/8 [\"3\",\"4\"]",
                         "session:work:5 [\"3\",\"4\"]",
                         "session:mentor:11/8 [\"9\"]",
-                        "session:work:5 [\"9\"]");
+                        "session:work:5 [\"9\"]",
+                        "session:mentor:11/8 [\"6\"]",
+                        "session:work:5 [\"6\"]");
     }
 
     @Test
@@ -299,7 +304,6 @@ class ToolDisconnectsTest {
         when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
         disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", at);
         var event = (ForgetMessage) events.getFirst();
-        disconnects.mark(event);
         verify(exports).withdrawReady(7);
         verify(exports).withdrawReady(8);
         // An export can become ready between the mark and the commit.
@@ -333,7 +337,7 @@ class ToolDisconnectsTest {
         var all = List.of("mentor:11/7", "mentor:11/8", "work:4");
         when(sessions.findAddresses(11)).thenReturn(all);
         when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
-        disconnects.mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
+        new ErasureMarks(copies).mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
         verify(sessions)
                 .markCopies(
                         eq(11L),

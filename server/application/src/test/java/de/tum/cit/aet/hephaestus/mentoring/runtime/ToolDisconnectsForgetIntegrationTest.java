@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.mentoring.together.SessionWords;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.ItemsErased;
 import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
@@ -169,6 +170,30 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ResultsErased> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** A document is deleted, and then its collection. */
+    @Nested
+    class Documents implements IdempotentListenerIntegrationTest<ToolDisconnects, ItemsErased> {
+        private ItemsErased event(Set<Long> items) {
+            return new ItemsErased(UUID.randomUUID(), subject, items, Instant.EPOCH, null);
+        }
+
+        @Override
+        public Events<ItemsErased> newEvents() {
+            subject++;
+            return new Events<>(event(Set.of(4L)), event(Set.of(4L, 5L)));
+        }
+
+        @Override
+        public void deliver(ItemsErased event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<ItemsErased> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
         }
     }

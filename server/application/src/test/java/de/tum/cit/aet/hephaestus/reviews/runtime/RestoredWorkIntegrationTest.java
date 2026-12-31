@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import java.time.Instant;
 import java.util.Objects;
@@ -35,7 +36,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.AopTestUtils;
 
 /** A restored server starts no review and pays for no model call until an admin releases the emergency stop. */
 class RestoredWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -151,8 +151,10 @@ class RestoredWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest
 
     /** Each scheduled job once, past the lock that lets only one server run it in a second. */
     private void runTheJobs() {
-        AopTestUtils.<EmergencyStopReviews>getUltimateTargetObject(running).endRunning();
-        AopTestUtils.<RuntimeStarts>getUltimateTargetObject(reviewStarts).dispatch();
+        ScheduledLocks.free(jdbc, EmergencyStopReviews.class, "endRunning");
+        running.endRunning();
+        ScheduledLocks.free(jdbc, RuntimeStarts.class, "dispatch");
+        reviewStarts.dispatch();
     }
 
     private void pay(@Nullable UUID review, UUID run) {
