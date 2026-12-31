@@ -117,10 +117,10 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
   cannot intercept a `final` method. To avoid an overridable constructor call, use constructor-local
   values or a private calculation helper instead. Making the public method `final` can read
   uninitialized proxy fields rather than the target's state.
-- **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
-  returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `IssueRepository`. A test
-  with a mocked repository cannot catch a missing `TYPE(…)`.
+- **Each tool has its own tables, in the PostgreSQL schema with its name**, such as `github.issue` and `gitlab.issue`.
+  The entities of GitHub and GitLab are in `work/integrations/<tool>/`.
+  Other code reads the work of a tool through an interface with one bean for each tool, such as `ToolStoredWork`.
+  Write the schema in each native query: the table name alone does not say which tool is meant.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and
   compare the changelog (`docs/contributor/database-migration.mdx`).

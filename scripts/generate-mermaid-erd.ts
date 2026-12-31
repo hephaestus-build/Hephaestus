@@ -208,24 +208,6 @@ export function formatDataType(
 }
 
 function toEntityName(tableName: string): string {
-	const specialCases: Record<string, string> = {
-		issue_assignee: "IssueAssignee",
-		issue_comment: "IssueComment",
-		issue_label: "IssueLabel",
-		pull_request_review: "PullRequestReview",
-		pull_request_review_comment: "PullRequestReviewComment",
-		pull_request_requested_reviewers: "PullRequestRequestedReviewer",
-		repository_to_monitor: "RepositoryToMonitor",
-		team_labels: "TeamLabel",
-		team_members: "TeamMember",
-		team_repositories: "TeamRepository",
-	};
-
-	const specialCase = specialCases[tableName];
-	if (specialCase !== undefined) {
-		return specialCase;
-	}
-
 	let singular = tableName;
 	if (tableName.endsWith("ies")) {
 		singular = `${tableName.slice(0, -3)}y`;
@@ -242,32 +224,47 @@ function toEntityName(tableName: string): string {
 function getEntityStyleClass(tableName: string): string | null {
 	const primaryEntities = [
 		"user",
+		"workspace",
 		"repository",
+		"project",
 		"issue",
+		"pull_request",
+		"merge_request",
 		"milestone",
 		"label",
 		"team",
-		"workspace",
+		"group",
 	];
 
 	const associationEntities = [
 		"issue_assignee",
 		"issue_label",
-		"team_members",
-		"team_labels",
-		"team_repositories",
-		"pull_request_requested_reviewers",
+		"pull_request_assignee",
+		"pull_request_label",
+		"merge_request_assignee",
+		"merge_request_label",
+		"team_member",
+		"team_repository",
+		"group_member",
 	];
 
-	const metadataEntities = ["session", "message", "repository_to_monitor"];
+	const metadataEntities = [
+		"session",
+		"message",
+		"connected_repository",
+		"connected_project",
+	];
 
-	if (primaryEntities.includes(tableName)) {
+	// Each tool has its tables in a schema of its own.
+	const table = tableName.slice(tableName.indexOf(".") + 1);
+
+	if (primaryEntities.includes(table)) {
 		return "primaryEntity";
 	}
-	if (associationEntities.includes(tableName)) {
+	if (associationEntities.includes(table)) {
 		return "associationEntity";
 	}
-	if (metadataEntities.includes(tableName)) {
+	if (metadataEntities.includes(table)) {
 		return "metadataEntity";
 	}
 	return null;
