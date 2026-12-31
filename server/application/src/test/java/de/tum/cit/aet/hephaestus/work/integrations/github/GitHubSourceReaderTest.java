@@ -26,10 +26,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeFiles;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -128,7 +130,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         var current = new GitHubActivity.Snapshot(
                 new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
                 version,
-                ticket,
+                new GitHubActivity.Tracked(
+                        ticket, new IssueDetails.Read(null, null, new IssueProgress(null, null, null), null)),
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(writer),

@@ -88,6 +88,8 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         record.put("state", life.state().name());
         if (life.openedAt() != null) record.put("openedAt", life.openedAt().toString());
         if (life.closedAt() != null) record.put("closedAt", life.closedAt().toString());
+        var issue = admitted.issue();
+        if (issue != null) issue.describe(record);
         if (merge) {
             var parsed = ScmVersion.parse(pinned.version()).orElse(null);
             if (parsed == null
@@ -132,10 +134,12 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                     writers));
         var result = new ArrayList<Section>();
         result.add(new Section("record", "complete", entries, List.of()));
+        var place = new ChangeSections.Place(key, admitted.grant(), pinned.version());
+        if (issue != null && issue.said() != null)
+            result.add(change.discussion(place, IssueContentSource.COMMENTS, issue.said()));
         var merged = admitted.merge();
         String head = current.getHeadRefOid();
         if (merged == null || head == null) return result;
-        var place = new ChangeSections.Place(key, admitted.grant(), pinned.version());
         result.add(change.decisions(place, merged.said()));
         result.add(change.checks(place, merged.checks(), head, "GitLab"));
         result.add(change.discussion(place, merged.said()));

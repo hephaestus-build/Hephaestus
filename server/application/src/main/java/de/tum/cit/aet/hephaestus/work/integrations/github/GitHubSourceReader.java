@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.CommentErasure;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.IssueDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
@@ -65,6 +66,10 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             for (var comment : pull.said().general())
                 dependencies.add(CommentErasure.generalKey(item.workspaceId(), item.itemId(), comment.nativeId()));
         }
+        if (current.detail() instanceof GitHubActivity.Tracked issue
+                && issue.details().said() != null)
+            for (var comment : issue.details().said().general())
+                dependencies.add(CommentErasure.generalKey(item.workspaceId(), item.itemId(), comment.nativeId()));
         for (var writer : current.contributors()) {
             var account = identities.accountFor(writer);
             account.ifPresent(accounts::add);
@@ -159,9 +164,13 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         List<SourceOperations.Section> result = new ArrayList<>();
         switch (current.detail()) {
             case GitHubActivity.Submitted review -> result.add(decision(current, review.decision()));
-            case GitHubActivity.Ticket issue -> result.add(record(current, issue, null));
+            case GitHubActivity.Tracked issue -> {
+                result.add(record(current, issue.ticket(), null, issue.details()));
+                var said = issue.details().said();
+                if (said != null) result.add(change.discussion(place(current), IssueContentSource.COMMENTS, said));
+            }
             case GitHubActivity.Pull pull -> {
-                result.add(record(current, pull.ticket(), pull));
+                result.add(record(current, pull.ticket(), pull, null));
                 result.add(change.decisions(place(current), pull.said()));
                 result.add(change.checks(place(current), pull.checks(), pull.head(), "GitHub"));
                 result.add(change.discussion(place(current), pull.said()));
@@ -172,11 +181,15 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     }
 
     private SourceOperations.Section record(
-            GitHubActivity.Snapshot current, GitHubActivity.Ticket ticket, GitHubActivity.@Nullable Pull pull) {
+            GitHubActivity.Snapshot current,
+            GitHubActivity.Ticket ticket,
+            GitHubActivity.@Nullable Pull pull,
+            IssueDetails.@Nullable Read issue) {
         var kind = pull == null ? IssueContentSource.CORE : PullRequestContentSource.CORE;
         ObjectNode record = mapper.valueToTree(ticket);
         record.put("repository", current.origin().repository());
         record.put("repositoryId", current.origin().repositoryId());
+        if (issue != null) issue.describe(record);
         if (pull != null) {
             record.put("base", pull.base());
             record.put("commit_sha", pull.head());

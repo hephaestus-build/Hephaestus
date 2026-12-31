@@ -734,6 +734,28 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
     }
 
+    @Test
+    void shouldAskGitLabForTheCommentsOfAnIssueOnceBeforeAReviewReadsThem() {
+        var item = issueItem(fixture());
+        var page = Map.of("count", 0, "nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
+        answer(
+                item,
+                "GetIssueNotes",
+                call -> Mono.just(GraphQlResponses.of(
+                        Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
+                        List.of())));
+        var pinned = sources.pin(item, null);
+
+        assertThat(sources.fetchMissing(pinned)).isTrue();
+
+        assertThat(issues.findById(Objects.requireNonNull(item.sourceId()))
+                        .orElseThrow()
+                        .getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.NONE);
+        assertThat(sources.fetchMissing(pinned)).isFalse();
+        assertThat(transactionAtProvider).containsExactly(false);
+    }
+
     /**
      * The other reads here get a Java number for the count. This one goes through the client of the application, whose
      * mapper decides which Java type the reader sees.
