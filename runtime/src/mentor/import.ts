@@ -79,36 +79,20 @@ interface Progress {
 	digest: string;
 	closed: boolean;
 }
-type Entry = Extract<RecordRow, { type: "entry" }>;
-// A question that a person wrote in Slack and that is still there.
-export const slackQuestion = (row: Entry) =>
-	row.kind === "USER" &&
-	row.surface === "SLACK" &&
-	row.redacted === null &&
-	row.native !== null &&
-	row.native !== "";
-// Where Slack holds the question, or nothing when no direct message is recorded for it. Without it, an edit or a
-// deletion in Slack does not find the question.
-export function slackPlace(row: Entry) {
-	const { native, team, channel } = row;
+function rememberSlackQuestion(kv: SyncKvStorage, row: Extract<RecordRow, { type: "entry" }>) {
+	// The public entry keeps its UUID. Only the recorded DM can revise this
+	// question. A later connection on the main conversation proves nothing.
 	if (
-		!slackQuestion(row) ||
-		native === null ||
-		team === null ||
-		team === "" ||
-		channel === null ||
-		!channel.startsWith("D")
+		row.kind === "USER" &&
+		row.surface === "SLACK" &&
+		row.redacted === null &&
+		row.team !== null &&
+		row.team !== "" &&
+		row.channel?.startsWith("D") === true &&
+		row.native !== null &&
+		row.native !== ""
 	) {
-		return null;
-	}
-	return `dm:${team}:${channel}:${native}`;
-}
-function rememberSlackQuestion(kv: SyncKvStorage, row: Entry) {
-	// The public entry keeps its UUID. Only the DM that the transfer names can revise this question. For an early
-	// question that recorded none, the transfer names the DM of the main conversation.
-	const place = slackPlace(row);
-	if (place !== null) {
-		kv.put(`slack:${row.id}`, place);
+		kv.put(`slack:${row.id}`, `dm:${row.team}:${row.channel}:${row.native}`);
 	}
 }
 function restoreMessage(

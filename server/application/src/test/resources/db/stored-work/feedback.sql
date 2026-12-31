@@ -1,4 +1,4 @@
--- Invented feedback, for after results.seed.sql: a comment that stands, an answer in a conversation, a comment that was
+-- Invented feedback, for after results.sql: a comment that stands, an answer in a conversation, a comment that was
 -- prepared, one that nobody could prove, and one about a result that a person marked as incorrect.
 SET session_replication_role = replica;
 INSERT INTO item (id, workspace_id, kind, source_id) VALUES (9872, 9801, 'scm.pull_request', 72);

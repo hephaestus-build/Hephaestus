@@ -8,4 +8,3 @@
 !runtime/build.ts
 !runtime/supervisor.ts
 !runtime/src/**/*.ts
-!runtime/src/converter/inventory.sql

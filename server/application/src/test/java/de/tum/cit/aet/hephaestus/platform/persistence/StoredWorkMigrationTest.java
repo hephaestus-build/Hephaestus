@@ -1,0 +1,233 @@
+package de.tum.cit.aet.hephaestus.platform.persistence;
+
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.column;
+import static de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture.execute;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
+import de.tum.cit.aet.hephaestus.practices.version.ShippedWorkflows;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The goals, the open reviews, the told feedback and the practices that the engine before the runtime left behind. */
+@Tag("database")
+class StoredWorkMigrationTest {
+    private static final String CHANGELOG = "-feat-runtime.xml";
+    private static final String CHANGED = "merges-only-after-approval";
+    private static final String STOPPED = "links-the-change-to-its-issue";
+
+    @Test
+    void shouldKeepAGoalActiveOnlyWithTheWorkspaceOfItsLastSave() throws Exception {
+        var database = stored("people");
+        migrate(database);
+        assertThat(column(database, "SELECT concat_ws('|', account_id, state, words) FROM learning_goal ORDER BY 1"))
+                .containsExactly(
+                        "9811|ENDED|Write smaller pull requests.",
+                        "9812|ACTIVE|Ask earlier.",
+                        "9813|ENDED|Read more tests.");
+    }
+
+    @Test
+    void shouldEndAReviewThatWasOpenAtTheStopAndKeepTheReceiptOfItsCall() throws Exception {
+        var database = stored("people", "results", "open-review");
+        migrate(database);
+        assertThat(column(database, """
+                SELECT concat_ws('|', r.status, r.stop_reason, p.status, i.state, i.reason, u.call_state, u.pricing_state,
+                    coalesce(u.cost_usd::text, 'no cost'))
+                FROM review r JOIN review_practice p ON p.review_id = r.id JOIN review_item i ON i.review_id = r.id
+                JOIN llm_usage_event u ON u.review_id = r.id WHERE r.id = '00000000-0000-4000-8000-0000000097e6'
+                """))
+                .containsExactly("CANCELLED|ENGINE_CHANGED|WITHHELD|WITHHELD|ENGINE_CHANGED|SETTLED|UNPRICED|no cost");
+    }
+
+    @Test
+    void shouldTellNobodyAgainWhatTheyWereToldBefore() throws Exception {
+        var database = stored("people", "results", "feedback");
+        migrate(database);
+        String send = "before:9872:00000000-0000-4000-8000-0000000097f5";
+        assertThat(column(database, """
+                SELECT concat_ws('|', right(problem_id::text, 2), person, place, state, coalesce(receipt, held), reason,
+                    CASE WHEN owes THEN 'owes' END, CASE WHEN unsure THEN 'unsure' END)
+                FROM feedback_plan ORDER BY item_id, problem_id, person, place DESC
+                """))
+                .containsExactly(
+                        "b1|9812|WORK|SAID|native-f2",
+                        "b1|9812|PRIVATE|CLOSED|told on the work",
+                        "b2|9812|WORK|CLOSED|told in private",
+                        "b2|9812|PRIVATE|SAID|00000000-0000-4000-8000-0000000097f3",
+                        "b7|9812|WORK|PLANNED",
+                        "b7|9812|PRIVATE|PLANNED",
+                        "b8|9812|WORK|SAYING|" + send + "|unsure",
+                        "b8|9812|PRIVATE|CLOSED|told on the work",
+                        "b9|9812|WORK|SAID|native-f7|owes",
+                        "b9|9812|PRIVATE|CLOSED|told on the work",
+                        // Only an active account has a Mentor, a deleted one is told nothing, and only the author is
+                        // told on the work.
+                        "ba|tool:9815|WORK|SAID|native-fa",
+                        "bb|tool:9816|WORK|CLOSED|told in private",
+                        "bd|9812|PRIVATE|CLOSED|told on the work");
+        assertThat(column(database, """
+                SELECT concat_ws('|', right(problem_id::text, 2), state, revision, CASE WHEN serious THEN 'serious' END, places::text)
+                FROM feedback_plan_problem WHERE item_id IN (9871, 9872) ORDER BY problem_id
+                """))
+                .containsExactly(
+                        "b1|REPAIRED|r3|serious|{}",
+                        "b2|REPAIRED|r3|{}",
+                        "b7|OPEN|r1|serious|{4::src/a.ts}",
+                        "b8|OPEN|r1|{8:9:src/a.ts}",
+                        "b9|WITHDRAWN|r2|{9::src/a.ts}");
+        // A person who looks at the work can settle the send that nobody could prove.
+        assertThat(column(
+                        database,
+                        "SELECT concat_ws('|', intent_key, by_session, state, covers::text) FROM send_intent"))
+                .containsExactly(send + "|work:9872|UNCERTAIN|{00000000-0000-4000-8000-0000000097b8|9812|work}");
+    }
+
+    @Test
+    void shouldGiveOnlyAnUnchangedShippedPackageTheReleasedOne() throws Exception {
+        var database = stored("people");
+        seedPractices(database);
+        String originals = "SELECT to_jsonb(w)::text FROM workflow_version w WHERE runtime_package IS NULL ORDER BY id";
+        var before = column(database, originals);
+
+        migrate(database);
+
+        assertThat(column(database, originals)).isEqualTo(before);
+        assertThat(column(database, """
+                SELECT concat_ws('|', h.workflow_key, coalesce(w.runtime_package->>'convertedFrom', w.workflow_key), h.active_blocked_reason,
+                    h.conversion_refusals::text)
+                FROM workflow_head h LEFT JOIN workflow_version w ON w.id = h.active_version_id
+                WHERE h.workspace_id = 9803 ORDER BY h.workflow_key
+                """))
+                .containsExactly(
+                        "default|default|{}",
+                        STOPPED + "|9843|{}",
+                        CHANGED + "|9841|{}",
+                        "our-own-check|READ_ONLY|{\"9842\": \"NO_EQUIVALENT\"}");
+        // Each unchanged copy has the package of its base again, so its page offers no update that nobody made.
+        assertThat(column(database, """
+                SELECT concat_ws('|', p.slug, p.state, v.number, w.workflow_key, w.runtime_package IS NOT NULL,
+                    p.catalog_base #> '{workflow,files}' = w.files)
+                FROM practice p JOIN practice_version v ON v.id = p.current_version_id
+                LEFT JOIN workflow_version w ON w.id = v.workflow_version_id WHERE p.workspace_id = 9803 ORDER BY p.id
+                """))
+                .containsExactly(
+                        "shipped|ACTIVE|4|" + CHANGED + "|t|t",
+                        "own|ACTIVE|1|our-own-check|f",
+                        "default|ACTIVE|1",
+                        "stopped|STOPPED|2|" + STOPPED + "|t|t");
+        // An earlier result keeps its question, so the new version keeps the key that results compare.
+        assertThat(column(database, """
+                SELECT (v.meaning_key = o.meaning_key AND v.definition = o.definition)::text FROM practice p
+                JOIN practice_version v ON v.id = p.current_version_id
+                JOIN practice_version o ON o.practice_id = p.id AND o.number = 1 WHERE p.id IN (9861, 9864)
+                """)).containsExactly("true", "true");
+        // The untouched proposal moves with its practice. One with a package of its own, or a published one, stays.
+        assertThat(column(database, """
+                SELECT concat_ws('|', v.id, w.runtime_package IS NOT NULL) FROM practice_version v
+                JOIN workflow_version w ON w.id = v.workflow_version_id WHERE v.practice_id = 9861 AND v.tried ORDER BY v.id
+                """)).containsExactly("9876|t", "9877|f");
+        assertThat(column(
+                        database,
+                        "SELECT definition #>> '{workflow,files,workflow.ts}' FROM catalog_entry WHERE slug = '"
+                                + CHANGED + "'"))
+                .containsExactly(ShippedWorkflows.bundled().get(CHANGED).get("workflow.ts"));
+    }
+
+    private static void seedPractices(TestDatabase database) {
+        var json = JsonMapper.builder().build();
+        var shipped = ShippedPractices.workflows();
+        var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
+        String workflow = """
+                INSERT INTO workflow_version (id, workspace_id, workflow_key, version, digest, files, created_at)
+                VALUES (?, 9803, ?, 1, ?, ?::jsonb, now())
+                """;
+        for (var stored : Map.of(9841, CHANGED, 9843, STOPPED).entrySet()) {
+            var files = Objects.requireNonNull(shipped.get(stored.getValue()));
+            jdbc.update(
+                    workflow,
+                    stored.getKey(),
+                    stored.getValue(),
+                    new FolderWorkflow(stored.getValue(), stored.getValue(), files).digest(),
+                    json.writeValueAsString(files));
+        }
+        var own = Map.of("workflow.ts", "export default 'invented';\n");
+        jdbc.update(
+                workflow,
+                9842,
+                "our-own-check",
+                new FolderWorkflow("our-own-check", "own", own).digest(),
+                json.writeValueAsString(own));
+        for (var copy : Map.of(9861, CHANGED, 9864, STOPPED).entrySet()) {
+            String key = copy.getValue();
+            String base = json.writeValueAsString(Map.of(
+                    "workflow",
+                    Map.of("key", key, "practiceKey", key, "files", Objects.requireNonNull(shipped.get(key)))));
+            jdbc.update(
+                    """
+                    INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state, stopped_at, catalog_slug, catalog_base)
+                    VALUES (?, 9803, ?, 'scm.pull_request', ?, ?, CASE WHEN ? THEN now() END, ?, ?::jsonb)
+                    """,
+                    copy.getKey(),
+                    key.equals(STOPPED) ? "stopped" : "shipped",
+                    copy.getKey() + 10,
+                    key.equals(STOPPED) ? "STOPPED" : "ACTIVE",
+                    key.equals(STOPPED),
+                    key,
+                    base);
+            if (key.equals(CHANGED))
+                jdbc.update(
+                        "INSERT INTO catalog_entry (entry_type, slug, kind, definition, base)"
+                                + " VALUES ('PRACTICE', ?, 'scm.pull_request', ?::jsonb, ?::jsonb)",
+                        key,
+                        base,
+                        base);
+        }
+        execute(database, """
+                INSERT INTO practice (id, workspace_id, slug, kind, current_version_id, state) VALUES
+                    (9862, 9803, 'own', 'scm.pull_request', 9872, 'ACTIVE'), (9863, 9803, 'default', 'scm.pull_request', 9873, 'ACTIVE');
+                INSERT INTO practice_version (id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key, tried)
+                SELECT v.id, 9803, v.practice, v.number, jsonb_build_object('name', 'Invented', 'criteria', v.criteria, 'about', 'AUTHOR',
+                        'reviewOn', '{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]}'::jsonb,
+                        'reads', '{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}]}'::jsonb,
+                        'reviewedBy', '{"by":"HEPHAESTUS","limits":[],"humanReason":null}'::jsonb,
+                        'guidance', '{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null}'::jsonb,
+                        'script', NULL, 'lineNotes', false, 'appliesWhen', NULL),
+                    v.workflow, v.key, v.tried
+                FROM (VALUES (9871, 9861, 1, 'Explain the purpose.', 9841, 'merges-only-after-approval', false),
+                    (9872, 9862, 1, 'Explain the purpose.', 9842, 'own', false), (9873, 9863, 1, 'Explain the purpose.', NULL, NULL, false),
+                    (9874, 9864, 1, 'Explain the purpose.', 9843, 'links-the-change-to-its-issue', false),
+                    (9876, 9861, 2, 'Explain the need.', 9841, 'merges-only-after-approval', true),
+                    (9877, 9861, 3, 'Explain the risk.', 9842, 'merges-only-after-approval', true))
+                    v(id, practice, number, criteria, workflow, key, tried);
+                """);
+    }
+
+    private static TestDatabase stored(String... parts) throws Exception {
+        var database = PostgreSQLTestContainer.createDatabase(
+                "stored_work_" + UUID.randomUUID().toString().replace("-", ""));
+        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        for (var part : parts) {
+            execute(
+                    database,
+                    new ClassPathResource("db/stored-work/" + part + ".sql")
+                            .getContentAsString(StandardCharsets.UTF_8));
+        }
+        return database;
+    }
+
+    /** As in an upgrade: the login that owns the schema is no superuser. */
+    private static void migrate(TestDatabase database) {
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+    }
+}

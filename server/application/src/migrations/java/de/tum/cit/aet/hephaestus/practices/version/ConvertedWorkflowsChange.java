@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * that move the unchanged copies of shipped packages and practices.
  */
 public final class ConvertedWorkflowsChange implements CustomTaskChange {
-    /** The files of the earlier default package are no longer in the repository. */
+    /** The digest of the earlier default package. It is no practice package, so {@link ShippedPractices} does not list it. */
     private static final String EARLIER_DEFAULT = "75d7d0f9fadb1fcb8e98f05f12d4528cfe132d199c18a136e2a4d6fe839e9535";
 
     @Override

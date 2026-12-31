@@ -2,7 +2,6 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { build } from "esbuild";
 import { z } from "zod";
-import { bundle } from "./src/converter/bundle.ts";
 
 const workers = await build({
 	metafile: true,
@@ -31,12 +30,11 @@ for (const name of ["engine", "loader", "model-networks"]) {
 	await copyFile(`${name}.capnp`, `dist/${name}.capnp`);
 }
 await copyFile("node_modules/workerd/workerd.capnp", "dist/workerd.capnp");
-const converter = await bundle("dist/converter");
 
 // Scanners cannot recover package identities from bundled JavaScript. Only inputs that
-// contributed bytes to an output belong in the image, including the offline converter.
+// contributed bytes to an output belong in the image.
 const manifests = new Set<string>();
-for (const metadata of [workers.metafile, compiler.metafile, converter]) {
+for (const metadata of [workers.metafile, compiler.metafile]) {
 	for (const { inputs } of Object.values(metadata.outputs)) {
 		for (const [file, { bytesInOutput }] of Object.entries(inputs)) {
 			if (bytesInOutput === 0) {
