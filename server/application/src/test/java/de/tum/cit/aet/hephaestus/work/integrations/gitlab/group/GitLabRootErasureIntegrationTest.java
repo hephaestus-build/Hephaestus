@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -52,6 +54,9 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
     private ProjectRepository projects;
 
     @Autowired
+    private ConnectedProjectRepository connected;
+
+    @Autowired
     private UserRepository users;
 
     /** The owner of the tables, because row security hides what a workspace set. */
@@ -68,8 +73,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER)
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, SERVER)));
         person = users.saveAndFlush(TestUserFactory.createUser(8101L, "student", provider))
                 .getId();
         course = group(500L, null, "course");
@@ -119,16 +123,28 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(settings()).containsExactly(staying.getId());
     }
 
+    @Test
+    void shouldDeleteTheProjectsThatNoOtherWorkspaceReads() {
+        Workspace departing = holding(500L, course);
+        Workspace staying = holding(501L, team);
+        Project exclusive = project(901L, "course/team/exclusive");
+        Project shared = project(902L, "course/team/shared");
+        connected.saveAndFlush(ConnectedProjectFixtures.connected(departing.getId(), exclusive));
+        connected.saveAndFlush(ConnectedProjectFixtures.connected(departing.getId(), shared));
+        connected.saveAndFlush(ConnectedProjectFixtures.connected(staying.getId(), shared));
+
+        disconnect(departing);
+
+        assertThat(projects.findAll()).extracting(Project::getId).containsExactly(shared.getId());
+        assertThat(connected.findAllByWorkspaceId(departing.getId())).isEmpty();
+        assertThat(connected.findAllByWorkspaceId(staying.getId())).hasSize(1);
+    }
+
     /** A project can outlive its group: another workspace reads it, or its deletion is refused for now. */
     @Test
     void shouldKeepAProjectThatIsStillStoredWithoutItsGroup() {
         Workspace workspace = holding(500L, course);
-        var row = new Project();
-        row.setProviderId(providerId());
-        row.setNativeId(900L);
-        row.setPathWithNamespace("course/team/app");
-        row.setGroup(team);
-        long project = projects.saveAndFlush(row).getId();
+        long project = project(900L, "course/team/app").getId();
 
         disconnect(workspace);
 
@@ -150,6 +166,15 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
                 row.getId(),
                 person);
         return row;
+    }
+
+    private Project project(long nativeId, String path) {
+        var row = new Project();
+        row.setProviderId(providerId());
+        row.setNativeId(nativeId);
+        row.setPathWithNamespace(path);
+        row.setGroup(team);
+        return projects.saveAndFlush(row);
     }
 
     private Workspace holding(long groupNativeId, Group group) {

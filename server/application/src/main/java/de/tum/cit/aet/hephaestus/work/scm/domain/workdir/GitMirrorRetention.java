@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -93,6 +94,7 @@ public class GitMirrorRetention {
     private final GitRepositoryManager mirrors;
     private final GitRepositoryLockManager locks;
     private final FabricLayout layout;
+    private final RepositoryMonitors monitors;
     private final RepositoryRepository repositories;
     private final long maxCacheBytes;
     private final AtomicLong cacheBytes = new AtomicLong();
@@ -105,10 +107,11 @@ public class GitMirrorRetention {
             GitRepositoryManager mirrors,
             GitRepositoryLockManager locks,
             FabricLayout layout,
+            RepositoryMonitors monitors,
             RepositoryRepository repositories,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry) {
-        this(mirrors, locks, layout, repositories, properties, meterRegistry, path -> {
+        this(mirrors, locks, layout, monitors, repositories, properties, meterRegistry, path -> {
             var store = Files.getFileStore(path);
             return new NodeDisk.Space(store.getTotalSpace(), store.getUsableSpace());
         });
@@ -118,6 +121,7 @@ public class GitMirrorRetention {
             GitRepositoryManager mirrors,
             GitRepositoryLockManager locks,
             FabricLayout layout,
+            RepositoryMonitors monitors,
             RepositoryRepository repositories,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry,
@@ -126,6 +130,7 @@ public class GitMirrorRetention {
         this.mirrors = mirrors;
         this.locks = locks;
         this.layout = layout;
+        this.monitors = monitors;
         this.repositories = repositories;
         this.maxCacheBytes = properties.maxCacheBytes();
         Gauge.builder(ScmMetrics.GIT_CACHE_BYTES, cacheBytes, AtomicLong::get)
@@ -238,7 +243,7 @@ public class GitMirrorRetention {
     }
 
     private boolean isRetained(RepositoryKey repository) {
-        return repositories.isMonitored(repository.workspaceId(), repository.repositoryId())
+        return monitors.removalRepositoryIds(repository.workspaceId(), null).contains(repository.repositoryId())
                 || repositories.isIndexedByWorkspace(repository.workspaceId(), repository.repositoryId());
     }
 

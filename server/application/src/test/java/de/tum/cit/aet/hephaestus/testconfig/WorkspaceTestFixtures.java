@@ -323,7 +323,7 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspaceId));
     }
 
-    /** Seeds the exclusive link after its workspace and source have committed. */
+    /** Links an organization of GitHub. Seeds the exclusive link after its workspace and source have committed. */
     public static void linkOrganization(Workspace workspace, long organizationId) {
         var jdbc = PostgreSQLTestContainer.ownerJdbc();
         var sources = jdbc.queryForList("""
@@ -333,14 +333,14 @@ public final class WorkspaceTestFixtures {
         long connectionId = sources.isEmpty() ? retainedSource(workspace.getId()) : sources.getFirst();
         designate(workspace, connectionId);
         jdbc.update("""
-                INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                INSERT INTO github.workspace_organization AS stored(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                 ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
                 """, workspace.getId(), connectionId, organizationId);
     }
 
     public static @Nullable Long organizationOf(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
-                SELECT s.organization_id FROM workspace w LEFT JOIN workspace_organization s
+                SELECT s.organization_id FROM workspace w LEFT JOIN github.workspace_organization s
                   ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
                 """, Long.class, workspace.getId());
     }
