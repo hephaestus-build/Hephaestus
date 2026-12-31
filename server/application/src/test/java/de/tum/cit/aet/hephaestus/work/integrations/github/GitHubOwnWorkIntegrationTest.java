@@ -90,8 +90,8 @@ class GitHubOwnWorkIntegrationTest extends BaseIntegrationTest {
                 """, repository, nativeId, providerId, slug + "/source", SERVER + "/" + slug + "/source");
         jdbc.update("""
                 INSERT INTO github.connected_repository (workspace_id, connection_id, provider_id, name_with_owner,
-                    native_id)
-                VALUES (?, ?, ?, ?, ?)
+                    native_id, generated_paths)
+                VALUES (?, ?, ?, ?, ?, '[]')
                 """, workspaceId, connection, providerId, slug + "/source", nativeId);
         withoutGrant = new Reader(providerId, IntegrationKind.GITHUB, List.of(me), Map.of());
         withGrant = new Reader(

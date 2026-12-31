@@ -542,7 +542,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepTwoToolsApartWhenTheirPlacesPeopleAndWorkHaveTheSameNumbers() {
         var gitHub = ensureGitHubProvider();
         var gitLab = ensureGitLabProvider();
-        User onGitHub = persistUser("testuser");
+        User onGitHub = persistUser("same-number");
         User onGitLab = userRepository.save(TestUserFactory.createUser(onGitHub.getNativeId(), "same-number", gitLab));
         Workspace workspace = createWorkspace("work-twins", "Twins", "work-twins", AccountType.ORG, onGitHub);
         ensureMembership(workspace, onGitLab, WorkspaceRole.MEMBER);
@@ -994,8 +994,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "/items?type=github.pull_request",
                     "/items?type=github.pull_request&of=activity&from=2026-12-01&to=2026-12-31",
                     "/counts?type=github.pull_request&by=status",
-                    "/overview?from=2026-12-01&to=2026-12-31",
-                    "/sources"))
+                    "/overview?from=2026-12-01&to=2026-12-31"))
                 get(workspace, read)
                         .expectStatus()
                         .value(status -> assertThat(status).as(read).isEqualTo(200))

@@ -280,7 +280,7 @@ CREATE TABLE gitlab.note (
     issue_id bigint REFERENCES gitlab.issue ON DELETE CASCADE,
     discussion_id bigint REFERENCES gitlab.discussion ON DELETE CASCADE,  -- empty until the sync reads it
     author_id bigint REFERENCES public."user", body text, web_url text,
-    commit_sha varchar(64), old_path text, new_path text, old_line integer, new_line integer, line_range jsonb,
+    commit_sha varchar(64), old_path text, new_path text, old_line integer, new_line integer, line_range jsonb CONSTRAINT ck_note_line_range CHECK (jsonb_typeof(line_range) = 'object'),
     authored_text_erased boolean NOT NULL DEFAULT false,
     created_at timestamptz, updated_at timestamptz,
     CONSTRAINT uq_note UNIQUE (provider_id, native_id),

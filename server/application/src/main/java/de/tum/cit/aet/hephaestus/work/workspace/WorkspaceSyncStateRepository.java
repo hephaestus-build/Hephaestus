@@ -70,7 +70,7 @@ interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState,
     @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
             + " can claim it")
     @Query(
-            value = "SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since, :providerId)",
+            value = "SELECT github.any_workspace_awaits_team_sync(:workspaceIds, :since, :providerId)",
             nativeQuery = true)
     boolean anyAwaitsTeamSync(
             @Param("workspaceIds") Long[] workspaceIds,

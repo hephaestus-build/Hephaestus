@@ -37,7 +37,7 @@ CREATE TABLE github.pull_request (
     additions integer NOT NULL DEFAULT 0, deletions integer NOT NULL DEFAULT 0, changed_files integer NOT NULL DEFAULT 0, commits integer NOT NULL DEFAULT 0,
     merge_state_status varchar(255) CONSTRAINT ck_pull_request_merge_state_status CHECK (merge_state_status IN ('BEHIND', 'BLOCKED', 'CLEAN', 'DIRTY', 'HAS_HOOKS', 'UNKNOWN', 'UNSTABLE')),
     mergeable boolean, review_decision varchar(255) CONSTRAINT ck_pull_request_review_decision CHECK (review_decision IN ('APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED')),
-    checks_sha varchar(40), checks_state varchar(16) CONSTRAINT ck_pull_request_checks_state CHECK (checks_state IN ('CANCELLED', 'FAILURE', 'NONE', 'PENDING', 'SKIPPED', 'SUCCESS')),
+    checks_sha varchar(40), checks_state varchar(16) CONSTRAINT ck_pull_request_checks_state CHECK (checks_state IN ('CANCELLED', 'FAILURE', 'NONE', 'NO_PIPELINE', 'PENDING', 'SKIPPED', 'SUCCESS')),
     checks_observed_at timestamptz, checks_runs jsonb CONSTRAINT ck_pull_request_checks_runs CHECK (jsonb_typeof(checks_runs) = 'object'),
     reviewers_observed_at timestamptz, discussions_observed_at timestamptz, discussion_read_whole boolean,
     commits_read_head varchar(40), commits_unlisted_head varchar(40), authored_text_erased boolean NOT NULL DEFAULT false,
@@ -147,7 +147,7 @@ ALTER TABLE issue DROP COLUMN issue_type, DROP COLUMN read_whole_at, DROP COLUMN
     DROP COLUMN head_check_state, DROP COLUMN head_check_observed_at, DROP COLUMN head_check_runs, DROP COLUMN reviewers_observed_at, DROP COLUMN commits_read_head,
     DROP COLUMN commits_unlisted_head, DROP COLUMN head_pipeline_details, DROP COLUMN hidden_as_confidential, DROP COLUMN retired, DROP COLUMN discussion_unstored_notes,
     DROP COLUMN native_state, DROP COLUMN native_state_observed_at, ALTER COLUMN is_locked SET DEFAULT false, ALTER COLUMN native_id DROP NOT NULL, ALTER COLUMN repository_id SET NOT NULL;
-ALTER TABLE issue DROP CONSTRAINT ck_issue_state, ADD CONSTRAINT ck_issue_state CHECK (state IN ('OPEN', 'CLOSED')), ADD CONSTRAINT uq_issue UNIQUE (repository_id, number);
+ALTER TABLE issue DROP CONSTRAINT ck_issue_state, ADD CONSTRAINT ck_issue_state CHECK (state IN ('OPEN', 'CLOSED', 'MERGED')), ADD CONSTRAINT uq_issue UNIQUE (repository_id, number);
 UPDATE issue SET native_id = NULL WHERE native_id <= 0;
 CREATE INDEX idx_issue_native ON issue (provider_id, native_id);
 CREATE INDEX idx_issue_live ON issue (repository_id) WHERE deleted_at IS NULL;
