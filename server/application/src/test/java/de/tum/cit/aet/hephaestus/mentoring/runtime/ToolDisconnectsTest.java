@@ -279,7 +279,6 @@ class ToolDisconnectsTest {
         disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", recorded);
         disconnects.forgetTool(11, "T", recorded);
         disconnects.forget((ForgetMessage) events.getFirst());
-        verifyNoInteractions(exports);
         disconnects.forget((ForgetTool) events.getLast());
         String message = " 2026-01-01T00:00:00Z {\"kind\":\"unsaid\",\"nativeId\":\"1767225600.000001\",\"surface\":"
                 + "{\"kind\":\"tool\",\"connection\":\"T\",\"channel\":\"D7\"}}";
@@ -290,8 +289,24 @@ class ToolDisconnectsTest {
                         "session:mentor:11/8" + message,
                         "session:mentor:11/7" + tool,
                         "session:mentor:11/8" + tool);
+    }
+
+    /** Nobody knows whose message it was. The people of another workspace keep their exports. */
+    @Test
+    void shouldEndTheExportsOfTheWorkspaceWhenAMessageWithoutAKnownSenderIsDeleted() {
+        when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
+        when(sessions.findPeople(12)).thenReturn(List.of(9L));
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8"));
+        disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", at);
+        var event = (ForgetMessage) events.getFirst();
+        disconnects.mark(event);
+        verify(exports).withdrawReady(7);
+        verify(exports).withdrawReady(8);
+        // An export can become ready between the mark and the commit.
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         verify(exports).changed(7);
         verify(exports).changed(8);
+        verifyNoMoreInteractions(exports);
     }
 
     @Test
@@ -317,7 +332,7 @@ class ToolDisconnectsTest {
         var from = Instant.parse("2026-01-01T00:00:00Z");
         var all = List.of("mentor:11/7", "mentor:11/8", "work:4");
         when(sessions.findAddresses(11)).thenReturn(all);
-        when(sessions.findPeople(11, all)).thenReturn(List.of(7L, 8L));
+        when(sessions.findPeople(11)).thenReturn(List.of(7L, 8L));
         disconnects.mark(new PersonWorkErased(UUID.randomUUID(), 11, from));
         verify(sessions)
                 .markCopies(

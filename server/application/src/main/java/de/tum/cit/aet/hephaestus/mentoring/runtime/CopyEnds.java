@@ -57,18 +57,27 @@ class CopyEnds {
      * @param items the items that the looks showed, or null for every look. A look that names no item always counts
      */
     void mark(long workspace, Instant from, @Nullable Set<Long> items) {
-        var people = Objects.requireNonNull(alone().execute(status -> {
+        alone().executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace);
-            var addresses = sessions.findAddresses(workspace);
             sessions.markCopies(
-                    workspace, addresses.toArray(String[]::new), micros(from), micros(until()), array(items));
-            return sessions.findPeople(workspace, addresses);
-        }));
-        withdrawExports(people);
+                    workspace,
+                    sessions.findAddresses(workspace).toArray(String[]::new),
+                    micros(from),
+                    micros(until()),
+                    array(items));
+        });
+        withdrawExports(workspace);
     }
 
-    /** Withdraws the ready exports of these people in transactions of its own, so the caller can hold any lock. */
-    void withdrawExports(List<Long> people) {
+    /**
+     * Withdraws the ready exports of everyone with a Mentor in the workspace, also while the runtime is away. The caller
+     * can hold any lock: this has transactions of its own and leaves out a locked export. {@link #endExports} waits for it.
+     */
+    void withdrawExports(long workspace) {
+        List<Long> people = Objects.requireNonNull(alone().execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            return sessions.findPeople(workspace);
+        }));
         people.forEach(account -> alone().executeWithoutResult(status -> {
             owners.ofJob(account);
             exports.withdrawReady(account);

@@ -94,7 +94,7 @@ class MentorHistoryTest {
         when(sessions.takeOfWorkspace(12)).thenReturn(List.of("mentor:12/8", "work:5"));
         var copies = mock(CopyEnds.class);
         new SessionPurgeContributor(sessions, events, copies).deleteWorkspaceData(12L);
-        verify(copies).withdrawExports(List.of(8L));
+        verify(copies).withdrawExports(12);
         var order = inOrder(events);
         order.verify(events).publishEvent((Object) new EraseSession(12, "mentor:12/8"));
         order.verify(events).publishEvent((Object) new EraseSession(12, "work:5"));

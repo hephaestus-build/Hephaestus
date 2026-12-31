@@ -100,7 +100,7 @@ public class EventPublicationStore {
                 """, Boolean.class, event.getName(), Long.toString(workspace), Long.toString(account)));
     }
 
-    /** Whether a listener has yet to finish one of these events of the workspace. Each names it {@code workspaceId}. */
+    /** Whether a listener has yet to finish one of these events. Each of them has a {@code workspaceId}. */
     public boolean hasOpen(long workspace, List<Class<?>> events) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 """

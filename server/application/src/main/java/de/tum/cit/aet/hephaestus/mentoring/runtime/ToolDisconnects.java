@@ -164,10 +164,22 @@ public class ToolDisconnects {
     public void forget(ForgetTool event) {
         var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
         each(event.workspaceId(), sessions::findMentors, address -> {
-            // The runtime can be away. No new export is made while this publication is open.
+            // An export that was being built at the end can hold the words. No new one is made while this is open.
             endExports(event.workspaceId(), address);
             tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
         });
+    }
+
+    /** The runtime can be away for hours, so the ready exports do not wait for the Mentors. */
+    @EventListener
+    public void mark(ForgetTool event) {
+        copies.withdrawExports(event.workspaceId());
+    }
+
+    /** Nobody can say in whose export the message is, so this ends each one that can hold it. */
+    @EventListener
+    public void mark(ForgetMessage event) {
+        copies.withdrawExports(event.workspaceId());
     }
 
     /** A ready export of the person can hold the message. */
@@ -195,7 +207,10 @@ public class ToolDisconnects {
                 .put("kind", "tool")
                 .put("connection", event.connection())
                 .put("channel", event.channel());
-        tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
+        each(event.workspaceId(), sessions::findMentors, address -> {
+            endExports(event.workspaceId(), address);
+            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
+        });
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
