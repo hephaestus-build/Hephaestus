@@ -1060,6 +1060,33 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertNothingLeft(ws);
         }
 
+        @Test
+        void shouldWriteNoItemWhenTheConnectionEndsBeforeTheSweepWrites() {
+            long ws = settledThread(false);
+
+            var met = meetings.meet(
+                    Tx.stopping(
+                            () -> new TransactionTemplate(transactions).execute(status -> {
+                                var connection = connections
+                                        .findById(Objects.requireNonNull(jdbc.queryForObject(
+                                                "SELECT id FROM connection WHERE workspace_id=?", Long.class, ws)))
+                                        .orElseThrow();
+                                ConnectionFixtures.removeAndKeepData(
+                                        connection, Instant.now().plusSeconds(3600));
+                                connections.saveAndFlush(connection);
+                                return true;
+                            }),
+                            "update connection "),
+                    Tx.running(scheduler::sweepNow));
+
+            assertThat(met.secondWaited())
+                    .as("the sweep waits for the end of the connection")
+                    .isTrue();
+            assertThat(met.second()).isZero();
+            assertThat(count("item", ws)).isZero();
+            assertThat(count("item_event", ws)).isZero();
+        }
+
         private long settledThread(boolean known) {
             return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = fixture(true).item();

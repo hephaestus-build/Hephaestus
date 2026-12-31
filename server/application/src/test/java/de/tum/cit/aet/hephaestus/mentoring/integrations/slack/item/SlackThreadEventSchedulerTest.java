@@ -201,6 +201,23 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWriteNothingWhenTheConnectionEnded() {
+        String last = (NOW.getEpochSecond() - 1200) + ".000000";
+        var candidate = new ThreadCandidate(
+                7L, 19L, 21L, "T1", "C1", "Channel", "1690000000.000000", last, null, List.of(55L, 56L));
+        when(candidates.settledCandidates(4)).thenReturn(List.of(candidate));
+        when(candidates.liveTurnCount(7L, "T1", "C1", candidate.threadTs())).thenReturn(4L);
+        when(candidates.liveTurnCountSince(7L, "T1", "C1", candidate.threadTs(), null))
+                .thenReturn(4L);
+        when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(connections.shareActive(7L, 21L)).thenReturn(false);
+
+        assertThat(scheduler().sweepNow()).isZero();
+
+        verifyNoInteractions(channels, source, items);
+    }
+
+    @Test
     void shouldIgnoreAnotherKindBeforeReadingTheThreadWithTheSameId() {
         var threads = mock(SlackThreadRepository.class);
         var watermark = new SlackThreadReviewWatermark(threads, source, candidates);
