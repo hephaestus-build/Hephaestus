@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWork;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -50,26 +49,23 @@ public record EveryActivityEvent(
             case PULL_REQUEST_REOPENED -> new ScmDomainEvent.PullRequestReopened(pullRequestData(), context);
             case PULL_REQUEST_READY -> new ScmDomainEvent.PullRequestReady(pullRequestData(), context);
             case PULL_REQUEST_DRAFTED -> new ScmDomainEvent.PullRequestDrafted(pullRequestData(), context);
-            case REVIEW_APPROVED -> submitted(PullRequestReview.State.APPROVED);
-            case REVIEW_CHANGES_REQUESTED -> submitted(PullRequestReview.State.CHANGES_REQUESTED);
-            case REVIEW_COMMENTED -> submitted(PullRequestReview.State.COMMENTED);
+            case REVIEW_APPROVED -> submitted(StoredReview.State.APPROVED);
+            case REVIEW_CHANGES_REQUESTED -> submitted(StoredReview.State.CHANGES_REQUESTED);
+            case REVIEW_COMMENTED -> submitted(StoredReview.State.COMMENTED);
             case REVIEW_DISMISSED ->
-                new ScmDomainEvent.ReviewDismissed(reviewData(PullRequestReview.State.DISMISSED), context);
+                new ScmDomainEvent.ReviewDismissed(reviewData(StoredReview.State.DISMISSED), context);
             case COMMENT_CREATED -> new ScmDomainEvent.CommentCreated(commentData(), pullRequest, context);
             case REVIEW_COMMENT_CREATED ->
                 new ScmDomainEvent.ReviewCommentCreated(reviewCommentData(), pullRequest, context);
-            case REVIEW_THREAD_RESOLVED ->
-                new ScmDomainEvent.ReviewThreadResolved(threadData(PullRequestReviewThread.State.RESOLVED), context);
-            case REVIEW_THREAD_UNRESOLVED ->
-                new ScmDomainEvent.ReviewThreadUnresolved(
-                        threadData(PullRequestReviewThread.State.UNRESOLVED), context);
+            case REVIEW_THREAD_RESOLVED -> new ScmDomainEvent.ReviewThreadResolved(threadData(true), context);
+            case REVIEW_THREAD_UNRESOLVED -> new ScmDomainEvent.ReviewThreadUnresolved(threadData(false), context);
             case ISSUE_CREATED -> new ScmDomainEvent.IssueCreated(issueData(), context);
             case ISSUE_CLOSED -> new ScmDomainEvent.IssueClosed(issueData(), "completed", context);
             case ISSUE_REOPENED -> new ScmDomainEvent.IssueReopened(issueData(), context);
         };
     }
 
-    private ScmDomainEvent.ReviewSubmitted submitted(PullRequestReview.State state) {
+    private ScmDomainEvent.ReviewSubmitted submitted(StoredReview.State state) {
         return new ScmDomainEvent.ReviewSubmitted(reviewData(state), context());
     }
 
@@ -93,7 +89,7 @@ public record EveryActivityEvent(
                 31,
                 "Pull request",
                 null,
-                Issue.State.OPEN,
+                StoredWork.State.OPEN,
                 false,
                 false,
                 1,
@@ -116,7 +112,7 @@ public record EveryActivityEvent(
                 32,
                 "Issue",
                 null,
-                Issue.State.OPEN,
+                StoredWork.State.OPEN,
                 null,
                 null,
                 repository,
@@ -130,7 +126,7 @@ public record EveryActivityEvent(
                 CLOSED);
     }
 
-    private ScmEventPayload.ReviewData reviewData(PullRequestReview.State state) {
+    private ScmEventPayload.ReviewData reviewData(StoredReview.State state) {
         return new ScmEventPayload.ReviewData(
                 review, "Words", state, false, null, reviewer, true, pullRequest, SUBMITTED, UPDATED, repository.id());
     }
@@ -155,7 +151,7 @@ public record EveryActivityEvent(
                 repository.id());
     }
 
-    private ScmEventPayload.ReviewThreadData threadData(PullRequestReviewThread.State state) {
-        return new ScmEventPayload.ReviewThreadData(reviewThread, state, "src/Main.java", 3, RESOLVED, pullRequest);
+    private ScmEventPayload.ReviewThreadData threadData(boolean resolved) {
+        return new ScmEventPayload.ReviewThreadData(reviewThread, resolved, "src/Main.java", 3, RESOLVED, pullRequest);
     }
 }
