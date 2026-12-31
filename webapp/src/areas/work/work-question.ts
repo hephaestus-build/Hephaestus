@@ -75,9 +75,7 @@ export function workQuestion(
 		};
 	}
 	const days = periodUtcDays(period, today);
-	return days === undefined
-		? { filters: asked }
-		: { filters: { ...asked, ...days, of: "activity" }, period };
+	return { filters: { ...asked, ...days, of: "activity" }, period };
 }
 
 /** The statuses of work that is finished. Every other status is one of work that is open now. */
