@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -44,9 +45,13 @@ class WorkTypes {
     /** The word of a tool for its repositories, such as "project", and the tool. */
     private final Map<String, IntegrationKind> places = new HashMap<>();
 
+    /** The word of a tool for its teams, such as "group", and the tool. */
+    private final Map<String, IntegrationKind> teams = new HashMap<>();
+
     WorkTypes(IntegrationManifestRegistry manifests) {
         for (var tool : manifests.registeredKinds()) {
             var manifest = manifests.manifestFor(tool).orElseThrow();
+            if (manifest instanceof ScmManifest scm) teams.put(scm.teamName().one(), tool);
             manifest.workTypes().stream()
                     .filter(declared -> declared.kind().isRepository())
                     .forEach(declared -> {
@@ -115,6 +120,14 @@ class WorkTypes {
                 .flatMap(place -> query.all(place.getKey()).stream()
                         .map(id -> place.getValue().name() + ":" + id))
                 .toArray(String[]::new);
+    }
+
+    /** The connected groups that a query names, each with its tool as the database has it. */
+    Set<String> organizations(WorkItemQuery query) {
+        var tool = teams.get("group");
+        return tool == null
+                ? Set.of()
+                : query.all("group").stream().map(id -> tool.name() + ":" + id).collect(Collectors.toSet());
     }
 
     /** The types whose facts Hephaestus stores: the work in a repository or project. */

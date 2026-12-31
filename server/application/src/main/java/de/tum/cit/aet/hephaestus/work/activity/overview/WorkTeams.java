@@ -18,31 +18,40 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkTeams {
+    /** GitLab's list gives a connected group its bare number, and a subgroup this and the number of another table. */
+    private static final String SUBGROUP = "subgroup-";
+
     private final ActivityPeopleService teams;
     private final ActivityPeopleQueryRepository queries;
     private final WorkItemPeople people;
+    private final WorkTypes types;
 
     /**
      * @param teams GitHub teams: work of a member in a repository of the team
-     * @param groups GitLab groups: all work in their projects
+     * @param groups GitLab's subgroups: all work in their projects
+     * @param organizations GitLab's connected groups, each with its tool: all work in their projects
      * @param members the stored accounts of the members of {@code teams}; null if the work need not be of a member
      * @param keys the members as the reader sees them
      */
     record Chosen(
-            Set<Long> teams, Set<Long> groups, @Nullable Set<Long> members, Set<String> keys) {
+            Set<Long> teams,
+            Set<Long> groups,
+            Set<String> organizations,
+            @Nullable Set<Long> members,
+            Set<String> keys) {
         Chosen onlyGroups() {
-            return new Chosen(Set.of(), groups, null, keys);
+            return new Chosen(Set.of(), groups, organizations, null, keys);
         }
 
         Chosen onlyRepositoriesOfTeams() {
-            return new Chosen(teams, Set.of(), null, keys);
+            return new Chosen(teams, Set.of(), Set.of(), null, keys);
         }
     }
 
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
         var visible = teams.filters(reader.workspaceId()).teams();
-        var ofTeams = within(visible, "team", query);
+        var ofTeams = within(visible, "team", "", query);
         var users = ofTeams.isEmpty()
                 ? Set.<Long>of()
                 : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
@@ -50,16 +59,23 @@ class WorkTeams {
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, users));
         return new Chosen(
-                ofTeams, within(visible, "group", query), Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
+                ofTeams,
+                within(visible, "group", SUBGROUP, query),
+                types.organizations(query),
+                Set.copyOf(keys.keySet()),
+                Set.copyOf(keys.values()));
     }
 
-    /** @param word the tool's own word for its teams, which is also the filter that names them */
-    private static Set<Long> within(List<ActivityTeamDTO> visible, String word, WorkItemQuery query) {
+    /**
+     * @param word the tool's own word for its teams, which is also the filter that names them
+     * @param prefix what the tool's list puts before the number of a team
+     */
+    private static Set<Long> within(List<ActivityTeamDTO> visible, String word, String prefix, WorkItemQuery query) {
         var asked = query.all(word);
         var pending = visible.stream()
                 .filter(team -> team.reference() instanceof ProviderReference.Visible shown
                         && shown.noun().one().equals(word)
-                        && asked.contains(Long.toString(team.id())))
+                        && asked.contains(prefix + team.id()))
                 .map(ActivityTeamDTO::id)
                 .collect(Collectors.toCollection(ArrayDeque::new));
         var found = new HashSet<Long>();

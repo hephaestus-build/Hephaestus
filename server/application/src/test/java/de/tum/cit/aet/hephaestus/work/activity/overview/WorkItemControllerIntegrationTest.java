@@ -1090,6 +1090,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long course = team(organization, null, "VISIBLE");
         long inside = team(organization, course, "VISIBLE");
         long secret = team(organization, null, "SECRET");
+        jdbc.update("UPDATE repository SET organization_id=? WHERE id=?", organization, app.getId());
         holds(course, app);
         holds(secret, app);
         joins(inside, peer);
@@ -1122,7 +1123,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "team=" + course + "&repository=" + library.getId(),
                     "team=" + secret,
                     "team=999999999",
-                    "group=" + course)) nothing(workspace, account, base + nothing);
+                    "group=" + organization,
+                    "group=subgroup-" + course)) nothing(workspace, account, base + nothing);
             nothing(other, account, base + "team=" + course);
             assertThat(titlesOf(other, account, base + ofApp)).as(base).hasSize(2);
         }
@@ -1222,13 +1224,20 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long group = team(organization, null, "VISIBLE");
         long subgroup = team(organization, group, "VISIBLE");
         holds(subgroup, project);
+        jdbc.update("UPDATE repository SET organization_id=? WHERE id=?", organization, project.getId());
         for (String base : BOTH) {
             // No member is needed: a group stands for its projects.
-            for (String places : List.of("group=" + group, "group=" + subgroup, "project=" + project.getId()))
+            // The list of groups has both kinds of ID: a connected group and a subgroup can share a number.
+            for (String places : List.of(
+                    "group=" + organization,
+                    "group=subgroup-" + group,
+                    "group=subgroup-" + subgroup,
+                    "project=" + project.getId()))
                 assertThat(titlesOf(workspace, account, base + places))
                         .as(base + places)
                         .containsExactly("Inside");
             nothing(workspace, account, base + "team=" + group);
+            nothing(workspace, account, base + "group=subgroup-999999999");
         }
     }
 

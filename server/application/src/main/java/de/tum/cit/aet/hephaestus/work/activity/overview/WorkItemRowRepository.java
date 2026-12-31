@@ -74,6 +74,10 @@ class WorkItemRowRepository {
     private static final String OF_TEAMS = "EXISTS (SELECT 1 FROM team_repository_permission held"
             + " WHERE held.repository_id=root.source_id AND held.team_id=ANY(CAST(:%s AS bigint[])))";
 
+    /** The project belongs to one of these connected groups, also through a subgroup. */
+    private static final String OF_ORGANIZATIONS = "EXISTS (SELECT 1 FROM repository held WHERE held.id=root.source_id"
+            + " AND (root.source_tool||':'||held.organization_id)=ANY(CAST(:organizations AS text[])))";
+
     static final int LATEST = 3;
     private static final String PEOPLE = " FROM item_person p WHERE p.item_id=i.id AND p.workspace_id=i.workspace_id";
     /** The team {@code t} that a request {@code q} asks, if one of the people is in it. A team that is hidden here counts. */
@@ -687,6 +691,8 @@ class WorkItemRowRepository {
             var chosen = filter.teams();
             if (chosen != null) {
                 text.append(" AND (")
+                        .append(OF_ORGANIZATIONS)
+                        .append(" OR ")
                         .append(OF_TEAMS.formatted("groups"))
                         .append(" OR (")
                         .append(OF_TEAMS.formatted("teams"));
@@ -699,6 +705,7 @@ class WorkItemRowRepository {
                 text.append("))");
                 numbers.put("teams", chosen.teams().toArray(Long[]::new));
                 numbers.put("groups", chosen.groups().toArray(Long[]::new));
+                words.put("organizations", chosen.organizations().toArray(String[]::new));
             }
             if (query.has("status")) {
                 var statuses = query.all("status");
@@ -803,7 +810,7 @@ class WorkItemRowRepository {
                     + " OR (root.source_tool||':'||granted.kind)=ANY(CAST(:types AS text[])))"
                     + " AND (CAST(:places AS text[]) IS NULL OR " + PLACE + "=ANY(CAST(:places AS text[])))"
                     + " AND (CAST(:teams AS bigint[]) IS NULL OR " + OF_TEAMS.formatted("teams")
-                    + " OR " + OF_TEAMS.formatted("groups") + ")"
+                    + " OR " + OF_TEAMS.formatted("groups") + " OR " + OF_ORGANIZATIONS + ")"
                     + " AND (NOT :onlyChanges OR granted.kind=" + PULL + ")"
                     // Without the files it is not known that the checks failed, so that is not zero.
                     + " AND (NOT :checks OR granted.level=2)";
@@ -812,7 +819,8 @@ class WorkItemRowRepository {
                     .setParameter("onlyChanges", changes)
                     .setParameter("checks", query.all("status").equals(List.of("failed")))
                     .setParameter("types", words.get("types"), String[].class)
-                    .setParameter("places", words.get("places"), String[].class);
+                    .setParameter("places", words.get("places"), String[].class)
+                    .setParameter("organizations", words.get("organizations"), String[].class);
             for (var name : List.of("repositories", "issues", "changes", "teams", "groups"))
                 asked.setParameter(name, numbers.get(name), Long[].class);
             return asked.getSingleResult() > 0;
