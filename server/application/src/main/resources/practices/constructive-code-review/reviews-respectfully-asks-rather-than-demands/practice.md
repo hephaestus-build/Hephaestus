@@ -43,9 +43,9 @@ Judge whether the reviewer's comments stay civil and collaborative: concerns rai
 This is a gate. A reviewer is anyone whose author differs from the pull request author; never grade the author's own words. Skip comments the record flags `bot` and bare approvals ("LGTM", "+1") — they carry no human reviewer tone. The flag is the provider's classification; never guess from the shape of a login: a numeric or token-like login without the flag is a real human reviewer, not automation. When no substantive reviewer comment survives this filter, whether or not a bare approval was recorded — the common case for a freshly opened, unreviewed pull request — the applicability never arose: record DOES_NOT_APPLY, say so, and stop. Never absent; an unreviewed pull request is never a substandard review. This is the only DOES_NOT_APPLY case.
 
 ## Sources
-1. The pull request record (`context/metadata.json`): the author, to apply the filter, and the state. It establishes who is a reviewer. It never establishes tone.
-2. Inline review comments (`context/comments.json`): each carries path, line, body and author. The review decisions (`context/review_threads.json`) add the body a reviewer wrote with an approval or a request for changes. They establish what a reviewer said at a position in the code.
-3. Conversation-tab comments (`context/general_comments.json`): author and body, no path or line. They establish what a reviewer said about the change as a whole.
+1. The pull request record: the author, to apply the filter, and the state. It establishes who is a reviewer. It never establishes tone.
+2. Inline review comments: each carries path, line, body and author. The review decisions add the body a reviewer wrote with an approval or a request for changes. They establish what a reviewer said at a position in the code.
+3. Conversation-tab comments: author and body, no path or line. They establish what a reviewer said about the change as a whole.
 Judge tone across both comment sources. An image in a comment: read its caption and the sentence around it. An external link: nothing. If the record shows a review happened but the comment bodies are not in your context, there was reviewer speech you could not read: report a collection gap and record no result.
 
 ## Judge

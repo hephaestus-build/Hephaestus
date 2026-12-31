@@ -39,9 +39,9 @@ Judge ONE thing: can a reviewer understand WHAT this pull request changes and WH
 DOES_NOT_APPLY has no ordinary case: every pull request calls for this description. Never record DOES_NOT_APPLY, and never claim a missing explanation from text you could not read.
 
 ## Sources
-1. The title (`context/metadata.json`): it establishes what the change is named and can itself carry the WHY. It never establishes a motivation that is not written in it.
-2. The description as written (`context/description.md`): every section, bullet, nested list, details block and checklist item, not only a "Why" heading. It establishes the WHAT and the WHY the change states. It never establishes a reason the diff would suggest but the text does not say. Quote the author’s reason. Exclude template headings, checklist labels, placeholders and comments.
-Judge from these two and nothing else. Never read the diff to supply a rationale the description did not write. A missing body is not an empty one: if the title or body were never captured, report a collection gap and record no result. A bare reference or a clause that delegates rationale elsewhere does not state the reason on these two surfaces. Judge the authored title and description, not the unavailable linked content. Breadth of the change, when severity needs it, comes from the file and line counts in `context/metadata.json`.
+1. The title: it establishes what the change is named and can itself carry the WHY. It never establishes a motivation that is not written in it.
+2. The description as written: every section, bullet, nested list, details block and checklist item, not only a "Why" heading. It establishes the WHAT and the WHY the change states. It never establishes a reason the diff would suggest but the text does not say. Quote the author’s reason. Exclude template headings, checklist labels, placeholders and comments.
+Judge from these two and nothing else. Never read the diff to supply a rationale the description did not write. A missing body is not an empty one: if the title or body were never captured, report a collection gap and record no result. A bare reference or a clause that delegates rationale elsewhere does not state the reason on these two surfaces. Judge the authored title and description, not the unavailable linked content. Breadth of the change, when severity needs it, comes from the file and line counts of the pull request.
 
 ## Judge
 Scan the WHOLE description before deciding anything is absent. Then assess the standard against all relevant evidence.
