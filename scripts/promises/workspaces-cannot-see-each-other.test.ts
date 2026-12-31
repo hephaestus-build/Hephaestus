@@ -11,7 +11,7 @@ import { requestFor, type Input, type Operation } from "./api-description.ts";
 import { everyRecordWithClient, unknownLike } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
 import { Person } from "./server.ts";
-import { join } from "./state.ts";
+import { joinWithAccess } from "./state.ts";
 import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
@@ -31,6 +31,9 @@ const REFUSED_BY_THE_THING = [
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl",
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl",
+	'PATCH /workspaces/{workspaceSlug}/conversations/{id} path id: 409 {"status":409,"title":"Conflict"',
+	'POST /workspaces/{workspaceSlug}/conversation/turns body parentEntryId: 409 {"status":409,"title":"Conflict"',
+	'POST /workspaces/{workspaceSlug}/conversation/turns query conversation: 409 {"status":409,"title":"Conflict"',
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
 	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug} body expectedVersionId",
@@ -49,6 +52,16 @@ const NEEDS: Readonly<Record<string, string>> = {
 	[`PATCH ${HERE}/practice-settings header If-Match`]: "practiceSettingsEtag",
 	[`PUT ${HERE}/onboarding/settings body revision`]: "onboardingRevision",
 };
+
+/** Things that only the owner who saved them finds, and no other owner of the workspace. */
+const OF_ONE_OWNER = new Set(["caseRef", "comparisonId", "testCase"]);
+
+/** Whether a request about `about` also names a thing of one owner. */
+const namesThingOfOneOwner = ({ name }: Operation, about: Input) =>
+	[...inputs.values()].some(
+		({ operation, input, kind }) =>
+			operation.name === name && input.name !== about.name && OF_ONE_OWNER.has(kind),
+	);
 
 const valueOf = (values: Values, operation: Operation, input: Input) => {
 	const kind = inputs.get(keyOf(operation, input))?.kind ?? NEEDS[keyOf(operation, input)];
@@ -77,13 +90,34 @@ const actorOf =
 			: one.people.owner;
 	};
 
+/** One more owner of each of `workspaces`, who reads the same there as the first one. */
+async function ownerOf(workspaces: readonly Workspace["workspace"][]): Promise<Person> {
+	const owner = await Person.signIn("owner");
+	await joinWithAccess(workspaces, owner, "OWNER");
+	for (const workspace of workspaces) {
+		await owner.json("GET", `/workspaces/${workspace.slug}`);
+	}
+	return owner;
+}
+
 const unknownFor = (values: Values): Values =>
 	Object.fromEntries(Object.entries(values).map(([kind, value]) => [kind, unknownLike(value)]));
 
-const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
+/** `owner` asks for more than one person may start, so more owners of the `workspaces` of that owner ask the rest. */
+const ask = async (
+	pairs: readonly Pair[],
+	who: ReturnType<typeof actorOf>,
+	{ owner, workspaces }: { owner: Person; workspaces: readonly Workspace["workspace"][] },
+) => {
 	const people = Map.groupBy(pairs, ({ operation }) => who(operation));
 	const answers = await Promise.all(
-		[...people].map(async ([person, theirPairs]) => tellsApart(person, theirPairs)),
+		[...people].map(async ([person, theirPairs]) =>
+			tellsApart(
+				person,
+				theirPairs,
+				person === owner ? async () => ownerOf(workspaces) : undefined,
+			),
+		),
 	);
 	return {
 		different: answers.flatMap(({ different }) => different),
@@ -94,7 +128,11 @@ const ask = async (pairs: readonly Pair[], who: ReturnType<typeof actorOf>) => {
 type Workspace = Awaited<ReturnType<typeof everyRecordWithClient>>;
 
 /** What a read finds where the thing that the isolation probes name has nothing to show. */
-function controlFor({ route }: Operation, kind: string): Values {
+function controlFor({ route }: Operation, kind: string, values: Values): Values {
+	// Only a connection to GitHub answers there. The connection of the workspace is to GitLab.
+	if (kind === "connection" && route === `${HERE}/connections/{connectionId}/repositories`) {
+		return { connection: values.reconnect ?? "" };
+	}
 	// The developer submitted a board. The probes use the connection of the workspace.
 	if (kind === "source" && route.startsWith(`${HERE}/work/activity`)) {
 		return { source: "submission:FIGMA" };
@@ -154,9 +192,7 @@ void test("workspaces cannot see each other", async (t) => {
 
 	await t.test("their workspace is like one that does not exist", async () => {
 		// The owner asks below, and one person may start only so much work in ten minutes.
-		const secondOwner = await Person.signIn("owner");
-		await join(own.workspace, secondOwner, "OWNER");
-		await secondOwner.json("GET", own.place);
+		const secondOwner = await ownerOf([own.workspace]);
 		const pairs = inAWorkspace.map((operation) => ({
 			operation,
 			first: theirs,
@@ -164,14 +200,20 @@ void test("workspaces cannot see each other", async (t) => {
 			valueOf,
 		}));
 		t.diagnostic(`${pairs.length} operations on their workspace`);
-		const { different, hidden } = await ask(pairs, ({ route }) =>
-			route.startsWith(`${HERE}/host/`) ? own.editor : secondOwner,
+		const { different, hidden } = await ask(
+			pairs,
+			({ route }) => (route.startsWith(`${HERE}/host/`) ? own.editor : secondOwner),
+			{ owner: secondOwner, workspaces: [own.workspace] },
 		);
 		assert.deepEqual(different, []);
 		assert.deepEqual(hidden, []);
 	});
 
-	const findsNothingOf = async (foreign: Workspace, home: Workspace) => {
+	const findsNothingOf = async (
+		foreign: Workspace,
+		home: Workspace,
+		workspaces: readonly Workspace["workspace"][],
+	) => {
 		const unknownThings = unknownFor(foreign.values);
 		const things = [...inputs.values()].filter(({ kind }) => kind !== "workspace");
 		const pairs = things.map(({ operation, input, kind }) => ({
@@ -180,9 +222,13 @@ void test("workspaces cannot see each other", async (t) => {
 			first: { ...home.values, [kind]: foreign.values[kind] ?? "" },
 			second: { ...home.values, [kind]: unknownThings[kind] ?? "" },
 			valueOf,
+			onlyThisPerson: namesThingOfOneOwner(operation, input),
 		}));
 		t.diagnostic(`${pairs.length} inputs that name a thing`);
-		const { different, hidden } = await ask(pairs, actorOf(home));
+		const { different, hidden } = await ask(pairs, actorOf(home), {
+			owner: home.people.owner,
+			workspaces,
+		});
 		assert.deepEqual(different, []);
 		assert.deepEqual(
 			REFUSED_BY_THE_THING.filter((about) => !hidden.some((entry) => entry.startsWith(about))),
@@ -196,7 +242,7 @@ void test("workspaces cannot see each other", async (t) => {
 		);
 	};
 	await t.test("in the own workspace, a thing of theirs is like one that nothing has", async () =>
-		findsNothingOf(other, own),
+		findsNothingOf(other, own, [own.workspace]),
 	);
 
 	assert.deepEqual(await recordsOf(other, "present"), before);
@@ -208,11 +254,14 @@ void test("workspaces cannot see each other", async (t) => {
 			const pairs = reads.map(([, { operation, input, kind }]) => ({
 				operation,
 				input,
-				first: { ...theirs, ...controlFor(operation, kind) },
+				first: { ...theirs, ...controlFor(operation, kind, theirs) },
 				second: { ...theirs, [kind]: unknown[kind] ?? "" },
 				valueOf,
 			}));
-			const { different } = await ask(pairs, actorOf(other));
+			const { different } = await ask(pairs, actorOf(other), {
+				owner: other.people.owner,
+				workspaces: [other.workspace],
+			});
 			const same = reads
 				.map(([key]) => key)
 				.filter((key) => !different.some((entry) => entry.startsWith(`${key}:`)));
@@ -228,12 +277,13 @@ void test("workspaces cannot see each other", async (t) => {
 	// Last, because these people are no strangers in the own workspace from here on. The people of the own workspace
 	// cannot ask again: they sent all these requests once, and some operations limit how often one person may ask.
 	await t.test("so it is for people who belong to both workspaces", async () => {
-		await join(own.workspace, other.people.owner, "OWNER");
-		await join(own.workspace, other.people.developer, "MEMBER");
+		// They can also read the project of each at the provider, so only the workspace keeps the things apart.
+		await joinWithAccess([own.workspace], other.people.owner, "OWNER");
+		await joinWithAccess([own.workspace], other.people.developer, "MEMBER");
 		await other.people.owner.json("GET", own.place);
 		await other.people.developer.json("GET", own.place);
 		const original = await recordsOf(own, "present");
-		await findsNothingOf(own, other);
+		await findsNothingOf(own, other, [other.workspace, own.workspace]);
 		assert.deepEqual(await recordsOf(own, "present"), original);
 	});
 

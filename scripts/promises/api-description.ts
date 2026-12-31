@@ -133,7 +133,20 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 		piece: "PROBLEM",
 	},
 	// Without one type of work, an answer has no total.
-	"GET /workspaces/{workspaceSlug}/work/counts query person": { type: "gitlab.merge_request" },
+	...Object.fromEntries(
+		["group", "person", "project"].map((filter) => [
+			`GET /workspaces/{workspaceSlug}/work/counts query ${filter}`,
+			{ type: "gitlab.merge_request" },
+		]),
+	),
+	"GET /workspaces/{workspaceSlug}/work/overview": {
+		from: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10),
+		to: now.slice(0, 10),
+	},
+	// Slack's time of a message, as a page of messages hands it out.
+	"GET /workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages": {
+		cursor: "1700000000.000000",
+	},
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases": {
@@ -142,6 +155,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl": { itemId: undefined },
 	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
+	// The description of the list does not say that the server needs one case.
 	"POST /workspaces/{workspaceSlug}/calibration/tests": { cases: [randomUUID()] },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl": {
