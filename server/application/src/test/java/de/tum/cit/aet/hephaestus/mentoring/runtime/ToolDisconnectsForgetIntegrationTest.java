@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -28,7 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A workspace connects a tool twice, and disconnects it twice. */
 @Tag("integration")
 class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetTool> {
-    private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
+    private final RuntimeRequests requests = new RuntimeRequests(
+            "{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"notes\":0,\"turns\":0,\"messages\":1}}}");
     private long subject;
 
     private static ForgetTool event(long workspace, String at) {
@@ -46,14 +48,20 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
         var sessions = mock(SessionRecordRepository.class);
         when(sessions.findMentors(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
         when(sessions.findAddresses(anyLong())).thenReturn(List.of("mentor:" + workspace + "/7"));
+        new MarkedSessions(sessions);
+        var owners = mock(OwnerScope.class);
+        var exports = mock(ExportSources.class);
+        var transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
+        var clock = Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC);
         return new ToolDisconnects(
                 requests.runtime(),
                 sessions,
-                mock(OwnerScope.class),
-                mock(ExportSources.class),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                owners,
+                exports,
+                transactions,
                 mock(ApplicationEventPublisher.class),
-                Clock.fixed(Instant.parse("2026-01-03T00:00:00Z"), ZoneOffset.UTC));
+                clock,
+                new CopyEnds(requests.runtime(), sessions, owners, exports, transactions, clock));
     }
 
     @Override
@@ -159,6 +167,30 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
 
         @Override
         public Object stateAfter(Events<ResultsErased> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
+    }
+
+    /** The erasure of a person ends the copies of what they wrote, and later the erasure of another person does. */
+    @Nested
+    class Copies implements IdempotentListenerIntegrationTest<ToolDisconnects, PersonWorkErased> {
+        private PersonWorkErased event(String since) {
+            return new PersonWorkErased(UUID.randomUUID(), subject, Instant.parse(since));
+        }
+
+        @Override
+        public Events<PersonWorkErased> newEvents() {
+            subject++;
+            return new Events<>(event("2026-01-01T00:00:00Z"), event("2026-01-02T00:00:00Z"));
+        }
+
+        @Override
+        public void deliver(PersonWorkErased event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<PersonWorkErased> events) {
             return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
         }
     }

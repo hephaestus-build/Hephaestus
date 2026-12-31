@@ -44,8 +44,13 @@ class MentorAbsorptionTest {
         when(row.getWorkspaceId()).thenReturn(11L);
         when(row.getAddress()).thenReturn("mentor:11/7");
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(List.of(row));
-        var history =
-                new MentorHistory(listener, new MentorRuntime(clients), sessions, mock(OwnerScope.class), events::add);
+        var history = new MentorHistory(
+                listener,
+                new MentorRuntime(clients),
+                sessions,
+                mock(OwnerScope.class),
+                events::add,
+                mock(CopyEnds.class));
         assertThatThrownBy(() -> history.sections(7, new JsonMapper())).isInstanceOf(ResponseStatusException.class);
         history.eraseAccount(7);
         assertThat(events).containsExactly(transfer, new MentorHistory.EraseSession(11, "mentor:11/7"));

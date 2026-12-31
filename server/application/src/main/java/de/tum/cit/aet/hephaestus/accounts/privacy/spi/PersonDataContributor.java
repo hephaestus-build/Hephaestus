@@ -43,6 +43,12 @@ public interface PersonDataContributor {
     }
 
     /**
+     * Tell the readers that keep words of these rows outside the database. The admission calls it in its transaction,
+     * also when the erasure then waits or stops, and each resume calls it again.
+     */
+    default void admitErasure(PersonDataSelection selection, PersonScope frozenScope) {}
+
+    /**
      * Stop admitted writers before any store is erased. Repeat calls must be safe. The frozen scope lets a store's
      * custody also cover what the frozen selection cannot name, such as rows that an interrupted attempt or an older
      * selection left out.

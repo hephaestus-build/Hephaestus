@@ -6,19 +6,20 @@ import de.tum.cit.aet.hephaestus.mentoring.together.Sessions;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,17 +31,14 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * Tells the sessions of a workspace that a source ended. After a tool is disconnected, each Mentor ends what its person
  * wrote over that connection. After a message without a known sender is deleted, the Mentor that has it ends it. After an
- * erasure of what a tool could show, each session ends what it wrote after a look. After an erasure of results, the
- * session of their item and the Mentors of their people do so.
+ * erasure of what a tool could show, or of what a person wrote, each session ends what it wrote after a look. After an
+ * erasure of results, the session of their item and the Mentors of their people do so.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @OwnerScope.StoredOwnerOperation
 public class ToolDisconnects {
-    /** A look that began before the erasure commits can still show the source. */
-    private static final Duration OPEN_LOOKS = Duration.ofMinutes(5);
-
     private final MentorRuntime runtime;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
@@ -48,6 +46,7 @@ public class ToolDisconnects {
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final CopyEnds copies;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
     public record ForgetTool(
@@ -130,7 +129,7 @@ public class ToolDisconnects {
      * @return the end of the time, which a restore repeats with {@link #forgetLooks(long, Instant, Instant)}
      */
     public Instant forgetLooks(long workspace, Instant from) {
-        var to = clock.instant().plus(OPEN_LOOKS);
+        var to = copies.until();
         forgetLooks(workspace, from, to);
         return to;
     }
@@ -142,7 +141,25 @@ public class ToolDisconnects {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetTool event) {
         var input = JsonNodeFactory.instance.objectNode().put("kind", "forget").put("connection", event.connection());
-        tell(event.workspaceId(), sessions::findMentors, event.id(), event.at(), input);
+        each(event.workspaceId(), sessions::findMentors, address -> {
+            tell(event.workspaceId(), address, event.id().toString(), event.at(), input);
+            endExports(event.workspaceId(), address);
+        });
+    }
+
+    /** A ready export of this Mentor can hold what the session ended. */
+    private void endExports(long workspace, String address) {
+        var account = transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            return sessions.findByWorkspaceIdAndAddress(workspace, address)
+                    .map(SessionRecord::getAccountId)
+                    .orElse(null);
+        });
+        if (account != null)
+            transactions.executeWithoutResult(status -> {
+                owners.ofJob(account);
+                exports.changed(account);
+            });
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -157,35 +174,55 @@ public class ToolDisconnects {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ForgetLooks event) {
-        tell(event.workspaceId(), sessions::findAddresses, event.id(), event.to(), uncopy(event.from(), event.to()));
+        endCopies(event.workspaceId(), sessions::findAddresses, event.from(), event.to());
+    }
+
+    /** An export of now must not hold what the erasure ends, so the mark does not wait for the commit. */
+    @EventListener
+    public void mark(PersonWorkErased event) {
+        copies.markAll(event.workspaceId(), event.since());
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void forget(PersonWorkErased event) {
+        endCopies(event.workspaceId(), sessions::findAddresses, event.since(), copies.until());
+    }
+
+    /** See {@link #mark(PersonWorkErased)}. */
+    @EventListener
+    public void mark(ResultsErased event) {
+        copies.mark(event.workspaceId(), readers(event), event.since());
     }
 
     /** The time ends when the erasure is told, so a look that was open at the commit counts too. */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(ResultsErased event) {
-        long workspace = event.workspaceId();
-        var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
-        event.people().forEach(person -> readers.add(Sessions.mentor(workspace, person)));
-        var to = clock.instant().plus(OPEN_LOOKS);
-        tell(
-                workspace,
+        var readers = readers(event);
+        endCopies(
+                event.workspaceId(),
                 of -> sessions.findAddresses(of).stream()
                         .filter(readers::contains)
                         .toList(),
-                event.id(),
-                to,
-                uncopy(event.since(), to));
+                event.since(),
+                copies.until());
     }
 
-    private static ObjectNode uncopy(Instant from, Instant to) {
-        return JsonNodeFactory.instance
-                .objectNode()
-                .put("kind", "uncopy")
-                .put("from", from.toString())
-                .put("to", to.toString());
+    /** The session of the item and the Mentors of the people. */
+    private static Set<String> readers(ResultsErased event) {
+        var readers = new HashSet<>(Set.of(Sessions.work(event.itemId())));
+        event.people().forEach(person -> readers.add(Sessions.mentor(event.workspaceId(), person)));
+        return readers;
+    }
+
+    private void endCopies(long workspace, LongFunction<List<String>> addresses, Instant from, Instant to) {
+        each(workspace, addresses, address -> copies.end(workspace, address, from, to));
     }
 
     private void tell(long workspace, LongFunction<List<String>> addresses, UUID id, Instant at, ObjectNode input) {
+        each(workspace, addresses, address -> tell(workspace, address, id.toString(), at, input));
+    }
+
+    private void each(long workspace, LongFunction<List<String>> addresses, Consumer<String> act) {
         var done = new HashSet<String>();
         ResponseStatusException open = null;
         // An account claim can move a history to another Mentor meanwhile, so the rows are read until none is new.
@@ -194,7 +231,7 @@ public class ToolDisconnects {
                 next = others(workspace, addresses, done)) {
             for (String address : next) {
                 try {
-                    tell(workspace, address, id.toString(), at, input);
+                    act.accept(address);
                 } catch (ResponseStatusException failure) {
                     // A busy session does not hold up the others. The publication stays open for it.
                     open = failure;
@@ -217,17 +254,9 @@ public class ToolDisconnects {
 
     private void tell(long workspace, String address, String id, Instant at, ObjectNode input) {
         try {
-            MentorOperations.value(runtime.requireClient()
-                    .post(
-                            "event",
-                            workspace,
-                            "session:" + address,
-                            "system",
-                            id,
-                            MentorOperations.envelope(address, "event", id, id, at, input)));
+            MentorOperations.tell(runtime.requireClient(), workspace, address, id, at, input);
         } catch (ResponseStatusException failure) {
-            // The session is erased.
-            if (failure.getStatusCode() != HttpStatus.FORBIDDEN) throw failure;
+            if (!MentorOperations.erased(failure)) throw failure;
         }
     }
 }

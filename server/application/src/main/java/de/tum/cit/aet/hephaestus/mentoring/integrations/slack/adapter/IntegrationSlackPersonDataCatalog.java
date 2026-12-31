@@ -1,5 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.adapter;
 
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.jdbc.support.SqlArrayValue;
+import org.springframework.context.ApplicationEventPublisher;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
@@ -43,6 +49,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
+    private final ApplicationEventPublisher events;
 
     /** A Slack user ID identifies a person only within its team. */
     private static final String SLACK_USER = """
@@ -67,6 +74,17 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id,current_details",
                         "id",
                         "") {
+                    @Override
+                    public void admitErasure(PersonDataSelection selection, PersonScope scope) {
+                        announce(selection);
+                    }
+
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope scope) {
+                        announce(selection);
+                        return super.erase(selection, scope);
+                    }
+
                     @Override
                     public List<JsonNode> export(PersonDataSelection selection, PersonScope scope) {
                         var rows = exportMatchingScope(selection, scope);
@@ -104,6 +122,19 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,history_gap_ts,last_sync_error",
                         "id",
                         ""));
+    }
+
+    /** A session that looked at one of these messages can repeat it, and no look was before the first message. */
+    private void announce(PersonDataSelection selection) {
+        var messages = selection.rows().stream()
+                .map(row -> Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
+                .toArray();
+        jdbc.query(
+                "SELECT workspace_id,min(to_timestamp(slack_ts::double precision)) FROM slack_message"
+                        + " WHERE id=ANY(:messages) GROUP BY workspace_id",
+                Map.of("messages", new SqlArrayValue("bigint", messages)),
+                (RowCallbackHandler) row -> events.publishEvent(new PersonWorkErased(
+                        UUID.randomUUID(), row.getLong(1), row.getTimestamp(2).toInstant())));
     }
 
     private JdbcPersonDataStore participantConsent() {

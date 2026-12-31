@@ -2508,6 +2508,11 @@ CREATE TABLE public.session (
     created_at timestamp with time zone NOT NULL DEFAULT now(),
     -- When the oldest text that the session must still remove was due. NULL means that nothing waits.
     retention_due timestamp with time zone,
+    -- What the session wrote after a look in this time must end. NULL means that nothing waits.
+    copies_gone_from timestamp with time zone,
+    copies_gone_to timestamp with time zone,
+    CONSTRAINT ck_session_copies_gone CHECK (CASE WHEN copies_gone_from IS NULL
+        THEN copies_gone_to IS NULL ELSE copies_gone_to IS NOT NULL AND copies_gone_from <= copies_gone_to END),
     CONSTRAINT ck_session_address CHECK (CASE WHEN account_id IS NULL
         THEN address ~ '^work:[^[:cntrl:][:space:]]{1,200}$'
         ELSE address = 'mentor:' || workspace_id::text || '/' || account_id::text END)

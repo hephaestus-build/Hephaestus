@@ -3,20 +3,28 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.MentorHistory.EraseSession;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +39,14 @@ class MentorHistoryTest {
             new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
             sessions,
             owners,
-            events);
+            events,
+            new CopyEnds(
+                    new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+                    sessions,
+                    owners,
+                    mock(ExportSources.class),
+                    mock(TransactionTemplate.class),
+                    Clock.systemUTC()));
     private final JsonMapper json = new JsonMapper();
 
     private static SessionRecord mentor(long workspace, long account) {
@@ -101,5 +116,29 @@ class MentorHistoryTest {
         var result = history.sections(7, json).getFirst().value();
         assertThat(result.size()).isOne();
         assertThat(result.get(0).required("workspace").longValue()).isEqualTo(12);
+    }
+
+    /** The erasure of another person has reached the row, and not yet the session. */
+    @Test
+    void shouldEndTheCopiesInASessionBeforeItsExport() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var row = mentor(11, 7);
+        when(row.getCopiesGoneFrom()).thenReturn(Instant.parse("2026-01-01T00:00:00Z"));
+        when(row.getCopiesGoneTo()).thenReturn(Instant.parse("2026-01-02T00:00:00Z"));
+        when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(List.of(row));
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
+        assertThatThrownBy(() -> history.sections(7, json)).isInstanceOf(ResponseStatusException.class);
+        verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
+
+        when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"messages\":1}}}"));
+        when(runtime.post(eq("control"), eq(11L), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
+        history.sections(7, json);
+        var order = inOrder(runtime);
+        order.verify(runtime, times(2)).post(eq("event"), anyLong(), any(), any(), any(), any());
+        order.verify(runtime).post(eq("control"), anyLong(), any(), any(), any(), any());
     }
 }

@@ -32,14 +32,17 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final ApplicationEventPublisher events;
+    private final CopyEnds copies;
 
     /** A person who left a workspace still gets their own conversations there. */
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
         owners.ofJob(accountId);
         var result = mapper.createArrayNode();
-        for (var session : sessions.findByAccountIdOrderByAddress(accountId))
+        for (var session : sessions.findByAccountIdOrderByAddress(accountId)) {
+            copies.beforeExport(session);
             export(session.getWorkspaceId(), accountId, result);
+        }
         return List.of(new Section(PortableField.MENTOR_HISTORY, result.isEmpty() ? mapper.nullNode() : result));
     }
 

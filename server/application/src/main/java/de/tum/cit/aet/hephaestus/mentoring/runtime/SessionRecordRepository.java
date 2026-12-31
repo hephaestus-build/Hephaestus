@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -41,6 +42,45 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     /** The addresses of all sessions, also of the people who left. */
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId ORDER BY s.address")
     List<String> findAddresses(@Param("workspaceId") long workspaceId);
+
+    Optional<SessionRecord> findByWorkspaceIdAndAddress(long workspaceId, String address);
+
+    /** Adds this time to what each of these sessions must still end. It leaves out a row that somebody else holds. */
+    @Modifying
+    @Query(value = """
+            UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
+                copies_gone_to = greatest(copies_gone_to, :to)
+            WHERE workspace_id = :workspaceId AND address IN (SELECT s.address FROM session s
+                WHERE s.workspace_id = :workspaceId AND s.address = ANY(:addresses)
+                ORDER BY s.address FOR UPDATE SKIP LOCKED)
+            """, nativeQuery = true)
+    void markCopies(
+            @Param("workspaceId") long workspaceId,
+            @Param("addresses") String[] addresses,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    @Modifying
+    @Query(value = """
+            UPDATE session SET copies_gone_from = least(copies_gone_from, :from),
+                copies_gone_to = greatest(copies_gone_to, :to)
+            WHERE workspace_id = :workspaceId AND address = :address
+            """, nativeQuery = true)
+    void markCopiesOf(
+            @Param("workspaceId") long workspaceId,
+            @Param("address") String address,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    /** The session has ended what it copied in this time. A longer time that came meanwhile stays. */
+    @Modifying
+    @Query("UPDATE SessionRecord s SET s.copiesGoneFrom = NULL, s.copiesGoneTo = NULL WHERE s.workspaceId = :workspaceId"
+            + " AND s.address = :address AND s.copiesGoneFrom = :from AND s.copiesGoneTo = :to")
+    void confirmCopies(
+            @Param("workspaceId") long workspaceId,
+            @Param("address") String address,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     /** Removes the rows of a workspace that is purged, and names each store that they stood for. */
     @Query(

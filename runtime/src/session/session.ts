@@ -412,8 +412,7 @@ export class Session extends Erasable<Env> {
 					storage.transactionSync(() => {
 						const { journal } = this;
 						const position = journal.next();
-						const ended =
-							entry.body.kind === "erase" ? journal.forget(entry.body.subject) : undefined;
+						const ended = journal.ends(entry.body);
 						journal.apply(entry, key);
 						const value = { position, ended };
 						kv.put(index, { digest, position, value } satisfies Receipt);

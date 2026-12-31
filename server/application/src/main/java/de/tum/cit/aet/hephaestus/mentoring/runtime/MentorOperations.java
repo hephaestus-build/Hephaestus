@@ -261,6 +261,18 @@ public class MentorOperations {
                 envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
     }
 
+    /** Tells a session a fact of the server, in its own name. */
+    static JsonNode tell(
+            RuntimeClient runtime, long workspace, String address, String id, Instant at, ObjectNode input) {
+        return value(runtime.post(
+                "event", workspace, "session:" + address, "system", id, envelope(address, "event", id, id, at, input)));
+    }
+
+    /** Whether a session refused because it is erased. */
+    static boolean erased(ResponseStatusException failure) {
+        return failure.getStatusCode() == HttpStatus.FORBIDDEN;
+    }
+
     static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {
         var envelope = JsonNodeFactory.instance.objectNode().put("to", session).put("at", at.toString());
         envelope.putObject("cause")

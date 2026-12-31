@@ -965,6 +965,8 @@ export class Journal {
 	}
 	// Removes each answer and ends each note that was written after a look in this time.
 	private uncopy(gone: Copied) {
+		let notes = 0;
+		let turns = 0;
 		const during = (copied: Copied | undefined) =>
 			copied !== undefined &&
 			Date.parse(copied.from) <= Date.parse(gone.to) &&
@@ -972,10 +974,12 @@ export class Journal {
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");
+				notes += 1;
 			}
 		}
 		for (const turn of this.pending()) {
 			if (during(turn.copied)) {
+				turns += 1;
 				// The turn goes on. What it did stays done, without the words.
 				const calls = turn.calls.map((call) =>
 					call.result === undefined
@@ -985,10 +989,25 @@ export class Journal {
 				this.save({ ...turn, calls, copied: undefined });
 			}
 		}
-		this.remove(
-			this.rows<Posted>("message:").filter((m) => m.sender === self && during(m.copied)),
-			true,
+		const named = this.rows<Posted>("message:").filter(
+			(m) => m.sender === self && during(m.copied),
 		);
+		notes += this.remove(named, true);
+		return { notes, turns, messages: named.length };
+	}
+	// What an erasure ends. The answer to it has the counts, and `apply` then only records it.
+	ends(body: Input) {
+		switch (body.kind) {
+			case "erase": {
+				return this.forget(body.subject);
+			}
+			case "uncopy": {
+				return this.uncopy(body);
+			}
+			default: {
+				return undefined;
+			}
+		}
 	}
 	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
@@ -1108,8 +1127,9 @@ export class Journal {
 				this.wakeUp(cause, body, at);
 				break;
 			}
+			case "uncopy":
 			case "erase": {
-				// The session ends what it holds and answers with the counts. See `forget`.
+				// The session ends what it holds and answers with the counts. See `ends`.
 				this.record(cause, body, at);
 				break;
 			}
@@ -1139,11 +1159,6 @@ export class Journal {
 			}
 			case "deleted": {
 				this.deleteAgain(body, at);
-				break;
-			}
-			case "uncopy": {
-				this.uncopy(body);
-				this.record(cause, body, at);
 				break;
 			}
 		}

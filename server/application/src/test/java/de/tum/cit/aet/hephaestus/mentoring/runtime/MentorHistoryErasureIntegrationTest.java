@@ -17,7 +17,8 @@ class MentorHistoryErasureIntegrationTest implements IdempotentListenerIntegrati
             requests.runtime(),
             mock(SessionRecordRepository.class),
             mock(OwnerScope.class),
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class),
+            mock(CopyEnds.class));
     private long subject;
 
     @Override

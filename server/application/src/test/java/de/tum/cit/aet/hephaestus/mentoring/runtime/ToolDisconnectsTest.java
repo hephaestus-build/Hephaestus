@@ -9,6 +9,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
@@ -19,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsErased;
+import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -52,7 +56,20 @@ class ToolDisconnectsTest {
             exports,
             new TransactionTemplate(transactions),
             events::add,
-            Clock.fixed(at, ZoneOffset.UTC));
+            Clock.fixed(at, ZoneOffset.UTC),
+            new CopyEnds(
+                    new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+                    sessions,
+                    owners,
+                    exports,
+                    new TransactionTemplate(transactions),
+                    Clock.fixed(at, ZoneOffset.UTC)));
+    private final MarkedSessions marks = new MarkedSessions(sessions);
+
+    private JsonNode ended(int messages) {
+        return json.readTree("{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"notes\":0,\"turns\":0,\"messages\":"
+                + messages + "}}}");
+    }
 
     private ForgetTool stored() {
         disconnects.forgetTool(11, "T");
@@ -95,7 +112,7 @@ class ToolDisconnectsTest {
                 .thenAnswer(call -> {
                     told.add(call.getArgument(2) + " "
                             + call.<JsonNode>getArgument(5).required("body"));
-                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                    return ended(0);
                 });
         var from = Instant.parse("2026-01-01T00:00:00Z");
         var to = disconnects.forgetLooks(11, from);
@@ -157,7 +174,7 @@ class ToolDisconnectsTest {
                     assertThat(body.required("kind").asString()).isEqualTo("uncopy");
                     assertThat(body.required("from").asString()).isEqualTo("2026-01-01T00:00:00Z");
                     assertThat(Instant.parse(body.required("to").asString())).isAfter(at);
-                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                    return ended(0);
                 });
         // The person 9 has no Mentor here, so none is made to forget.
         disconnects.forget(
@@ -182,6 +199,7 @@ class ToolDisconnectsTest {
         disconnects.forgetMessage(11, "T", "D7", "1767225600.000001", recorded);
         disconnects.forgetTool(11, "T", recorded);
         disconnects.forget((ForgetMessage) events.getFirst());
+        verifyNoInteractions(exports);
         disconnects.forget((ForgetTool) events.getLast());
         String message = " 2026-01-01T00:00:00Z {\"kind\":\"unsaid\",\"nativeId\":\"1767225600.000001\",\"surface\":"
                 + "{\"kind\":\"tool\",\"connection\":\"T\",\"channel\":\"D7\"}}";
@@ -192,6 +210,8 @@ class ToolDisconnectsTest {
                         "session:mentor:11/8" + message,
                         "session:mentor:11/7" + tool,
                         "session:mentor:11/8" + tool);
+        verify(exports).changed(7);
+        verify(exports).changed(8);
     }
 
     @Test
@@ -209,5 +229,40 @@ class ToolDisconnectsTest {
     @Test
     void shouldNeedNoRuntimeForAWorkspaceWithoutAMentor() {
         assertThatCode(() -> disconnects.forget(stored())).doesNotThrowAnyException();
+    }
+
+    /** An answer of another person can repeat what the erased person wrote, and their ready export can hold it. */
+    @Test
+    void shouldEndOnlyTheExportsOfAPersonWhoseAnswersEnded() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "mentor:11/8", "work:4"));
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> ended(call.getArgument(2).equals("session:mentor:11/8") ? 0 : 1));
+        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z")));
+        verify(exports).changed(7);
+        verifyNoMoreInteractions(exports);
+        assertThat(marks.isMarked("mentor:11/7")).isFalse();
+    }
+
+    /** The session gets the whole time that is open, and the mark stays until the session has confirmed it. */
+    @Test
+    void shouldKeepTheMarkUntilTheSessionHasEndedEverythingInIt() {
+        var event = new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T00:00:00Z"));
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7"));
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
+        assertThat(marks.isMarked("mentor:11/7")).isTrue();
+        verifyNoInteractions(exports);
+
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        var told = new ArrayList<String>();
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any())).thenAnswer(call -> {
+            told.add(call.<JsonNode>getArgument(5).at("/body/from").asString());
+            return ended(1);
+        });
+        disconnects.forget(new PersonWorkErased(UUID.randomUUID(), 11, Instant.parse("2026-01-01T12:00:00Z")));
+        assertThat(told).containsExactly("2026-01-01T00:00:00Z");
+        assertThat(marks.isMarked("mentor:11/7")).isFalse();
     }
 }

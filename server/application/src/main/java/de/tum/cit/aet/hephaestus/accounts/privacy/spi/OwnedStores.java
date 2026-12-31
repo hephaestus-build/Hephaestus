@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Admit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Copies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseActions;
@@ -77,6 +78,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     public Result erase(Removal removal) {
         switch (removal) {
+            case Admit admit -> store(admit.store()).admitErasure(admit.selection(), admit.scope());
             case Prepare prepare -> store(prepare.store()).prepareErasure(prepare.selection(), prepare.scope());
             case LockWorkspaces lock ->
                 ((HoldsWorkspaceRows) store(lock.store())).holdWorkspaceRows(lock.selection(), lock.scope());
