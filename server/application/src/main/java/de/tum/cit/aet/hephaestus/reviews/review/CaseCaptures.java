@@ -72,7 +72,7 @@ class CaseCaptures {
                         SandboxLayout.PRACTICE_CONTRACT_VERSION)))) {
             var record = items.source(item).record(pinned, prepared.files());
             var frozen = files.freeze(pinned, record, prepared);
-            if (!copied.copiedJobIds().isEmpty() || suppressed.isSuppressed(copied.identities(), admission.jdbc()))
+            if (!copied.copiedJobIds().isEmpty() || suppressed.isSuppressed(copied.identities(), admission))
                 throw CaseFiles.incomplete();
             var deps = new Dependencies(
                     request.practiceIds().getFirst(),

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -19,13 +20,18 @@ public class SuppressedPeople {
         return isSuppressed(identities, jdbc);
     }
 
-    public boolean isSuppressed(List<PersonCopyIdentity> identities, JdbcOperations controls) {
+    /** The same question on the connection that holds {@code admission}, so an erasure cannot start in between. */
+    public boolean isSuppressed(List<PersonCopyIdentity> identities, PersonDataCopyFence.Lease admission) {
+        return isSuppressed(identities, admission.jdbc());
+    }
+
+    private static boolean isSuppressed(List<PersonCopyIdentity> identities, JdbcOperations controls) {
         if (identities.isEmpty()) return false;
         return isSuppressed(identities, suppressionControls(identities, controls));
     }
 
-    List<PersonCopyIdentity> suppressionControls(List<PersonCopyIdentity> identities, JdbcOperations controls) {
-        if (identities.isEmpty()) return List.of();
+    private static List<PersonCopyIdentity> suppressionControls(
+            List<PersonCopyIdentity> identities, JdbcOperations controls) {
         return controls.query(
                 """
                 SELECT DISTINCT p.type,p.server_url,s.provider_user_key,NULLIF(s.provider_team_id,'')
@@ -44,7 +50,7 @@ public class SuppressedPeople {
                 new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));
     }
 
-    static boolean isSuppressed(List<PersonCopyIdentity> identities, List<PersonCopyIdentity> blocked) {
+    private static boolean isSuppressed(List<PersonCopyIdentity> identities, List<PersonCopyIdentity> blocked) {
         return blocked.stream()
                 .anyMatch(control -> identities.stream()
                         .anyMatch(identity -> control.providerType().equals(identity.providerType())
