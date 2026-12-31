@@ -37,6 +37,7 @@ class SessionCalls {
     private final TogetherCalls together;
     private final FeedbackPractices practices;
     private final Workspaces workspaces;
+    private final SessionTurns turns;
 
     /** @param hold locks what the session's access rests on until the transaction ends, or refuses */
     record Caller(
@@ -52,10 +53,21 @@ class SessionCalls {
 
     JsonNode invoke(Caller caller, String op, JsonNode body) {
         return switch (op) {
-            case "model" -> held(caller, go -> models.describe(caller.route().apply(go)));
+            case "model" ->
+                held(caller, go -> {
+                    var model = models.describe(caller.route().apply(go));
+                    var operations = model.putArray("operations");
+                    together.operations().forEach(operations::add);
+                    return model;
+                });
             // A person who left asks nothing any more, but what they wrote still ends by age.
             case "retention" -> retention.answer(caller.workspace());
             case "together" -> together(caller, body);
+            // It carries no content, so a session whose person left reports its last turn too.
+            case "ended" -> {
+                turns.ended(caller.workspace(), caller.session(), text(body, "end"));
+                yield JsonNodeFactory.instance.objectNode().put("recorded", true);
+            }
             case "practices" -> held(caller, go -> practices(caller.workspace()));
             case "opens" ->
                 held(caller, go -> {

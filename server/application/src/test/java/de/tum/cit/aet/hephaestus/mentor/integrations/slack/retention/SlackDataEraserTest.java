@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.EndedSources;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -70,7 +70,7 @@ class SlackDataEraserTest extends BaseUnitTest {
     private SlackPersonalContextGrantRepository personalContext;
 
     @Mock
-    private ToolDisconnects mentors;
+    private EndedSources ended;
 
     @InjectMocks
     private SlackDataEraser eraser;
@@ -143,8 +143,8 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         verify(contextFence, never()).exclude(any());
         verify(actions).eraseKinds(eq(42L), anyList());
-        verify(mentors).forgetTool(42L, "T1");
-        verify(mentors).forgetLooks(42L, firstRead);
+        verify(ended).forgetTool(42L, "T1");
+        verify(ended).forgetLooks(42L, firstRead);
     }
 
     @Test

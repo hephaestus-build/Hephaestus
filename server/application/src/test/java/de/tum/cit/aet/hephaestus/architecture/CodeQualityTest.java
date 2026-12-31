@@ -471,7 +471,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorRuntime", // The client of the runtime exists only with its address; without it a call
                     // answers 503.
                     "MentorCallbacks", // Slack replies are optional on the server.
-                    "SlackMessageContent", // Slack and account-link blocks are optional on the server.
+                    "SlackMessageContent", // Slack is optional on the server.
+                    "SlackNoticeContent", // Account-link blocks and the agent runtime are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty

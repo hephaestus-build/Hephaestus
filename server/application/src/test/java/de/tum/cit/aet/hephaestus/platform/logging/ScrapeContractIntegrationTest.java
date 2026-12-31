@@ -85,6 +85,9 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
                     "the first ended turn creates it, with its outcome and detail"),
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
+            Map.entry(
+                    "mentoring_events_total",
+                    "a server with the agent runtime registers it, and this context has none"),
             Map.entry("integration_inbox_retry_total", "the first retry creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_event_lag_seconds_count", "the first event creates it, with its kind"),

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetLooks;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetMessage;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ToolDisconnects.ForgetTool;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.time.Clock;
@@ -56,6 +57,30 @@ class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrat
     @Override
     public Object stateAfter(Events<ForgetTool> events) {
         return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+    }
+
+    /** Two messages without a known sender are deleted. */
+    @Nested
+    class Messages implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetMessage> {
+        private ForgetMessage event(String message) {
+            return new ForgetMessage(UUID.randomUUID(), subject, "T", "D7", message, Instant.EPOCH);
+        }
+
+        @Override
+        public Events<ForgetMessage> newEvents() {
+            subject++;
+            return new Events<>(event("1767225600.000001"), event("1767225600.000002"));
+        }
+
+        @Override
+        public void deliver(ForgetMessage event) {
+            disconnects(event.workspaceId()).forget(event);
+        }
+
+        @Override
+        public Object stateAfter(Events<ForgetMessage> events) {
+            return requests.takenBy("mentor:" + events.first().workspaceId() + "/7");
+        }
     }
 
     /** A workspace erases a channel, collects it again, and erases it again. */
