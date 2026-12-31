@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
@@ -168,8 +169,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 row.setName("sample");
                 row.setNameWithOwner(PROJECT);
                 row.setHtmlUrl(provider.getServerUrl() + "/" + PROJECT);
-                row.setVisibility(
-                        de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE);
+                row.setVisibility(Visibility.PRIVATE);
                 project = null;
                 repositoryId = context.getBean(
                                 de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository

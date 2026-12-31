@@ -32,7 +32,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
      */
     @Modifying
     @Query(value = """
-            INSERT INTO github_installation AS r
+            INSERT INTO github.installation AS r
                 (installation_id, account_id, account_type, status, received_at, workspace_id)
             VALUES (:installationId, :accountId, :accountType, 'ADOPTED', now(), :workspaceId)
             ON CONFLICT (installation_id) DO UPDATE
@@ -60,7 +60,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     /** Records an installation once. A redelivered or replayed installation event changes nothing. */
     @Modifying
     @Query(value = """
-            INSERT INTO github_installation
+            INSERT INTO github.installation
                 (installation_id, account_id, account_login, account_type, status, received_at)
             VALUES (:installationId, :accountId, :accountLogin, :accountType, 'PENDING', now())
             ON CONFLICT (installation_id) DO NOTHING
@@ -144,7 +144,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
      */
     @Modifying
     @Query(value = """
-            UPDATE github_installation
+            UPDATE github.installation
             SET workspace_id = NULL,
                 account_login = CASE WHEN account_type = 'USER' THEN NULL ELSE account_login END,
                 account_id = CASE WHEN account_type = 'USER' THEN NULL ELSE account_id END

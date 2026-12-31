@@ -145,7 +145,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
-            "github_webhook_redelivery_position",
+            "github.webhook_redelivery_position",
             "identity_provider",
             // Paths of the repositories of organizations and groups. The path of a personal repository is never stored.
             "repository_path",
@@ -199,6 +199,24 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "provider_event_step", // Event ids and step names contain no person data.
             "repository_to_monitor",
             "stopped_repository", // Numbers of repositories and the receipts of their stops. It names no person.
+            // Repositories, teams, labels and the links between items of GitHub, and what a workspace follows of them.
+            "github.connected_repository",
+            "github.deleted_item",
+            "github.issue_blocking",
+            "github.issue_label",
+            "github.issue_type",
+            "github.label",
+            "github.organization",
+            "github.pull_request_closing_issue",
+            "github.pull_request_commit",
+            "github.pull_request_label",
+            "github.repository",
+            "github.stopped_repository",
+            "github.team",
+            "github.team_repository",
+            "github.webhook_redelivery_position",
+            "github.workspace_organization",
+            "github.workspace_team",
             "gitlab_item_retry", // Project and item numbers with the last attempt time. No content or person.
             "workspace_organization", // The exclusive organization key contains no membership data.
             "workspace_sync_state", // The selection of repositories and the times of syncs. It names no person.
@@ -287,8 +305,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * connection is installed on, and the repository that a workspace monitors. It is a person's login when the account
      * is a personal one. Person export lists it, and it stays while the source exists.
      */
-    private static final Set<String> SOURCE_NAMESPACE =
-            Set.of("connection.display_name", "repository_to_monitor.name_with_owner");
+    private static final Set<String> SOURCE_NAMESPACE = Set.of(
+            "connection.display_name",
+            "github.connected_repository.name_with_owner",
+            "github.repository.name_with_owner",
+            "repository_to_monitor.name_with_owner");
 
     /** Columns whose name matches the person heuristic but that hold no person. */
     private static final Map<String, String> NOT_A_PERSON = Map.ofEntries(
@@ -302,6 +323,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     "case_expectation.proven_by",
                     "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("organization.login", "The login of a provider organization"),
+            Map.entry("github.organization.login", "The login of a provider organization"),
             Map.entry(
                     "git_commit.on_behalf_of_login",
                     "The login of the organization on whose behalf a web commit was made"),

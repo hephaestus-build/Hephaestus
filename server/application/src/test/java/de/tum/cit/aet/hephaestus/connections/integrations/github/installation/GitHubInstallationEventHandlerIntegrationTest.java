@@ -350,7 +350,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         transactionTemplate.executeWithoutResult(status -> installations.recordPending(
                 installation.id(), account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
-                "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
+                "UPDATE github.installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation.id());
 
         handle(handler, event);

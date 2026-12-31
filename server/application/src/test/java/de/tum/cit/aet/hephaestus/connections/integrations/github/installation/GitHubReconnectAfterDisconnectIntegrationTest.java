@@ -491,7 +491,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var workspace = connectedWorkspace(person, account);
         // An earlier version let an admin connect the workspace to another account.
         jdbc.update(
-                "INSERT INTO github_installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
+                "INSERT INTO github.installation(installation_id, account_id, account_type, status, received_at, workspace_id)"
                         + " VALUES (?, ?, 'ORGANIZATION', 'ADOPTED', now(), ?)",
                 newId(),
                 newId(),
@@ -725,7 +725,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         transactions.executeWithoutResult(status -> gitHubInstallations.recordPending(
                 installation, account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
-                "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
+                "UPDATE github.installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation);
 
         deliver(created(installation, account));
@@ -740,7 +740,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var admin = admin();
         var account = account("User", admin);
         var workspace = disconnectedWorkspace(admin, account);
-        jdbc.update("DELETE FROM github_installation WHERE workspace_id = ?", workspace.getId());
+        jdbc.update("DELETE FROM github.installation WHERE workspace_id = ?", workspace.getId());
         long first = Long.parseLong(connections.findByWorkspaceId(workspace.getId()).stream()
                 .map(Connection::getProviderAccountId)
                 .filter(Objects::nonNull)
@@ -775,7 +775,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     /** By the immutable ID, so a workspace under another login counts too. */
     private List<@Nullable Long> workspaceIdsOf(GitHubAccount account) {
         return jdbc.queryForList(
-                "SELECT DISTINCT workspace_id FROM github_installation WHERE account_id = ? AND workspace_id IS NOT NULL",
+                "SELECT DISTINCT workspace_id FROM github.installation WHERE account_id = ? AND workspace_id IS NOT NULL",
                 Long.class,
                 account.id());
     }
