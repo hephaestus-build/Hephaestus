@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncS
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLabIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
@@ -80,6 +81,7 @@ public class GitLabRepositorySync {
     private final ActivityLedgerRepair activityLedgerRepair;
     private final SyncTargetProvider syncTargetProvider;
     private final RepositoryRepository repositoryRepository;
+    private final ProjectRepository projects;
     private final GitLabGraphQlClientProvider graphQl;
     private final RepositorySources repositorySources;
     private final GitLabProjectSyncService projectSyncService;
@@ -99,6 +101,7 @@ public class GitLabRepositorySync {
     public GitLabRepositorySync(
             SyncTargetProvider syncTargetProvider,
             RepositoryRepository repositoryRepository,
+            ProjectRepository projects,
             GitLabGraphQlClientProvider graphQl,
             RepositorySources repositorySources,
             GitLabProjectSyncService projectSyncService,
@@ -117,6 +120,7 @@ public class GitLabRepositorySync {
             @Nullable GitLabIssueDependencySyncService issueDependencySync) {
         this.syncTargetProvider = syncTargetProvider;
         this.repositoryRepository = repositoryRepository;
+        this.projects = projects;
         this.graphQl = graphQl;
         this.repositorySources = repositorySources;
         this.projectSyncService = projectSyncService;
@@ -172,10 +176,7 @@ public class GitLabRepositorySync {
     }
 
     /**
-     * Syncs group milestones (including ancestors and descendant subgroups) and fans them out
-     * to every monitored repository in this workspace. Closes the gap where
-     * {@code project.milestones(includeAncestors: true)} did not reliably surface group
-     * milestones, leaving the {@code milestone} table largely empty on fresh syncs.
+     * Syncs the milestones that the groups of the connection hold. The listing of a project does not name them all.
      */
     void syncGroupMilestones(SyncSession session, @Nullable SyncExecutionHandle handle) {
         if (milestoneSync == null) return;
@@ -184,15 +185,8 @@ public class GitLabRepositorySync {
             return;
         }
 
-        List<Repository> repos =
-                repositoryRepository.findMonitoredOnConnection(session.scopeId(), session.connectionId());
-        if (repos.isEmpty()) {
-            log.debug("No repositories for group milestone sync: scopeId={}", session.scopeId());
-            return;
-        }
-
         try {
-            SyncResult result = milestoneSync.syncMilestonesForGroup(session.scopeId(), session.accountLogin(), repos);
+            SyncResult result = milestoneSync.syncGroupMilestones(session.scopeId());
             log.info("GitLab group milestone sync: scopeId={}, written={}", session.scopeId(), result.count());
             GitLabSyncReports.warn(
                     handle, result.status(), SyncPhase.ISSUES, "Group milestone sync", session.accountLogin());
@@ -439,10 +433,14 @@ public class GitLabRepositorySync {
             boolean issuesDone = false;
             boolean mrsDone = false;
 
+            // The labels, milestones, issues and merge requests are stored below GitLab's own project.
+            var project = projects.findById(read.repositoryId()).orElse(null);
+            if (project == null) continue;
+
             // Labels
             if (labelSync != null) {
                 try {
-                    SyncResult r = labelSync.syncLabelsForRepository(session.scopeId(), repo, read);
+                    SyncResult r = labelSync.syncLabels(session.scopeId(), project, read);
                     if (!current(read)) continue;
                     totalLabels += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -481,7 +479,7 @@ public class GitLabRepositorySync {
             if (milestoneSync != null) {
                 try {
                     var listing = admission.renewed(read);
-                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
+                    SyncResult r = milestoneSync.syncMilestones(session.scopeId(), project, listing);
                     if (!current(read)) continue;
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -534,7 +532,7 @@ public class GitLabRepositorySync {
                 try {
                     var listing = admission.renewed(read);
                     RecentSyncResult issuePass =
-                            issueSync.syncIssues(session.scopeId(), repo, issuesAfter, issueWindow, listing);
+                            issueSync.syncIssues(session.scopeId(), project, issuesAfter, issueWindow, listing);
                     SyncResult r = issuePass.result();
                     if (!current(read)) continue;
                     totalIssues += r.count();
@@ -584,7 +582,7 @@ public class GitLabRepositorySync {
                 try {
                     var listing = admission.renewed(read);
                     RecentSyncResult mrPass =
-                            mrSync.syncMergeRequests(session.scopeId(), repo, mrsAfter, mrWindow, listing);
+                            mrSync.syncMergeRequests(session.scopeId(), project, mrsAfter, mrWindow, listing);
                     SyncResult r = mrPass.result();
                     if (!current(read)) continue;
                     totalMRs += r.count();
@@ -987,11 +985,13 @@ public class GitLabRepositorySync {
             if (syncTargetProvider.isRepositoryUnavailable(session.scopeId(), syncTargetId)) {
                 continue;
             }
+            var project = projects.findById(read.repositoryId()).orElse(null);
+            if (project == null) continue;
             resourceErrors.putIfAbsent(syncTargetId, null);
             if (subIssueSync != null) {
                 try {
-                    SyncResult r =
-                            subIssueSync.syncSubIssuesForRepository(session.scopeId(), repo, admission.renewed(read));
+                    SyncResult r = subIssueSync.syncSubIssuesForRepository(
+                            session.scopeId(), project, admission.renewed(read));
                     if (!current(read)) continue;
                     totalSubIssues += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
@@ -1021,7 +1021,7 @@ public class GitLabRepositorySync {
             }
             if (issueDependencySync != null) {
                 try {
-                    SyncResult r = issueDependencySync.syncDependenciesForRepository(session.scopeId(), repo, read);
+                    SyncResult r = issueDependencySync.syncDependenciesForRepository(session.scopeId(), project, read);
                     if (!current(read)) continue;
                     totalDeps += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {

@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabDeletedIss
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectWriteAccess;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
@@ -138,7 +138,7 @@ public class GitLabDeletionSweepService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
     private final RepositorySources repositorySources;
-    private final GitLabOrganizationLinkService organizationLinkService;
+    private final GitLabProjectWriteAccess writeAccess;
 
     public GitLabDeletionSweepService(
             GitLabListedItems listedItems,
@@ -148,7 +148,7 @@ public class GitLabDeletionSweepService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
             RepositorySources repositorySources,
-            GitLabOrganizationLinkService organizationLinkService,
+            GitLabProjectWriteAccess writeAccess,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
             GitLabProjectAdmission admission,
@@ -172,7 +172,7 @@ public class GitLabDeletionSweepService {
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.repositorySources = repositorySources;
-        this.organizationLinkService = organizationLinkService;
+        this.writeAccess = writeAccess;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -509,7 +509,7 @@ public class GitLabDeletionSweepService {
             Integer tombstoned = admission
                     .write(
                             read,
-                            () -> organizationLinkService.mayWriteRepository(scopeId, project)
+                            () -> writeAccess.mayWrite(scopeId, project)
                                     ? apply(project.getId(), entity, changes, listedAt, safeProjectPath)
                                     : null)
                     .orElse(null);

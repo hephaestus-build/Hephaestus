@@ -40,6 +40,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGro
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSelectedMembershipProjection;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
@@ -132,6 +134,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
     private SyncJobHandle syncJobHandle;
 
     private final GitLabGraphQlClientProvider graphQlClientProvider = mock(GitLabGraphQlClientProvider.class);
+    private final ProjectRepository projects = mock(ProjectRepository.class);
+    private final Project stored = new Project();
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
     private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
@@ -232,7 +236,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         Instant databaseTime = Instant.now().minusSeconds(120);
         when(syncTargetProvider.beginReadersProof(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L))
                 .thenReturn(new ReadersRead(WORKSPACE_ID, 77L, PROJECT_NATIVE_ID, 1L, 1L, databaseTime, null));
-        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
 
         var sync = scopeSync();
@@ -460,7 +464,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
         Repository project = prepareProject();
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), isNull(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), isNull(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(30_000), "cursor-at-cap"));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -476,7 +480,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                         .id(77L)
                         .issueRecentWindow(opened.getValue())
                         .build()));
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), eq(opened.getValue()), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), eq(opened.getValue()), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(4_000), null));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -490,7 +494,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
         Repository project = prepareProject();
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(
                         new RecentSyncResult(SyncResult.abortedError(1), null),
                         new RecentSyncResult(SyncResult.completed(2), null));
@@ -509,7 +513,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         issueSyncService = issueSync;
         commitBackfillService = backfill;
         Repository project = prepareProject();
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(1), null));
         when(backfill.backfillCommits(eq(WORKSPACE_ID), eq(project), any()))
                 .thenThrow(GitFetchFailures.refused(GitRefusal.Reason.GIT_PERMISSION), GitFetchFailures.outage());
@@ -533,9 +537,9 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         issueSyncService = issueSync;
         subIssueSyncService = subIssueSync;
         Repository project = prepareProject();
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(1), null));
-        when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+        when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
                 .thenReturn(SyncResult.completed(1));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -548,7 +552,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var subIssueSync = mock(GitLabSubIssueSyncService.class);
         subIssueSyncService = subIssueSync;
         Repository project = prepareProject();
-        when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+        when(subIssueSync.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
                 .thenReturn(SyncResult.abortedError(0), SyncResult.completed(1));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -618,8 +622,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var labelSync = mock(GitLabLabelSyncService.class);
         labelSyncService = labelSync;
         Repository project = prepareProject();
-        when(labelSync.syncLabelsForRepository(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.abortedError(0));
+        when(labelSync.syncLabels(eq(WORKSPACE_ID), eq(stored), any())).thenReturn(SyncResult.abortedError(0));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
@@ -718,11 +721,11 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         mergeRequestLinker = linker;
         subIssueSyncService = subIssues;
         when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(null), any())).thenReturn(SyncResult.completed(1));
-        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
                 .thenReturn(SyncResult.completed(1));
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
         verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(null), any());
-        verify(subIssues).syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any());
+        verify(subIssues).syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any());
     }
 
     /** A deletion delivery whose public check failed leaves its monitor unavailable, so scheduled sync owns it. */
@@ -803,7 +806,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
         mergeRequestLinker = linker;
@@ -834,7 +837,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var project = prepareProject();
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
         mergeRequestLinker = linker;
@@ -854,7 +857,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var project = prepareProject();
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
         mergeRequestLinker = linker;
@@ -875,7 +878,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         issueSyncService = issueSync;
         var cancelled = new AtomicBoolean();
         lenient().when(syncJobHandle.isCancellationRequested()).thenAnswer(invocation -> cancelled.get());
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     cancelled.set(true);
                     return new RecentSyncResult(SyncResult.completed(1), null);
@@ -896,7 +899,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var project = prepareProject();
         var issueSync = mock(GitLabIssueSyncService.class);
         issueSyncService = issueSync;
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
         mergeRequestLinker = linker;
@@ -949,9 +952,9 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         Instant projectWatermark = Instant.parse("2026-11-01T00:00:00Z");
         Repository project = prepareProject();
         project.setLastSyncAt(projectWatermark);
-        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(10), null));
-        when(mrSync.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), isNull(), any()))
+        when(mrSync.syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), isNull(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.abortedError(10_000), "mr-cursor"));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -969,7 +972,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
                         .lastIssuesSyncedAt(issuesRead.getValue())
                         .pullRequestRecentWindow(mrWindow.getValue())
                         .build()));
-        when(mrSync.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), eq(mrWindow.getValue()), any()))
+        when(mrSync.syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), eq(mrWindow.getValue()), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(2_000), null));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -977,8 +980,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         // Each kind reads from its own watermark, so the issues do not read the project's backlog again.
         OffsetDateTime issuesAfter = issuesRead.getValue().minusSeconds(300).atOffset(ZoneOffset.UTC);
         OffsetDateTime mrsAfter = projectWatermark.minusSeconds(300).atOffset(ZoneOffset.UTC);
-        verify(issueSync).syncIssues(eq(WORKSPACE_ID), eq(project), eq(issuesAfter), isNull(), any());
-        verify(mrSync).syncMergeRequests(eq(WORKSPACE_ID), eq(project), eq(mrsAfter), eq(mrWindow.getValue()), any());
+        verify(issueSync).syncIssues(eq(WORKSPACE_ID), eq(stored), eq(issuesAfter), isNull(), any());
+        verify(mrSync).syncMergeRequests(eq(WORKSPACE_ID), eq(stored), eq(mrsAfter), eq(mrWindow.getValue()), any());
         verify(repositoryRepository).updateLastSyncAt(99L, mrWindow.getValue().startedAt());
     }
 
@@ -1131,19 +1134,18 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         Repository project = prepareProject();
         var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
-        when(labels.syncLabelsForRepository(WORKSPACE_ID, project, start)).thenAnswer(call -> {
+        when(labels.syncLabels(WORKSPACE_ID, stored, start)).thenAnswer(call -> {
             renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
             return SyncResult.completed(1);
         });
-        when(milestones.syncMilestonesForRepository(eq(WORKSPACE_ID), eq(project), any()))
-                .thenReturn(SyncResult.completed(1));
+        when(milestones.syncMilestones(eq(WORKSPACE_ID), eq(stored), any())).thenReturn(SyncResult.completed(1));
         complete(project, issues, mergeRequests);
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
-        verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, renewed.get());
-        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
-        verify(mergeRequests).syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
+        verify(milestones).syncMilestones(WORKSPACE_ID, stored, renewed.get());
+        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), eq(renewed.get()));
+        verify(mergeRequests).syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), any(), eq(renewed.get()));
         verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.LABELS), any());
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.ISSUES), any());
@@ -1168,7 +1170,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
-        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any());
+        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any());
         verify(repositoryRepository).updateLastSyncAt(eq(99L), any());
     }
 
@@ -1181,12 +1183,12 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         issueSyncService = issues;
         mergeRequestSyncService = mergeRequests;
-        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenAnswer(call -> {
                     GitLabAdmissionTestFixtures.renew(projectAdmission, start);
                     return new RecentSyncResult(SyncResult.completed(1), null);
                 });
-        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -1199,9 +1201,9 @@ class GitLabScopeSyncTest extends BaseUnitTest {
             Repository project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
         issueSyncService = issues;
         mergeRequestSyncService = mergeRequests;
-        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
-        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
     }
 
@@ -1220,7 +1222,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         project.setVisibility(Repository.Visibility.PRIVATE);
         var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
-        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(stored), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
                     return new RecentSyncResult(SyncResult.completed(1), null);
@@ -1231,7 +1233,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         when(collaborators.listReaders(WORKSPACE_ID, "course/project", PROJECT_NATIVE_ID))
                 .thenReturn(refused);
         when(backfill.backfillCommits(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(1));
-        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+        when(subIssues.syncSubIssuesForRepository(eq(WORKSPACE_ID), eq(stored), any()))
                 .thenReturn(SyncResult.completed(1));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
@@ -1242,7 +1244,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         verify(syncTargetProvider).recordRepositoryReaders(any(), eq(refused));
         verify(backfill).backfillCommits(WORKSPACE_ID, project, renewed.get());
         verify(activityLedgerRepair).reconcileRepository(WORKSPACE_ID, 99L);
-        verify(subIssues).syncSubIssuesForRepository(WORKSPACE_ID, project, renewed.get());
+        verify(subIssues).syncSubIssuesForRepository(WORKSPACE_ID, stored, renewed.get());
     }
 
     /**
@@ -1364,6 +1366,8 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         project.setId(99L);
         project.setNativeId(PROJECT_NATIVE_ID);
         project.setNameWithOwner("course/project");
+        stored.setId(99L);
+        lenient().when(projects.findById(any())).thenReturn(Optional.of(stored));
         GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
         when(repositoryRepository.findMonitoredOnConnection(WORKSPACE_ID, 1L)).thenReturn(List.of(project));
         var target = SyncTargetTestBuilder.syncTarget()
@@ -1402,6 +1406,7 @@ class GitLabScopeSyncTest extends BaseUnitTest {
         var repositorySync = new GitLabRepositorySync(
                 syncTargetProvider,
                 repositoryRepository,
+                projects,
                 graphQlClientProvider,
                 mock(RepositorySources.class),
                 projectSyncService,
