@@ -262,8 +262,8 @@ public class ResultProofMapper {
     }
 
     /**
-     * Each result with its problems, as {@link #asStored} of what the workflow gave. A problem's id is the id of its
-     * {@link Problem} row, which is the same in each result that saw it.
+     * Each result with its problems, as they are stored. A problem's id is the id of its {@link Problem} row,
+     * which is the same in each result that saw it.
      *
      * @throws IllegalArgumentException when a result is no admissible proof, or a quote or a basis of it is gone
      */

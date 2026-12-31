@@ -849,27 +849,15 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 scenario.account().getId(),
                 prepared.version().value());
         running(newer);
-        var incumbent = resultStore
-                .admit(
-                        item.workspaceId(),
-                        newer.review().getId(),
-                        newer.jobId(),
-                        1,
-                        List.of(admissions.candidate(newer, ResultOutcome.MET)))
-                .resultIds()
+        var incumbent = admissions
+                .admit(newer, admissions.candidate(newer, ResultOutcome.MET))
                 .getFirst();
         jdbc.update("UPDATE issue SET base_ref_oid=NULL WHERE id=?", pull.getId());
         assertThatThrownBy(() -> source.pin(item, null)).isInstanceOf(ItemCaptureException.class);
         running(older);
 
-        var historical = resultStore
-                .admit(
-                        item.workspaceId(),
-                        older.review().getId(),
-                        older.jobId(),
-                        1,
-                        List.of(admissions.candidate(older, ResultOutcome.MET)))
-                .resultIds()
+        var historical = admissions
+                .admit(older, admissions.candidate(older, ResultOutcome.MET))
                 .getFirst();
 
         assertThat(lapsed(historical)).isEqualTo(NoLongerHolds.NEWER_RESULT);
@@ -1015,14 +1003,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
-        return resultStore
-                .admit(
-                        pending.review().getWorkspaceId(),
-                        pending.review().getId(),
-                        pending.jobId(),
-                        1,
-                        List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)))
-                .resultIds()
+        return admissions
+                .admit(pending, admissions.candidate(pending, ResultOutcome.NOT_MET))
                 .getFirst();
     }
 

@@ -184,7 +184,8 @@ class RunAuthorityTest {
         when(coverage.admitsWork(7, scope, 9)).thenReturn(change != Change.WORK_OUT_OF_SCOPE);
 
         if (change == Change.NOTHING) {
-            assertThat(authority.held(7, run.getRunId(), locked -> true)).isTrue();
+            assertThat(authority.<Boolean>held(7, run.getRunId(), locked -> true))
+                    .isTrue();
             return;
         }
         assertThatThrownBy(() -> authority.held(7, run.getRunId(), locked -> true))
