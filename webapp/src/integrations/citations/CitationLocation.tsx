@@ -1,5 +1,5 @@
 import type { ProviderReference } from "@/api/types.gen";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { isAvailableReference } from "@/lib/item-reference";
 
 export function CitationLocation({

@@ -1,7 +1,7 @@
 import { createContext, use } from "react";
 
 import type { EvidenceSourceDef } from "@/components/practice-vocabulary/evidence-source-defs";
-import { useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 
 export const EvidenceOrigin = createContext<ProviderReference | undefined>(undefined);

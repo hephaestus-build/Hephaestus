@@ -8,7 +8,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
+import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 
 import type { OverviewLinks, OverviewMeasure } from "./work-overview";

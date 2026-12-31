@@ -7,9 +7,9 @@ import {
 	PackageIcon,
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
+import { useWorkGlyph } from "@/integrations/artwork";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { isNumbered, type NumberedRef } from "@/integrations/items/ladder";
-import { useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference, refKey } from "@/lib/item-reference";
 
 import { cn } from "cn";

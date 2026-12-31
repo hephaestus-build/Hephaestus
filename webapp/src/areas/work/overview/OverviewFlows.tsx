@@ -1,7 +1,8 @@
 import { Duration } from "@/components/patterns/metrics/Duration";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { useWorkGlyph } from "@/integrations/artwork";
+import { byProvider } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 
 import type { OverviewFlow, OverviewLinks } from "./work-overview";

@@ -1,15 +1,15 @@
 import type { ReactElement } from "react";
 
-import { setupSource } from "@/areas/connections/lib/settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
+import { toolSource } from "@/integrations/tools";
 import type { LoadState } from "@/lib/panel-state";
 
-const GitHubIcon = setupSource("GITHUB").mark;
+const GitHubIcon = toolSource("GITHUB").mark;
 
 export interface WorkspaceGitHubInstallProps {
 	open: boolean;
