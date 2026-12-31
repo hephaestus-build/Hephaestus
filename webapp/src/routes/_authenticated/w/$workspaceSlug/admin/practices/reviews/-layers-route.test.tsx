@@ -698,6 +698,64 @@ describe("the reviews of a piece of work", () => {
 		expect(screen.queryByText(/^A review of other work/u)).toBeNull();
 	});
 
+	it("keeps the review on the page when only the history of its run fails, and reads it again", async () => {
+		let reads = 0;
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/runs/:run/events", () => {
+				reads += 1;
+				return HttpResponse.json({ status: 500, detail: "Run history" }, { status: 500 });
+			}),
+		);
+		renderRouteAtWithRouter(`/w/acme/reviews/${REVIEW}?view=workspace`);
+
+		await screen.findByRole("region", { name: "Summary" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Couldn’t load the workflow runs", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Couldn’t load this review")).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Review results" })).toBeNull();
+
+		const before = reads;
+		await userEvent.click(screen.getByRole("button", { name: /^Retry/u }));
+		await waitFor(() => expect(reads).toBeGreaterThan(before), ROUTE_RENDER_WAIT);
+	});
+
+	it("keeps the recorded outcomes of a review whose run history the server no longer gives", async () => {
+		const [run] = servedReview.runs;
+		const practice = { practiceId: 7, practiceVersionId: 9, run: run?.run };
+		server.use(
+			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}`, () =>
+				HttpResponse.json({
+					...servedReview,
+					outcomes: [
+						{ ...practice, target: "a", practiceName: "Add tests", state: "ended", verdict: "MET" },
+						{ ...practice, target: "b", practiceName: "Keep it small", state: "queued" },
+					],
+				}),
+			),
+			http.get("*/workspaces/:workspaceSlug/runs/:run/events", () =>
+				HttpResponse.json({ status: 404 }, { status: 404 }),
+			),
+		);
+		renderRouteAtWithRouter(`/w/acme/reviews/${REVIEW}?view=workspace`);
+		await screen.findByText(/^The steps of .+ not available\.$/u, undefined, ROUTE_RENDER_WAIT);
+		const results = within(screen.getByRole("table", { name: "Review results" }));
+		results.getByRole("button", { name: /^Add tests .*Met$/u });
+		// Without the history nobody can say whether this one waits or was skipped.
+		expect(results.queryByText("Keep it small")).toBeNull();
+		expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
+	});
+
+	it.each([403, 404])("shows nothing of a review that answers %i", async (status) => {
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/:reviewId", () =>
+				HttpResponse.json({ status }, { status }),
+			),
+		);
+		renderRouteAtWithRouter(`/w/acme/reviews/${REVIEW}?view=workspace`);
+		await screen.findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("region", { name: "Summary" })).toBeNull();
+		expect(screen.queryByRole("table")).toBeNull();
+	});
+
 	it("lists the reviews of work whose item routes answer 404", async () => {
 		server.use(
 			http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])),

@@ -19,6 +19,7 @@ import {
 	selectPlace,
 	selectWorkspace,
 	documentPage,
+	threadPage,
 	workDetail,
 	workItem,
 } from "./world-api";
@@ -104,8 +105,8 @@ const mondayChain = (world: World) => {
 	const closes = links.find((link) => link.item.id === picks.mondayIssue);
 	const issue = selectItem(world, picks.mondayIssue);
 	const discussed = issue.links.find((link) => link.kind === "DISCUSSED_IN");
-	const thread = workDetail(world, discussed?.item ?? issue.item).discussion;
-	const named = thread?.messages.find((message) => message.ts === discussed?.there?.id);
+	const { thread } = threadPage(world, discussed?.item ?? issue.item);
+	const named = thread.messages.find((message) => message.id === discussed?.there?.id);
 	return {
 		kinds: [closes?.kind, discussed?.kind],
 		description: detail?.github?.body?.startsWith(closes?.here?.text ?? "none"),
@@ -113,7 +114,7 @@ const mondayChain = (world: World) => {
 			(entry) => entry.id === closes?.there?.id,
 		),
 		named: named?.text === discussed?.there?.text,
-		decided: thread?.messages.some((message) => message.text.startsWith("Decision then:")),
+		decided: thread.messages.some((message) => message.text.startsWith("Decision then:")),
 	};
 };
 /** The open point of that request: its commits, the code on its line, and the thread of the tool there. */
@@ -154,10 +155,11 @@ const repeatingThreads = (world: World) =>
 		.map((item) => ({
 			...workDetail(world, item),
 			document: item.kind === "docs.document" ? documentPage(world, item).document : undefined,
+			messages: item.kind === "chat.thread" ? threadPage(world, item).thread.messages : [],
 		}))
 		.filter(
 			(detail) =>
-				repeats(detail.discussion?.messages.map((message) => message.text) ?? []) ||
+				repeats(detail.messages.map((message) => message.text)) ||
 				repeats(detail.document?.comments.map((comment) => comment.body) ?? []) ||
 				(detail.github ?? detail.gitlab)?.discussions.threads.some((thread) =>
 					repeats(thread.comments.map((comment) => comment.body)),

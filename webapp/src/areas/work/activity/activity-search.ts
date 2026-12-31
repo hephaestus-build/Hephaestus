@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { outlineFilterSchema } from "@/areas/work/outline/outline-filter";
+import { slackFilterSchema } from "@/areas/work/slack/slack-filter";
 import { choices, ids } from "@/areas/work/work-address";
 
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
@@ -74,14 +75,18 @@ export const workSearchSchema = periodSearchSchema.extend({
 	type: choices,
 	status: choices,
 	place: choices,
-	// The ids of GitHub's repositories and of GitLab's projects. Each needs its tool: `queryOf`.
+	// The ids of GitHub's repositories and teams, and of GitLab's projects and groups. Each needs
+	// its tool: `queryOf`.
 	repository: ids,
+	team: ids,
 	project: ids,
+	group: ids,
 	// Only the workspace's view narrows to a person.
 	person: choices,
 	role: z.enum(WORK_ROLES).optional().catch(undefined),
 	// The filters of one tool. They leave the address with the tool: `toolSearch`.
 	...outlineFilterSchema.shape,
+	...slackFilterSchema.shape,
 	...detailStackSchema(WORK_STACK_KINDS).shape,
 	// What a link to work points at inside it, as `PART:id`, for the item level in front.
 	at: z.coerce.string().optional().catch(undefined),

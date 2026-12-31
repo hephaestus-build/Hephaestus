@@ -20,12 +20,13 @@ import {
 	type Structure,
 	type StructureMembership,
 } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 import type { LoadState } from "@/lib/panel-state";
 import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";
 
 function MembershipName({ root }: { root: Structure }) {
-	const view = root.tool.people?.structures.get(root.kind);
+	const view = structureView(root);
 	return (
 		<div className="flex min-w-0 items-start gap-3">
 			<StructurePicture structure={root} size="default" />
@@ -65,7 +66,7 @@ function personGroups(structures: Structure[], person: string, selected?: Struct
 		if (!member && memberships.length === 0) {
 			return [];
 		}
-		const view = root.tool.people?.structures.get(root.kind);
+		const view = structureView(root);
 		const facts = new Map<string, string>();
 		if (member) {
 			for (const column of view?.columns ?? []) {

@@ -1,7 +1,8 @@
 import type { Structure, StructureMembership } from "@/integrations/people/structure";
+import { structureView } from "@/integrations/people/structure-tree";
 
 export function membershipDetails(structure: Structure, member: StructureMembership) {
-	const columns = structure.tool.people?.structures.get(structure.kind)?.columns ?? [];
+	const columns = structureView(structure)?.columns ?? [];
 	return columns.map((column) => {
 		const value = column.text(member, structure);
 		return (

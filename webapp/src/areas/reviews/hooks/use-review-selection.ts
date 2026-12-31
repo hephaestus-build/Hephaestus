@@ -21,7 +21,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/review-selection";
 import type { ReviewSelectionName } from "@/areas/reviews/admin/practice-reviews/ReviewSelectionBar";
 import { useNow } from "@/hooks/use-now";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 import { formatDayTime } from "@/lib/dates";
 import { panelState } from "@/lib/panel-state";
 

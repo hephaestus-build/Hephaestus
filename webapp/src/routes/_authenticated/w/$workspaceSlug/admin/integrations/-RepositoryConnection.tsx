@@ -162,6 +162,8 @@ export interface ConnectionLevelProps {
 	search: IntegrationsSearch;
 	header: Pick<LevelHeaderProps, "nested" | "path">;
 	draft: Parameters<typeof useCredentialDraft>[0];
+	/** The level that added a connection names it, and the address then opens that connection. */
+	onConnected?: (connectionId: number) => void;
 }
 
 export function RepositoryConnection({

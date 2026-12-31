@@ -23,9 +23,6 @@ export const OVERVIEW_ORDER: readonly OverviewBlock[] = [
 	"reviewing",
 ];
 
-/** How many of the blocks that have data stand open, side by side. Every other block is behind "Show all charts". */
-export const FIRST_ROW = 2;
-
 const TITLES: Record<OverviewBlock, string> = {
 	openRequests: "Open work",
 	measures: "Activity",

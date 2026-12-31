@@ -2,7 +2,6 @@ import { ChevronRightIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Spark } from "@/components/patterns/metrics/Spark";
-import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
@@ -19,6 +18,7 @@ import {
 import { useWorkGlyph } from "@/integrations/registry";
 import { formatNumber } from "@/lib/numbers";
 import type { WorkGroup } from "./activity/activity-search";
+import { NoWork, StillImporting } from "./NoWork";
 import {
 	type GroupCount,
 	incompleteText,
@@ -32,6 +32,10 @@ export interface WorkTableProps extends Links {
 	groupBy: WorkGroup;
 	options: readonly { key: WorkGroup; label: string; link: ReactElement }[];
 	state: WorkTableState;
+	/** The names of the tools of the list whose first import still runs. The table says so, also when it is empty. */
+	importing?: readonly string[];
+	/** Narrows this table and nothing else of the page. It stays while the table reads the next work. */
+	filter?: ReactNode;
 	/** An action on the work of all groups, such as its copy as text. It leaves with the last group. */
 	action?: ReactNode;
 }
@@ -155,10 +159,35 @@ function GroupRow({
 }
 
 /** The work of the page in groups, in the order of the server. Expand a group to read its latest work. */
-export function WorkTable({ groupBy, options, state, action, itemLink }: WorkTableProps) {
-	if (state.status !== "ready") {
-		return <WorkList state={state} />;
-	}
+export function WorkTable({ filter, action, ...table }: WorkTableProps) {
+	const { groupBy, options, state } = table;
+	return (
+		<div data-agent-hidden className="min-w-0 space-y-3">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
+				<GroupBy options={options} groupBy={groupBy} />
+				{filter}
+				{state.status === "ready" && state.groups.length > 0 && action !== undefined && (
+					<div className="ml-auto">{action}</div>
+				)}
+			</div>
+			{state.status === "ready" ? (
+				<WorkGroups {...table} state={state} />
+			) : (
+				<WorkList state={state} />
+			)}
+		</div>
+	);
+}
+
+function WorkGroups({
+	groupBy,
+	options,
+	state,
+	importing,
+	itemLink,
+}: Pick<WorkTableProps, "groupBy" | "options" | "importing" | "itemLink"> & {
+	state: Extract<WorkTableState, { status: "ready" }>;
+}) {
 	const { groups, current = false, cut = false, incomplete = [], refreshFailure } = state;
 	const columns = {
 		counts: groups.some(({ count }) => count !== undefined),
@@ -169,12 +198,9 @@ export function WorkTable({ groupBy, options, state, action, itemLink }: WorkTab
 	const countLabel = current ? "Now" : "In the period";
 	const label = options.find((option) => option.key === groupBy)?.label ?? "Work";
 	return (
-		<div data-agent-hidden className="min-w-0 space-y-3">
-			<div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
-				<GroupBy options={options} groupBy={groupBy} />
-				{groups.length > 0 && action}
-			</div>
+		<>
 			{refreshFailure && <QueryErrorAlert title="We could not refresh work" {...refreshFailure} />}
+			{groups.length > 0 && <StillImporting importing={importing} />}
 			{groups.length > 0 ? (
 				<Table
 					bordered
@@ -208,15 +234,15 @@ export function WorkTable({ groupBy, options, state, action, itemLink }: WorkTab
 					))}
 				</Table>
 			) : (
-				<EmptyState
-					variant="plain"
+				<NoWork
 					title={current ? "No work here" : "No activity in this period"}
+					importing={importing}
 				/>
 			)}
 			{cut && <p className="text-sm text-muted-foreground">Only the first groups are shown.</p>}
 			{incomplete.length > 0 && (
 				<p className="text-sm text-muted-foreground">{incompleteText(incomplete)}</p>
 			)}
-		</div>
+		</>
 	);
 }

@@ -109,6 +109,16 @@ export const Default = meta.story({
 	},
 });
 
+/** A row says where its review stands, also while it runs and after it failed. */
+export const RunningAndFailedRows = meta.story({
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const table = within(await canvas.findByRole("table", LIST));
+		await expect(table.getAllByText("Running").length).toBeGreaterThan(0);
+		await expect(table.getAllByText("Failed").length).toBeGreaterThan(0);
+	},
+});
+
 export const StatusFilter = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ args, canvas, userEvent }) => {
