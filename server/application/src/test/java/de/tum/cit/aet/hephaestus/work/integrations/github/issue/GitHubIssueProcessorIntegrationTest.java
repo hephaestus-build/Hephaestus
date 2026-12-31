@@ -358,9 +358,9 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldRefuseAnUnmarkedIssuePayloadForAStoredPullRequestWithoutChangingNativeIdentity() {
             jdbc.update("""
-                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
-                    created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
-                VALUES ('PULL_REQUEST',9201,?, ?,43,now(),'OPEN',0,false,false,'Pull request',false,0,0,0,0)
+                INSERT INTO github.pull_request(native_id,provider_id,repository_id,number,
+                    created_at,state,comments_count,is_locked,merged,title,draft,additions,deletions,changed_files,commits)
+                VALUES (9201,?, ?,43,now(),'OPEN',0,false,false,'Pull request',false,0,0,0,0)
                 """, githubProvider.getId(), testRepository.getId());
             var dto = createBasicIssueDto(9301L, 43);
 
@@ -372,8 +372,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), 43))
                     .isEmpty();
             assertThat(jdbc.queryForObject(
-                            "SELECT native_id FROM issue WHERE repository_id=? AND"
-                                    + " number=43 AND issue_type='PULL_REQUEST'",
+                            "SELECT native_id FROM github.pull_request WHERE repository_id=? AND number=43",
                             Long.class,
                             testRepository.getId()))
                     .isEqualTo(9201L);
@@ -399,12 +398,13 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             var issue = issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 42)
                     .orElseThrow();
-            var holder = items.upsert(new ItemRegistration(
-                    testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null));
+            var holder = items.importRoot(
+                    new ItemRegistration(testWorkspace.getId(), ScmItemEvents.REPOSITORY, testRepository.getId(), null),
+                    WorkspaceTestFixtures.sourceId(testWorkspace.getId()));
             var item = items.upsert(
                     new ItemRegistration(testWorkspace.getId(), ScmItemEvents.ISSUE, issue.getId(), holder.itemId()));
             jdbc.update("""
-                    INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,created_at)
+                    INSERT INTO github.comment(native_id,provider_id,issue_id,body,html_url,created_at)
                     VALUES (9104,?,?,'Discussion before deletion','https://github.com/comment/9104',now())
                     """, githubProvider.getId(), issue.getId());
             var version = Objects.requireNonNull(transactions.execute(ignored -> issueVersions.of(issue.getId())));

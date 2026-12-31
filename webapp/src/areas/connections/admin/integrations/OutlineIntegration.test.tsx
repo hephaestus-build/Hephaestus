@@ -29,22 +29,27 @@ vi.mock("@/lib/toast", () => ({
 	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-function renderContainer() {
+function renderContainer(onConnected?: (connectionId: number) => void) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
 	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
 			<WorkspaceToolsContext value={{ tools: outlineTools, state: { status: "ready" } }}>
-				<OutlineIntegrationTestContainer />
+				<OutlineIntegrationTestContainer onConnected={onConnected} />
 			</WorkspaceToolsContext>
 		</QueryClientProvider>,
 	);
 	return { queryClient, unmount };
 }
 
-function OutlineIntegrationTestContainer() {
-	const outline = useOutlineIntegration("demo");
+function OutlineIntegrationTestContainer({
+	onConnected,
+}: {
+	onConnected?: (connectionId: number) => void;
+}) {
+	// A page with a connection names it. Without one it adds.
+	const outline = useOutlineIntegration("demo", { onConnected });
 	const { collections } = outline;
 	if (outline.isLoading) {
 		return <Skeleton className="h-48 w-full" />;
@@ -540,7 +545,7 @@ describe("Outline integration — remove with confirm", () => {
 
 		await waitFor(() =>
 			expect(toast.error).toHaveBeenCalledWith(
-				"This collection changed. Check what the removal erases, then remove it.",
+				"This collection changed. Review the updated list before removing it.",
 			),
 		);
 		screen.getByRole("alertdialog", { name: "Remove Engineering?" });
@@ -999,6 +1004,113 @@ describe("Outline integration — the list of collections and Remove", () => {
 		} finally {
 			firstRemoval.resolve();
 		}
+	});
+});
+
+/** One Outline connection, and the offer of one more beside it. The POST answers as given. */
+function offerOneMore(answer: () => Response) {
+	server.use(
+		http.get("*/workspaces/demo/connections/catalog", () =>
+			HttpResponse.json([
+				{
+					kind: "OUTLINE",
+					reference: outlineRef,
+					displayName: "Outline",
+					severalConnections: true,
+					managedAtProvider: false,
+					credentialsStored: true,
+					nextAction: "SYNC",
+					connectionId: 7,
+					connectionState: "ACTIVE",
+				},
+				{
+					kind: "OUTLINE",
+					reference: outlineRef,
+					displayName: "Outline",
+					severalConnections: true,
+					managedAtProvider: false,
+					credentialsStored: false,
+					nextAction: "CONNECT",
+				},
+			] satisfies Wire<IntegrationCatalogEntry>[]),
+		),
+		http.get("*/workspaces/demo/connections", () => HttpResponse.json([activeOutlineConnection])),
+		http.post("*/workspaces/demo/connections", answer),
+	);
+}
+
+async function connectWithKey() {
+	const added: number[] = [];
+	const user = userEvent.setup();
+	renderContainer((id) => {
+		added.push(id);
+	});
+	await user.type(await screen.findByLabelText("Server URL"), "https://handbook.acme.dev");
+	await user.type(screen.getByLabelText("API key"), "ol_api_second");
+	await user.click(screen.getByRole("button", { name: /connect outline/iu }));
+	return added;
+}
+
+describe("Outline integration — two connections", () => {
+	it("changes a collection of the open connection only", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		const touched: string[] = [];
+		server.use(
+			http.get("*/workspaces/demo/connections", () =>
+				HttpResponse.json([activeOutlineConnection, { ...activeOutlineConnection, id: 8 }]),
+			),
+			http.get("*/workspaces/demo/connections/8/collections", () => {
+				touched.push("read 8");
+				return HttpResponse.json({ collections: [] });
+			}),
+			http.patch(
+				"*/workspaces/demo/connections/:connectionId/collections/:nativeId",
+				({ params }) => {
+					touched.push(`patch ${String(params.connectionId)}`);
+					return HttpResponse.json({ ...engineering, state: "paused", can: ["resume", "end"] });
+				},
+			),
+		);
+
+		renderContainer();
+		fireEvent.click(await screen.findByRole("button", { name: "Pause Engineering" }));
+
+		await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Collection paused"));
+		expect(touched).toStrictEqual(["patch 7"]);
+	});
+
+	it("connects one more beside an active connection and names the new one", async () => {
+		offerOneMore(() =>
+			HttpResponse.json({ connection: { ...activeOutlineConnection, id: 8 } }, { status: 201 }),
+		);
+
+		const added = await connectWithKey();
+
+		await waitFor(() => expect(added).toStrictEqual([8]));
+		expect(toast.success).toHaveBeenCalledWith("Outline connected");
+	});
+
+	it("says that the key changed for a workspace of Outline that is connected, and opens that connection", async () => {
+		offerOneMore(() => HttpResponse.json({ connection: activeOutlineConnection }));
+
+		const added = await connectWithKey();
+
+		await waitFor(() => expect(added).toStrictEqual([7]));
+		expect(toast.success).toHaveBeenCalledWith(
+			"This Outline workspace was already connected. It now uses the new key.",
+		);
+	});
+
+	it("shows why the server refuses an Outline workspace that is connected at another address", async () => {
+		const reason = "This Outline workspace is connected at another address.";
+		offerOneMore(() =>
+			HttpResponse.json({ status: 409, title: "Conflict", detail: reason }, { status: 409 }),
+		);
+
+		const added = await connectWithKey();
+
+		await screen.findByText(reason);
+		expect(added).toStrictEqual([]);
 	});
 });
 

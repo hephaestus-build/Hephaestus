@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
@@ -41,6 +42,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,6 +70,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionProvisioning connect;
+
+    @Autowired
+    private BeanFactory beans;
 
     @Autowired
     private InstallationConnector connector;
@@ -132,7 +137,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         var reported = binding.report(installation(first, second));
 
         assertThat(jdbc.queryForList(
-                        "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
+                        "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
                         String.class,
                         reported.workspaceId()))
                 .containsExactlyInAnyOrder(first.nameWithOwner(), second.nameWithOwner());
@@ -143,12 +148,12 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheConnectionAndTheNameOfAWorkspaceThatReadsGitHubWithAToken() {
         var workspace = WorkspaceTestFixtures.activeWorkspace("token-" + accountId);
         workspace = workspaces.saveAndFlush(workspace);
-        connect.withToken(
+        TokenConnections.connect(
+                beans,
                 workspace.getId(),
                 new GitHubPatConfig(null),
                 Objects.requireNonNull(workspace.getAccountLogin()),
-                "fixture-token",
-                "create-" + accountId);
+                "fixture-token");
         WorkspaceTestFixtures.linkOrganization(
                 workspace,
                 organizations.upsertIdentity(accountId, login, providerId).getId());

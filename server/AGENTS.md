@@ -119,7 +119,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
   uninitialized proxy fields rather than the target's state.
 - **`Issue` is SINGLE_TABLE with `PullRequest` as a subclass.** A JPQL query over `Issue` therefore
   returns pull requests too. Any query that means "issues only" must say `WHERE TYPE(i) = Issue`
-  explicitly — see `ConversationContextQueryRepository` and `IssueRepository`. A test
+  explicitly — see `IssueRepository`. A test
   with a mocked repository cannot catch a missing `TYPE(…)`.
 - **Integration tests use the dev migration context and `ddl-auto: validate`.** They do not replace
   production-context or released-state upgrade checks. Run `vp run db:check-drift` to replay and

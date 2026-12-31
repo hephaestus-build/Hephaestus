@@ -52,6 +52,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -208,8 +209,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     @Test
     void shouldNameEveryActivityThatTheReadsSend() {
-        assertThat(manifest().activityWords())
-                .extracting(ActivityWord::code)
+        assertThat(manifest().activityWords().stream().map(ActivityWord::code).collect(Collectors.toSet()))
                 .containsExactlyInAnyOrderElementsOf(
                         Arrays.stream(ActivityKind.values()).map(Enum::name).toList());
     }

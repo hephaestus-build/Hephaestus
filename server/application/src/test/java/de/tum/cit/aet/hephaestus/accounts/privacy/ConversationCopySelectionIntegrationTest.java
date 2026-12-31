@@ -7,12 +7,12 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.RecordedChats;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationBasis;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextChanges;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.spi.RecordedChats;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -45,8 +45,9 @@ class ConversationCopySelectionIntegrationTest extends AbstractWorkspaceIntegrat
         var threads = createWorkspace("copy-threads", "Threads", "copy-threads", AccountType.ORG, admin);
         var other = createWorkspace("copy-other-kind", "Other", "copy-other-kind", AccountType.ORG, admin);
         jdbc.update("""
-            INSERT INTO item(workspace_id,kind,source_id,removed_at) VALUES
-              (?,'scm.issue',818001,now()), (?,'scm.pull_request',818002,NULL), (?,'scm.repository',818001,NULL)
+            INSERT INTO item(workspace_id,kind,source_tool,source_id,removed_at) VALUES
+              (?,'scm.issue','GITHUB',818001,now()), (?,'scm.pull_request','GITHUB',818002,NULL),
+              (?,'scm.repository','GITHUB',818001,NULL)
             """, issues.getId(), changes.getId(), other.getId());
         var thread = Objects.requireNonNull(jdbc.queryForObject("""
             INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)

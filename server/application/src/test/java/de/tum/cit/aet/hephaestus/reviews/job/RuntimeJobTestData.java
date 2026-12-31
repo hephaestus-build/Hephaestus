@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
+import de.tum.cit.aet.hephaestus.ai.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.reviews.review.DefaultAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
@@ -167,10 +168,11 @@ public final class RuntimeJobTestData {
         jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", job.getWorkspaceId());
         long sourceId = (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1;
         Long itemId = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?, ?, ?, now()) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?, ?, ?, ?, now()) RETURNING id",
                 Long.class,
                 job.getWorkspaceId(),
                 itemKind,
+                WorkspaceTestFixtures.toolOf(itemKind),
                 sourceId);
         if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
         jdbc.update(

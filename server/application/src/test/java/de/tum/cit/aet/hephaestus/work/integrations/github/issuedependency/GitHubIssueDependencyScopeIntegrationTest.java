@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
@@ -22,11 +23,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProce
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -80,7 +81,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -148,7 +149,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipAnUnavailableTargetEvenWhenGitHubReturnsItsId() {
         String path = owner + "/target";
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId);
+        var monitor = connectedRepository(workspace, path, nativeId);
         monitor.setUnavailableSince(Instant.now());
         monitors.saveAndFlush(monitor);
         var source = repository(github, nativeId, path);
@@ -408,7 +409,7 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     }
 
     private void monitor(String path, long repositoryNativeId) {
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, path, repositoryNativeId));
+        monitors.saveAndFlush(connectedRepository(workspace, path, repositoryNativeId));
     }
 
     private Repository repository(IdentityProvider provider, long id, String path) {

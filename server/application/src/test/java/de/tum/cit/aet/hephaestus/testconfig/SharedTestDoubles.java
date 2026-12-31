@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelCapabilitiesDTO;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmModelCapabilityProbe;
+import de.tum.cit.aet.hephaestus.ai.catalog.ToolChoiceTestError;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelCalls;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabW
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -106,7 +107,9 @@ public class PracticeModelTestFixtures {
         item.setKind(itemKind);
         item.setSourceId(sourceId);
         item.setConnectionId(connectionId);
-        if (connectionId != null) {
+        if (connectionId == null) {
+            item.setSourceTool(WorkspaceTestFixtures.toolOf(kind));
+        } else {
             item.setSourceTool(jdbc.queryForObject(
                     "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
                     String.class,
@@ -116,6 +119,10 @@ public class PracticeModelTestFixtures {
         item.setCreatedAt(Instant.now());
         manager.persist(item);
         manager.flush();
+        if (connectionId != null) {
+            jdbc.queryForObject(
+                    "SELECT item_connect(?, ?, ?)", Boolean.class, workspace.getId(), item.getId(), connectionId);
+        }
         var now = Instant.now();
         var review = Review.builder()
                 .id(UUID.randomUUID())

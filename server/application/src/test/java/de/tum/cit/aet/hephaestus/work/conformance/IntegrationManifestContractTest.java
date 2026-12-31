@@ -98,7 +98,23 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         var work = new HashSet<>(manifest.reviewContribution().observes());
         work.addAll(manifest.submittedKinds());
 
-        assertThat(manifest.activityWords()).extracting(ActivityWord::code).doesNotHaveDuplicates();
+        assertThat(manifest.activityWords())
+                .as("one word for a code on a kind")
+                .flatMap(activity -> activity.on().stream()
+                        .map(kind -> activity.code() + " " + kind.value())
+                        .toList())
+                .doesNotHaveDuplicates();
+        // A line of a history finds its verb by the code alone, and a count its name by the measure and the kind.
+        assertThat(manifest.activityWords().stream()
+                        .collect(Collectors.groupingBy(
+                                ActivityWord::code,
+                                Collectors.mapping(word -> word.measure() + " " + word.did(), Collectors.toSet()))))
+                .allSatisfy((code, verbs) -> assertThat(verbs).hasSize(1));
+        assertThat(manifest.activityWords().stream()
+                        .collect(Collectors.groupingBy(
+                                word -> word.measure() + " " + word.on(),
+                                Collectors.mapping(ActivityWord::counted, Collectors.toSet()))))
+                .allSatisfy((count, names) -> assertThat(names).hasSize(1));
         assertThat(manifest.activityWords())
                 .allSatisfy(activity -> assertThat(activity.on()).isNotEmpty().isSubsetOf(work));
     }

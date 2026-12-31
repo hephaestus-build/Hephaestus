@@ -1,0 +1,693 @@
+---
+config:
+    layout: elk
+---
+erDiagram
+    %% Generated automatically from PostgreSQL database schema
+    %% using scripts/generate-mermaid-erd.ts
+    %% To regenerate: vp run db:generate-erd-docs
+
+    direction LR
+
+    BoardFeedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT board_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        UUID request_id "NOT NULL"
+        TEXT body "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    BoardFeedbackSource {
+        UUID feedback_id PK,FK
+        INTEGER ordinal PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID result_id FK
+        UUID version_id FK
+        BOOLEAN cited "NOT NULL"
+    }
+
+    Conversation {
+        UUID id PK,UK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ last_activity_at "NOT NULL"
+        UUID parent_conversation_id FK
+        UUID parent_entry_id FK,UK
+        VARCHAR(32) slack_channel_id
+        VARCHAR(32) slack_team_id
+        VARCHAR(32) slack_user_id
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TIMESTAMPTZ last_read_at
+        BIGINT scope_epoch "NOT NULL"
+        TIMESTAMPTZ cleared_through
+    }
+
+    ConversationEntry {
+        UUID id PK,UK
+        UUID conversation_id FK,UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ edited_at
+        VARCHAR(16) kind "NOT NULL"
+        JSONB payload
+        TIMESTAMPTZ redacted_at
+        VARCHAR(200) request_id
+        TEXT search_text "NOT NULL"
+        BIGINT seq UK "NOT NULL"
+        VARCHAR(32) slack_ts UK
+        VARCHAR(8) surface "NOT NULL"
+        TEXT text "NOT NULL"
+        UUID turn_id FK
+        VARCHAR(16) vote
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        UUID basis_id
+        INTEGER revision "NOT NULL"
+        VARCHAR(32) slack_post_channel_id
+        VARCHAR(32) slack_post_team_id
+    }
+
+    ConversationTurn {
+        UUID id PK,UK
+        JSONB admission
+        INTEGER attempt "NOT NULL"
+        UUID conversation_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TEXT error
+        TIMESTAMPTZ finished_at
+        VARCHAR(200) request_id UK "NOT NULL"
+        TIMESTAMPTZ started_at
+        VARCHAR(16) status "NOT NULL"
+        VARCHAR(8) surface "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(500) page_context
+        VARCHAR(64) failed_call
+        INTEGER failed_call_status
+        VARCHAR(200) failure_cause
+        TIMESTAMPTZ queued_at "NOT NULL"
+        INTEGER tools_loads "NOT NULL"
+        UUID run_id FK,UK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        JSONB outline_context
+        UUID basis_id
+        UUID recorded_basis_id
+        BOOLEAN with_file "NOT NULL"
+    }
+
+    Feedback {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID review_id FK "NOT NULL"
+        BIGINT item_id FK
+        BIGINT person_account_id FK,UK "NOT NULL"
+        VARCHAR(24) destination "NOT NULL"
+        VARCHAR(24) state "NOT NULL"
+        VARCHAR(48) stop_reason
+        TEXT body
+        JSONB checks "NOT NULL"
+        UUID replaces_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ delivered_at
+        JSONB composition "NOT NULL"
+        TEXT provenance
+        BOOLEAN copied_identities_recorded "NOT NULL"
+        VARCHAR(64) item_kind
+        VARCHAR(32) item_tool
+        VARCHAR(16) audience "NOT NULL"
+        BIGINT reviewed_item_id "NOT NULL"
+    }
+
+    FeedbackCopiedIdentity {
+        BIGINT id PK
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(1024) provider_origin "NOT NULL"
+        VARCHAR(16) provider_type "NOT NULL"
+        VARCHAR(255) subject "NOT NULL"
+        VARCHAR(255) team_id
+        BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN only_named "NOT NULL"
+    }
+
+    FeedbackCopy {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK,UK "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        INTEGER position UK "NOT NULL"
+        TEXT body
+        TEXT path
+        INTEGER start_line
+        INTEGER end_line
+        VARCHAR(3) side
+        VARCHAR(48) stop_reason
+        VARCHAR(16) chat_readback
+        VARCHAR(512) chat_last_error
+        VARCHAR(16) chat_state
+        TIMESTAMPTZ chat_write_started_at
+        TEXT chat_write_key
+        UUID conversation_entry_id FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ chat_posted_at
+        UUID conversation_turn_id FK
+        TEXT provenance
+        TIMESTAMPTZ removal_asked_at
+        TEXT chat_locator
+        TEXT chat_earlier
+    }
+
+    FeedbackCopyLocation {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID copy_id "NOT NULL"
+        TEXT locator "NOT NULL"
+        TIMESTAMPTZ recorded_at
+        BIGINT person_account_id FK
+        VARCHAR(16) provider_type
+        VARCHAR(1024) provider_origin
+        VARCHAR(255) subject
+        VARCHAR(255) team_id
+    }
+
+    FeedbackDecision {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(8) action "NOT NULL"
+        BIGINT actor_account_id FK
+        VARCHAR(500) reason
+        TEXT note
+        VARCHAR(64) content_digest
+        TIMESTAMPTZ decided_at "NOT NULL"
+    }
+
+    FeedbackPlan {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK,FK
+        TEXT person PK
+        BIGINT account_id FK
+        VARCHAR(8) place PK
+        VARCHAR(8) state "NOT NULL"
+        TEXT held
+        TEXT receipt
+        BOOLEAN owes "NOT NULL"
+        BOOLEAN took_back "NOT NULL"
+        BOOLEAN unsure "NOT NULL"
+        BOOLEAN elsewhere "NOT NULL"
+        TEXT reason
+        VARCHAR(16) because
+    }
+
+    FeedbackPlanAdvice {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id PK,FK
+        VARCHAR(8) kind "NOT NULL"
+        TEXT text
+        TEXT until
+        BIGINT n "NOT NULL"
+    }
+
+    FeedbackPlanEndedSession {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+    }
+
+    FeedbackPlanProblem {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID problem_id PK
+        VARCHAR(16) state "NOT NULL"
+        INTEGER version "NOT NULL"
+        TEXT revision "NOT NULL"
+        BOOLEAN personal "NOT NULL"
+        BOOLEAN serious "NOT NULL"
+        ARRAY places "NOT NULL"
+        ARRAY names "NOT NULL"
+    }
+
+    FeedbackPreference {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT on_kind UK
+        TEXT on_id UK
+        TEXT words "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
+    }
+
+    FeedbackResponse {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        VARCHAR(16) resolution
+        VARCHAR(16) usefulness
+        TEXT comment
+        TIMESTAMPTZ created_at "NOT NULL"
+        BOOLEAN admins_may_read "NOT NULL"
+    }
+
+    FeedbackSetting {
+        BIGINT workspace_id PK,FK
+        BIGINT version "NOT NULL"
+        VARCHAR(16) delivery_status "NOT NULL"
+        BIGINT pause_count "NOT NULL"
+    }
+
+    FeedbackThreadResolution {
+        UUID id PK
+        TIMESTAMPTZ changed_at "NOT NULL"
+        UUID copy_id FK "NOT NULL"
+        BIGINT item_id UK "NOT NULL"
+        VARCHAR(32) stop_reason
+        TEXT thread_ref UK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+    }
+
+    ItemNew {
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT n PK
+        TEXT news_id UK "NOT NULL"
+        TEXT what "NOT NULL"
+        ARRAY touches "NOT NULL"
+        VARCHAR(8) stops "NOT NULL"
+        TEXT by_session
+    }
+
+    ItemNewsHead {
+        BIGINT item_id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT n "NOT NULL"
+        TEXT revision "NOT NULL"
+    }
+
+    LearningGoal {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        TEXT words "NOT NULL"
+        TEXT started_by "NOT NULL"
+        TEXT state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    MentorCheckIn {
+        UUID id PK,UK
+        BIGINT account_id FK,UK "NOT NULL"
+        UUID request_id UK "NOT NULL"
+        UUID goal_id
+        VARCHAR(9) weekday "NOT NULL"
+        TIME local_time "NOT NULL"
+        VARCHAR(64) time_zone "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentorContactSetting {
+        BIGINT account_id PK,FK
+        VARCHAR(16) initiative
+        VARCHAR(16) preferred_route
+        BOOLEAN paused
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentoringPlan {
+        UUID id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        JSONB draft "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
+        INTEGER published_version FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentoringPlanPerson {
+        UUID plan_id PK,FK
+        VARCHAR(16) role PK
+        BIGINT account_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    MentoringPlanPersonMilestone {
+        BIGINT account_id PK,FK
+        UUID plan_id PK,FK
+        VARCHAR(64) milestone PK
+        BIGINT workspace_id FK "NOT NULL"
+        INTEGER days_later "NOT NULL"
+        BOOLEAN left_out "NOT NULL"
+        TIMESTAMPTZ done_at
+    }
+
+    MentoringPlanVersion {
+        UUID plan_id PK,FK
+        INTEGER number PK
+        BIGINT workspace_id FK "NOT NULL"
+        JSONB document "NOT NULL"
+        TIMESTAMPTZ published_at "NOT NULL"
+    }
+
+    OwnNote {
+        UUID id PK
+        BIGINT account_id FK,UK "NOT NULL"
+        TEXT text "NOT NULL"
+        BIGINT revision "NOT NULL"
+        ARRAY joined_ids "NOT NULL"
+    }
+
+    PersonQuiet {
+        BIGINT workspace_id PK,FK
+        BIGINT account_id PK,FK
+        TIMESTAMPTZ quiet_until "NOT NULL"
+    }
+
+    PersonalGoal {
+        BIGINT account_id PK,FK
+        UUID goal_id UK
+        VARCHAR(500) words
+        BIGINT revision "NOT NULL"
+        BIGINT workspace_id
+        BIGINT workspace_revision
+    }
+
+    ProvenanceSigningKey {
+        VARCHAR(64) kid PK
+        TIMESTAMPTZ created_at "NOT NULL"
+        BYTEA public_key "NOT NULL"
+        BYTEA private_key "NOT NULL"
+    }
+
+    ReviewFeedback {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        VARCHAR(16) audience UK "NOT NULL"
+        BIGINT account_id FK,UK
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
+    SendIntent {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        TEXT intent_key PK,UK
+        TEXT by_session "NOT NULL"
+        VARCHAR(16) kind "NOT NULL"
+        ARRAY covers "NOT NULL"
+        ARRAY depends_on "NOT NULL"
+        BIGINT seen "NOT NULL"
+        VARCHAR(16) state "NOT NULL"
+        TEXT reason
+        TEXT receipt
+    }
+
+    SendPass {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT sender PK
+        BIGINT n "NOT NULL"
+    }
+
+    Session {
+        TEXT address PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK
+        TEXT state "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SessionItemRead {
+        BIGINT item_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TEXT session PK
+        BIGINT n "NOT NULL"
+    }
+
+    SessionPerson {
+        BIGINT workspace_id PK,FK
+        TEXT session PK
+        TEXT subject PK
+    }
+
+    SlackChannelConsentEvent {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id "NOT NULL"
+        VARCHAR(16) from_state
+        VARCHAR(16) to_state "NOT NULL"
+        BIGINT actor_account_id FK
+        TEXT reason
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    SlackMessage {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_ts UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts
+        VARCHAR(32) author_slack_user_id
+        TEXT text
+        TIMESTAMPTZ edited_at
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ ingested_at "NOT NULL"
+        BIGINT author_account_id FK
+        BIGINT connection_id FK,UK
+        JSONB current_details
+    }
+
+    SlackMonitoredChannel {
+        BIGINT id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_team_id UK "NOT NULL"
+        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(256) channel_name
+        VARCHAR(16) consent_state "NOT NULL"
+        TIMESTAMPTZ consent_announced_at
+        TIMESTAMPTZ created_at "NOT NULL"
+        VARCHAR(32) last_history_synced_ts
+        TIMESTAMPTZ history_synced_at
+        VARCHAR(2048) last_sync_error
+        VARCHAR(32) history_check_cursor_ts
+        TIMESTAMPTZ history_checked_at
+        UUID consent_announcement_id
+        TIMESTAMPTZ ingest_after
+        TIMESTAMPTZ readers_synced_at
+        VARCHAR(16) visibility_class "NOT NULL"
+        VARCHAR(32) proof_reason "NOT NULL"
+        VARCHAR(16) proof_state "NOT NULL"
+        BIGINT proof_generation "NOT NULL"
+        VARCHAR(32) history_gap_ts
+        BIGINT connection_id FK,UK
+        BIGINT details_generation "NOT NULL"
+        TIMESTAMPTZ readers_notice_at
+        BIGINT readers_notice_request_id
+        BOOLEAN readers_notice_failed "NOT NULL"
+        TIMESTAMPTZ members_read_at
+        TIMESTAMPTZ member_left_at
+        VARCHAR(16) pause_reason
+        TIMESTAMPTZ archived_at
+    }
+
+    SlackParticipantConsent {
+        BIGINT workspace_id PK,FK
+        VARCHAR(32) slack_user_id PK
+        BOOLEAN ingestion_opted_out "NOT NULL"
+        TIMESTAMPTZ decided_at "NOT NULL"
+        VARCHAR(128) slack_team_id PK
+    }
+
+    SlackPersonalContextGrant {
+        BIGINT id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT connection_id FK,UK "NOT NULL"
+        VARCHAR(64) team_id "NOT NULL"
+        VARCHAR(64) slack_user_id "NOT NULL"
+        BIGINT generation "NOT NULL"
+        INTEGER terms_version "NOT NULL"
+        TIMESTAMPTZ granted_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+    }
+
+    SlackThread {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_thread_ts UK "NOT NULL"
+        VARCHAR(32) first_ts
+        VARCHAR(32) last_ts
+        INTEGER message_count "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+        ARRAY participant_account_ids "NOT NULL"
+        VARCHAR(32) last_reviewed_ts
+        VARCHAR(32) slack_team_id FK,UK
+        BIGINT connection_id FK,UK
+        BOOLEAN has_unstored_reply
+    }
+
+    TextSource {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK
+        UUID result_id FK
+        UUID problem_id FK
+        BIGINT person_account_id FK
+        INTEGER ordinal
+        UUID composed_id FK
+        UUID basis_id UK
+        UUID entry_id FK,UK
+        UUID turn_id FK
+        VARCHAR(64) read_id UK
+        VARCHAR(32) source_kind UK "NOT NULL"
+        VARCHAR(64) source_id "NOT NULL"
+        TEXT source_revision
+        VARCHAR(16) via UK
+        VARCHAR(128) file UK
+        BIGINT practice_id
+        UUID review_id
+        VARCHAR(16) review_audience
+    }
+
+    WorkCopyGeneration {
+        BIGINT workspace_id PK,FK
+        TEXT copy_lane PK
+        BIGINT account_id FK "NOT NULL"
+        INTEGER last_generation "NOT NULL"
+    }
+
+    Account["Account · Accounts"]
+    AgentRun["AgentRun · AI"]
+    CapturedVersion["CapturedVersion · Work"]
+    CapturedWork["CapturedWork · Work"]
+    Connection["Connection · Connections"]
+    Item["Item · Work"]
+    Membership["Membership · Workspaces"]
+    Result["Result · Reviews"]
+    Review["Review · Reviews"]
+    Sighting["Sighting · Reviews"]
+    Workspace["Workspace · Workspaces"]
+
+    %% Relationships
+    %% One-to-One relationships
+    Review ||--|| BoardFeedback : has
+    ConversationEntry ||--|| Conversation : references
+    AgentRun ||--|| ConversationTurn : has
+    Workspace ||--|| FeedbackSetting : has
+    Item ||--|| ItemNewsHead : has
+    Account ||--|| MentorContactSetting : has
+    MentoringPlanVersion ||--|| MentoringPlan : has
+    Account ||--|| OwnNote : has
+    Account ||--|| PersonalGoal : has
+
+    %% One-to-Many relationships
+    CapturedWork ||--o{ BoardFeedback : references
+    BoardFeedback ||--o{ BoardFeedbackSource : has
+    Result ||--o{ BoardFeedbackSource : has
+    CapturedVersion ||--o{ BoardFeedbackSource : has
+    Account ||--o{ Conversation : has
+    Conversation ||--o{ Conversation : has
+    Workspace ||--o{ Conversation : has
+    Conversation ||--o{ ConversationEntry : has
+    ConversationTurn ||--o{ ConversationEntry : has
+    Workspace ||--o{ ConversationEntry : has
+    Conversation ||--o{ ConversationTurn : has
+    Workspace ||--o{ ConversationTurn : has
+    Membership ||--o{ Feedback : references
+    Item ||--o{ Feedback : has
+    Feedback ||--o{ Feedback : references
+    Review ||--o{ Feedback : has
+    Workspace ||--o{ Feedback : has
+    Feedback ||--o{ FeedbackCopiedIdentity : has
+    ConversationEntry ||--o{ FeedbackCopy : has
+    ConversationTurn ||--o{ FeedbackCopy : has
+    Feedback ||--o{ FeedbackCopy : has
+    Workspace ||--o{ FeedbackCopy : has
+    Account ||--o{ FeedbackCopyLocation : has
+    Workspace ||--o{ FeedbackCopyLocation : has
+    Account ||--o{ FeedbackDecision : has
+    Feedback ||--o{ FeedbackDecision : has
+    Workspace ||--o{ FeedbackDecision : has
+    Account ||--o{ FeedbackPlan : has
+    ItemNewsHead ||--o{ FeedbackPlan : has
+    FeedbackPlanProblem ||--o{ FeedbackPlan : references
+    Account ||--o{ FeedbackPlanAdvice : has
+    ItemNewsHead ||--o{ FeedbackPlanAdvice : has
+    ItemNewsHead ||--o{ FeedbackPlanEndedSession : has
+    ItemNewsHead ||--o{ FeedbackPlanProblem : has
+    Account ||--o{ FeedbackPreference : has
+    Feedback ||--o{ FeedbackResponse : has
+    Workspace ||--o{ FeedbackResponse : has
+    FeedbackCopy ||--o{ FeedbackThreadResolution : has
+    ItemNewsHead ||--o{ ItemNew : has
+    Account ||--o{ LearningGoal : has
+    Account ||--o{ MentorCheckIn : has
+    Workspace ||--o{ MentoringPlan : has
+    Account ||--o{ MentoringPlanPerson : has
+    MentoringPlan ||--o{ MentoringPlanPerson : has
+    Account ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanPersonMilestone : has
+    MentoringPlan ||--o{ MentoringPlanVersion : has
+    Account ||--o{ ReviewFeedback : reviewed
+    Review ||--o{ ReviewFeedback : reviewed
+    ItemNewsHead ||--o{ SendIntent : has
+    ItemNewsHead ||--o{ SendPass : has
+    Account ||--o{ Session : has
+    Workspace ||--o{ Session : has
+    ItemNewsHead ||--o{ SessionItemRead : has
+    Workspace ||--o{ SessionPerson : has
+    Account ||--o{ SlackChannelConsentEvent : has
+    Workspace ||--o{ SlackChannelConsentEvent : has
+    Membership ||--o{ SlackMessage : references
+    SlackMonitoredChannel ||--o{ SlackMessage : references
+    Workspace ||--o{ SlackMessage : has
+    Connection ||--o{ SlackMonitoredChannel : has
+    Workspace ||--o{ SlackMonitoredChannel : has
+    Workspace ||--o{ SlackParticipantConsent : has
+    Account ||--o{ SlackPersonalContextGrant : has
+    Connection ||--o{ SlackPersonalContextGrant : has
+    SlackMonitoredChannel ||--o{ SlackThread : references
+    Workspace ||--o{ SlackThread : has
+    Feedback ||--o{ TextSource : references
+    ConversationEntry ||--o{ TextSource : has
+    Feedback ||--o{ TextSource : feedback_id
+    Feedback ||--o{ TextSource : feedback_id
+    Sighting ||--o{ TextSource : references
+    Result ||--o{ TextSource : result_id
+    Result ||--o{ TextSource : result_id
+    ConversationTurn ||--o{ TextSource : has
+    Workspace ||--o{ TextSource : has
+
+    %% Many-to-Many relationships
+    Account }o--o{ PersonQuiet : has
+    Workspace }o--o{ PersonQuiet : has
+    Account }o--o{ WorkCopyGeneration : has
+    Workspace }o--o{ WorkCopyGeneration : has
+
+    %% Styling
+    classDef primaryEntity stroke-width:2px
+    classDef associationEntity stroke-width:1px
+    classDef metadataEntity stroke-width:1px
+    classDef referenceEntity stroke-dasharray:5 5
+
+    class Account referenceEntity
+    class AgentRun referenceEntity
+    class CapturedVersion referenceEntity
+    class CapturedWork referenceEntity
+    class Connection referenceEntity
+    class Item referenceEntity
+    class Membership referenceEntity
+    class Result referenceEntity
+    class Review referenceEntity
+    class Sighting referenceEntity
+    class Workspace referenceEntity
+    class Session metadataEntity

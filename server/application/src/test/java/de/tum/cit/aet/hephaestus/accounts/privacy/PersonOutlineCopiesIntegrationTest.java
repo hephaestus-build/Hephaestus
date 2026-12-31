@@ -23,21 +23,22 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentoring.basis.SourceKind;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationBasis;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurnClaims;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurnContextStore;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -322,8 +323,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setBodyMarkdown(COPIED_WORDS);
         document.setCollaboratorSubjects(List.of());
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+        long itemId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)
@@ -852,8 +853,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(
-                jdbc.queryForObject("""
+        long itemId = Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
                 WITH added AS (
                     INSERT INTO item (workspace_id,kind,source_id,source_tool) VALUES (?,'docs.document',?,'OUTLINE')
                     RETURNING id,workspace_id,source_tool)

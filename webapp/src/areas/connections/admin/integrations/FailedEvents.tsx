@@ -2,7 +2,6 @@ import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "
 import { useId } from "react";
 
 import type { FailedEvent } from "@/api/types.gen";
-import { setupSource } from "@/areas/connections/lib/settings";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -22,6 +21,7 @@ import {
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useNow } from "@/hooks/use-now";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { toolSource } from "@/integrations/tools";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
@@ -160,7 +160,7 @@ function FailedEventRow({
 }) {
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
-	const source = setupSource(event.provider);
+	const source = toolSource(event.provider);
 	const status = statusOf(event);
 	const now = useNow();
 	const waitsForProvider =

@@ -131,7 +131,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         Workspace workspace = persistedWorkspace(event);
         assertThat(jdbc.queryForList(
-                        "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ?",
+                        "SELECT name_with_owner FROM github.connected_repository WHERE workspace_id = ?",
                         String.class,
                         workspace.getId()))
                 .containsExactlyInAnyOrder("choice/one", "choice/two");

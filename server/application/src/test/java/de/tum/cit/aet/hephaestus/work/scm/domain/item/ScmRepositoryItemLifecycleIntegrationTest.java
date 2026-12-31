@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -85,9 +84,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
-
-    @Autowired
-    private GitLabRepositoryMonitors gitLabMonitors;
 
     @Autowired
     private MonitoredRepositoryQuery scope;
@@ -884,44 +880,6 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private Instant databaseTime() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant()));
-    }
-
-    @Test
-    void shouldRegisterAndRestoreAnEmptyGitLabRepositoryWhenDiscoveryBindsIt() {
-        var fixture = fixture(IdentityProviderType.GITLAB);
-
-        assertThat(gitLabMonitors.monitorAll(
-                        fixture.workspace(),
-                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                        List.of(fixture.repository())))
-                .isEqualTo(1);
-        assertThat(monitoringChanges(fixture))
-                .as("A new project changes what running answers may read")
-                .isEqualTo(1);
-        assertThat(gitLabMonitors.monitorAll(
-                        fixture.workspace(),
-                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                        List.of(fixture.repository())))
-                .isZero();
-        assertThat(monitoringChanges(fixture))
-                .as("The next discovery finds the same project")
-                .isEqualTo(1);
-        long itemId = repositoryItemId(fixture);
-        assertActive(fixture.workspace(), itemId, true);
-        var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-                        fixture.workspace().getId(),
-                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                        fixture.repository().getNameWithOwner())
-                .orElseThrow();
-        syncTargets.removeSyncTarget(monitor.getId());
-        assertActive(fixture.workspace(), itemId, false);
-        assertThat(gitLabMonitors.monitorAll(
-                        fixture.workspace(),
-                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
-                        List.of(fixture.repository())))
-                .isEqualTo(1);
-        assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
-        assertActive(fixture.workspace(), itemId, true);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.monitoring;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -11,13 +12,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -25,6 +26,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +48,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -188,7 +190,7 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                 .isEmpty();
         end(workspace, version(connectionId)).expectStatus().isNoContent().expectBody(Void.class);
         assertThat(monitors.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getConnectionId)
+                .extracting(ConnectedRepository::getConnectionId)
                 .containsExactly(app);
     }
 
@@ -264,6 +266,8 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
                         Long.class,
                         workspace.getId()))
                 .isEqualTo(1L);
+        // The second request repeated the choice.
+        AuditedRequestCheck.acceptUnchanged(ConnectionRepositoryController.class, "updateConnectionRepository");
 
         act(connectionId, "{\"acting\": true}").expectStatus().isOk().expectBody(Void.class);
         expectActing(connectionId, true, List.of("end"));
@@ -299,9 +303,9 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
 
     private void importRepository() {
         jdbc.update("""
-                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                INSERT INTO github.repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
                 SELECT provider_id,native_id,'work',name_with_owner,'https://example.test/work',true,false,false,'PRIVATE'
-                FROM repository_to_monitor WHERE workspace_id=?
+                FROM github.connected_repository WHERE workspace_id=?
                 """, workspace.getId());
     }
 
@@ -327,6 +331,57 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         assertThat(body).contains("\"failed\"").doesNotContain("Salary plan");
     }
 
+    @Test
+    @WithAdminUser
+    void shouldSayHowFarBackTheWorkGoesOnceTheOlderWorkIsImported() {
+        var monitor = seed(connectionId);
+        importRepository();
+        expectHistorySince(null);
+        importIssue(1, "2023-04-05T06:07:08Z", null);
+        importIssue(2, "2022-01-02T03:04:05Z", "2024-01-01T00:00:00Z");
+        importIssue(3, "2024-05-06T07:08:09Z", null);
+        monitor.setIssueBackfillHighWaterMark(3);
+        monitor.setIssueBackfillCheckpoint(0);
+        monitor.setPullRequestBackfillHighWaterMark(9);
+        monitor.setPullRequestBackfillCheckpoint(4);
+        monitor = monitors.saveAndFlush(monitor);
+        expectHistorySince(null);
+
+        monitor.setPullRequestBackfillCheckpoint(0);
+        monitors.saveAndFlush(monitor);
+        expectHistorySince("2023-04-05T06:07:08Z");
+    }
+
+    /** The list and the detail read the same row in two ways. */
+    private void expectHistorySince(@Nullable String since) {
+        var inList = request(HttpMethod.GET, workspace, connectionId, "")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repositories[0].historySince");
+        var inDetail = request(HttpMethod.GET, workspace, connectionId, "/" + NATIVE_ID)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.repository.historySince");
+        if (since == null) {
+            inList.doesNotExist();
+            inDetail.doesNotExist();
+        } else {
+            inList.isEqualTo(since);
+            inDetail.isEqualTo(since);
+        }
+    }
+
+    private void importIssue(int number, String createdAt, @Nullable String deletedAt) {
+        jdbc.update("""
+                INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,title,state,created_at,deleted_at,html_url,is_locked,comments_count)
+                SELECT 'ISSUE',?,r.provider_id,r.id,?,'Handbook','OPEN',?::timestamptz,?::timestamptz,'https://example.test/work/issues',false,0
+                FROM repository r JOIN repository_to_monitor m ON m.native_id=r.native_id AND m.provider_id=r.provider_id
+                WHERE m.workspace_id=?
+                """, 810_300L + number, number, createdAt, deletedAt, workspace.getId());
+    }
+
     private Workspace workspace(String name) {
         var slug = name + "-" + System.nanoTime();
         var created = createWorkspace(slug, "GitHub repositories", slug, AccountType.ORG, persistUser(slug + "-owner"));
@@ -347,9 +402,8 @@ class ConnectionRepositoryControllerIntegrationTest extends AbstractWorkspaceInt
         return connections.saveAndFlush(connection).getId();
     }
 
-    private RepositoryToMonitor seed(long connectionId) {
-        return monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(workspace, connectionId, NAME, Long.parseLong(NATIVE_ID)));
+    private ConnectedRepository seed(long connectionId) {
+        return monitors.saveAndFlush(connectedRepository(workspace, connectionId, NAME, Long.parseLong(NATIVE_ID)));
     }
 
     private String version(long connectionId) {

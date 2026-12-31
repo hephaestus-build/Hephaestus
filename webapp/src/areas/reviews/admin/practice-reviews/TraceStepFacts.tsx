@@ -12,10 +12,9 @@ import { useNow } from "@/hooks/use-now";
 import { feedbackLocationSentence } from "@/integrations/items/feedback-location-defs";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatDayTime } from "@/lib/dates";
-import { hasText } from "@/lib/text";
+import { hasText, countOf } from "@/lib/text";
 
 import {
-	countOf,
 	feedbackLocation,
 	gapLabel,
 	isSlowGap,

@@ -447,8 +447,9 @@ class GitHubLabelEventHandlerIntegrationTest extends BaseIntegrationTest {
         // Hibernate unlinks the label with "delete from issue_label where issue_id=? and
         // label_id=?", the one statement the inspector allows on a declared join table. This runs
         // against the real mapping metamodel and the enforcement mode the tests boot with.
-        assertThat(workspaceScopedTables.isManyToManyJoinTable("issue_label")).isTrue();
-        assertThat(workspaceScopedTables.isManyToManyJoinTable("issue")).isFalse();
+        assertThat(workspaceScopedTables.isManyToManyJoinTable("github.issue_label"))
+                .isTrue();
+        assertThat(workspaceScopedTables.isManyToManyJoinTable("github.issue")).isFalse();
 
         handleIn(workspaceId, handler, loadPayload("label.created"));
         Label label = labelRepository

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.github.ConnectedRepositoryFixtures.connectedRepository;
+import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectFixtures.connected;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -17,14 +19,14 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.ConnectedRepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReadersRead;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncPass;
@@ -39,6 +41,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +55,10 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionRepository connections;
 
     @Autowired
-    private RepositoryToMonitorRepository monitors;
+    private ConnectedRepositoryRepository monitors;
+
+    @Autowired
+    private ConnectedProjectRepository projects;
 
     @Autowired
     private SyncRequests requests;
@@ -161,12 +167,31 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private long monitor(long workspaceId, ConnectionFencingToken source) {
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspaceId);
-        WorkspaceTestFixtures.bindMonitor(monitor, source.connectionId());
-        monitor.setNativeId(901L);
-        monitor.setNameWithOwner("sync-org/app");
-        return Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
+        return Objects.requireNonNull(
+                monitors.saveAndFlush(connectedRepository(workspaceId, source.connectionId(), "sync-org/app", 901L))
+                        .getId());
+    }
+
+    private long project(long workspaceId, ConnectionFencingToken source) {
+        return Objects.requireNonNull(
+                projects.saveAndFlush(connected(workspaceId, source.connectionId(), "sync-org/app", 901L))
+                        .getId());
+    }
+
+    private long target(IntegrationKind kind, long workspaceId, ConnectionFencingToken source) {
+        return IntegrationKind.GITHUB.equals(kind) ? monitor(workspaceId, source) : project(workspaceId, source);
+    }
+
+    /** The committed row of the repository or project, by the names of its columns. */
+    private static Map<String, @Nullable Object> stored(IntegrationKind kind, long target) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
+                        "SELECT * FROM "
+                                + (IntegrationKind.GITHUB.equals(kind)
+                                        ? "github.connected_repository"
+                                        : "gitlab.connected_project")
+                                + " WHERE id = ?",
+                        target);
     }
 
     @Test
@@ -181,8 +206,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         ConnectionFixtures.confirmRoot(right, root);
         var first = start(left);
         var second = start(right);
-        long firstMonitor = monitor(id, first.source());
-        long secondMonitor = monitor(id, second.source());
+        long firstMonitor = project(id, first.source());
+        long secondMonitor = project(id, second.source());
         var at = Instant.parse("2026-10-22T08:00:00Z");
         assertThat(targets.getSyncSession(id, IntegrationKind.GITLAB)).isEmpty();
 
@@ -207,9 +232,9 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         });
         assertThat(clock(id, first.source()).get("issue_types_synced_at")).isNull();
         assertThat(clock(id, second.source()).get("teams_synced_at")).isNull();
-        assertThat(monitors.findById(firstMonitor).orElseThrow().getIssueBackfillCheckpoint())
+        assertThat(projects.findById(firstMonitor).orElseThrow().getIssueBackfillCheckpoint())
                 .isEqualTo(28);
-        assertThat(monitors.findById(secondMonitor).orElseThrow().getIssueBackfillCheckpoint())
+        assertThat(projects.findById(secondMonitor).orElseThrow().getIssueBackfillCheckpoint())
                 .isNull();
     }
 
@@ -291,7 +316,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                         : new GitLabConfig("https://clock.example.test", 81L, null));
         var run = start(connection);
         var at = Instant.parse("2026-10-22T08:00:00Z");
-        long target = monitor(id, run.source());
+        long target = target(kind, id, run.source());
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         var current = connections.saveAndFlush(connection).fencingToken();
@@ -304,9 +329,9 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
             ended(() -> targets.updateSyncTimestamp(target, SyncType.ISSUES, at));
             ended(() -> targets.updateSyncCursor(target, SyncCursorKind.ISSUE, "stale"));
         });
-        var stored = monitors.findById(target).orElseThrow();
-        assertThat(stored.getIssuesSyncedAt()).isNull();
-        assertThat(stored.getIssueSyncCursor()).isNull();
+        var stored = stored(kind, target);
+        assertThat(stored.get("issues_synced_at")).isNull();
+        assertThat(stored.get("issue_sync_cursor")).isNull();
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(
                                 "SELECT id FROM workspace_sync_state WHERE workspace_id = ? AND teams_synced_at IS NOT NULL",
@@ -335,8 +360,8 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
         var job = running.job();
         var hold = running.hold();
         long jobId = Objects.requireNonNull(job.getId());
-        long targetId = monitor(workspaceId, running.source());
-        var monitor = monitors.findById(targetId).orElseThrow();
+        long targetId = target(kind, workspaceId, running.source());
+        var rename = rename(kind, targetId);
         var grant = writes.begin(workspaceId, kind);
         running.run(() -> writes.write(grant, () -> {
             targets.updateSyncCursor(targetId, SyncCursorKind.ISSUE, "saved");
@@ -346,20 +371,32 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
                 status -> assertThat(runs.release(jobId, hold)).isOne());
 
         running.run(() -> {
-            monitor.setNameWithOwner("sync-org/stale");
-            refused(() -> writes.write(grant, () -> monitors.saveAndFlush(monitor)));
-            refused(() -> writes.writeLocal(() -> monitors.saveAndFlush(monitor)));
-            refused(() -> writes.writeSettings(grant, () -> monitors.saveAndFlush(monitor)));
+            refused(() -> writes.write(grant, rename));
+            refused(() -> writes.writeLocal(rename));
+            refused(() -> writes.writeSettings(grant, rename::get));
             refuseProgress(workspaceId, targetId, running.source());
         });
 
-        var stored = monitors.findById(targetId).orElseThrow();
-        assertThat(stored.getNameWithOwner()).isEqualTo("sync-org/app");
-        assertThat(stored.getIssueSyncCursor()).isEqualTo("saved");
-        assertThat(stored.getIssueRecentCursor()).isNull();
-        assertThat(stored.getIssuesSyncedAt()).isNull();
-        assertThat(stored.getRecentSyncError()).isNull();
-        assertThat(stored.getBackfillLastRunAt()).isNull();
+        var stored = stored(kind, targetId);
+        assertThat(stored.get(IntegrationKind.GITHUB.equals(kind) ? "name_with_owner" : "path_with_namespace"))
+                .isEqualTo("sync-org/app");
+        assertThat(stored.get("issue_sync_cursor")).isEqualTo("saved");
+        assertThat(stored.get("issue_recent_cursor")).isNull();
+        assertThat(stored.get("issues_synced_at")).isNull();
+        assertThat(stored.get("recent_sync_error")).isNull();
+        assertThat(stored.get("backfill_last_run_at")).isNull();
+    }
+
+    /** The write that a lost run would make to the row it read. */
+    private Supplier<Object> rename(IntegrationKind kind, long target) {
+        if (IntegrationKind.GITHUB.equals(kind)) {
+            var read = monitors.findById(target).orElseThrow();
+            read.setNameWithOwner("sync-org/stale");
+            return () -> monitors.saveAndFlush(read);
+        }
+        var read = projects.findById(target).orElseThrow();
+        read.setPathWithNamespace("sync-org/stale");
+        return () -> projects.saveAndFlush(read);
     }
 
     private void refuseProgress(long workspaceId, long targetId, ConnectionFencingToken source) {

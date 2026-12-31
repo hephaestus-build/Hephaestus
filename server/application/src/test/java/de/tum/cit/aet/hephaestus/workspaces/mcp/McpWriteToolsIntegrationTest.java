@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
-import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
@@ -26,6 +24,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.PracticeTrialService;
+import de.tum.cit.aet.hephaestus.reviews.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
@@ -319,7 +319,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID insertTrial(String versionId, boolean running, long requester) {
         var item = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id) VALUES (?,'scm.pull_request','GITHUB',43) RETURNING id",
                 Long.class,
                 workspace.getId());
         return insertTrial(versionId, running, requester, Objects.requireNonNull(item));

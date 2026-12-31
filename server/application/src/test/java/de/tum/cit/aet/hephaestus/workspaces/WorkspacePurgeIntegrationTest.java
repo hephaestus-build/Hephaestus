@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
@@ -27,25 +26,25 @@ import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThread;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationRepository;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionSweeper;
+import de.tum.cit.aet.hephaestus.mentoring.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -248,18 +247,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace createGitLabWorkspaceWithData(String slug) {
         User owner = persistUser(slug + "-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug,
-                        "Purge Test " + slug,
-                        slug + "-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-purge-" + slug,
-                        null,
-                        null,
-                        null),
-                owner);
+        Workspace workspace =
+                createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-purge-" + slug, owner);
 
         // Add a monitored repository (saved directly — purge reloads workspace with EAGER fetch)
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -797,18 +786,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void purgeDeletesAllWorkspaceScopedData() {
             User owner = persistUser("cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "cleanup-ws",
-                            "Cleanup Test",
-                            "cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "cleanup-ws", "Cleanup Test", "cleanup-group", "glpat-cleanup-token", owner);
             Long workspaceId = workspace.getId();
 
             // Add a monitored repository (saved directly — purge reloads workspace with EAGER
@@ -867,18 +846,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @DisplayName("purging an already-purged workspace is a no-op")
         void purgeIsIdempotent() {
             User owner = persistUser("idempotent-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "idempotent-ws",
-                            "Idempotent Test",
-                            "idempotent-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-idempotent-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "idempotent-ws", "Idempotent Test", "idempotent-group", "glpat-idempotent-token", owner);
 
             Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
             assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
@@ -975,18 +944,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldDeleteEveryHephaestusConversationWhenTheWorkspaceIsPurged() {
             User owner = persistUser("chat-cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "chat-cleanup-ws",
-                            "Chat Cleanup",
-                            "chat-cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-chat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
+            Workspace workspace = createGitLabTokenWorkspace(
+                    "chat-cleanup-ws", "Chat Cleanup", "chat-cleanup-group", "glpat-chat-cleanup-token", owner);
 
             Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
             ConversationEntry question = conversationEntries.append(
@@ -1039,18 +998,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithMentorUser
     void shouldDenyPurgeWhenUserIsNotOwner() {
         User owner = persistUser("non-owner-test-owner");
-        Workspace workspace = createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        "non-owner-ws",
-                        "Non-Owner Test",
-                        "non-owner-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-non-owner-token",
-                        null,
-                        null,
-                        null),
-                owner);
+        Workspace workspace = createGitLabTokenWorkspace(
+                "non-owner-ws", "Non-Owner Test", "non-owner-group", "glpat-non-owner-token", owner);
 
         User mentorUser = persistUser("mentor");
         ensureMembership(workspace, mentorUser, Membership.WorkspaceRole.MEMBER);
@@ -1070,18 +1019,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Workspace createBareWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
-        return createPatWorkspace(
-                new CreateWorkspaceRequestDTO(
-                        slug,
-                        "Purge Test " + slug,
-                        slug + "-group",
-                        null,
-                        IntegrationKind.GITLAB,
-                        "glpat-slack-" + slug,
-                        null,
-                        null,
-                        null),
-                owner);
+        return createGitLabTokenWorkspace(slug, "Purge Test " + slug, slug + "-group", "glpat-slack-" + slug, owner);
     }
 
     @Nested

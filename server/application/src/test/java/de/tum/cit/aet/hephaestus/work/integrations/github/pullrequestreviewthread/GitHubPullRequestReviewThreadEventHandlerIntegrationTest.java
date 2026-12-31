@@ -219,7 +219,7 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         handleIn(workspace.getId(), handler, event);
 
         assertThat(jdbc.queryForMap(
-                        "SELECT state, resolved_by_id FROM pull_request_review_thread WHERE id = ?", thread.getId()))
+                        "SELECT state, resolved_by_id FROM github.review_thread WHERE id = ?", thread.getId()))
                 .containsEntry("state", "RESOLVED")
                 .containsEntry("resolved_by_id", null);
         assertThat(publications.stream(
@@ -377,12 +377,13 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         thread.setPullRequest(testPullRequest);
         threadRepository.saveAndFlush(thread);
         jdbc.update("""
-                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
+                INSERT INTO github.review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
                 VALUES (?,?,?,?,1,1)
                 """, replyId, copy.getProviderId(), testPullRequest.getId(), thread.getId());
         Item item = new Item();
         item.setWorkspaceId(required(workspace.getId()));
         item.setKind(ScmItemEvents.PULL_REQUEST);
+        item.setSourceTool("GITHUB");
         item.setSourceId(testPullRequest.getId());
         item.setCreatedAt(Instant.now());
         item = items.saveAndFlush(item);

@@ -953,7 +953,7 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 "kind",
                                 "GITHUB",
                                 "state",
-                                "PENDING",
+                                "ACTIVE",
                                 "server_url",
                                 "https://github.com",
                                 "origin",

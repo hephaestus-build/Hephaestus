@@ -29,10 +29,7 @@ export async function loadArtwork(provider: string) {
 	return loads.get(provider)?.();
 }
 
-/** Every artwork that has loaded, by its provider. A load replaces the map, so a reader sees the change. */
-let loadedArtwork: ReadonlyMap<string, Artwork> = new Map();
-
-function artworkStore(load?: () => Promise<Artwork>, provider?: string) {
+function artworkStore(load?: () => Promise<Artwork>) {
 	let value: Artwork | undefined;
 	let pending: Promise<void> | undefined;
 	const listeners = new Set<() => void>();
@@ -43,9 +40,6 @@ function artworkStore(load?: () => Promise<Artwork>, provider?: string) {
 			// Keep the provider mark. A later mount can retry a failed chunk.
 			pending = undefined;
 			return;
-		}
-		if (provider !== undefined) {
-			loadedArtwork = new Map(loadedArtwork).set(provider, value);
 		}
 		for (const notify of listeners) {
 			notify();
@@ -64,32 +58,13 @@ function artworkStore(load?: () => Promise<Artwork>, provider?: string) {
 }
 
 const artworkStores = new Map(
-	Array.from(loads, ([provider, load]) => [provider, artworkStore(load, provider)]),
+	Array.from(loads, ([provider, load]) => [provider, artworkStore(load)]),
 );
 const neutral = artworkStore();
 
 export function useArtwork(provider?: string) {
 	const store = provider === undefined ? neutral : (artworkStores.get(provider) ?? neutral);
 	return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
-}
-
-/**
- * The artwork of several tools at once, by provider, for a list that names what each tool counted
- * in that tool's own words. A tool whose artwork has not loaded yet is not in the map.
- */
-export function useArtworks(providers: readonly string[]): ReadonlyMap<string, Artwork> {
-	return useSyncExternalStore(
-		(listener) => {
-			const stops = providers.map((provider) => artworkStores.get(provider)?.subscribe(listener));
-			return () => {
-				for (const stop of stops) {
-					stop?.();
-				}
-			};
-		},
-		() => loadedArtwork,
-		() => loadedArtwork,
-	);
 }
 
 const icons = new Map<string, Glyph>([

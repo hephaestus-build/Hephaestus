@@ -248,7 +248,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
      * never off the name (the name is precisely the value that just moved):
      * <ol>
      *   <li>the mirrored domain {@code Repository}, so name-keyed sync lookups keep resolving;</li>
-     *   <li>every {@code RepositoryToMonitor} tracking this repository — across <em>all</em> workspaces,
+     *   <li>every {@code ConnectedRepository} tracking this repository — across <em>all</em> workspaces,
      *       since a repository can be monitored by several tenants — via
      *       {@code reconcileSyncTargetsForRepository}, which also rebuilds each affected workspace's
      *       inbox consumer filters. Without step 2 the repo-scoped filter stays pinned to the old name

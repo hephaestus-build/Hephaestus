@@ -146,6 +146,7 @@ export function useConnectionRepositories({
 			state: repository.state,
 			reason: readerNote(repository),
 			updatedAt: repository.updatedAt,
+			historySince: repository.historySince,
 			can: repository.can,
 		})),
 		state: repositories.state,

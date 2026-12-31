@@ -20,6 +20,7 @@ import {
 	listConnectionSyncJobsQueryKey,
 	readQueryKey,
 	listConnectionChannelsQueryKey,
+	listConnectionsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	ConnectionDetail,
@@ -260,8 +261,8 @@ describe("selecting a source control connection", () => {
 		const user = userEvent.setup();
 		await press(user, "Replace token");
 		await user.type(screen.getByLabelText("New personal access token"), "draft");
-		// The list reads every connection. The level shows the one in the address.
-		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["7", "8"])));
+		// The list reads no sync status. The level reads that of the connection in the address.
+		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["8"])));
 		expect(within(screen.getByRole("dialog")).queryAllByText("Second GitHub")).not.toHaveLength(0);
 		await act(async () => router.navigate({ href: levelUrl(7) }));
 		await waitFor(() =>
@@ -356,7 +357,7 @@ describe("connecting another tool", () => {
 	it("drops the token when the catalog withdraws the offer", async () => {
 		const { entry } = mockConnection("GITHUB");
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});
@@ -378,7 +379,12 @@ describe("connecting another tool", () => {
 		const serverUrl = "https://gitlab.example.org";
 		const groupPath = "acme/lab";
 		serveRead("*/workspaces/acme/connections/catalog", rows);
-		serveRead("*/workspaces/providers", {
+		server.use(
+			http.get("*/workspaces/acme/connections", () =>
+				HttpResponse.json(connectionsOf(rows.map((row) => toWire(row)))),
+			),
+		);
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: serverUrl }],
 		});
@@ -424,6 +430,11 @@ describe("connecting another tool", () => {
 		await dismissConfirmAccess();
 		expect(write.requests).toHaveLength(1);
 		expect(JSON.stringify(sessionStorage)).not.toContain("sample-token");
+		write.answer = failed(409, { detail: "This GitLab group is connected already." });
+		await press(user, "Connect");
+		await screen.findByText("This GitLab group is connected already.");
+		screen.getByText("Couldn’t connect GitLab");
+		expect(screen.getByRole("checkbox", { name: "Web" }).getAttribute("aria-checked")).toBe("true");
 		const reference = exampleReference({
 			provider: "GITLAB",
 			kind: "tool",
@@ -460,7 +471,7 @@ describe("connecting another tool", () => {
 			repositorySelection: "SELECTED",
 			selectedProjectIds: [31],
 		};
-		expect(write.requests.map(({ body }) => body)).toStrictEqual([sent, sent]);
+		expect(write.requests.map(({ body }) => body)).toStrictEqual([sent, sent, sent]);
 		for (const request of [
 			...token.requests,
 			...groups.requests,
@@ -474,7 +485,7 @@ describe("connecting another tool", () => {
 	it("keeps what was typed when GitLab refuses a token or fails, and runs the step again", async () => {
 		const { entry } = mockConnection("GITHUB", 42);
 		serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
-		serveRead("*/workspaces/providers", {
+		serveRead("*/api/tools", {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});
@@ -542,8 +553,10 @@ describe("Confirm access", () => {
 			await screen.findByRole("dialog", { name: "Confirm access" });
 			expect(screen.queryByLabelText("New access token")).toBeNull();
 			await dismissConfirmAccess();
-			await waitFor(() =>
-				expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Access token" })),
+			// Focus moves after the dialog is gone. A text comparison keeps each failed poll cheap.
+			await waitFor(
+				() => expect(document.activeElement?.textContent).toBe("Access token"),
+				ROUTE_RENDER_WAIT,
 			);
 			for (const name of opens) {
 				await press(user, name);
@@ -566,7 +579,7 @@ describe("Confirm access", () => {
 		const writes = serve("post", "*/workspaces/acme/connections", signInAgain);
 		const login = vi.spyOn(authClient, "login").mockReturnValue(undefined);
 		try {
-			renderRouteAtWithRouter(outlineUrl);
+			renderRouteAtWithRouter(addUrl("OUTLINE"));
 			const user = userEvent.setup();
 			await user.type(
 				await screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
@@ -584,7 +597,7 @@ describe("Confirm access", () => {
 				// oxlint-disable-next-line no-restricted-globals -- The delay is the late account under test.
 				setTimeout(notify, 100);
 			});
-			const { router } = renderRouteAtWithRouter(outlineUrl);
+			const { router } = renderRouteAtWithRouter(addUrl("OUTLINE"));
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
 			).resolves.toHaveProperty("value", "https://wiki.example.com");
@@ -595,7 +608,7 @@ describe("Confirm access", () => {
 			// The draft serves one visit, also when the router still knows the page.
 			await act(async () => router.navigate({ href: overviewUrl }));
 			await waitFor(() => expect(screen.queryByLabelText("Server URL")).toBeNull());
-			await act(async () => router.navigate({ href: outlineUrl }));
+			await act(async () => router.navigate({ href: addUrl("OUTLINE") }));
 			await expect(
 				screen.findByLabelText("Server URL", {}, ROUTE_RENDER_WAIT),
 			).resolves.toHaveProperty("value", "");
@@ -677,6 +690,8 @@ describe("GitLab", () => {
 		const { entry, status } = mockConnection("GITLAB");
 		const catalog = serveRead("*/workspaces/acme/connections/catalog", []);
 		catalog.fail(503);
+		const connections = serveRead("*/workspaces/acme/connections", []);
+		connections.fail(503);
 		serveRead("*/workspaces/acme/repositories", ["acme/api"]);
 		const statusReads: unknown[] = [];
 		server.use(
@@ -696,6 +711,7 @@ describe("GitLab", () => {
 		try {
 			expect(statusReads).toStrictEqual([]);
 			catalog.answer([entry]);
+			connections.answer(connectionsOf([toWire(entry)]));
 			const user = userEvent.setup();
 			await press(user, "Retry");
 			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
@@ -1008,7 +1024,7 @@ describe("GitHub", () => {
 	it("withdraws the installation when the catalog refuses access during a workspace retry", async () => {
 		const { workspace } = mockConnection("GITHUB", 42);
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		const manage = { name: /^Manage installation on GitHub/u };
+		const manage = { name: /^Manage in GitHub/u };
 		await screen.findByRole("link", manage, ROUTE_RENDER_WAIT);
 		const catalog = holdReadRetry("*/workspaces/acme/connections/catalog", () => refused(403));
 		const details = holdReadRetry("*/workspaces/acme", () => HttpResponse.json(workspace));
@@ -1196,6 +1212,7 @@ async function refreshSync(queryClient: QueryClient) {
 		queryClient,
 		getConnectionSyncStatusQueryKey({ path }),
 		listConnectionSyncJobsQueryKey({ path }),
+		listConnectionsQueryKey({ path: { workspaceSlug: "acme" } }),
 	);
 }
 
@@ -1211,6 +1228,19 @@ function serveSyncRuns(kind: "GITHUB" | "GITLAB") {
 	};
 	const api = "*/workspaces/acme/connections/7/sync";
 	server.use(
+		// The list reads how far each sync is from its connection, not from the sync status.
+		http.get("*/workspaces/acme/connections", () => {
+			const { job, statusFailure } = state;
+			const active = job?.status === "PENDING" || job?.status === "RUNNING";
+			const progress =
+				statusFailure !== undefined || !job
+					? undefined
+					: {
+							included: { total: 1, pending: 0, errored: 0, stale: 0 },
+							activeJob: active ? { id: job.id, type: job.type, status: job.status } : undefined,
+						};
+			return HttpResponse.json(connectionsOf([toWire(entry)], progress));
+		}),
 		http.get(api, () => {
 			const { job, previous, statusFailure } = state;
 			if (statusFailure !== undefined) {
@@ -1342,7 +1372,7 @@ describe("a sync", () => {
 		const stopping = { ...runningJob, cancelRequested: true };
 		state.job = { ...stopping, type: "BACKFILL" };
 		await refreshSync(queryClient);
-		await within(row).findByText("Backfill stopping");
+		await within(row).findByText("Backfill running");
 		state.job = queuedJob;
 		await refreshSync(queryClient);
 		await within(row).findByText("Reconciliation queued");
@@ -1558,7 +1588,7 @@ describe("Slack", () => {
 
 			channels.answer({ channels: [standupChannel, designChannel] });
 			await reread(queryClient, channelsKey);
-			await screen.findByText("#team-design");
+			await screen.findByRole("button", { name: "Remove… #team-design" });
 			expect(screen.queryByRole("alertdialog")).toBeNull();
 		} finally {
 			firstRemoval.resolve();
@@ -1582,7 +1612,7 @@ describe("Slack", () => {
 
 		catalog.answer([entry]);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("#team-design");
+		await screen.findByRole("button", { name: "Remove… #team-design" });
 		await openInOtherWorkspace(router, 7);
 		await screen.findByText("No channels yet", undefined, ROUTE_RENDER_WAIT);
 		showsNoChannel();
@@ -1698,6 +1728,9 @@ function serveTwoConnections() {
 	const reads: string[] = [];
 	server.use(
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry, second])),
+		http.get("*/workspaces/acme/connections", () =>
+			HttpResponse.json(connectionsOf([toWire(entry), toWire(second)])),
+		),
 		http.get("*/workspaces/acme/connections/:connectionId/sync", ({ params }) => {
 			reads.push(String(params.connectionId));
 			const selected = params.connectionId === "8" ? second : entry;

@@ -13,7 +13,7 @@ import com.tngtech.archunit.core.domain.JavaMember;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.domain.properties.HasAnnotations;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.AssessmentSqlFixture;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.AssessmentSqlFixture;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import jakarta.persistence.Column;

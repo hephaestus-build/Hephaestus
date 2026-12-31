@@ -111,6 +111,32 @@ export const staleRoute = {
 	resolved: false,
 	anchor: { sha: headSha, side: "LEFT", line: 17, path: mapFile, original: false },
 } as const;
+const commit = (sha: string, title: string, hours: number, user?: typeof author) => ({
+	sha,
+	title,
+	authoredAt: hoursBefore(hours),
+	author: user,
+	url: `${web}/-/commit/${sha}`,
+});
+export const commits = {
+	total: 2,
+	partial: false,
+	commits: [
+		commit(
+			"4e7d02b19c55a8f3e6d1b0c94a7f28e35d60b1c2",
+			"Read the route ID from the address",
+			22,
+			author,
+		),
+		commit(headSha, "Reload the route before the map draws", 2, author),
+	],
+};
+export const milestone = {
+	title: "Saved routes",
+	state: "OPEN",
+	dueOn: new Date("2027-03-12T00:00:00Z"),
+	url: `${web}/-/milestones/4`,
+};
 /** Every part is present, and the jobs, the tests, the changes and the threads are at one commit. */
 export const mergeRequestDetail = {
 	work: {
@@ -133,6 +159,9 @@ export const mergeRequestDetail = {
 	deletions: 1,
 	checkRuns,
 	testReport,
+	assignees: [author],
+	milestone,
+	commits,
 	labels,
 	body: "Reloading a saved route used to open a blank map. The editor now reads the route ID from the address before it loads the stops.\n\n## Test plan\n\n- Reload a saved route with three stops.\n- Open the same address in a new tab and check the stop order.",
 	discussions: {
@@ -214,6 +243,8 @@ export const issueDetail = {
 			state: { code: "OPEN", name: "Open" },
 		}),
 	},
+	assignees: [nia, lee],
+	milestone,
 	labels,
 	body: "When I reload a saved route, I see an empty map. The address still has the route ID.\n\n1. Save a route with three stops.\n2. Reload the page.\n\nThe stops come back after I open the route list.",
 	discussions: {
@@ -240,6 +271,12 @@ export const partialDetail = {
 	...mergeRequestDetail,
 	checkRuns: { ...checkRuns, complete: false },
 	testReport: { ...testReport, partial: true, suites: [routeEditorSuite] },
+	commits: {
+		partial: true,
+		commits: [
+			commit("4e7d02b19c55a8f3e6d1b0c94a7f28e35d60b1c2", "Read the route ID from the address", 22),
+		],
+	},
 	discussions: {
 		partial: true,
 		threads: [
@@ -305,6 +342,25 @@ export const longDetail = {
 		],
 	},
 	sourceBranch: "routes/restore-every-stop-in-the-original-order-after-the-map-reloads",
+	assignees: [author, nia, lee],
+	milestone: {
+		...milestone,
+		title: "Saved routes open in the order in which the rider added the stops",
+	},
+	commits: {
+		total: 140,
+		partial: true,
+		commits: Array.from({ length: 24 }, (_, index) =>
+			commit(
+				`${String(index).padStart(2, "0")}7d02b19c55a8f3e6d1b0c94a7f28e35d60b1c2`,
+				index === 23
+					? `Restore every stop of ${longPath} in the original order after the map reloads`
+					: `Restore stop ${index + 1}`,
+				72 - index,
+				[author, nia, lee][index % 3],
+			),
+		),
+	},
 	pipelineStatus: "failed",
 	changedFiles: 12,
 	additions: 1284,

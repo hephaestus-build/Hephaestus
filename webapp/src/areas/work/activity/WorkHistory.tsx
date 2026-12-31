@@ -15,12 +15,10 @@ import {
 } from "@/components/ui/timeline";
 import { useNow } from "@/hooks/use-now";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
-import { count } from "@/integrations/items/phrasing";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
-import { hasText } from "@/lib/text";
+import { isAvailableReference, refKey } from "@/lib/item-reference";
+import { firstNonBlank, hasText } from "@/lib/text";
 
 /** An account ID alone does not give the reader a name for the person who acted. */
 function hasActivityName(person?: VisibleReference): person is VisibleReference {
@@ -61,13 +59,14 @@ export function WorkHistory({
 	events: occurrences,
 	discussions,
 	historyDetails,
-	omitted = 0,
+	earlier = false,
 }: {
 	provider: string;
 	events: readonly SourceOccurrence[];
 	discussions?: WorkDiscussions;
 	historyDetails?: ReactElement;
-	omitted?: number;
+	/** Older events are stored than the listed ones. */
+	earlier?: boolean;
 }) {
 	const now = useNow();
 	const grammar = useActivityGrammar(provider);
@@ -84,7 +83,11 @@ export function WorkHistory({
 	if (events.length === 0 && !historyDetails) {
 		return null;
 	}
-	const actors = events.flatMap(({ actor }) => (hasActivityName(actor) ? [actor] : []));
+	const named = (actor: VisibleReference) =>
+		grammar.artwork?.namesByLogin === true && isAvailableReference(actor)
+			? { ...actor, title: firstNonBlank(actor.nativeLabel, actor.title) }
+			: actor;
+	const actors = events.flatMap(({ actor }) => (hasActivityName(actor) ? [named(actor)] : []));
 	return (
 		<div data-agent-hidden className="grid gap-3">
 			{historyDetails && <Suspense fallback={null}>{historyDetails}</Suspense>}
@@ -99,10 +102,6 @@ export function WorkHistory({
 								hasText(path) && line !== undefined && line > 0
 									? codeCitationLocator({ path, startLine: line })
 									: path;
-							const sameMinute = (other?: SourceOccurrence) =>
-								other?.kind === kind &&
-								other.occurredAt.toISOString().slice(0, 16) === stamp.slice(0, 16);
-							const repeated = sameMinute(events[index - 1]) || sameMinute(events[index + 1]);
 							return (
 								<TimelineItem key={`${stamp}-${kind}-${index}`}>
 									<TimelineMarker variant="icon">
@@ -114,7 +113,8 @@ export function WorkHistory({
 										{hasActivityName(actor) && (
 											<>
 												{" "}
-												· <ItemReference to={actor} level="named" quiet interactive={false} />
+												·{" "}
+												<ItemReference to={named(actor)} level="named" quiet interactive={false} />
 											</>
 										)}
 									</TimelineTitle>
@@ -125,7 +125,6 @@ export function WorkHistory({
 										<ProviderLink href={hasText(location) ? undefined : url}>
 											{timeAgo(occurredAt, now)}
 										</ProviderLink>
-										{repeated && <> · Event {events.length - index + omitted}</>}
 									</TimelineTime>
 									{(hasText(text) || hasText(location)) && (
 										<TimelineDescription>
@@ -149,11 +148,7 @@ export function WorkHistory({
 					</Timeline>
 				</ItemScope>
 			)}
-			{omitted > 0 && (
-				<p className="text-sm text-muted-foreground">
-					{count(omitted, { one: "earlier event", many: "earlier events" })} omitted
-				</p>
-			)}
+			{earlier && <p className="text-sm text-muted-foreground">Older activity isn’t shown here.</p>}
 		</div>
 	);
 }

@@ -22,9 +22,9 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
@@ -471,8 +471,8 @@ class EvaluationIntegrationTest {
                 .expectBody()
                 .jsonPath("$.settled")
                 .isEqualTo(true)
-                .jsonPath("$.future[?(@.queue == 'review_occasion')].id")
-                .isEqualTo(List.of(id.toString()));
+                .jsonPath("$.future[?(@.id == '" + id + "')].queue")
+                .isEqualTo(List.of("review_occasion"));
 
         setClock(recordedAt.plus(Duration.ofDays(8)));
 
@@ -494,8 +494,8 @@ class EvaluationIntegrationTest {
 
     private long newItem(long workspace) {
         return jdbc.sql("""
-                    INSERT INTO item (workspace_id, kind, source_id)
-                    VALUES (:workspace, 'scm.pull_request', :workspace) RETURNING id
+                    INSERT INTO item (workspace_id, kind, source_tool, source_id)
+                    VALUES (:workspace, 'scm.pull_request', 'GITHUB', :workspace) RETURNING id
                     """).param("workspace", workspace).query(Long.class).single();
     }
 

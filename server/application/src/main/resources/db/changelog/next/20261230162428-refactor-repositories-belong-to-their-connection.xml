@@ -1629,8 +1629,8 @@ CREATE FUNCTION public.current_owner_slack_users() RETURNS TABLE(slack_team_id t
     LANGUAGE sql STABLE
     SET search_path TO 'pg_catalog', 'pg_temp'
     AS $$
-    SELECT u.team, u."user" FROM jsonb_to_recordset(
-        NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '')::jsonb) u(team text, "user" text)
+    SELECT u ->> 'team', u ->> 'user' FROM jsonb_array_elements(
+        NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), '')::jsonb) u
 $$;
 -- As the *_member_erasure policies of the mentor tables: a person's request reads and deletes, it never writes.
 CREATE POLICY slack_channel_member_person_read ON public.slack_channel_member FOR SELECT TO hephaestus_app

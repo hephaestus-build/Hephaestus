@@ -12,9 +12,8 @@ import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
-import type { PeopleAdapter } from "./people/structure";
 
-export type Prefix = "GH" | "GL" | "SL" | "FG";
+export type Prefix = "GH" | "GL";
 export type PieceId = `${Prefix}-${number}`;
 export type Section =
 	| "brand"
@@ -111,7 +110,7 @@ export interface NativeDetail {
 /** An item as its tool's own read answers it: the part that all tools share, and the tool's content. */
 export interface OwnItem extends WorkItemPage {
 	history: SourceOccurrence[];
-	omitted?: number;
+	earlier?: boolean;
 	detail: (level: 2 | 3) => NativeDetail;
 	partLabel?: (anchor: string) => string | null;
 }
@@ -126,10 +125,10 @@ export type OwnItemRead = (
 ) => Promise<OwnItem>;
 
 /** What the page of one tool under Work lists. A tool without one has the list that all tools share. */
-export type WorkPage = "documents";
+export type WorkPage = "documents" | "threads" | "boards";
 
 /** A filter of Work by a noun of one tool, as an address names it. */
-export type WorkFilter = "repository" | "project";
+export type WorkFilter = "repository" | "team" | "project" | "group";
 
 export interface LibraryAdapter extends Tool {
 	workPage?: WorkPage;
@@ -138,7 +137,6 @@ export interface LibraryAdapter extends Tool {
 	item?: OwnItemRead;
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
-	people?: PeopleAdapter;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
@@ -176,7 +174,6 @@ export interface ItemParts extends ItemLinks {
 	review?: ReactElement;
 	links?: ReactElement;
 	history?: ReactElement;
-	discussion?: ReactElement;
 	open?: ReactElement;
 }
 
@@ -204,11 +201,9 @@ export interface Artwork {
 	sourceSummary?: ComponentType<NativeSourceProps>;
 	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (response: GetWorkItemResponse, level: 2 | 3) => NativeDetail | undefined;
-	discussion?: ComponentType<{
-		discussion: NonNullable<GetWorkItemResponse["discussion"]>;
-		actors?: readonly VisibleReference[];
-	}>;
 	activity?: (kind: string) => NativeActivity | undefined;
+	/** The tool names a person by the login, not by the full name, beside what they did. */
+	namesByLogin?: boolean;
 	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;
 	evidence?: ComponentType<NativeProps>;

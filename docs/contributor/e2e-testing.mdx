@@ -38,8 +38,8 @@ slash. Startup rejects this setting unless `e2e` is active and `prod` is absent.
 validation and GitLab token validation allow only that origin. Other destinations retain the normal
 HTTPS and private-address restrictions.
 
-GitLab workspace creation accepts only
-`GITLAB_DEFAULT_SERVER_URL`, so set it to the same origin, and the creating account needs an
+A GitLab connection accepts only
+`GITLAB_DEFAULT_SERVER_URL`, so set it to the same origin. The account that connects the group needs an
 identity link on that origin. Token validation clients do not follow redirects and cannot send requests to a
 different origin.
 

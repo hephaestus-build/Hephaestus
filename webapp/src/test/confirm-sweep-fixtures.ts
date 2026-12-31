@@ -33,7 +33,7 @@ import type {
 	ReleaseStatus,
 	RunEvent,
 	RunSummary,
-	WorkspaceProviders,
+	InstanceTools,
 	WorkCounts,
 	WorkItemRow,
 } from "@/api/types.gen";
@@ -319,14 +319,14 @@ export const accountHandlers = [
 		]),
 	),
 	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
-	http.get("*/workspaces/providers", () =>
+	http.get("*/api/tools", () =>
 		HttpResponse.json({
 			creationPolicy: "SELF_SERVICE",
 			available: [
 				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
 				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
 			],
-		} satisfies WorkspaceProviders),
+		} satisfies InstanceTools),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -677,6 +677,15 @@ const WORK_OF_BOB = {
 	waitingSince: minutesBefore(90),
 } satisfies WorkItemRow;
 
+const NO_WORK_OVERVIEW = {
+	asOf: minutesBefore(1),
+	from: minutesBefore(60 * 24 * 30),
+	to: minutesBefore(1),
+	tools: [],
+	query: "",
+	items: { content: [] },
+};
+
 /** One group of the table of Work, which starts closed over its latest work. */
 const WORK_COUNTS = {
 	asOf: minutesBefore(1),
@@ -984,6 +993,9 @@ export function workspaceHandlers() {
 				ending: { removes: [], keeps: ["The messages stay in Slack."] },
 			}),
 		),
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/repositories", () =>
+			HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
+		),
 		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/collections", () =>
 			HttpResponse.json({ collections: outlineCollections }),
 		),
@@ -1151,8 +1163,9 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
 			HttpResponse.json(VERSIONS),
 		),
-		http.get("*/workspaces/:workspaceSlug/activity/by-source", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/activity/me/by-source", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/work/overview", () =>
+			HttpResponse.json(NO_WORK_OVERVIEW),
+		),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
 		),

@@ -184,40 +184,15 @@
 		border: var(--sl-line-1) solid CanvasText;
 	}
 }
-
-.tools {
-	display: flex;
-	width: fit-content;
-	max-inline-size: 100%;
-	padding: var(--sl-space-4);
-	box-shadow: var(--panel-shadow);
-	border-radius: var(--sl-radius-12);
-	border: var(--sl-line-1) solid var(--edge);
-}
-.tools > span {
-	display: grid;
-	place-items: center;
-	flex: 0 1 var(--sl-size-action);
-	inline-size: var(--sl-size-action);
-	min-inline-size: var(--sl-size-icon);
-	block-size: var(--sl-size-action);
-}
 .row {
 	position: relative;
 }
-.actionExample,
 .row[data-hover="true"] {
 	padding-block-start: clamp(
 		var(--sl-space-22),
 		calc(var(--sl-action-clearance) - 100%),
 		var(--sl-space-38)
 	);
-}
-.float {
-	position: absolute;
-	inset-block-start: 0;
-	inset-inline-end: min(var(--sl-space-16), 5%);
-	max-inline-size: 90%;
 }
 .add {
 	display: inline-grid;

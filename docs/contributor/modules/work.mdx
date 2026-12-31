@@ -22,18 +22,18 @@ The three border interfaces of the Tool Reader are at the right, where the tools
 | Interface | Offered by | Used by |
 | --- | --- | --- |
 | Activity API | Activity | The web app |
-| Work Items | Item | Reviews, Mentor, Instance, Version, Activity |
-| Work Item Changed | Item | Reviews, Mentor |
-| Item Erasure | Reviews, Mentor | Item |
-| Evidence | Version | Practices, Reviews, Mentor |
+| Work Items | Item | Reviews, Mentoring, Operations, Version, Activity |
+| Work Item Changed | Item | Reviews, Mentoring |
+| Item Erasure | Reviews, Mentoring | Item |
+| Evidence | Version | Practices, Reviews, Mentoring |
 | Capture API | Tool Reader | The Figma plugin |
 | Sources API | Source | The web app |
-| Followed Repositories | Source | Connections, Instance |
+| Followed Repositories | Source | Connections, Operations |
 | Data Erasure | Source | Connections |
 | Active Connections | Connections | Source |
 | Connection Events | Connections | Source |
 | Provider Members | Workspaces | Source |
-| Messages | Delivery | Source, Version |
+| Messages | Actions | Source, Version |
 | Provider Calls | Connections | Tool Reader |
 | Event Handling | Tool Reader | Connections |
 | Stored Events | Connections | Source |
@@ -73,7 +73,7 @@ The three border interfaces of the Tool Reader are at the right, where the tools
 | Connection Events | An admin connects GitLab again, and the sync starts. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519), [#7518](https://github.com/hephaestus-build/Hephaestus/issues/7518)) |
 | Stored Events | An admin removes a channel. The inbox erases what it still holds of it. | **Yes.** The Mentor asks today ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)) |
 | Provider Members | Somebody leaves the organization at GitHub, and Work tells Workspaces. | **Changes** ([#7495](https://github.com/hephaestus-build/Hephaestus/issues/7495)) |
-| Messages | Our own comment on a pull request makes no new version. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)). Delivery reads this from Work today |
+| Messages | Our own comment on a pull request makes no new version. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)). Actions reads this from Work today |
 | Provider Calls | The reader asks GitHub for the files of a pull request. | **Yes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
 | Event Handling | Somebody merges a pull request, and the inbox hands over the event. | **Yes.** The Mentor still handles the events of channels ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)), and of comments below issues and pull requests |
 | Observed Work | GitHub says that issue 7 is gone. Item finds out which item that is. | **Changes.** Each tool has its own way today |
@@ -84,7 +84,7 @@ The three border interfaces of the Tool Reader are at the right, where the tools
 | Item Content | A label changes, but no word and no line. This is not a new version. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
 
 Version and Activity also use *Work Items*. Both show work to a named person, so both ask the same rule.
-Source also uses *Notices* of [Delivery](./delivery.mdx). The view leaves it out.
+Source also uses *Notices* of [Actions](./actions.mdx). The view leaves it out.
 
 For an erasure, Work identifies the items of the specified sources in the workspace.
 For a whole group of items, such as all issues and pull requests, Reviews uses the item kinds that it recorded.

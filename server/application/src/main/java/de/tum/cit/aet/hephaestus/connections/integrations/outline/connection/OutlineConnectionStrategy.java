@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  *
  * <p>{@link #initiate} asks nothing of Outline: {@link OutlineTokenCheck} confirms the key and names the Outline
- * workspace, for a new connection as for a new key. The server lets a workspace hold one Outline connection at a time.
+ * workspace, for a new connection as for a new key. A workspace holds one connection for each Outline workspace.
  *
  * <p>After a disconnect the durable resource removal deletes the webhook subscription. The Outline API key
  * itself is revoked from the owner's settings.

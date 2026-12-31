@@ -3,14 +3,14 @@ import { lazy, Suspense, useId } from "react";
 import {
 	createConnectionMutation,
 	getIntegrationCatalogOptions,
-	getProvidersOptions,
+	getInstanceToolsOptions,
 	getWorkspaceQueryKey,
 	getWorkspaceSetupQueryKey,
 	listConnectionsQueryKey,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
-import { selectedScmOffer, setupSource, type ScmSettings } from "@/areas/connections/lib/settings";
+import { selectedScmOffer, type ScmSettings } from "@/areas/connections/lib/settings";
 import { GitLabWizardSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
 import {
 	LevelHeader,
@@ -19,6 +19,7 @@ import {
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DrawerBody } from "@/components/ui/drawer";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { toolSource } from "@/integrations/tools";
 import { combinePanelStates, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -60,7 +61,7 @@ export function AddRepositoryConnection({
 	// The link can outlive an offer cached by the list or the menu.
 	const catalog = useQuery({ ...catalogOptions, refetchOnMount: "always" });
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
-	const providers = useQuery({ ...getProvidersOptions(), refetchOnMount: "always" });
+	const instanceTools = useQuery({ ...getInstanceToolsOptions(), refetchOnMount: "always" });
 	const offer = selectedScmOffer(catalog.data, kind);
 	const connect = useMutation({
 		...createConnectionMutation(),
@@ -85,14 +86,14 @@ export function AddRepositoryConnection({
 			]);
 		},
 	});
-	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(providers)]);
+	const setup = combinePanelStates([queryLoadState(catalog), queryLoadState(instanceTools)]);
 	const levelHeader = <LevelHeader {...header} current={title} />;
-	const setupName = offer?.displayName ?? setupSource(kind).name;
+	const setupName = offer?.displayName ?? toolSource(kind).name;
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||
 		(!offer && connect.isPending) ||
-		!providers.isFetchedAfterMount
+		!instanceTools.isFetchedAfterMount
 	) {
 		return (
 			<>
@@ -113,7 +114,9 @@ export function AddRepositoryConnection({
 			</>
 		);
 	}
-	const serverUrl = providers.data?.available.find((provider) => provider.kind === kind)?.setupUrl;
+	const serverUrl = instanceTools.data?.available.find(
+		(provider) => provider.kind === kind,
+	)?.setupUrl;
 	const missing = <MissingConnection workspaceSlug={workspaceSlug} header={header} />;
 	if (!offer || kind !== "GITLAB" || !hasText(serverUrl)) {
 		return missing;

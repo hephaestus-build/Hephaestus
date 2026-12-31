@@ -5,18 +5,21 @@ import type { WorkGroup } from "@/areas/work/activity/activity-search";
 import { CopyWorkAction } from "@/areas/work/CopyWorkAction";
 import { useWorkCopy } from "@/areas/work/hooks/use-work-copy";
 import { useWorkTable } from "@/areas/work/hooks/use-work-table";
-import { listedStatuses } from "@/areas/work/work-filters";
+import { listedStatuses, workFilterChoices } from "@/areas/work/work-filters";
 import { groupLink, groupOf, groupsOf } from "@/areas/work/work-pages";
 import { tableQuestion } from "@/areas/work/work-question";
 import { WorkTable } from "@/areas/work/WorkTable";
+import { WorkTableFilters } from "@/areas/work/WorkTableFilters";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useNow } from "@/hooks/use-now";
 import { itemLevel, listLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { workTypeOfKey } from "@/integrations/registry";
+import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { useWorkspaceTools, workTypeOf } from "@/lib/workspace-tools";
 
+import { useImportingTools } from "./-use-importing-tools";
 import { useWorkConnections } from "./-use-work-connections";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -25,13 +28,16 @@ const GROUP_LABELS = {
 	type: "Type",
 	status: "Status",
 	week: "Week",
+	person: "Person",
 } satisfies Record<WorkGroup, string>;
 
 /** The table under the charts: the work of the page in the groups that its address names. */
 export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 	const search = Route.useSearch();
+	const setSearch = useSearchState();
 	const today = new Date(useNow());
 	const { workspaces } = useActiveWorkspaceSlug();
+	const importing = useImportingTools();
 	const connections = useWorkConnections(workspaceSlug);
 	const own = search.view !== "workspace";
 	const by = groupOf(search);
@@ -50,14 +56,27 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 		connections: connections ?? [],
 		by,
 		listLink: (query) => <WorkLevelLink level={listLevel(query)} />,
+		personLink: (personId) => (
+			<Link to="/w/$workspaceSlug/people/$personId" params={{ workspaceSlug, personId }} />
+		),
 		statusName: (type, status) => statusesOf(type).find(({ code }) => code === status)?.label,
 	});
 	const types = (search.type ?? []).flatMap((key) => workTypeOfKey(key)?.label ?? []);
+	const choices = workFilterChoices(tools, search);
+	const statuses = choices.statuses.filter(({ value }) => search.status?.includes(value) === true);
+	// On the work of everyone, a role is that of the chosen person.
+	const hasPerson = own || search.person !== undefined;
+	const role = hasPerson ? choices.roles.find(({ value }) => value === search.role) : undefined;
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const copy = useWorkCopy({
 		workspaceSlug,
 		question,
-		title: [types.join(", ") || "Activity", own ? undefined : workspace?.displayName]
+		title: [
+			types.join(", ") || (question?.filters.of === "activity" ? "Activity" : "Work"),
+			statuses.map(({ label }) => label).join(", "),
+			role?.label,
+			own ? undefined : workspace?.displayName,
+		]
 			.filter(hasText)
 			.join(" · "),
 		people: !own,
@@ -78,6 +97,20 @@ export function WorkTablePart({ workspaceSlug }: { workspaceSlug: string }) {
 						link: <Link {...groupLink(workspaceSlug, search, group)} />,
 					}))}
 				state={state}
+				importing={importing}
+				filters={
+					<WorkTableFilters
+						tools={tools}
+						search={search}
+						hasPerson={hasPerson}
+						onChange={(patch) => {
+							void setSearch((previous) => ({ ...previous, ...patch }), {
+								state: true,
+								replace: true,
+							});
+						}}
+					/>
+				}
 				action={copy && <CopyWorkAction {...copy} />}
 				itemLink={(id, type) => <WorkLevelLink level={itemLevel(id, type)} />}
 			/>

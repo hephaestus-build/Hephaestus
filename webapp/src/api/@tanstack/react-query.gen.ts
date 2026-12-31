@@ -248,7 +248,6 @@ export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwn
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
 export { archiveOrReopenMutation } from "./react-query/archiveOrReopen.gen.js";
-export { assignMemberRoleMutation } from "./react-query/assignMemberRole.gen.js";
 export { assignModelMutation } from "./react-query/assignModel.gen.js";
 export {
 	authorizeMcpClientOptions,
@@ -305,7 +304,6 @@ export { createResultMarkMutation } from "./react-query/createResultMark.gen.js"
 export { createReviewBatchMutation } from "./react-query/createReviewBatch.gen.js";
 export { createReviewScheduleMutation } from "./react-query/createReviewSchedule.gen.js";
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen.js";
-export { createWorkspaceWithoutSourceMutation } from "./react-query/createWorkspaceWithoutSource.gen.js";
 export { declineGitHubInstallationMutation } from "./react-query/declineGitHubInstallation.gen.js";
 export { declinePracticeReleaseMutation } from "./react-query/declinePracticeRelease.gen.js";
 export { deleteConversationMutation } from "./react-query/deleteConversation.gen.js";
@@ -345,7 +343,6 @@ export { exchangeClientSignInMutation } from "./react-query/exchangeClientSignIn
 export { exchangeMcpTokenMutation } from "./react-query/exchangeMcpToken.gen.js";
 export { fileAllSavedProductFeedbackMutation } from "./react-query/fileAllSavedProductFeedback.gen.js";
 export { fileSavedProductFeedbackMutation } from "./react-query/fileSavedProductFeedback.gen.js";
-export { followProviderRoleMutation } from "./react-query/followProviderRole.gen.js";
 export { forgetPersonalGoalMutation } from "./react-query/forgetPersonalGoal.gen.js";
 export {
 	getAccountAiChoiceOptions,
@@ -363,30 +360,6 @@ export {
 	getActivityPeopleOptions,
 	getActivityPeopleQueryKey,
 } from "./react-query/getActivityPeople.gen.js";
-export {
-	getActivityPersonOptions,
-	getActivityPersonQueryKey,
-} from "./react-query/getActivityPerson.gen.js";
-export {
-	getActivityPersonWorkInfiniteOptions,
-	getActivityPersonWorkInfiniteQueryKey,
-	getActivityPersonWorkOptions,
-	getActivityPersonWorkQueryKey,
-} from "./react-query/getActivityPersonWork.gen.js";
-export {
-	getActivityPersonWorkListOptions,
-	getActivityPersonWorkListQueryKey,
-} from "./react-query/getActivityPersonWorkList.gen.js";
-export {
-	getActivityWorkInfiniteOptions,
-	getActivityWorkInfiniteQueryKey,
-	getActivityWorkOptions,
-	getActivityWorkQueryKey,
-} from "./react-query/getActivityWork.gen.js";
-export {
-	getActivityWorkListOptions,
-	getActivityWorkListQueryKey,
-} from "./react-query/getActivityWorkList.gen.js";
 export {
 	getBoardEvidenceOptions,
 	getBoardEvidenceQueryKey,
@@ -491,6 +464,10 @@ export {
 	getInstanceDefinitionOptionsQueryKey,
 } from "./react-query/getInstanceDefinitionOptions.gen.js";
 export {
+	getInstanceToolsOptions,
+	getInstanceToolsQueryKey,
+} from "./react-query/getInstanceTools.gen.js";
+export {
 	getIntegrationCatalogOptions,
 	getIntegrationCatalogQueryKey,
 } from "./react-query/getIntegrationCatalog.gen.js";
@@ -555,7 +532,6 @@ export {
 	getNotificationPreferencesOptions,
 	getNotificationPreferencesQueryKey,
 } from "./react-query/getNotificationPreferences.gen.js";
-export { getOpenWorkOptions, getOpenWorkQueryKey } from "./react-query/getOpenWork.gen.js";
 export {
 	getOperatorStatementOptions,
 	getOperatorStatementQueryKey,
@@ -577,16 +553,6 @@ export {
 	getOwnActivityBySourceOptions,
 	getOwnActivityBySourceQueryKey,
 } from "./react-query/getOwnActivityBySource.gen.js";
-export {
-	getOwnActivityWorkInfiniteOptions,
-	getOwnActivityWorkInfiniteQueryKey,
-	getOwnActivityWorkOptions,
-	getOwnActivityWorkQueryKey,
-} from "./react-query/getOwnActivityWork.gen.js";
-export {
-	getOwnActivityWorkListOptions,
-	getOwnActivityWorkListQueryKey,
-} from "./react-query/getOwnActivityWorkList.gen.js";
 export {
 	getOwnDeliveredWorkFeedbackOptions,
 	getOwnDeliveredWorkFeedbackQueryKey,
@@ -695,7 +661,6 @@ export {
 	getProvenanceKeysOptions,
 	getProvenanceKeysQueryKey,
 } from "./react-query/getProvenanceKeys.gen.js";
-export { getProvidersOptions, getProvidersQueryKey } from "./react-query/getProviders.gen.js";
 export { getPublicUsageOptions, getPublicUsageQueryKey } from "./react-query/getPublicUsage.gen.js";
 export {
 	getPublicUsagePolicyOptions,
@@ -764,12 +729,6 @@ export {
 	getSlackUserPreferencesQueryKey,
 } from "./react-query/getSlackUserPreferences.gen.js";
 export {
-	getSourceActivityInfiniteOptions,
-	getSourceActivityInfiniteQueryKey,
-	getSourceActivityOptions,
-	getSourceActivityQueryKey,
-} from "./react-query/getSourceActivity.gen.js";
-export {
 	getSourceActivitySummaryOptions,
 	getSourceActivitySummaryQueryKey,
 } from "./react-query/getSourceActivitySummary.gen.js";
@@ -792,16 +751,16 @@ export {
 	getWorkflowTestReportQueryKey,
 } from "./react-query/getWorkflowTestReport.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
+export {
+	getWorkOverviewOptions,
+	getWorkOverviewQueryKey,
+} from "./react-query/getWorkOverview.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,
 	getWorkspaceJoinLinkQueryKey,
 } from "./react-query/getWorkspaceJoinLink.gen.js";
-export {
-	getWorkspaceMembershipOptions,
-	getWorkspaceMembershipQueryKey,
-} from "./react-query/getWorkspaceMembership.gen.js";
 export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
@@ -814,10 +773,6 @@ export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
 } from "./react-query/getWorkspaceSupportResources.gen.js";
-export {
-	getWorkspaceSyncProgressOptions,
-	getWorkspaceSyncProgressQueryKey,
-} from "./react-query/getWorkspaceSyncProgress.gen.js";
 export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
 export { includeConnectionChannelsMutation } from "./react-query/includeConnectionChannels.gen.js";
 export { includeConnectionCollectionsMutation } from "./react-query/includeConnectionCollections.gen.js";
@@ -964,10 +919,6 @@ export {
 	listGlobalContributorsOptions,
 	listGlobalContributorsQueryKey,
 } from "./react-query/listGlobalContributors.gen.js";
-export {
-	listHiddenContributorsOptions,
-	listHiddenContributorsQueryKey,
-} from "./react-query/listHiddenContributors.gen.js";
 export {
 	listHostBoardReviewsOptions,
 	listHostBoardReviewsQueryKey,
@@ -1317,7 +1268,6 @@ export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/rele
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
 export { removeFeedbackPreferenceMutation } from "./react-query/removeFeedbackPreference.gen.js";
 export { removeLearningGoalMutation } from "./react-query/removeLearningGoal.gen.js";
-export { removeMemberMutation } from "./react-query/removeMember.gen.js";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen.js";
 export { removeModelAssignmentMutation } from "./react-query/removeModelAssignment.gen.js";
 export { removeNoteMutation } from "./react-query/removeNote.gen.js";
@@ -1384,7 +1334,6 @@ export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStat
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";
 export { setGroupFeedbackModeMutation } from "./react-query/setGroupFeedbackMode.gen.js";
-export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatusMutation } from "./react-query/setMentoringPlanStatus.gen.js";
@@ -1407,7 +1356,6 @@ export { triggerSyncJobMutation } from "./react-query/triggerSyncJob.gen.js";
 export { unlinkIdentityMutation } from "./react-query/unlinkIdentity.gen.js";
 export { unsubscribeEmailMutation } from "./react-query/unsubscribeEmail.gen.js";
 export { updateAccountAiChoiceMutation } from "./react-query/updateAccountAiChoice.gen.js";
-export { updateActivityAutomationMutation } from "./react-query/updateActivityAutomation.gen.js";
 export { updateAiChoiceMutation } from "./react-query/updateAiChoice.gen.js";
 export { updateCatalogGroupMutation } from "./react-query/updateCatalogGroup.gen.js";
 export { updateCatalogPracticeMutation } from "./react-query/updateCatalogPractice.gen.js";
@@ -1433,7 +1381,6 @@ export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.g
 export { updatePracticeSettingsMutation } from "./react-query/updatePracticeSettings.gen.js";
 export { updateProductFeedbackDestinationsMutation } from "./react-query/updateProductFeedbackDestinations.gen.js";
 export { updateProductFeedbackSharingMutation } from "./react-query/updateProductFeedbackSharing.gen.js";
-export { updatePublicActivityObjectionMutation } from "./react-query/updatePublicActivityObjection.gen.js";
 export { updatePublicUsagePolicyMutation } from "./react-query/updatePublicUsagePolicy.gen.js";
 export { updateResearchConsentMutation } from "./react-query/updateResearchConsent.gen.js";
 export { updateReviewBatchStatusMutation } from "./react-query/updateReviewBatchStatus.gen.js";

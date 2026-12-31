@@ -81,11 +81,16 @@ class GrantedOutlineContent implements OutlineContent {
     }
 
     @Override
-    public Optional<Comparison> compare(Access access, String reader, String document, UUID from, UUID to) {
+    public Compared compare(Access access, String reader, String document, UUID from, UUID to) {
         try {
-            return read(access, key -> OutlineActivity.compare(client, access, key, reader, document, from, to));
-        } catch (OutlineApiException | EntityNotFoundException failure) {
-            return Optional.empty();
+            return read(access, key -> OutlineActivity.compare(client, access, key, reader, document, from, to))
+                    .<Compared>map(pair -> pair)
+                    .orElse(Absent.INSTANCE);
+        } catch (EntityNotFoundException ended) {
+            return Absent.INSTANCE;
+        } catch (OutlineApiException failure) {
+            var failed = failed(failure);
+            return failed.temporary() ? failed : Absent.INSTANCE;
         }
     }
 

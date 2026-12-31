@@ -1,6 +1,6 @@
 /** Authorized effects and the reconciliation of their receipts. */
 @org.springframework.modulith.ApplicationModule(
-        displayName = "Delivery",
+        displayName = "Actions",
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",

@@ -7,16 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.TokenConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
@@ -24,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
-import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -59,11 +57,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
@@ -100,13 +98,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionProvisioning connect;
+    private BeanFactory beans;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
-
-    @Autowired
-    private ScriptedGitHub gitHub;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -132,8 +127,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void createWorkspaceWithInvalidPayloadReturnsValidationProblemDetail() {
-        // Omitted, not null: the client leaves out the fields a valid request must carry.
-        var request = Map.of("workspaceSlug", "INVALID SLUG", "displayName", "", "accountLogin", "");
+        var request = Map.of("workspaceSlug", "INVALID SLUG", "displayName", "");
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -153,22 +147,13 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertNotNull(problem.getProperties());
         assertThat(problem.getProperties().get("errors"))
                 .asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
-                .containsKeys("workspaceSlug", "displayName", "accountLogin", "kind", "accessToken");
+                .containsOnlyKeys("workspaceSlug", "displayName");
     }
 
     @Test
     @WithAdminUser
     void shouldRefuseADisplayNameWithADirectionOverrideAndStoreNoWorkspace() {
-        var request = new CreateWorkspaceRequestDTO(
-                "override-name",
-                "Cups\u202E",
-                "override-org",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("override-name", "Cups\u202E");
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -194,16 +179,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void createWorkspaceRequiresAuthentication() {
         persistUser("unauthenticated-owner");
 
-        var request = new CreateWorkspaceRequestDTO(
-                "unauthenticated",
-                "Unauthenticated",
-                "unauthenticated",
-                null,
-                IntegrationKind.GITLAB,
-                null,
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("unauthenticated", "Unauthenticated");
 
         // Anonymous state-changing request: the double-submit CSRF gate (ADR 0017) rejects it 403
         // before authentication runs (no X-XSRF-TOKEN). The mutation is still blocked for anonymous
@@ -223,19 +199,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithMentorUser
-    void shouldCreateAWorkspaceWithATokenOnlyAfterARecentSignIn() {
+    void shouldCreateAWorkspaceOnlyAfterARecentSignIn() {
         long creator = accountId(persistUser("mentor"));
 
-        var request = new CreateWorkspaceRequestDTO(
-                "mentor-space",
-                "Mentor Space",
-                "mentor-org",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("mentor-space", "Mentor Space");
 
         assertCredentialRefusal(
                 webTestClient.post().uri("/workspaces").bodyValue(request), creator, "WORKSPACE_CREATION_WITH_TOKEN");
@@ -252,14 +219,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        Workspace created =
-                workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
-        assertThat(jdbc.queryForList(
-                        "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
-                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",
-                        Long.class,
-                        created.getId()))
-                .containsExactly(creator);
+        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
     }
 
     /** The architecture test sees that the handler asks for the passkey, not that it asks before it writes. */
@@ -269,19 +229,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long creator = accountId(persistUser("mentor"));
         setPasskeyProtection(creator, true);
 
-        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+        postWorkspace(Map.of("workspaceSlug", "passkey-space", "displayName", "Passkey"))
                 .expectStatus()
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
 
-        // A connection and a membership each reference their workspace, so without it neither exists.
+        // A membership references its workspace, so without it none exists.
         assertThat(workspaceRepository.findByWorkspaceSlug("passkey-space")).isEmpty();
 
         // The passkey was the only thing missing: the same request is accepted without the protection.
         setPasskeyProtection(creator, false);
-        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+        postWorkspace(Map.of("workspaceSlug", "passkey-space", "displayName", "Passkey"))
                 .expectStatus()
                 .isCreated()
                 .expectBody(Void.class);
@@ -293,61 +253,38 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         accountRepository.saveAndFlush(account);
     }
 
-    /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
+    /** A caller of an earlier release sends a token. It must not get a workspace without its connection. */
     @Test
     @WithMentorUser
-    void shouldCreateNoWorkspaceWhenGitHubDoesNotConfirmTheToken() {
+    void shouldRefuseATokenAndCreateNoWorkspace() {
         persistUser("mentor");
-        gitHub.refuseToken("ghp_revoked_at_creation");
-        gitHub.unknownAccount("no-such-org");
 
-        createGitHubWorkspace("token-refused", "refused-org", "ghp_revoked_at_creation", null)
+        postWorkspace(Map.of(
+                        "workspaceSlug",
+                        "with-token",
+                        "displayName",
+                        "With token",
+                        "accountLogin",
+                        "team",
+                        "kind",
+                        "GITLAB",
+                        "accessToken",
+                        "glpat-refused"))
                 .expectStatus()
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .value(detail -> assertThat(detail).asString().startsWith("GitHub does not accept this token"));
-        createGitHubWorkspace("account-unknown", "no-such-org", "ghp_dummy_token_for_test", null)
-                .expectStatus()
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
-                .expectBody(Void.class);
-        createGitHubWorkspace("other-server", "org", "ghp_dummy_token_for_test", "https://github.example.com")
-                .expectStatus()
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
-                .expectBody(Void.class);
+                .isBadRequest()
+                .expectBody(String.class)
+                .value(answer -> assertThat(answer).doesNotContain("glpat-refused"));
 
-        for (String slug : List.of("token-refused", "account-unknown", "other-server")) {
-            assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
-        }
+        assertThat(workspaceRepository.findByWorkspaceSlug("with-token")).isEmpty();
     }
 
-    /** The erasure of a person renames their workspace only if it is stored as a person's. */
-    @Test
-    @WithMentorUser
-    void shouldStoreAPersonAsAPersonWhateverTheRequestSays() {
-        persistUser("mentor");
-        gitHub.person("octo-person");
-
-        createGitHubWorkspace("person-space", "octo-person", "ghp_dummy_token_for_test", null)
-                .expectStatus()
-                .isCreated()
-                .expectBody(Void.class);
-
-        assertThat(workspaceRepository.findByWorkspaceSlug("person-space"))
-                .get()
-                .extracting(Workspace::getAccountType)
-                .isEqualTo(AccountType.USER);
-    }
-
-    private WebTestClient.ResponseSpec createGitHubWorkspace(
-            String slug, String account, String token, @Nullable String serverUrl) {
+    private WebTestClient.ResponseSpec postWorkspace(Map<String, String> body) {
         return webTestClient
                 .post()
                 .uri("/workspaces")
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new CreateWorkspaceRequestDTO(
-                        slug, slug, account, null, IntegrationKind.GITHUB, token, serverUrl, null, null))
+                .bodyValue(body)
                 .exchange();
     }
 
@@ -356,16 +293,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     void createWorkspaceEndpointAssignsOwnerMembershipAndListsWorkspace() {
         User owner = persistUser("mentor");
 
-        var request = new CreateWorkspaceRequestDTO(
-                "controller-space",
-                "Controller Space",
-                "controller",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("controller-space", "Controller Space");
 
         WorkspaceDTO created = webTestClient
                 .post()
@@ -383,7 +311,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         WorkspaceDTO workspace = Objects.requireNonNull(created, "Workspace creation response was null");
         assertThat(workspace.workspaceSlug()).isEqualTo("controller-space");
         assertThat(workspace.status()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(workspace.serverUrl()).isEqualTo("https://github.com");
+        assertThat(workspace.serverUrl()).isNull();
 
         Workspace persistedWorkspace =
                 workspaceRepository.findById(workspace.id()).orElseThrow();
@@ -414,10 +342,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .getResponseBody();
         assertThat(workspaces).isNotNull();
         assertThat(workspaces).extracting(WorkspaceListItemDTO::workspaceSlug).contains(workspace.workspaceSlug());
-        assertThat(workspaces)
-                .flatExtracting(WorkspaceListItemDTO::sites)
-                .extracting(site -> ((ProviderReference.Visible) site).origin().provider())
-                .containsOnly("GITHUB");
+        assertThat(workspaces).flatExtracting(WorkspaceListItemDTO::sites).isEmpty();
 
         var membership = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.id(), accountId(owner))
@@ -473,8 +398,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         ensureAdminMembership(workspaceAlpha);
         ensureAdminMembership(workspaceBeta);
-        connect.withToken(workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token", "alpha");
-        connect.withToken(workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token", "beta");
+        TokenConnections.connect(beans, workspaceAlpha.getId(), new GitHubPatConfig(null), "alpha", "test-token");
+        TokenConnections.connect(beans, workspaceBeta.getId(), new GitHubPatConfig(null), "beta", "test-token");
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
@@ -635,16 +560,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         User owner = persistUser("duplicate-owner");
         createWorkspace("duplicate-space", "Duplicate", "duplicate", AccountType.ORG, owner);
 
-        var request = new CreateWorkspaceRequestDTO(
-                "duplicate-space",
-                "Duplicate",
-                "duplicate",
-                null,
-                IntegrationKind.GITHUB,
-                "ghp_dummy_token_for_test",
-                null,
-                null,
-                null);
+        var request = new CreateWorkspaceRequestDTO("duplicate-space", "Duplicate");
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -675,12 +591,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("repo-conflict", "Repo Conflict", "repo-conflict", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connect.withToken(
-                workspace.getId(),
-                new GitHubPatConfig(null),
-                "repo-conflict",
-                "ghp_dummy_token_for_test",
-                "repo-conflict-" + workspace.getId());
+        TokenConnections.connect(
+                beans, workspace.getId(), new GitHubPatConfig(null), "repo-conflict", "ghp_dummy_token_for_test");
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);

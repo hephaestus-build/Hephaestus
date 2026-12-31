@@ -5,9 +5,9 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.ai.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.mentoring.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -238,8 +238,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         transactions.executeWithoutResult(ignored -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             jdbc.update("""
-                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
-                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at)
+                  VALUES (?,'scm.repository','GITHUB',4242,now()) RETURNING id)
                 UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
                 """, workspace, workspace, itemId);
         });

@@ -93,7 +93,7 @@ Without it, a member finds no Outline documents under **Work**, and Hephaestus d
 
 ## Connect Slack
 
-1. Under **Admin**, open **Integrations**, then **Slack**.
+1. Under **Admin**, open **Integrations**. Under **Slack**, select **Connect**.
 2. Select **Connect Slack workspace**.
 3. In Slack, allow the Hephaestus app.
 
@@ -103,7 +103,7 @@ Finish the connection in the same browser where you started it.
 ## Monitor a Slack channel
 
 1. On the **Slack** page, select **Add channels**.
-2. Select the channels, then select **Add**.
+2. Select the channels, then select the **Add** button, for example **Add 2 channels**.
    A private channel is in the list only after someone runs `/invite @Hephaestus` in it.
    Each added channel shows **Not started**.
 3. Select **Activate…** for a channel.
@@ -169,13 +169,13 @@ Ask your instance operator to update the Slack app, then select **Reconnect Slac
 ## Connect Outline
 
 1. In Outline, create an API key for a dedicated bot user under **Settings → API keys**.
-2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
+2. In Hephaestus, under **Admin**, open **Integrations**. Under **Outline**, select **Connect**.
 3. Enter the address of your Outline in **Server URL**.
 4. Enter the key in **API key**.
 5. Select **Connect Outline**.
    If Hephaestus asks you to confirm access, sign in again and repeat steps 4 and 5.
 6. Select **Add collections**.
-7. Select the collections to sync, then select **Add**.
+7. Select the collections to sync, then select the **Add** button, for example **Add 2 collections**.
    If Hephaestus cannot add a collection, the collection stays selected and the page says why.
 
 The documents of each collection appear after its first sync.
@@ -184,12 +184,15 @@ The documents of each collection appear after its first sync.
 A result about other work that quotes a document stays.
 A collection that Outline no longer shows to the API key stays in the list as **Not found**, until you remove it.
 
-A workspace holds one Outline connection at a time.
-To use another Outline server or team, disconnect the current one first.
-The disconnect erases its mirrored documents, the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+A workspace can hold several Outline connections, one for each Outline workspace.
+Each connection has its own key and its own collections.
+If you connect an Outline workspace again at the same address, Hephaestus keeps the connection and stores the new key.
+A disconnect erases the mirrored documents of that connection only.
+It also erases the practice results and feedback that came from them, and the answers from Hephaestus that used them.
 
 If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
-Then disconnect Outline.
+Hephaestus refuses the new address while the old one is connected, because the same documents would appear twice.
+Disconnect the old connection first.
 You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
 
 Your instance operator approves each Outline address.
@@ -198,11 +201,11 @@ If Hephaestus does not accept your address, ask your instance operator to approv
 ### Replace the Outline API key
 
 Outline API keys do not renew.
-The **Outline** page shows when the key expires, and says so when Outline no longer accepts it.
+The page of the connection shows when the key expires, and says so when Outline no longer accepts it.
 Replace the key on the connection you have. Do not use **Disconnect Outline**, which erases the mirror.
 
 1. In Outline, create an API key in the same Outline workspace under **Settings → API keys**.
-2. In Hephaestus, under **Admin**, open **Integrations**, then **Outline**.
+2. In Hephaestus, under **Admin**, open **Integrations**, then select the connection under **Outline**.
 3. Enter the key in **Replace API key**, then select **Replace key**.
    If Hephaestus asks you to confirm access, sign in again and repeat this step.
 4. Check that the page shows **Outline accepts this key**.

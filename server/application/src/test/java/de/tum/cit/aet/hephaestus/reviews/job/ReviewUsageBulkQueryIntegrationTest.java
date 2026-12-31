@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification;
-import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.ai.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.ai.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEvent;
+import de.tum.cit.aet.hephaestus.ai.usage.LlmUsageEventRepository;
+import de.tum.cit.aet.hephaestus.ai.usage.MeasurementVerification;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -347,7 +347,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void review(Workspace workspace, UUID id) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
+                "INSERT INTO item(workspace_id,kind,source_tool,source_id,created_at) VALUES (?,'scm.pull_request','GITHUB',?,now())"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),

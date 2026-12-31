@@ -2,7 +2,7 @@ import { FeedbackLocationSchema } from "@/api/schemas.gen";
 import type { ReviewFeedback, ItemRef } from "@/api/types.gen";
 import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { providerGrammar } from "@/integrations/items/grammar";
-import { mention, sentence } from "@/integrations/items/sentence";
+import { mention, sentence } from "@/integrations/items/phrasing";
 import { byProvider } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 

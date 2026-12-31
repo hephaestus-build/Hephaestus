@@ -34,6 +34,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { formatDate } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
 import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
@@ -104,6 +105,8 @@ export interface ConnectionEntry {
 	/** A second fact about the entry, beside what its state says. */
 	note?: { text: string; destructive?: boolean };
 	updatedAt?: Date;
+	/** The date of the oldest issue or pull request that is stored. Absent where the server does not know it. */
+	historySince?: Date;
 	/** Percent of the older work, while it is imported. */
 	progress?: number;
 	can: readonly string[];
@@ -175,9 +178,10 @@ function EntryRow({
 	onAct: () => void;
 	onRemove: () => void;
 }) {
-	const { name, path, url, state, reason, note, updatedAt, progress, can } = entry;
+	const { name, path, url, state, reason, note, updatedAt, progress, historySince, can } = entry;
 	const label = path ?? name;
 	const of = <span className="sr-only">{label}</span>;
+	const synced = state === "importing" ? undefined : updatedAt;
 	return (
 		<Item size="sm" role="listitem">
 			<ItemContent>
@@ -197,9 +201,15 @@ function EntryRow({
 						<span className="text-xs text-muted-foreground tabular-nums">{progress}%</span>
 					</div>
 				)}
-				{updatedAt !== undefined && state !== "importing" && (
+				{(synced !== undefined || historySince !== undefined) && (
 					<ItemDescription>
-						Last synced <RelativeTime value={updatedAt} />
+						{synced !== undefined && (
+							<>
+								Last synced <RelativeTime value={synced} />
+							</>
+						)}
+						{synced !== undefined && historySince !== undefined && " · "}
+						{historySince !== undefined && `History since ${formatDate(historySince)}`}
 					</ItemDescription>
 				)}
 			</ItemContent>
