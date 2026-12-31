@@ -20,33 +20,26 @@ import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.actions.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyForm;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,7 +48,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("unit")
@@ -79,10 +71,7 @@ class FeedbackSendTransactionsTest {
             actions,
             visibility,
             Clock.fixed(now, ZoneOffset.UTC),
-            removals,
             sendQueue,
-            mock(ItemIndexService.class),
-            mock(FeedbackPublicationContext.class),
             parents);
     final CopyCorrectionTransactions corrections =
             new CopyCorrectionTransactions(store, copies, actions, visibility, removals, parents);
@@ -93,7 +82,6 @@ class FeedbackSendTransactionsTest {
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
-        when(store.hold(row)).thenReturn(true);
     }
 
     /** A claimed post of the feedback; only {@link #owner} still holds its lease. */
@@ -137,131 +125,62 @@ class FeedbackSendTransactionsTest {
         var settled = sent.plus(FeedbackSendTransactions.WRITE_SETTLED);
         assertThat(transactions.absent(1, id, owner, copyId, settled)).isTrue();
         verify(copies).recordAbsent(anyLong(), any(), any(), anyString());
-        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
-        verify(store, never()).check(any());
     }
 
     @Test
-    void shouldRefuseAnExpiredOwnerBeforeOpeningAnyFence() {
-        assertThat(transactions.fence(1, id, expired, List.of(copyId), List.of()))
-                .isFalse();
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
-    }
+    void shouldWithholdAtTheClaimWhatAnEarlierReleasePlannedAndNeverWrote() {
+        claimed(FeedbackCopy.builder().state(FeedbackCopyState.PLANNED));
 
-    @Test
-    void shouldDiscardTheHeadCheckFromAnExpiredOwner() {
-        transactions.recordHeadCheck(1, id, expired, List.of(copyId), LiveHead.RATE_LIMITED);
-
-        verify(copies, never()).recordPlannedError(anyLong(), any(), any(), any());
-    }
-
-    @Test
-    void shouldFenceEachCopyAndExposeUnknownVisibilityBeforeTheCall() {
-        when(store.check(row))
-                .thenReturn(new FeedbackCheck(
-                        FeedbackCheckStage.EGRESS,
-                        true,
-                        null,
-                        now,
-                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
-        when(copies.beginWrite(1, id, copyId, now)).thenReturn(1);
-        assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isTrue();
-        verify(parents).updateDelivery(1, id, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
-    }
-
-    /** The write that publishes staged copies names none of them. */
-    @Test
-    void shouldNotPublishStagedCopiesWhenThePracticeWasStoppedAndResumed() {
-        when(store.check(row)).thenReturn(allowed());
-        when(store.stoppedSinceReview(row)).thenReturn(true);
-
-        assertThat(transactions.fencePackage(1, id, owner, List.of(), List.of()))
-                .isFalse();
-
-        verify(store).withhold(row, FeedbackStopReason.PRACTICE_STOPPED);
-        verify(copies, never()).recordWriteSent(anyLong(), any(), any());
-    }
-
-    @Test
-    void shouldWithholdACopyThatWasNeverWrittenWhenThePracticeWasStoppedAndResumed() {
-        when(copies.findByIdAndWorkspaceId(copyId, 1))
-                .thenReturn(Optional.of(FeedbackCopy.builder()
-                        .id(copyId)
-                        .feedbackId(id)
-                        .state(FeedbackCopyState.WRITE_STARTED)
-                        .build()));
-        when(store.check(row)).thenReturn(allowed());
-        when(store.stoppedSinceReview(row)).thenReturn(true);
-
-        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, CopyNotSentReason.DRAFTS_DISCARDED)));
-
-        verify(copies).withholdNotWritten(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
-        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
-    }
-
-    @Test
-    void shouldLeaveTheCopiesPlannedWhenSomebodyChangesTheDevelopersPlaceNow() {
-        when(store.hold(row)).thenReturn(false);
-
-        assertThatThrownBy(() -> transactions.fence(1, id, owner, List.of(copyId), List.of()))
-                .isInstanceOf(FirstWrite.DeveloperBusy.class);
-
-        verify(store, never()).check(any());
+        transactions.claim(1, id, expired);
         verify(store, never()).withhold(any(), any());
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
-    }
 
-    @ParameterizedTest
-    @EnumSource(value = CopyNotSentReason.class, mode = EnumSource.Mode.EXCLUDE, names = "DRAFTS_DISCARDED")
-    void shouldKeepTheWriterReasonOnThePlannedCopyUntilSettlement(CopyNotSentReason reason) {
-        when(copies.findByIdAndWorkspaceId(copyId, 1))
-                .thenReturn(Optional.of(FeedbackCopy.builder()
-                        .id(copyId)
-                        .feedbackId(id)
-                        .state(FeedbackCopyState.PLANNED)
-                        .build()));
-
-        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
-
-        assertThat(reason.error()).contains(reason.name()).doesNotContain("Provider proved");
-        verify(copies).recordPlannedError(1, id, List.of(copyId), reason.error());
-        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
-    }
-
-    @ParameterizedTest
-    @EnumSource(CopyNotSentReason.class)
-    void shouldRecordProviderProofOnlyAfterTheWriterDiscardedDrafts(CopyNotSentReason reason) {
-        when(copies.findByIdAndWorkspaceId(copyId, 1))
-                .thenReturn(Optional.of(FeedbackCopy.builder()
-                        .id(copyId)
-                        .feedbackId(id)
-                        .state(FeedbackCopyState.WRITE_STARTED)
-                        .build()));
-        when(store.check(row))
-                .thenReturn(new FeedbackCheck(
-                        FeedbackCheckStage.EGRESS,
-                        true,
-                        null,
-                        now,
-                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)));
-
-        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, reason)));
-
-        if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
-            verify(copies).recordNotWritten(1, id, copyId, "Provider proved the copy was not created.");
-        else verify(copies).recordNotWritten(1, id, copyId, reason.error());
-        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+        transactions.claim(1, id, owner);
+        verify(store).withhold(row, FeedbackStopReason.DEADLINE_PASSED);
     }
 
     @Test
-    void shouldStartNoCopyAndEndASendThatALaterOneOvertook() {
-        when(store.check(row)).thenReturn(allowed());
+    void shouldKeepAnUncertainCommentUncertainWhenItsPlannedSiblingIsWithheld() {
+        claimed(
+                FeedbackCopy.builder().state(FeedbackCopyState.WRITE_STARTED).writeStartedAt(now),
+                FeedbackCopy.builder().state(FeedbackCopyState.PLANNED));
+
+        transactions.claim(1, id, owner);
+
+        verify(copies).withholdPlanned(1, id, FeedbackStopReason.DELIVERY_UNCONFIRMED.name());
+        verify(store, never()).withhold(any(), any());
+    }
+
+    /** Withheld would say that Hephaestus never sent it. */
+    @Test
+    void shouldFailACommentThatAnEarlierReleasePlannedAgainAfterNoReadFoundIt() {
+        claimed(FeedbackCopy.builder()
+                .state(FeedbackCopyState.PLANNED)
+                .readback(FeedbackCopyReadback.ABSENT)
+                .writeStartedAt(now));
+
+        transactions.claim(1, id, owner);
+
+        verify(copies).failUnstarted(1, id, false);
+        verify(store, never()).withhold(any(), any());
+    }
+
+    private void claimed(FeedbackCopy.FeedbackCopyBuilder... planned) {
+        when(parents.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
+        when(copies.lockByFeedbackId(1, id))
+                .thenReturn(Arrays.stream(planned)
+                        .map(copy -> copy.id(UUID.randomUUID())
+                                .feedbackId(id)
+                                .workspaceId(1)
+                                .build())
+                        .toList());
+    }
+
+    @Test
+    void shouldEndASendThatALaterOneOvertook() {
         when(sendQueue.overtaken(1, owner)).thenReturn(true);
 
-        assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
         assertThat(transactions.finish(1, id, owner))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SUPERSEDED));
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -274,7 +193,6 @@ class FeedbackSendTransactionsTest {
                         .build()));
         transactions.receipt(
                 1, id, owner, List.of(new CopyReceipt(copyId, CopyDisposition.FAILED, null, null, null, null)));
-        verify(copies, never()).recordNotWritten(anyLong(), any(), any(), anyString());
         verify(copies)
                 .recordError(
                         1,
@@ -339,14 +257,6 @@ class FeedbackSendTransactionsTest {
     }
 
     @Test
-    void shouldWithholdAsPersonSuppressedAndStartNoCopyWhenTheFenceCannotHoldTheRecipient() {
-        when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
-        assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
-        verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
-        verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
-    }
-
-    @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
         when(removals.holdForAccount(2, Removals.AccountWrite.CONTENT)).thenReturn(false);
         assertThat(corrections.admitCorrection(1, id, owner, copyId)).isEqualTo(CorrectionAdmission.STOPPED);
@@ -372,7 +282,6 @@ class FeedbackSendTransactionsTest {
         when(posted.getState()).thenReturn(FeedbackCopyState.POSTED);
         when(copies.findByIdAndWorkspaceId(copyId, 1)).thenReturn(Optional.of(posted));
         assertThat(corrections.admitCorrection(1, id, owner, copyId)).isEqualTo(CorrectionAdmission.ADMITTED);
-        verify(store, never()).check(any());
     }
 
     /** Such an end would otherwise hold back every later send of the same work, and nobody could prove it. */
@@ -407,14 +316,5 @@ class FeedbackSendTransactionsTest {
         verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
         verify(actions, times(released)).resolveUncertainty(anyLong(), any(), any());
         verify(copies, times(released)).failUnstarted(1, id, false);
-    }
-
-    private FeedbackCheck allowed() {
-        return new FeedbackCheck(
-                FeedbackCheckStage.EGRESS,
-                true,
-                null,
-                now,
-                new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
     }
 }

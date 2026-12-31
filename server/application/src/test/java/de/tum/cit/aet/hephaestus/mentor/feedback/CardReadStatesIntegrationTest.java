@@ -50,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -67,6 +68,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private static final String WORDS = "Add a focused regression test.";
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -230,8 +234,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void queueWithDeadline(Feedback onWork, Instant deadline) {
-        sendQueue.queue(onWork, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-        EarlierFeedback.expiresAt(jdbc, onWork, deadline);
+        EarlierFeedback.queuePost(context, onWork, deadline);
     }
 
     @Test

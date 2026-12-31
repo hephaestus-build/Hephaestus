@@ -69,11 +69,6 @@ class StoredCommentPlacements
     }
 
     @Override
-    public int beginWrite(long workspaceId, UUID ownerId, UUID copyId, Instant startedAt) {
-        return rows.beginWrite(workspaceId, ownerId, copyId, startedAt);
-    }
-
-    @Override
     public int confirmPosted(
             long workspaceId, UUID ownerId, UUID copyId, Instant postedAt, CommentPlacements.Location location) {
         return rows.confirmPosted(workspaceId, ownerId, copyId, postedAt, location);
@@ -91,23 +86,8 @@ class StoredCommentPlacements
     }
 
     @Override
-    public int recordNotWritten(long workspaceId, UUID ownerId, UUID copyId, String error) {
-        return rows.recordNotWritten(workspaceId, ownerId, copyId, error);
-    }
-
-    @Override
     public int recordUnrecordedWriteSent(long workspaceId, UUID ownerId, Instant at) {
         return rows.recordUnrecordedWriteSent(workspaceId, ownerId, at);
-    }
-
-    @Override
-    public int recordWriteSent(long workspaceId, UUID ownerId, Instant at) {
-        return rows.recordWriteSent(workspaceId, ownerId, at);
-    }
-
-    @Override
-    public int withholdNotWritten(long workspaceId, UUID ownerId, UUID copyId) {
-        return rows.withholdNotWritten(workspaceId, ownerId, copyId);
     }
 
     @Override
@@ -139,11 +119,6 @@ class StoredCommentPlacements
     @Override
     public int withholdCopy(long workspaceId, UUID ownerId, UUID copyId) {
         return rows.withholdCopy(workspaceId, ownerId, copyId);
-    }
-
-    @Override
-    public int recordPlannedError(long workspaceId, UUID ownerId, Collection<UUID> copyIds, @Nullable String detail) {
-        return rows.recordPlannedError(workspaceId, ownerId, copyIds, detail);
     }
 
     @Override

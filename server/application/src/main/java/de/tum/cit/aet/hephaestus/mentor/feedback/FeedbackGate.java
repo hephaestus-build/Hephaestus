@@ -54,7 +54,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -77,32 +76,6 @@ public class FeedbackGate {
     private final List<ItemSource> sources;
     private final Clock clock;
     private final Members members;
-
-    /**
-     * Brings this server's copy of the sources behind one piece up to date with the provider, so that the locked check
-     * at send does not answer from a mirror that another server filled or that this one evicted. It may call the
-     * provider, so it runs with no transaction.
-     */
-    public void syncSources(long workspaceId, UUID feedbackId) {
-        var support = results.findByWorkspaceIdAndIdIn(
-                workspaceId,
-                basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId).stream()
-                        .map(TextSource::getResultId)
-                        .distinct()
-                        .toList());
-        freshness.sync(workspaceId, support);
-    }
-
-    /**
-     * Holds what decides whether the feedback may reach its developer until the caller's transaction ends, so that the
-     * next {@link #evaluate} still holds at the commit. False when somebody changes it now: ask again later.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hold(Feedback feedback) {
-        return reviews.sendFacts(feedback.getWorkspaceId(), List.of(feedback.getReviewId())).stream()
-                .map(review -> members.mayServeHeld(workFor(feedback, review, clock.instant())))
-                .noneMatch(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY)::equals);
-    }
 
     /**
      * The work that the feedback is for its developer. A copy on the work was asked for with the review. The practice
@@ -322,17 +295,6 @@ public class FeedbackGate {
 
     public boolean off(Feedback feedback) {
         return modes(practiceIds(feedback), feedback.getWorkspaceId()).contains(FeedbackMode.OFF);
-    }
-
-    /**
-     * Whether an admin stopped one of the feedback's practices after its review was asked for, also when it was
-     * resumed since. {@link #evaluate} lets feedback with a posted copy through after the resume, so that this copy
-     * can be corrected. A copy that was never posted asks here before its write.
-     */
-    @Transactional(readOnly = true)
-    public boolean stoppedSinceReview(Feedback feedback) {
-        var stopped = stoppedPractices.ofReview(feedback.getWorkspaceId(), feedback.getReviewId());
-        return !stopped.isEmpty() && practiceIds(feedback).stream().anyMatch(stopped::contains);
     }
 
     private List<Long> practiceIds(Feedback feedback) {

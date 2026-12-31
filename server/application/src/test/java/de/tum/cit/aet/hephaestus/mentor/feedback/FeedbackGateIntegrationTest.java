@@ -1,50 +1,23 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
-import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.EarlierCommentReadback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.UpdatePracticeSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -53,8 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -70,15 +41,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -88,20 +56,16 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -122,9 +86,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     FeedbackDeliveryPolicy delivery;
 
     @Autowired
-    FeedbackSendTransactions sending;
-
-    @Autowired
     ApplicationContext context;
 
     @Autowired
@@ -139,12 +100,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     SqlStatementCounter statements;
 
-    @Autowired
-    PracticeSettingsService practiceSettings;
-
-    @Autowired
-    MeetingTransactions meetings;
-
     @MockitoBean(name = "scmItemService", enforceOverride = true)
     ScmItemService source;
 
@@ -153,9 +108,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Nullable
     Feedback supportedFeedback;
-
-    /** The copies that the provider of {@link #send} created. */
-    final List<UUID> posted = new CopyOnWriteArrayList<>();
 
     ItemRef supportedItem;
     long supportedPracticeId;
@@ -271,9 +223,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(sendsOf(supportedFeedback)).isEmpty();
     }
 
-    /** A posted copy can still be corrected after the resume, and a copy that was never posted stays unsent. */
+    /** A posted copy can still be corrected after the resume. */
     @Test
-    void shouldTellAPostedCopyFromTheRestOfItsFeedbackAfterItsPracticeWasStoppedAndResumed() {
+    void shouldAllowPartlyPostedFeedbackAfterItsPracticeWasStoppedAndResumed() {
         var result = resultWithStateFilter("state", "open");
         supportOnWorkFeedback(result);
         var partly = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
@@ -296,13 +248,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .writeMarker(FeedbackTestMarkers.copyMarker(note))
                 .createdAt(AT)
                 .build());
-        assertThat(gate.stoppedSinceReview(partly)).isFalse();
 
         jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
         jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
 
         assertThat(reasonOf(partly)).isNull();
-        assertThat(gate.stoppedSinceReview(partly)).isTrue();
     }
 
     /** A review that was asked for after the stop belongs to the resumed practice, so its feedback is sent. */
@@ -1005,53 +955,30 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldSendNothingForARequestFromBeforeTheDeveloperLeftAndCameBack() {
-        var planned = feedbackOnWork();
-        summary(planned, FeedbackCopyState.PLANNED);
-        prepare(planned);
+    void shouldRefuseFeedbackOfARequestFromBeforeTheDeveloperLeftAndCameBack() {
+        supportOnWorkFeedback();
         leaveAndComeBack();
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
 
-        send();
-
-        assertThat(posted).isEmpty();
-        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:OUTSIDE_CURRENT_SCOPE");
-    }
-
-    @Test
-    void shouldSendTheCopyOfARequestFromAfterTheDeveloperCameBack() {
-        var planned = feedbackOnWork();
-        UUID copy = summary(planned, FeedbackCopyState.PLANNED).getId();
-        leaveAndComeBack();
         jdbc.update("UPDATE review SET created_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
-        prepare(planned);
-
-        send();
-
-        assertThat(posted).containsExactly(copy);
-        assertThat(deliveryOf(planned)).isEqualTo("DELIVERED:-");
+        assertThat(check().allowed()).as("a request from after the return").isTrue();
     }
 
     @Test
-    void shouldSendTheCopyOfAStartedReviewWhoseDeveloperAnAdminHides() {
-        var planned = feedbackOnWork();
-        UUID copy = summary(planned, FeedbackCopyState.PLANNED).getId();
-        prepare(planned);
+    void shouldAllowTheFeedbackOfAStartedReviewWhoseDeveloperAnAdminHides() {
+        supportOnWorkFeedback();
         jdbc.update(
                 "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
 
-        send();
-
-        assertThat(posted).containsExactly(copy);
+        assertThat(check().allowed()).isTrue();
     }
 
     /** The leave starts before the request and ends the membership after it. */
     @Test
-    void shouldSendNothingWhenTheDeveloperLeavesInATransactionFromBeforeTheRequest() {
-        var planned = feedbackOnWork();
-        summary(planned, FeedbackCopyState.PLANNED);
-        prepare(planned);
+    void shouldRefuseFeedbackWhenTheDeveloperLeavesInATransactionFromBeforeTheRequest() {
+        supportOnWorkFeedback();
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SELECT now()");
@@ -1063,113 +990,12 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                     .join();
             leaveAndComeBack();
         });
-        send();
 
-        assertThat(posted).isEmpty();
-        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:OUTSIDE_CURRENT_SCOPE");
-    }
-
-    /** The leave commits while the send looks at the developer, so the send decides with the leave. */
-    @Test
-    void shouldSendNothingWhenTheDeveloperLeavesDuringTheSend() {
-        var planned = feedbackOnWork();
-        summary(planned, FeedbackCopyState.PLANNED);
-        prepare(planned);
-
-        var sent = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
-            leave();
-            int leaving = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            var running = CompletableFuture.supplyAsync(this::send);
-            Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
-                jdbc.execute("SELECT pg_stat_clear_snapshot()");
-                return running.isDone()
-                        || Boolean.TRUE.equals(jdbc.queryForObject(
-                                "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
-                                Boolean.class,
-                                leaving));
-            });
-            assertThat(running).isNotDone();
-            return running;
-        }));
-        sent.orTimeout(20, TimeUnit.SECONDS).join();
-
-        assertThat(posted).isEmpty();
-        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:OUTSIDE_CURRENT_SCOPE");
-    }
-
-    /** The send does not wait for the pause. It comes back as after any failed attempt, and then finds the pause. */
-    @Test
-    void shouldComeBackLaterWhenSomebodyPausesTheWorkspaceDuringTheSend() {
-        var planned = feedbackOnWork();
-        UUID copy = summary(planned, FeedbackCopyState.PLANNED).getId();
-        prepare(planned);
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update("UPDATE workspace SET status='SUSPENDED' WHERE id=?", workspace.getId());
-            assertThat(CompletableFuture.supplyAsync(this::send)
-                            .orTimeout(20, TimeUnit.SECONDS)
-                            .join())
-                    .isInstanceOf(ActionResult.Retry.class);
-        });
-        assertThat(posted).isEmpty();
-        assertThat(copies.findById(copy).orElseThrow().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        assertThat(deliveryOf(planned)).as("no stop reason").endsWith(":-");
-
-        send();
-
-        assertThat(posted).isEmpty();
-        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:WORKSPACE_DISABLED");
-    }
-
-    /** The change is not saved yet when the send asks, so the send comes back later and then finds the new mode. */
-    @Test
-    void shouldSendNothingWhenAnAdminTurnsTheModeOffDuringTheSend() {
-        var planned = feedbackOnWork();
-        summary(planned, FeedbackCopyState.PLANNED);
-        prepare(planned);
-        followTheWorkspace();
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            turnTheModeOff();
-            assertThat(CompletableFuture.supplyAsync(this::send)
-                            .orTimeout(20, TimeUnit.SECONDS)
-                            .join())
-                    .isInstanceOf(ActionResult.Retry.class);
-        });
-        assertThat(deliveryOf(planned)).as("no stop reason").endsWith(":-");
-
-        send();
-
-        assertThat(posted).isEmpty();
-        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:FEEDBACK_OFF");
-    }
-
-    /** The send found the old mode first, so the change is saved only after the start of its write is recorded. */
-    @Test
-    void shouldSaveAChangeOfTheModeOnlyAfterTheSendThatFoundTheOldOne() {
-        var planned = feedbackOnWork();
-        UUID copy = summary(planned, FeedbackCopyState.PLANNED).getId();
-        prepare(planned);
-        followTheWorkspace();
-
-        var met = meetings.meet(
-                Tx.stopping(this::send, "state = 'WRITE_STARTED', write_started_at"), Tx.running(this::turnTheModeOff));
-
-        assertThat(met.secondWaited()).isTrue();
-        assertThat(met.second().defaultFeedbackMode()).isEqualTo(FeedbackMode.OFF);
-        assertThat(posted).containsExactly(copy);
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 
     private void followTheWorkspace() {
         jdbc.update("UPDATE practice SET feedback_mode=NULL WHERE id=?", supportedPracticeId);
-    }
-
-    private PracticeSettingsDTO turnTheModeOff() {
-        var context = WorkspaceContext.fromWorkspace(workspace, Set.of(Membership.WorkspaceRole.ADMIN), null);
-        return practiceSettings.update(
-                context,
-                new UpdatePracticeSettingsRequestDTO(FeedbackMode.OFF, null, null),
-                EntityTagPrecondition.parse(practiceSettings.get(context).etag()));
     }
 
     @ParameterizedTest
@@ -1188,45 +1014,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertThat(gate.evaluate(piece, FeedbackCheckStage.EGRESS).reason())
                 .isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
-    }
-
-    static Stream<Named<String>> changesOfAPersonsPlace() {
-        return Stream.of(
-                Named.of("leave", "UPDATE membership SET left_at=now() WHERE account_id=%1$d AND workspace_id=%2$d"),
-                Named.of("block", "UPDATE account SET status='BLOCKED' WHERE id=%1$d"),
-                Named.of("pause", "UPDATE workspace SET status='SUSPENDED' WHERE id=%2$d"));
-    }
-
-    @ParameterizedTest
-    @MethodSource("changesOfAPersonsPlace")
-    void shouldNotHoldADeveloperWhosePlaceSomebodyChangesNow(String change) {
-        var sql = change.formatted(developerId, workspace.getId());
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(sql);
-            assertThat(CompletableFuture.supplyAsync(this::hold)
-                            .orTimeout(20, TimeUnit.SECONDS)
-                            .join())
-                    .isFalse();
-            status.setRollbackOnly();
-        });
-
-        assertThat(hold()).isTrue();
-    }
-
-    @Test
-    void shouldNotHoldADeveloperWhoLeavesNowAlsoWhenPracticesAreOff() {
-        jdbc.update("UPDATE workspace SET practices_enabled=false WHERE id=?", workspace.getId());
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            leave();
-            assertThat(CompletableFuture.supplyAsync(this::hold)
-                            .orTimeout(20, TimeUnit.SECONDS)
-                            .join())
-                    .isFalse();
-        });
-
-        assertThat(hold()).isTrue();
     }
 
     /** Hiding a member writes only the membership, not the workspace or the account as a leave does. */
@@ -1265,35 +1052,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(check.facts().modelAllowed()).isFalse();
     }
 
-    @ParameterizedTest
-    @MethodSource("changesOfAPersonsPlace")
-    void shouldKeepAHeldDevelopersPlaceUntilTheSendCommits(String change) {
-        var sql = change.formatted(developerId, workspace.getId());
-
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            assertThat(gate.hold(piece)).isTrue();
-            var waiting = CompletableFuture.runAsync(
-                    () -> new TransactionTemplate(transactionManager).executeWithoutResult(other -> {
-                        jdbc.execute("SET LOCAL lock_timeout = '300ms'");
-                        jdbc.update(sql);
-                    }));
-            assertThatThrownBy(() -> waiting.orTimeout(20, TimeUnit.SECONDS).join())
-                    .rootCause()
-                    .isInstanceOfSatisfying(
-                            SQLException.class,
-                            waited -> assertThat(waited.getSQLState()).isEqualTo("55P03"));
-        });
-    }
-
-    private Feedback feedbackOnWork() {
-        supportOnWorkFeedback();
-        return Objects.requireNonNull(supportedFeedback);
-    }
-
-    private boolean hold() {
-        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> gate.hold(piece)));
-    }
-
     private void leave() {
         jdbc.update(
                 "UPDATE membership SET left_at=now() WHERE workspace_id=? AND account_id=?",
@@ -1307,51 +1065,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 "UPDATE membership SET left_at=NULL WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
                 developerId);
-    }
-
-    /** Carries out the due send of the supported feedback, for a provider that takes what the fence lets through. */
-    private ActionResult send() {
-        var planned = Objects.requireNonNull(supportedFeedback);
-        String lane = ActionTestSupport.laneOf(jdbc, workspace.getId(), "feedback:" + planned.getId() + ":")
-                .orElseThrow();
-        ActionTestSupport.due(jdbc, lane);
-        var attempt = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
-        var targets = FeedbackTargetResolverMocks.unmoved();
-        when(targets.resolve(any()))
-                .thenReturn(new CommentTarget(
-                        new CommentTarget.Item(
-                                supportedItem.workspaceId(),
-                                supportedItem.itemId(),
-                                supportedItem.kind().value()),
-                        new WorkspaceConnectionRef(
-                                IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
-                        new CommentTarget.Version("v1", null)));
-        var writer = mock(InlineCommentWriter.class);
-        when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(writer.liveHead(any())).thenReturn(LiveHead.CURRENT);
-        when(writer.postPackage(any(), any(), any())).thenAnswer(call -> {
-            var ids = call.<CommentBatch>getArgument(1).copyIds();
-            boolean admitted = call.<CopyWriteFence>getArgument(2).beforeCreate(ids, List.of());
-            if (admitted) posted.addAll(ids);
-            return CopyWriteResult.of(ids.stream()
-                    .map(id -> admitted
-                            ? new CopyReceipt(id, CopyDisposition.POSTED, "PRR_" + id, null, true, null)
-                            : CopyReceipt.notSent(id, CopyNotSentReason.FENCE_REFUSED))
-                    .toList());
-        });
-        var result = new FeedbackSendService(
-                        sending,
-                        targets,
-                        List.of(writer),
-                        mock(PostedCopyCorrector.class),
-                        new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
-                        gate,
-                        mock(SilentModeQuery.class),
-                        Clock.systemUTC(),
-                        mock(EarlierCommentReadback.class))
-                .send(attempt);
-        ActionTestSupport.record(context, attempt, result);
-        return result;
     }
 
     @Test
@@ -1452,7 +1165,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private void prepare(Feedback row) {
         EarlierFeedback.prepared(
-                context, feedback.findById(row.getId()).orElseThrow(), OnWorkCopyDeadline.of(Instant.now()));
+                context,
+                feedback.findById(row.getId()).orElseThrow(),
+                Instant.now().plus(Duration.ofHours(2)));
     }
 
     private String deliveryOf(Feedback row) {

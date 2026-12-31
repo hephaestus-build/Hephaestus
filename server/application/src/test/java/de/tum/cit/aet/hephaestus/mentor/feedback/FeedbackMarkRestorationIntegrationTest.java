@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -109,22 +108,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackCardService cards;
-
-    @Autowired
-    MeetingTransactions meetings;
-
-    @Test
-    void shouldKeepTheMentorsWishSeparateFromADeveloperRemoval() {
-        prepare(false);
-        long ws = workspace.getId();
-        UUID id = children().getFirst().getId();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            context.getBean(CommentWishes.class).selectCorrections(current(), true);
-            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isOne();
-            assertThat(copies.recordNotWritten(ws, feedbackId, id, "Not sent")).isOne();
-        });
-        assertThat(children().getFirst().getWanted()).isEqualTo("GONE");
-    }
 
     @Test
     void shouldLockTheCopyBeforeWithholdingItsPlacement() throws Exception {
@@ -345,7 +328,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
             remove(second);
         }
         assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
-        sender.send(workspaceId, feedbackId);
+        if (!allMarked) sender.run(feedbackId);
         newSender().send(workspaceId, newer);
 
         assertThat(current().getState()).isEqualTo(allMarked ? FeedbackState.WITHHELD : FeedbackState.REPLACED);
@@ -357,31 +340,11 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.noteCreates).isZero();
     }
 
-    @Test
-    void shouldLeaveTheLaneToNewerFeedbackWhenOnlyTheMarkedNoteIsMissing() {
-        prepareSeparateSupport(negativeResult());
-        long workspaceId = workspace.getId();
-        UUID markId = mark(supportingResult.getId());
-        sender.send(workspaceId, feedbackId);
-        UUID newer = queueNewer();
-
-        remove(markId);
-        newSender().send(workspaceId, feedbackId);
-
-        assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-        // This fixture did not read the surviving summary. The newer send reached the publication check.
-        assertThat(feedback.findById(newer).orElseThrow().getStopReason())
-                .isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
-        assertThat(provider.noteCreates).isEqualTo(1);
-    }
-
     /** The feedback of a newer review of the same work and person, whose send waits. */
     private UUID queueNewer() {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             var newer = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
-            sendQueue.queue(newer, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+            EarlierFeedback.queuePost(context, newer, null);
             return newer.getId();
         }));
     }
@@ -1035,20 +998,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         newSender().send(ws, feedbackId);
         assertThat(provider.deleted).containsExactly(copy.getId());
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
-    }
-
-    @Test
-    void shouldPreventAWriteAfterADeveloperAskedForRemoval() {
-        prepare(false);
-        long ws = workspace.getId();
-        UUID id = children().getFirst().getId();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE feedback_copy SET removal_asked_at=clock_timestamp() WHERE workspace_id=? AND id=?",
-                    ws,
-                    id);
-            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now())).isZero();
-        });
     }
 
     @Test

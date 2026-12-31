@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -40,18 +39,6 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
                 .doesNotContain(parent.getId());
         assertThat(copies.findById(copy.getId())).isPresent();
         copies.recordAbsent(workspace.getId(), parent.getId(), copy.getId(), "Exact provider readback");
-        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
-                .doesNotThrowAnyException();
-        assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100)).contains(parent.getId());
-    }
-
-    @Test
-    void shouldEraseACopyThatTheProviderNeverTookAndTheGateThenWithheld() {
-        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
-        var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
-        copies.withholdNotWritten(
-                workspace.getId(), parent.getId(), copy.getId(), FeedbackStopReason.REVIEWED_VERSION_CHANGED.name());
-
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
                 .doesNotThrowAnyException();
         assertThat(feedback.expiredIds(workspace.getId(), AT, FIRST, 100)).contains(parent.getId());

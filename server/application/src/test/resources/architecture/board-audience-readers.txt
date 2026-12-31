@@ -70,8 +70,6 @@ FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's ow
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
-FeedbackPublicationRepository#facts ALL_ROWS NEVER_SERVED the delivery writer reads other reviews' confirmed copies on the same work into a digest token and a flag that it writes; no copy text leaves it
-FeedbackPublicationRepository#itemOf ALL_ROWS NEVER_SERVED the delivery writer reads a piece's item id
 FeedbackQueryRepository#commentsOn ALL_ROWS NEVER_SERVED a provider deletion finds the pieces to lock, only ids that no reader sees
 FeedbackQueryRepository#contentDigest ALL_ROWS NEVER_SERVED the preparation compares a piece's content hash before they write; a hash, never shown
 FeedbackQueryRepository#findPageSupport ALL_ROWS NEVER_BOARD reads the results that name the developer; the result of a board review names no person

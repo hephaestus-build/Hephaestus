@@ -481,31 +481,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         assertThat(ofWork()).containsExactly("SILENT:NO_FEEDBACK");
     }
 
-    /**
-     * A send locks the item, then the person, then the feedback. The end of a review of the same work takes the item and
-     * then the person too, so whichever comes second waits once, and neither fails.
-     */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldLetASendAndTheEndOfAReviewOfTheSameWorkFollowEachOther(boolean sendFirst) throws Exception {
-        aboutTheDeveloper("LEGACY");
-        prepare(false);
-        var attempt = claimSend(feedbackId);
-        var copy = children().getFirst().getId();
-        Runnable send =
-                () -> assertThat(transactions.fence(workspace.getId(), feedbackId, attempt, List.of(copy), List.of()))
-                        .isTrue();
-        Runnable end = () -> reviews.complete(workspace.getId(), reviewId, completion());
-
-        if (sendFirst) inOrder(send, end);
-        else inOrder(end, send);
-
-        assertThat(status(reviewId)).isEqualTo("COMPLETE");
-        assertThat(ofWork()).containsExactly("FEEDBACK");
-        assertThat(ofPerson(developerId)).containsExactly("SILENT:NO_FEEDBACK");
-    }
-
-    /** Holding just the item distinguishes a wait for it from a wait for the same person's write fence. */
     @Test
     void shouldWaitForTheItemBeforeRecordingTheEndOfAReview() throws Exception {
         aboutTheDeveloper("LEGACY");

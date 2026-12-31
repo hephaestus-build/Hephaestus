@@ -28,11 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
@@ -56,24 +52,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
-import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierFeedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
@@ -98,7 +80,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -444,21 +425,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     PracticeRepository practices;
-
-    @Autowired
-    FeedbackPublicationContext publication;
-
-    @Autowired
-    FeedbackSendTransactions delivery;
-
-    @Autowired
-    FeedbackRepository feedbackRows;
-
-    @Autowired
-    FeedbackCopyRepository copyRows;
-
-    @Autowired
-    FeedbackSendQueue sendQueue;
 
     @Autowired
     ReviewOccasionPass reaper;
@@ -866,21 +832,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldRefuseAPreparedOldCapturePieceAndFenceTheNewerOneAfterATitleOnlyEdit(IdentityProviderType type) {
-        SilentModeRows.turnOff(jdbc);
+    void shouldLetTheNewerResultReplaceTheOldOnesAfterATitleOnlyEdit(IdentityProviderType type) {
         var prepared = prepare(type, false);
         var item = prepared.item();
         confirmSource(item);
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
-        var practice = practices
-                .findByWorkspaceIdAndSlug(item.workspaceId(), "event-test")
-                .orElseThrow();
-        // A workspace with no stored default posts no work copy, and the practice override cannot widen that.
-        PracticeSettingsFixtures.automaticWithWorkCopy(item.workspaceId());
-        practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
-        practices.saveAndFlush(practice);
         var scenario = new ReviewIntegrationData.Scenario(
                 workspaces.findById(item.workspaceId()).orElseThrow(),
                 accounts.findById(account(author)).orElseThrow(),
@@ -904,17 +862,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         running(old);
         var oldResult = admit(old);
         assertThat(lapsed(oldResult)).isNull();
-        var oldPiece = onWork(
-                old,
-                oldResult,
-                publication.issue(
-                        item.workspaceId(), item.itemId(), old.review().getId(), List.of(developer)));
-        var oldFeedback = feedbackRows.findById(oldPiece).orElseThrow();
-        assertThat(oldFeedback.getState())
-                .as("Prepared public piece: %s", oldFeedback.getStopReason())
-                .isEqualTo(FeedbackState.READY);
-        assertThat(sendQueue.current(item.workspaceId(), oldPiece).orElseThrow().getState())
-                .isEqualTo(FeedbackSendState.PENDING);
 
         transactions.executeWithoutResult(ignored -> {
             var changed = pulls.findById(pull.getId()).orElseThrow();
@@ -948,56 +895,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(lateRow.getRevision()).isEqualTo(prepared.version().value());
         assertThat(lapsed(lateRow.getId())).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(lapsed(newerResult)).isNull();
-
-        // A post queues on its work's lane, not on the feedback's own.
-        var oldOwner = ActionTestSupport.claimLane(jdbc, mapper, sendLane(item.workspaceId(), oldPiece), context)
-                .orElseThrow();
-        assertThat(delivery.claim(item.workspaceId(), oldPiece, oldOwner)).isNotNull();
-        assertThat(delivery.fence(
-                        item.workspaceId(),
-                        oldPiece,
-                        oldOwner,
-                        List.of(FeedbackIds.copy(oldPiece, FeedbackCopyKind.SUMMARY, 0)),
-                        List.of()))
-                .isFalse();
-        var refused = feedbackRows.findById(oldPiece).orElseThrow();
-        assertThat(refused.getState()).isEqualTo(FeedbackState.WITHHELD);
-        // Its result was replaced, and a replaced result no longer compares its sources.
-        assertThat(refused.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
-        assertThat(copyRows.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(item.workspaceId(), oldPiece))
-                .isNotEmpty()
-                .allSatisfy(copy -> {
-                    assertThat(copy.getState()).isNotEqualTo(FeedbackCopyState.WRITE_STARTED);
-                    assertThat(copy.getWriteStartedAt()).isNull();
-                });
-        // The refused send ends, which frees the work's lane for the newer piece.
-        ActionTestSupport.record(context, oldOwner, delivery.finish(item.workspaceId(), oldPiece, oldOwner));
-
-        // The newer composer reads history only after the old piece was refused.
-        var newerPiece = onWork(
-                newer,
-                newerResult,
-                publication.issue(
-                        item.workspaceId(), item.itemId(), newer.review().getId(), List.of(developer)));
-        assertThat(feedbackRows.findById(newerPiece).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
-        var newerOwner = ActionTestSupport.claimLane(jdbc, mapper, sendLane(item.workspaceId(), newerPiece), context)
-                .orElseThrow();
-        assertThat(newerOwner.idempotencyKey()).startsWith("feedback:" + newerPiece + ":");
-        var summary = FeedbackIds.copy(newerPiece, FeedbackCopyKind.SUMMARY, 0);
-        assertThat(delivery.claim(item.workspaceId(), newerPiece, newerOwner)).isNotNull();
-        assertThat(delivery.fence(item.workspaceId(), newerPiece, newerOwner, List.of(summary), List.of()))
-                .isTrue();
-        assertThat(copyRows.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(item.workspaceId(), newerPiece))
-                .singleElement()
-                .satisfies(copy -> {
-                    assertThat(copy.getId()).isEqualTo(summary);
-                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-                });
-    }
-
-    private String sendLane(long workspaceId, UUID piece) {
-        return ActionTestSupport.laneOf(jdbc, workspaceId, "feedback:" + piece + ":")
-                .orElseThrow();
     }
 
     private UUID admit(ReviewAdmissionData.Pending pending) {
@@ -1008,44 +905,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         resultData.recordCustody(
                 resultRows.findById(id).orElseThrow(),
                 new HistoryCustody(true, false, List.of(), List.of(), List.of(pending.jobId())));
-        return id;
-    }
-
-    /** One public summary prepared through the real store, retaining the publication context its composer read. */
-    private UUID onWork(ReviewAdmissionData.Pending pending, UUID resultId, String context) {
-        long workspaceId = pending.review().getWorkspaceId();
-        UUID reviewId = pending.review().getId();
-        long developer = Objects.requireNonNull(pending.developerId());
-        UUID id = FeedbackIds.onWork(workspaceId, reviewId, developer);
-        UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
-        EarlierFeedback.write(
-                this.context,
-                workspaceId,
-                reviewId,
-                List.of(new FeedbackDraft(
-                        id,
-                        workspaceId,
-                        reviewId,
-                        pending.review().getItemId(),
-                        developer,
-                        FeedbackDestination.ON_WORK,
-                        FeedbackState.READY,
-                        null,
-                        "Check the changed branch.",
-                        List.of(new FeedbackBasisInput(resultId, null, 0)),
-                        List.of(new FeedbackCopyInput(
-                                copy, FeedbackCopyKind.SUMMARY, 0, null, null, null, null, null, copy.toString())),
-                        Map.of(),
-                        new FeedbackCompositionTrace(
-                                List.of(new FeedbackCompositionTrace.CopySupport(
-                                        FeedbackCopyKind.SUMMARY,
-                                        0,
-                                        List.of(new FeedbackCompositionTrace.Support(resultId, null)))),
-                                List.of(),
-                                null,
-                                null,
-                                context),
-                        null)));
         return id;
     }
 

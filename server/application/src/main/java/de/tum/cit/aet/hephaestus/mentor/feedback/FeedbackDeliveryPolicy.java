@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -26,24 +25,7 @@ public class FeedbackDeliveryPolicy {
     private final FeedbackCopyRepository copies;
     private final FeedbackGate gate;
 
-    /** {@link FeedbackGate#hold} for the send of the feedback. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hold(Feedback row) {
-        return gate.hold(row);
-    }
-
-    public FeedbackCheck check(Feedback row, FeedbackCheckStage stage) {
-        return record(row, gate.evaluate(row, stage));
-    }
-
-    /** {@link FeedbackGate#stoppedSinceReview}. */
-    public boolean stoppedSinceReview(Feedback row) {
-        return gate.stoppedSinceReview(row);
-    }
-
-    /**
-     * {@link #check} for the pieces of one workspace, decided by one gate read and keyed by feedback id.
-     */
+    /** Checks the pieces of one workspace with one gate read and records each answer, keyed by feedback id. */
     public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows, FeedbackCheckStage stage) {
         var checks = gate.evaluateAll(workspaceId, rows, stage);
         rows.forEach(row -> {
@@ -53,13 +35,12 @@ public class FeedbackDeliveryPolicy {
         return checks;
     }
 
-    private FeedbackCheck record(Feedback row, FeedbackCheck check) {
+    private void record(Feedback row, FeedbackCheck check) {
         Map<FeedbackCheckStage, FeedbackChecks> checks = new EnumMap<>(FeedbackCheckStage.class);
         checks.putAll(row.getChecks());
         checks.put(check.stage(), new FeedbackChecks(List.of(check), check.checkedAt()));
         feedback.updateChecks(row.getWorkspaceId(), row.getId(), checks);
         row.setChecks(Map.copyOf(checks));
-        return check;
     }
 
     public void withhold(Feedback row, FeedbackStopReason reason) {

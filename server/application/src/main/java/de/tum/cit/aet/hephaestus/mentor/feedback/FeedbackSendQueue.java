@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.actions.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
-import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
@@ -35,7 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The sends of each feedback to its work, as actions in the outbox. Posts and edits to the same target share an
+ * The sends of each feedback, as actions in the outbox. A {@code RETRACT} takes comments back. A {@code POST} reads back a
+ * comment whose write lost its answer; an earlier release also posted with it. Sends to the same target share an
  * execution lane. A feedback owns the actions whose idempotency keys name it. Each caller holds the feedback row lock.
  */
 @Service
@@ -47,9 +46,6 @@ public class FeedbackSendQueue {
 
     public static final String CHECK_EARLIER_COMMENT = "checkEarlierComment";
 
-    /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
-    public static final String COPY_LANE = "copyLane";
-
     private static final String PREFIX = "feedback:";
 
     private final AgentActions actions;
@@ -59,7 +55,6 @@ public class FeedbackSendQueue {
     private final CommentWishes wishes;
     private final FeedbackVisibilityService visibility;
     private final Evidence evidence;
-    private final FeedbackBasisRepository basis;
     private final WorkCopyGenerationRepository generations;
 
     /** The newest send of a feedback, if it has one. */
@@ -113,7 +108,7 @@ public class FeedbackSendQueue {
             actions.withdrawWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
-        enqueue(row, action, null, workTarget(row));
+        enqueue(row, action, false);
     }
 
     /**
@@ -122,12 +117,12 @@ public class FeedbackSendQueue {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void queueMarkRemoval(Feedback row) {
-        next(row, FeedbackSendAction.RETRACT, null, Optional.empty(), true, false);
+        next(row, FeedbackSendAction.RETRACT, true, false);
     }
 
     /**
-     * Whether a later send took the lane of this send before its first write. The generation of the lane stays locked
-     * until the caller's transaction ends, so no later send can take the lane while the caller admits a write.
+     * Whether a later send of an earlier release took the lane of this send before its first write. The feedback of such a
+     * send ends as replaced.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean overtaken(long workspaceId, ActionAttempt send) {
@@ -141,23 +136,14 @@ public class FeedbackSendQueue {
                         send.payload().path("copyGeneration").asInt());
     }
 
-    Optional<String> workTarget(Feedback row) {
+    private Optional<String> workTarget(Feedback row) {
         Long itemId = row.getItemId();
         return itemId == null
                 ? Optional.empty()
                 : evidence.work(row.getWorkspaceId(), itemId).map(Evidence.Work::target);
     }
 
-    private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
-        enqueue(row, action, deadline, target, false);
-    }
-
-    private void enqueue(
-            Feedback row,
-            FeedbackSendAction action,
-            @Nullable Instant deadline,
-            Optional<String> target,
-            boolean checkEarlierComment) {
+    private void enqueue(Feedback row, FeedbackSendAction action, boolean checkEarlierComment) {
         var send = holdCurrent(row.getWorkspaceId(), row.getId());
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
                         || (action == FeedbackSendAction.RETRACT
@@ -165,16 +151,13 @@ public class FeedbackSendQueue {
                                 && s.getState() != FeedbackSendState.DONE))
                 .isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing send must settle first.");
-        next(row, action, deadline, target, false, checkEarlierComment);
+        next(row, action, false, checkEarlierComment);
     }
 
-    /** Queues the next send when its predecessor ends. Returns false if a new post has lost its target. */
+    /** Queues the removal that a send left open when it ended. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean follow(Feedback row, FeedbackSendAction action) {
-        var target = workTarget(row);
-        if (action == FeedbackSendAction.POST && target.isEmpty()) return false;
-        next(row, action, null, target, false, false);
-        return true;
+    public void follow(Feedback row) {
+        next(row, FeedbackSendAction.RETRACT, false, false);
     }
 
     /** A correction can have waited through a restore or a new receipt of the same comment. */
@@ -182,71 +165,30 @@ public class FeedbackSendQueue {
         wishes.selectCorrections(row, visibility.withdrawn(row.getWorkspaceId(), row.getId()));
     }
 
-    private void next(
-            Feedback row,
-            FeedbackSendAction action,
-            @Nullable Instant deadline,
-            Optional<String> target,
-            boolean onlyMarked,
-            boolean checkEarlierComment) {
+    private void next(Feedback row, FeedbackSendAction action, boolean onlyMarked, boolean checkEarlierComment) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        var children = copies.lockByFeedbackId(workspaceId, feedbackId);
+        copies.lockByFeedbackId(workspaceId, feedbackId);
         String ownerPrefix = ownerPrefix(feedbackId);
-        String outboxLane = action == FeedbackSendAction.RETRACT
+        boolean retract = action == FeedbackSendAction.RETRACT;
+        String outboxLane = retract
                 ? lane(feedbackId)
-                : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
-        if (action == FeedbackSendAction.RETRACT) selectCorrections(row);
+                : workTarget(row).map(target -> workLane(workspaceId, target)).orElseGet(() -> lane(feedbackId));
+        if (retract) selectCorrections(row);
         actions.withdrawWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         if (onlyMarked) MarkRemovalScope.write(payload);
         if (checkEarlierComment) payload.put(CHECK_EARLIER_COMMENT, true);
-        boolean writesCopy = !checkEarlierComment
-                && action == FeedbackSendAction.POST
-                && children.stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED);
-        if (!writesCopy) {
-            if (action == FeedbackSendAction.POST)
-                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
-                        .ifPresent(id -> payload.put("reconciles", id.toString()));
-            if (action == FeedbackSendAction.RETRACT)
-                actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
-                        .ifPresent(id -> payload.put("waitsForProofOf", id.toString()));
-            String idempotencyKey = ownerPrefix + TimeOrderedIds.next() + ":" + action.name();
-            actions.enqueue(ActionRequest.keyedByIdempotency(
-                    FeedbackSendAdapter.KIND,
-                    workspaceId,
-                    outboxLane,
-                    idempotencyKey,
-                    payload,
-                    new ActionRequest.Options(
-                            row.getDeveloperId(), MAX_ATTEMPTS, deadline, null, restoreScope(row, action), action)));
-            return;
-        }
-        String providerTarget =
-                target.orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The work is unavailable."));
-        var delivery = new WorkCopyDelivery(workspaceId, providerTarget, row.getDeveloperId());
-        String copyLane = delivery.lane();
-        int generation = generations.next(workspaceId, row.getDeveloperId(), copyLane);
-        String key = delivery.key(action, basis.findProblemIds(workspaceId, feedbackId), generation);
-        for (var copy : children) {
-            if (copy.getState() != FeedbackCopyState.PLANNED) continue;
-            copies.mark(copy, DeliveryKeys.workMarker(copyLane, generation, key, WorkCopyDelivery.part(copy)));
-        }
-        payload.put(COPY_LANE, copyLane).put("copyGeneration", generation);
-        actions.enqueue(new ActionRequest(
+        actions.unresolvedWithKeyPrefix(workspaceId, ownerPrefix)
+                .ifPresent(id -> payload.put(retract ? "waitsForProofOf" : "reconciles", id.toString()));
+        actions.enqueue(ActionRequest.keyedByIdempotency(
                 FeedbackSendAdapter.KIND,
                 workspaceId,
                 outboxLane,
-                ownerPrefix + copyLane + ":w" + generation + ":" + action.name(),
-                key,
+                ownerPrefix + TimeOrderedIds.next() + ":" + action.name(),
                 payload,
-                row.getDeveloperId(),
-                MAX_ATTEMPTS,
-                deadline,
-                null,
-                restoreScope(row, action),
-                Wanted.PRESENT,
-                action));
+                new ActionRequest.Options(
+                        row.getDeveloperId(), MAX_ATTEMPTS, null, null, restoreScope(row, action), action)));
     }
 
     private RestoreScope restoreScope(Feedback row, FeedbackSendAction action) {
@@ -321,7 +263,7 @@ public class FeedbackSendQueue {
                         && children.stream()
                                 .anyMatch(
                                         copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED && copy.located()));
-        enqueue(row, action, null, workTarget(row), earlierComment);
+        enqueue(row, action, earlierComment);
         return ConfigAuditEntry.updated(
                 ConfigAuditEntityType.FEEDBACK_DELIVERY_RECHECK,
                 feedbackId,
