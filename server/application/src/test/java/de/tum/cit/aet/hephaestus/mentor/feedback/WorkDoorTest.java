@@ -71,7 +71,7 @@ class WorkDoorTest extends BaseUnitTest {
             actions,
             reviews,
             gate,
-            mock(ReviewFeedbackRepository.class),
+            mock(FeedbackDecisions.class),
             mock(OwnerScope.class),
             Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC));
 

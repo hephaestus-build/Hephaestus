@@ -409,7 +409,6 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | --- | --- |
 | `ItemEventReviewListener.on(ItemEventRecorded)` | Records a request on the occasion. The worker uses the event ID to find a review that already started. |
 | `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. The reply to a refusal has the comment as its key, so a repeat queues no second one. |
-| `CommandAnswers.on(CommentedReviewDecided)` | Reads the ended review and the record of the work, and queues the reply in its own transaction. The reply has the comment as its key, so a repeat queues no second one. |
 | `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
 | `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `ReviewedItemListener.onReviewCompleted` | Slack advances the thread watermark only if the current version still matches the reviewed version. |

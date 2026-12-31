@@ -37,7 +37,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -69,7 +68,7 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
     private final DeclaredActions actions;
     private final FeedbackReviews reviews;
     private final FeedbackGate gate;
-    private final ReviewFeedbackRepository records;
+    private final FeedbackDecisions decisions;
     private final OwnerScope owners;
     private final Clock clock;
 
@@ -128,6 +127,11 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
                                 .map(own -> new Own(own.key(), own.name().value(), own.at()))
                                 .toList()))
                 .toList();
+    }
+
+    /** Whether a session can write on the work at all. */
+    boolean reaches(long workspaceId, long itemId) {
+        return actions.address(workspaceId, itemId).isPresent();
     }
 
     @Override
@@ -277,40 +281,21 @@ public class WorkDoor implements OnWork, ActionGate, ActionReceipts {
         if (saved == null) return;
         long itemId = saved.itemId();
         switch (receipt.outcome()) {
-            case CONFIRMED -> {
+            case CONFIRMED ->
                 sends.receipt(
                         workspaceId,
                         itemId,
                         key,
                         Objects.requireNonNullElse(receipt.nativeId(), key),
                         receipt.missing());
-                if (saved.intent().kind() == Intent.Kind.TELL) told(workspaceId, itemId, saved.intent());
-            }
             case FAILED -> sends.failed(workspaceId, itemId, key, reason(receipt));
             case UNCERTAIN -> sends.uncertain(workspaceId, itemId, key);
             case NOT_ATTEMPTED ->
                 sends.notAttempted(workspaceId, itemId, key, whyNot(workspaceId, saved.intent(), receipt));
             case PENDING, REMOVED, UNDONE -> {}
         }
-    }
-
-    /** The page of a review says that its work has feedback, once the tool confirmed it. */
-    private void told(long workspaceId, long itemId, Intent intent) {
-        Set<UUID> said = plans.picture(workspaceId, itemId).entries().stream()
-                .filter(entry -> entry.state() == Entry.State.SAID)
-                .filter(entry -> intent.covers().contains(entry.key()))
-                .map(entry -> entry.key().problem())
-                .collect(Collectors.toSet());
-        for (UUID review : points.reviews(workspaceId, said)) {
-            records.write(
-                    workspaceId,
-                    review,
-                    ReviewFeedbackAudience.WORK.name(),
-                    null,
-                    ReviewFeedbackState.FEEDBACK.name(),
-                    null,
-                    true);
-        }
+        // The page of a review says that its work has feedback once the tool confirmed it.
+        decisions.work(workspaceId, itemId);
     }
 
     private String whyNot(long workspaceId, Intent intent, Receipt receipt) {

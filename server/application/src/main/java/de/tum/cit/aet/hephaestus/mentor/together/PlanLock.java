@@ -30,9 +30,10 @@ import org.springframework.stereotype.Component;
 class PlanLock {
     static final String MENTOR_ENDED = "the Mentor ended";
     static final String STARTED_REVIEW = "review started";
+    static final String ENDED_REVIEW = "review ended";
     static final String COMPLETED_REVIEW = "completed review";
     /** They stop no send. The work session and the Mentors of the people with an open private entry learn them. */
-    private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW);
+    private static final Set<String> WAKING = Set.of(STARTED_REVIEW, COMPLETED_REVIEW, ENDED_REVIEW);
 
     private final OwnerScope owners;
     private final WorkItems items;
@@ -139,7 +140,7 @@ class PlanLock {
         }
 
         /**
-         * News that can stop a send, and the start and the results of a review, wake the sessions that they concern. Other news waits
+         * News that can stop a send, and the start, the results and the end of a review, wake the sessions that they concern. Other news waits
          * until a session looks. All of it concerns the work session.
          */
         private void wake(String what, List<String> touches, @Nullable String by) {

@@ -179,6 +179,14 @@ public class ItemSends {
         return intentRows.find(workspaceId, itemId, key).map(known -> again(locks.lock(workspaceId, itemId), known));
     }
 
+    /** Whether a text of the item waits for its end, or nobody knows yet whether it was sent. */
+    @Transactional(readOnly = true)
+    public boolean waits(long workspaceId, long itemId) {
+        locks.bind(workspaceId);
+        return intentRows.of(workspaceId, itemId).stream()
+                .anyMatch(intent -> intent.open() || intent.getState() == Intent.State.UNCERTAIN);
+    }
+
     /** The saved send of a key, which is unique in the workspace. */
     @Transactional(readOnly = true)
     public Optional<Saved> find(long workspaceId, String key) {

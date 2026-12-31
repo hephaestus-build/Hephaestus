@@ -189,6 +189,7 @@ class Together implements TogetherCalls {
             long item = PlanJson.item(one.required("item"));
             requireOn(workspaceId, session, item);
             reads.read(workspaceId, session, item, one.required("n").asLong());
+            events.publishEvent(new SessionDecided(workspaceId, item, session, personOf(workspaceId, session)));
         }
         return PlanJson.ok();
     }
@@ -333,12 +334,10 @@ class Together implements TogetherCalls {
             case "free" -> null;
             default -> throw new IllegalArgumentException("invalid");
         };
+        long itemId = PlanJson.item(request.required("item"));
         long n = plans.spoken(
-                workspaceId,
-                PlanJson.item(request.required("item")),
-                mentor,
-                request.required("token").asString(),
-                text);
+                workspaceId, itemId, mentor, request.required("token").asString(), text);
+        events.publishEvent(new SessionDecided(workspaceId, itemId, mentor, personOf(workspaceId, mentor)));
         return json.createObjectNode().put("n", n);
     }
 

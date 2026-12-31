@@ -110,7 +110,7 @@ public class ItemPlans {
     /** A review ended. Its results are in the plan already, because each run gives them when it closes. */
     @Transactional
     public long reviewEnded(long workspaceId, long itemId, String id) {
-        return locks.lock(workspaceId, itemId).arrive(id, "review ended", List.of(), Stops.NEVER, null);
+        return locks.lock(workspaceId, itemId).arrive(id, PlanLock.ENDED_REVIEW, List.of(), Stops.NEVER, null);
     }
 
     /**
