@@ -7,7 +7,7 @@ connection_audit
 silent_mode
 notification_subscription
 work_copy_generation
-slack_personal_context_grant
+slack.personal_context_grant
 product_feedback
 research_disclosure_subject
 membership
