@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -56,7 +55,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -707,10 +706,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var refusing = people.add(22, Account.Status.ACTIVE, AiChoice.NO_AI);
         var blocked = people.add(33, Account.Status.BLOCKED, AiChoice.CLOUD);
         var merger = people.add(44, Account.Status.ACTIVE, AiChoice.NO_AI);
-        when(people.users.findAllById(argThat(ids ->
-                        ids instanceof Collection<?> all && Set.copyOf(all).equals(Set.of(22L, 33L)))))
-                .thenReturn(List.of(refusing, blocked));
-        when(people.queries.usersOf(456, Part.DIFF_COMMENT)).thenReturn(Set.of(22L, 33L));
+        when(people.users.findAllById(List.of(22L, 33L))).thenReturn(List.of(refusing, blocked));
+        when(people.queries.usersOf(456, Part.DIFF_COMMENT)).thenReturn(new LinkedHashSet<>(List.of(22L, 33L)));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);

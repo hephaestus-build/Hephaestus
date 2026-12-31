@@ -1,6 +1,6 @@
 ---
-title: Delivery
-description: The target for the Delivery module. Its four parts, the interfaces of each part, and what main has today.
+title: Actions
+description: The target for the Actions module. Its four parts, the interfaces of each part, and what main has today.
 page_type: explanation
 ---
 
@@ -8,7 +8,7 @@ This page shows the target for the module, not the code on main today.
 Main has the module `actions`, but not yet the four packages. The work is in [#7484](https://github.com/hephaestus-build/Hephaestus/issues/7484).
 [Outbox](../outbox.mdx) describes what main does today.
 
-- Delivery sends each message to the outside once, or somebody hears that it was not sent.
+- Actions sends each message to the outside once, or somebody hears that it was not sent.
 - It decides if anything may leave now, which message goes next, if it arrived, and who gets an email.
 - The owner of a message decides what it says. This is mostly the Mentor. Connections decides which credential opens a tool.
 
@@ -16,15 +16,15 @@ Main has the module `actions`, but not yet the four packages. The work is in [#7
 
 The two border interfaces of the Tool Writer are at the right, where a message leaves. All other interfaces are at the left border.
 
-<SystemDiagram name="module-delivery" title="Component view: Delivery, the target" alt="Component diagram of the target for Delivery: Sending Guard, Outbox, Notices and Tool Writer, joined by their interfaces.">
+<SystemDiagram name="module-actions" title="Component view: Actions, the target" alt="Component diagram of the target for Actions: Sending Guard, Outbox, Notices and Tool Writer, joined by their interfaces.">
 
 | Interface | Offered by | Used by |
 | --- | --- | --- |
-| Delivery API | Sending Guard, Outbox, Notices | The web app |
+| Actions API | Sending Guard, Outbox, Notices | The web app |
 | Provider Write Guard | Sending Guard | Connections |
-| Messages | Outbox | Mentor, Work, Instance, Notices |
+| Messages | Outbox | Mentoring, Work, Operations, Notices |
 | Active Connections | Connections | Outbox |
-| Notices | Notices | AI, Work, Instance |
+| Notices | Notices | AI, Work, Operations |
 | Connection Events | Connections | Notices |
 | Account Events | Accounts | Notices |
 | Workspace Events | Workspaces | Notices |
@@ -45,7 +45,7 @@ The two border interfaces of the Tool Writer are at the right, where a message l
 | **Tool Writer** | `actions.tool` | How a message is written, found and removed at one tool. It has one folder each for GitHub, GitLab, Slack and email, and no table. |
 
 The package `actions.notices` lists [connection notices](/user/integrations#connection-notices) for workspace admins and owners.
-The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work only reads at a tool. Delivery only writes there and looks for its own messages.
+The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work only reads at a tool. Actions only writes there and looks for its own messages.
 
 ## Why each interface exists
 
@@ -53,7 +53,7 @@ The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work
 
 | Interface | A case that needs it | On main |
 | --- | --- | --- |
-| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode, emails and connection notices. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
+| Actions API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for silent mode, emails and connection notices. The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
 | Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
 | Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Yes** for the answer to a review command. **Changes** for the rest ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
@@ -91,9 +91,9 @@ These steps describe the target.
 
 ## What still changes
 
-- A comment has one state in Delivery and one in the Mentor. It gets one state ([#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
+- A comment has one state in Actions and one in the Mentor. It gets one state ([#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
 - The classes that write in Slack and at pull requests move from the Mentor to the Tool Writer ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
-- Delivery reads tables of Work to find the exact place of a comment. Work gives it instead ([#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)).
+- Actions reads tables of Work to find the exact place of a comment. Work gives it instead ([#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)).
 
 ## Next steps
 

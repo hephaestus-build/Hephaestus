@@ -41,7 +41,7 @@ class ModuleDeclarationTest {
     /** Only the start-up bootstrap makes a provenance key, so no other module may reach the key material. */
     @Test
     void shouldKeepTheProvenanceKeysOutOfTheProvenanceInterface() {
-        var mentor = ModulithVerificationTest.applicationModules()
+        var mentoring = ModulithVerificationTest.applicationModules()
                 .getModuleByName("mentoring")
                 .orElseThrow();
         var provenance = mentoring.getNamedInterfaces().getByName("provenance").orElseThrow();

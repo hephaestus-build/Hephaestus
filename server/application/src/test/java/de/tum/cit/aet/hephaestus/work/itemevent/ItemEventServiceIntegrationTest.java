@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -101,6 +103,9 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -598,12 +603,18 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         assertThat(rows(base, "scm.pull_request.checks_completed")).isEqualTo(2);
     }
 
+    private ItemRef imported(String kind) {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitLab(connections, workspace, "https://gitlab.example.com");
+        return writer.importRoot(
+                new ItemRegistration(workspace.getId(), new ItemKind(kind), 1L, null),
+                WorkspaceTestFixtures.sourceId(workspace.getId()));
+    }
+
     /** A pull request item at one version, as the base of the keyed deliveries below. */
     private ItemEventInput pullRequest() {
-        long workspace = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
-                .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.pull_request"), 1L, null));
+        var item = imported("scm.pull_request");
+        long workspace = item.workspaceId();
         return new ItemEventInput(
                 workspace,
                 item.itemId(),
@@ -640,10 +651,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemEventInput input() {
-        long workspace = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("event-" + UUID.randomUUID()))
-                .getId();
-        var item = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.issue"), 1L, null));
+        var item = imported("scm.issue");
+        long workspace = item.workspaceId();
         return new ItemEventInput(
                 workspace,
                 item.itemId(),

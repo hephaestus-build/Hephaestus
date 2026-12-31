@@ -1,6 +1,6 @@
-// The target for Instance: its three parts.
+// The target for Operations: its three parts.
 // Left border: the web app. Right border: what each part asks of the other modules. No line between the parts: they need nothing from each other.
-// The page docs/contributor/modules/instance.mdx says what main has today.
+// The page docs/contributor/modules/operations.mdx says what main has today.
 umlDiagram(showComponentKeyword = false) {
     // @shared-style
     // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
@@ -68,7 +68,7 @@ umlDiagram(showComponentKeyword = false) {
         }
     }
 
-    module = component("Instance") styles {
+    module = component("Operations") styles {
         class += "frame"
     } layout {
         pos = apos(535, 480)
@@ -98,17 +98,17 @@ umlDiagram(showComponentKeyword = false) {
         height = 366
     }
     p0 = module.port(0.586198)
-    module.provides("Instance\nAPI", 0.586198, dist = 32, namePos = [-55, 0])
+    module.provides("Operations\nAPI", 0.586198, dist = 32, namePos = [-55, 0])
     p0 -- b0 with {
         over = start(0).line(end(0.5))
     }
     p1 = module.port(0.521875)
-    module.provides("Instance\nAPI", 0.521875, dist = 32, namePos = [-55, 0])
+    module.provides("Operations\nAPI", 0.521875, dist = 32, namePos = [-55, 0])
     p1 -- b1 with {
         over = start(0).line(end(0.5))
     }
     p2 = module.port(0.433073)
-    module.provides("Instance\nAPI", 0.433073, dist = 32, namePos = [-55, 0])
+    module.provides("Operations\nAPI", 0.433073, dist = 32, namePos = [-55, 0])
     p2 -- b2 with {
         over = start(0).line(end(0.5))
     }

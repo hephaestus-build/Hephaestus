@@ -79,7 +79,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
 
-    private static final String MENTOR_SLACK = "mentor.integrations.slack.conversation.MentorSlackTest#";
+    private static final String MENTOR_SLACK = "mentoring.integrations.slack.conversation.MentorSlackTest#";
     private static final String SAME_PERSON_PROOF =
             MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
@@ -145,8 +145,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentor.integrations.slack.conversation.MentorSlackTest"
+                            "mentoring.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
+                            "mentoring.integrations.slack.conversation.MentorSlackTest"
                                     + "#shouldTakeADeletedMessageAndItsSentAnswerFromTheMentorThatHoldsThem"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -155,8 +155,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
-                            "mentor.runtime.ToolDisconnectsTest"
+                            "mentoring.runtime.ToolDisconnectsTest#shouldStayOpenWhileAMentorHasNotConfirmed",
+                            "mentoring.runtime.ToolDisconnectsTest"
                                     + "#shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore"),
                     "The erasure of a source that a tool shows stays open until each session confirms that it ended what"
                             + " it wrote after a look at that time. The notes of a work session stay after its"
@@ -166,9 +166,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SESSION_STORE,
                     Action.DELETE,
                     List.of(
-                            "mentor.runtime.MentorHistoryTest"
+                            "mentoring.runtime.MentorHistoryTest"
                                     + "#shouldNameEachStoreBeforeItsRowIsGoneWhileTheRuntimeIsOffline",
-                            "mentor.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
+                            "mentoring.runtime.SessionSubjectsTest#shouldStayOpenUntilTheSessionConfirmsOrIsErased"),
                     "The transaction that removes the rows stores the command to the runtime. The server repeats it"
                             + " until the runtime confirms."),
             new Cell(
@@ -229,7 +229,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_RESULT,
                     Action.KEEP,
                     List.of(
-                            "mentor.integrations.slack.events.SlackIngestServiceTest#"
+                            "mentoring.integrations.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),

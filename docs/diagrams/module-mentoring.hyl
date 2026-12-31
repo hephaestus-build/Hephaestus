@@ -1,6 +1,6 @@
-// The target for the Mentor: its five parts.
+// The target for Mentoring: its five parts.
 // Left border: the web app, and what starts and feeds each part. Right border: the sources of a text.
-// The page docs/contributor/modules/mentor.mdx says what main has today.
+// The page docs/contributor/modules/mentoring.mdx says what main has today.
 umlDiagram(showComponentKeyword = false) {
     // @shared-style
     // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
@@ -84,7 +84,7 @@ umlDiagram(showComponentKeyword = false) {
         }
     }
 
-    module = component("Mentor") styles {
+    module = component("Mentoring") styles {
         class += "frame"
     } layout {
         pos = apos(535, 799)

@@ -27,7 +27,7 @@ final class MentoringModules {
      * code before the move, so they pass over it until it leaves the Mentor or follows them. The list must become empty,
      * and the debt gate refuses a new name.
      */
-    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentor-packages");
+    private static final Set<String> ARRIVED = LegacyBoundaryBaseline.listed("moved-mentoring-packages");
 
     /**
      * The package of the Mentor's adapters of the privacy SPI of Accounts. They export and erase a person's rows with

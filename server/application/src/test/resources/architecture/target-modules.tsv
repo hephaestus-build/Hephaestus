@@ -1,16 +1,16 @@
-# The ten modules that the server moves to: docs/contributor/system-design.mdx § Module borders.
+# The ten modules of the server: docs/contributor/system-design.mdx § Module borders.
 # From low to high. A module can use the modules above it in this list. A closed module is used only through its contract.
 # A module can close its tables first: then no other module adds a read of them, and its classes stay open.
 Accounts	open
 Workspaces	open
 Connections	closed
-Delivery	open
+Actions	open
 AI	open
 Work	tables-closed
 Practices	closed
 Reviews	open
-Mentor	open
-Instance	open
+Mentoring	open
+Operations	open
 
 # The module of each package. The longest name wins, so a class or a package with a line of its own leaves the module
 # of the package around it. Every module can use the platform.
@@ -19,8 +19,6 @@ accounts	Accounts
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
 ai	AI
-ai	AI
-reviews.calibration	Reviews
 connections	Connections
 connections.connection.ActiveConnection	Connections	published
 connections.connection.ActiveConnections	Connections	published
@@ -51,60 +49,60 @@ connections.integrations.github.GitHubGraphQlModel	Connections	published
 connections.integrations.gitlab.GitLabCalls	Connections	published
 connections.integrations.gitlab.GitLabGraphQlModel	Connections	published
 connections.integrations.slack.SlackCalls	Connections	published
-actions	Delivery
-actions.scm.feedback	Delivery
-actions.spi.FeedbackCopyKind	Mentor
-actions.spi.FeedbackCopyState	Mentor
-actions.spi.FeedbackDecisionAction	Mentor
-actions.spi.FeedbackDecisionReason	Mentor
-actions.spi.FeedbackSendState	Mentor
-actions.spi.NoteThreadState	Mentor
-actions.spi.WorkCopyGenerations	Mentor
-mentoring	Mentor
+actions	Actions
+actions.scm.feedback	Actions
+actions.spi.FeedbackCopyKind	Mentoring
+actions.spi.FeedbackCopyState	Mentoring
+actions.spi.FeedbackDecisionAction	Mentoring
+actions.spi.FeedbackDecisionReason	Mentoring
+actions.spi.FeedbackSendState	Mentoring
+actions.spi.NoteThreadState	Mentoring
+actions.spi.WorkCopyGenerations	Mentoring
+mentoring	Mentoring
 mentoring.integrations.slack.capture	Work
 mentoring.integrations.slack.channel	Work
 mentoring.integrations.slack.domain	Work
-mentoring.integrations.slack.domain.EarlierConnection	Mentor
-mentoring.integrations.slack.domain.SlackPersonalContextGrant	Mentor
-mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository	Mentor
+mentoring.integrations.slack.domain.EarlierConnection	Mentoring
+mentoring.integrations.slack.domain.SlackPersonalContextGrant	Mentoring
+mentoring.integrations.slack.domain.SlackPersonalContextGrantRepository	Mentoring
 mentoring.integrations.slack.item	Work
 mentoring.integrations.slack.retention	Work
 mentoring.integrations.slack.sync	Work
 mentoring.integrations.slack.thread	Work
-operations	Instance
+operations	Operations
 platform	platform
 practices	Practices
 practices.version.RuntimePackages	Practices	published
 practices.version.WorkflowDrafts	Practices	published
 reviews	Reviews
-reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
-reviews.events	Mentor
-reviews.feedback	Mentor
-reviews.result.FeedbackViews	Mentor
-reviews.result.FeedbackViewsService	Mentor
-reviews.result.ResultCommunicationRepository	Mentor
-reviews.result.ResultFeedback	Mentor
-reviews.result.SealedFeedbackMode	Mentor
-reviews.review.CompositionTrace	Mentor
-reviews.review.DeliveryTarget	Mentor
-reviews.review.FeedbackReviews	Mentor
-reviews.review.FeedbackReviewsService	Mentor
-reviews.review.ReviewCommandListener	Mentor
-reviews.review.ReviewCopies	Mentor
-reviews.review.ReviewFeedbackTabCount	Mentor
-reviews.review.model.ReviewCommand	Mentor
-reviews.spi.ConversationFeedbackErasure	Mentor
-reviews.spi.FeedbackErasure	Mentor
-reviews.spi.FeedbackResolution	Mentor
-reviews.spi.FeedbackState	Mentor
-reviews.spi.FeedbackUsefulness	Mentor
-reviews.spi.ReviewFeedbackSort	Mentor
+reviews.adapter.ConversationFeedbackErasureAdapter	Mentoring
+reviews.events	Mentoring
+reviews.feedback	Mentoring
+reviews.result.FeedbackViews	Mentoring
+reviews.result.FeedbackViewsService	Mentoring
+reviews.result.ResultCommunicationRepository	Mentoring
+reviews.result.ResultFeedback	Mentoring
+reviews.result.SealedFeedbackMode	Mentoring
+reviews.review.CompositionTrace	Mentoring
+reviews.review.DeliveryTarget	Mentoring
+reviews.review.FeedbackReviews	Mentoring
+reviews.review.FeedbackReviewsService	Mentoring
+reviews.review.ReviewCommandListener	Mentoring
+reviews.review.ReviewCopies	Mentoring
+reviews.review.ReviewFeedbackTabCount	Mentoring
+reviews.review.model.ReviewCommand	Mentoring
+reviews.spi.ConversationFeedbackErasure	Mentoring
+reviews.spi.FeedbackErasure	Mentoring
+reviews.spi.FeedbackResolution	Mentoring
+reviews.spi.FeedbackState	Mentoring
+reviews.spi.FeedbackUsefulness	Mentoring
+reviews.spi.ReviewFeedbackSort	Mentoring
 reviews.spi.BoardFeedbackPort	Reviews
 work	Work
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces
-workspaces.authority.spi.PersonalContextGrants	Mentor
+workspaces.authority.spi.PersonalContextGrants	Mentoring
 workspaces.resource	Work
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews

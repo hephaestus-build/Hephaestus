@@ -37,6 +37,34 @@ erDiagram
         BYTEA content "NOT NULL"
     }
 
+    CalibrationSession {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT account_id FK "NOT NULL"
+        VARCHAR(64) workflow_key "NOT NULL"
+        UUID case_id FK
+        UUID source_run
+        TIMESTAMPTZ created_at "NOT NULL"
+        BOOLEAN stopped "NOT NULL"
+    }
+
+    CaseExpectation {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID case_id FK,UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        BIGINT about_account_id FK,UK
+        VARCHAR(64) about_role UK
+        BIGINT decided_at_version_id FK "NOT NULL"
+        VARCHAR(32) expected
+        VARCHAR(4000) why "NOT NULL"
+        VARCHAR(16) proven_by "NOT NULL"
+        VARCHAR(16) wrong
+        BIGINT revision "NOT NULL"
+        BIGINT changed_by FK
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
     Evidence {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -390,7 +418,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    AgentRun["AgentRun · Agent Runs"]
+    AgentRun["AgentRun · AI"]
     Artifact["Artifact · Work"]
     Item["Item · Work"]
     ItemEvent["ItemEvent · Work"]
@@ -412,6 +440,14 @@ erDiagram
     Item ||--o{ CalibrationCapture : has
     Workspace ||--o{ CalibrationCapture : has
     CalibrationCapture ||--o{ CalibrationFile : has
+    Account ||--o{ CalibrationSession : has
+    CalibrationCapture ||--o{ CalibrationSession : references
+    Workspace ||--o{ CalibrationSession : has
+    Account ||--o{ CaseExpectation : has
+    CalibrationCapture ||--o{ CaseExpectation : references
+    Account ||--o{ CaseExpectation : references
+    PracticeVersion ||--o{ CaseExpectation : references
+    Workspace ||--o{ CaseExpectation : has
     Item ||--o{ Evidence : has
     Result ||--o{ Evidence : has
     Sighting ||--o{ Evidence : references

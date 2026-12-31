@@ -24,10 +24,10 @@ class TableUsesTest {
     private static final TargetModules MODULES = TargetModules.parse(List.of(
             "Accounts\topen",
             "Practices\tclosed",
-            "Mentor\topen",
+            "Mentoring\topen",
             "accounts\tAccounts",
             "practices\tPractices",
-            "mentoring\tMentor"));
+            "mentoring\tMentoring"));
 
     private static final Schema SCHEMA = new Schema(
             Map.of(
@@ -138,12 +138,12 @@ class TableUsesTest {
     void shouldRefuseAWriteInBothDirectionsAndAReadAgainstTheOrder() {
         assertThat(source("mentoring.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
                 .as("a read in the order is free while the module is open")
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account writes", 1)));
+                .isEqualTo(Map.of("Mentoring", Map.of("Accounts account writes", 1)));
         assertThat(source("accounts.A", "DELETE FROM feedback WHERE id = 1", "SELECT f FROM Feedback f"))
-                .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback writes", 1, "Mentor feedback reads", 1)));
+                .isEqualTo(Map.of("Accounts", Map.of("Mentoring feedback writes", 1, "Mentoring feedback reads", 1)));
         assertThat(source("mentoring.A", "SELECT * FROM practice"))
                 .as("a closed module")
-                .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
+                .isEqualTo(Map.of("Mentoring", Map.of("Practices practice reads", 1)));
         assertThat(source("mentoring.A", "SELECT * FROM feedback, shedlock")).isEmpty();
     }
 
@@ -168,10 +168,10 @@ class TableUsesTest {
     @Test
     void shouldRefuseOnlyTheReadsOfAModuleThatClosedItsTables() {
         var modules = TargetModules.parse(
-                List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentoring\tMentor"));
+                List.of("Accounts\ttables-closed", "Mentoring\topen", "accounts\tAccounts", "mentoring\tMentoring"));
         var reader = new Borders.Use(name("mentoring.A"), "account");
         assertThat(sizes(TableUses.refused(Map.of(TableUses.READS, List.of(reader)), modules, SCHEMA)))
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account reads", 1)));
+                .isEqualTo(Map.of("Mentoring", Map.of("Accounts account reads", 1)));
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of("feedback", Set.of("owner")),
@@ -183,7 +183,7 @@ class TableUsesTest {
                         modules,
                         SCHEMA)))
                 .as("through a trigger and through a called function")
-                .isEqualTo(Map.of("Mentor", Map.of("Accounts account database-reads", 2)));
+                .isEqualTo(Map.of("Mentoring", Map.of("Accounts account database-reads", 2)));
         assertThat(TableUses.refused(
                         Map.of(TableUses.KEY, List.of(new Borders.Use("feedback", "account"))), modules, SCHEMA))
                 .as("a key in the order")
@@ -257,8 +257,8 @@ class TableUsesTest {
                         MODULES,
                         SCHEMA)))
                 .isEqualTo(Map.of(
-                        "Accounts", Map.of("Mentor feedback database-writes", 1),
-                        "Practices", Map.of("Mentor answer database-reads", 1)));
+                        "Accounts", Map.of("Mentoring feedback database-writes", 1),
+                        "Practices", Map.of("Mentoring answer database-reads", 1)));
     }
 
     @Test
@@ -274,7 +274,7 @@ class TableUsesTest {
                 "BEGIN PERFORM raise(OLD.id); END",
                 "left",
                 "BEGIN PERFORM deliver(OLD.id); END");
-        var contracts = Map.of("raise", "Accounts", "deliver", "Mentor");
+        var contracts = Map.of("raise", "Accounts", "deliver", "Mentoring");
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of(
@@ -295,9 +295,9 @@ class TableUsesTest {
                         SCHEMA)))
                 .as("a call from below, from a trigger and from a class, and what the caller writes beside the call")
                 .isEqualTo(Map.of(
-                        "Accounts", Map.of("Mentor feedback database-writes", 1),
-                        "Practices", Map.of("Mentor feedback database-writes", 1),
-                        "Mentor", Map.of("Accounts account database-writes", 1)));
+                        "Accounts", Map.of("Mentoring feedback database-writes", 1),
+                        "Practices", Map.of("Mentoring feedback database-writes", 1),
+                        "Mentoring", Map.of("Accounts account database-writes", 1)));
     }
 
     @Test
@@ -312,7 +312,7 @@ class TableUsesTest {
                         MODULES,
                         SCHEMA))
                 .containsExactly("both", "gone", "through");
-        assertThat(TableUses.wrongContracts(Map.of("raise", "Mentor"), bodies, MODULES, SCHEMA))
+        assertThat(TableUses.wrongContracts(Map.of("raise", "Mentoring"), bodies, MODULES, SCHEMA))
                 .as("a wrong owner")
                 .containsExactly("raise");
     }
@@ -328,7 +328,7 @@ class TableUsesTest {
                                         new Borders.Use("feedback", "practice"))),
                         MODULES,
                         SCHEMA)))
-                .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback key", 1)));
+                .isEqualTo(Map.of("Accounts", Map.of("Mentoring feedback key", 1)));
     }
 
     private static final String TABLE = "after_constant";
