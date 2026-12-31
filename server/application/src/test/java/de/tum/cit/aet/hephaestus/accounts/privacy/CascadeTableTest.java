@@ -51,15 +51,6 @@ class CascadeTableTest extends BaseUnitTest {
         /** The dependent goes before the cause completes. */
         DELETE,
 
-        /** The turn stops in the transaction of the cause and stores nothing more. */
-        STOP,
-
-        /** The turn stores nothing of what it produced after the cause. */
-        DISCARD,
-
-        /** Every server drops the dependent from its memory when it hears of the committed cause. */
-        EVICT,
-
         /**
          * A pending effect whose lane reads its source after the cause commits sends nothing: the lane withdraws it, and
          * its end deletes it.
@@ -85,265 +76,48 @@ class CascadeTableTest extends BaseUnitTest {
 
     private static final String PACKAGE = "de.tum.cit.aet.hephaestus.";
 
-    private static final String ENTRIES = "mentor.conversation.ConversationEntryServiceIntegrationTest#";
-    private static final String LEDGER = "mentor.conversation.ConversationLedgerConcurrencyIntegrationTest#";
-    private static final String TURNS = "mentor.conversation.ConversationTurnServiceIntegrationTest#";
-    private static final String RETENTION = "mentor.conversation.ConversationRetentionIntegrationTest#";
-    private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
-    private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
-    private static final String SLACK =
-            "mentor.integrations.slack.conversation.SlackConversationProjectorIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
-    private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
-    private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
-    private static final String OUTLINE_SOURCE = "mentor.conversation.OutlineSourceErasureIntegrationTest#";
-
-    private static final String EXPORTS = "accounts.auth.export.AccountExportMessageErasureIntegrationTest#";
     private static final String RESTORE = "accounts.privacy.ErasureRecoveryRestoreIntegrationTest#";
 
-    private static final String DELETE_PROOF =
-            ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenTheDeveloperDeletesIt";
-    private static final String DISCONNECT_PROOF =
-            RETENTION + "shouldEraseEveryCopyingToolResultWhenTheSlackContentIsErased";
-    private static final String SLACK_ENTRIES_PROOF =
-            ENTRIES + "shouldEraseEverySlackMessageAndStopSlackTurnsWhenSlackContentIsErased";
-    private static final String COPY_ERASURE_PROOF =
-            PERSON_ERASURE + "shouldEraseTheSummaryInAnotherPersonsConversationThatCoversACopyOfTheErasedPersonsData";
-    private static final String OWN_ERASURE_PROOF =
-            PERSON_ERASURE + "shouldDiscardTheRunningTurnOfADeveloperWhoseErasureRuns";
-    private static final String WITHDRAW_PROOF =
-            SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved";
-    private static final String NARROWING_PROOF =
-            CONTEXT + "shouldTellTheWorkersOfTheWorkspaceWhenWhatItsTurnsMayReadChanges";
-
-    /** How each source erasure changes the context, which every server hears. */
-    private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection"
-            + " (ConnectionLifecycle), a channel erasure, an SCM mirror erasure, a repository removal and a"
-            + " withdrawal of a repository's kept work announce the change.";
-
-    /** Each source erasure's context change and who hears of it. */
-    private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
-            "connections.connection.ConnectionErasuresTest#"
-                    + "shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources",
-            "mentor.integrations.slack.channel.SlackChannelConsentServiceTest#"
-                    + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
-            "work.integrations.outline.collection.OutlineCollectionAdminServiceTest#"
-                    + "delete_erasesTheCollectionsDocuments_andTheRegistryRow",
-            "work.scm.workspace.ScmWorkspaceContentEraserTest#"
-                    + "erase_publishesTheDerivedRowEventBeforeDroppingTheItemsItPointsAt",
-            "work.scm.domain.item.ScmRepositoryItemLifecycleIntegrationTest#"
-                    + "shouldRemoveTheItemBeforeDeletingTheLastMonitoredRepository",
-            NARROWING_PROOF,
-            OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
-
-    /** Every server drops the partial answers of a workspace whose context changed. */
-    private static final List<String> PARTIAL_DROPPED =
-            List.of("mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
-
-    /** The turns run in the runtime, which holds no right to read: the server decides at each call. */
-    private static final String READS_AT_THE_CALL = "A turn that runs goes on. Each call that reads work or results"
-            + " checks the access of the person again, and an answer that comes after the narrowing is dropped"
-            + " (AdmittedSourceOperationsTest).";
-
-    /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
-    private static final String NARROWING_GAP =
-            "Gap, owned by #4907: narrowing changes no stored entry, so a turn of the"
-                    + " conversation can read the copy again. The authorization generations of ADR 0134 make it stale on read.";
+    private static final String MENTOR_SLACK = "mentor.integrations.slack.conversation.MentorSlackTest#";
+    private static final String SAME_PERSON_PROOF =
+            MENTOR_SLACK + "shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage";
 
     private static final String PROVIDER = "A completed request to the model provider cannot be retracted. The"
             + " provider's terms bound its copy (personal-data map, configured LLM provider).";
 
     private static final String BACKUPS = "A backup keeps its copy until the backup expires. A restore reapplies the"
-            + " message deletions and person erasures that its recovery manifest names before it serves data (ADR 0128"
-            + " decision 9).";
+            + " person erasures that its recovery manifest names before it serves data (ADR 0128 decision 9).";
 
     /** What a ready export holds, and how long. */
-    private static final String EXPORT = "A ready export holds the account's unredacted questions, answers and"
-            + " digests as they were when it was built, without tool results. It keeps them until its download window"
-            + " ends, 48 hours after it was ready. When the conversation redacts or deletes one of them earlier, the"
-            + " export expires and loses its content in the same transaction.";
+    private static final String EXPORT = "A ready export holds the account's data as it was when it was built. It keeps"
+            + " it until its download window ends, 48 hours after it was ready. The runtime, not PostgreSQL, holds the"
+            + " messages of a session, so a change there does not expire a ready export: a gap.";
 
     private static final String POSTED = "Only a person's erasure deletes a message that Hephaestus posted in Slack."
             + " Otherwise the provider keeps its copy, and removal goes through the operator path (personal-data map,"
             + " delivery destination).";
 
     static final List<Cell> CELLS = List.of(
-            // CONVERSATION_COPY
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.CONVERSATION_COPY,
-                    Action.ERASE,
-                    List.of(
-                            DELETE_PROOF,
-                            ENTRIES + "shouldEraseEverySummaryAndSearchResultOfAMessageWhenItsRetentionEnds",
-                            LEDGER
-                                    + "shouldEraseWhatAnEndingTurnStoresWhenTheDeveloperDeletesTheQuotedMessageMeanwhile",
-                            ENTRIES + "shouldRefuseToStoreASearchResultWhenTheDeveloperDeletedTheQuotedMessageFirst"),
-                    ""),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.CONVERSATION_COPY,
-                    Action.KEEP,
-                    List.of(
-                            DISCONNECT_PROOF,
-                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
-                                    + "shouldStoreTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
-                            "mentor.conversation.ConversationStoredTurnIntegrationTest#"
-                                    + "shouldStoreNoSummaryThatTheTurnWroteAfterItsQuestion",
-                            "mentor.conversation.StoredToolOutputMigrationTest#"
-                                    + "shouldReplaceEachStoredOutputByTheNoteThatTheServerWrites",
-                            "mentor.conversation.StoredToolOutputMigrationTest#"
-                                    + "shouldReplaceEachSummaryAndChangeNoOtherRow"),
-                    "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
-                            + " context tool's result as its note, never its output (ADR 0154). A turn stores no summary that"
-                            + " it wrote after its question, because that summary can quote an output. The upgrade replaced the outputs"
-                            + " and the summaries that an earlier release stored (ADR 0154, decision 5)."),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.CONVERSATION_COPY,
-                    Action.KEEP,
-                    List.of(
-                            COPY_ERASURE_PROOF,
-                            PERSON_ERASURE + "shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed",
-                            PERSON_ERASURE + "shouldDeleteTheSummaryAndSearchResultOfTheErasedDevelopersConversation",
-                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable"),
-                    "The erasure redacts every copying tool result of the person's workspaces, with the summaries that"
-                            + " cover one, and deletes the person's own conversations."),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.CONVERSATION_COPY, Action.KEEP, List.of(), NARROWING_GAP),
-            // ANSWERING_TURN
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.ANSWERING_TURN,
-                    Action.STOP,
-                    List.of(TURNS
-                            + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
-                    "A running reply that could read the removed message stops even when its own question is recent."),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.ANSWERING_TURN,
-                    Action.DISCARD,
-                    Stream.concat(CONTEXT_CHANGE_PROOFS.stream(), Stream.of(SLACK_ENTRIES_PROOF))
-                            .toList(),
-                    CONTEXT_CHANGING_ERASURES + " A Slack disconnect also stops every Slack turn."),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.ANSWERING_TURN,
-                    Action.DISCARD,
-                    List.of(
-                            OWN_ERASURE_PROOF,
-                            PERSON_ERASURE
-                                    + "shouldStoreNoConversationOrQuestionOfADeveloperWhoseErasureCameAfterTheAdmission"),
-                    ""),
-            new Cell(
-                    CascadeCause.NARROWING, CascadeDependent.ANSWERING_TURN, Action.KEEP, List.of(), READS_AT_THE_CALL),
-            // PARTIAL_ANSWER
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.PARTIAL_ANSWER,
-                    Action.EVICT,
-                    List.of("mentor.conversation.ConversationTurnProgressTest#"
-                            + "shouldForgetTheAnswerOnceTheTurnNoLongerRuns"),
-                    "An epoch check also rejects old partials while a replica has yet to hear the removal."),
-            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.PARTIAL_ANSWER, Action.EVICT, PARTIAL_DROPPED, ""),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.PARTIAL_ANSWER,
-                    Action.EVICT,
-                    PARTIAL_DROPPED,
-                    "The erasure step holds the context fence of each workspace it selects, so a frame there is"
-                            + " refused while it runs."),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.PARTIAL_ANSWER, Action.EVICT, PARTIAL_DROPPED, ""),
-            // DERIVED_ANSWER
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.DERIVED_ANSWER,
-                    Action.KEEP,
-                    List.of(
-                            DELETE_PROOF,
-                            BASIS + "shouldEraseEveryEntryDerivedFromAMessageWhenTheDeveloperDeletesIt",
-                            RETENTION
-                                    + "shouldEraseACopyingToolResultWithTheSlackRetentionAndKeepTheMessagesAndOtherResults"),
-                    "The developer's delete erases every answer whose attempt read the message, through the context or a"
-                            + " search, and every answer derived from those. An entry whose retention ends leaves the"
-                            + " answers that used it to the"
-                            + " conversation retention (personal-data map, conversations). An answer written before"
-                            + " attempts recorded their basis has unknown sources: it stays app history, and"
-                            + " Hephaestus never reads it again."),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.DERIVED_ANSWER,
-                    Action.KEEP,
-                    List.of(
-                            BASIS + "shouldEraseAnAppAnswerDerivedFromASlackAnswerWhenSlackIsDisconnected",
-                            BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected",
-                            BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased",
-                            BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed",
-                            BASIS + "shouldKeepAnAnswerFromBeforeTheChannelWasReadWhenASlackChannelIsErased",
-                            CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
-                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
-                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
-                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenAnAdminDisconnectsOutline"),
-                    "A Slack disconnect erases every entry written in Slack and every tool result that could have"
-                            + " copied a message, and a channel erasure erases those tool results, each with the answers"
-                            + " written after such a result and every answer whose basis read one of them. A withdrawal"
-                            + " that deletes results (an SCM mirror erasure, an Outline or Slack disconnect, a channel"
-                            + " erasure) erases the answers that showed feedback based on them, with what derives from"
-                            + " those. An Outline tombstone,"
-                            + " collection removal or disconnect erases every entry of an attempt that opened the"
-                            + " archive file that held the document, with what derives from those. Stated limit"
-                            + " (docs/user/privacy.mdx, Your conversation): a repository removal erases no answer that"
-                            + " a person already has, and an"
-                            + " Outline removal erases no answer that read only a result or feedback file of the"
-                            + " document. Such an answer keeps the conversation retention (personal-data map,"
-                            + " conversations)."),
-            new Cell(
-                    CascadeCause.ERASURE,
-                    CascadeDependent.DERIVED_ANSWER,
-                    Action.KEEP,
-                    List.of(
-                            PERSON_ERASURE + "shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed",
-                            PERSON_ERASURE + "shouldEraseAnAnswerThatUsesEarlierContextWithoutAnotherToolCall",
-                            PERSON_ERASURE + "shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased",
-                            PERSON_ERASURE + "shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead",
-                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
-                            CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
-                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
-                    "The answers of turns that read the person's data are erased, with every answer whose basis read"
-                            + " one of them or a feedback copy about the person. An"
-                            + " answer written before attempts recorded their basis has unknown sources: it stays app"
-                            + " history, and Hephaestus never reads it again."),
-            new Cell(CascadeCause.NARROWING, CascadeDependent.DERIVED_ANSWER, Action.KEEP, List.of(), NARROWING_GAP),
             // WAITING_SLACK_MESSAGE
             new Cell(
                     CascadeCause.REMOVAL,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.WITHDRAW,
-                    List.of(
-                            WITHDRAW_PROOF,
-                            SLACK + "shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement",
-                            SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
-                    "A post that ended with an unknown outcome is taken back in a transaction of its own, after"
-                            + " the cause commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
-                            + " in the tree that the send admission shares, so the admission refuses and the reply is"
-                            + " withdrawn."),
+                    List.of(MENTOR_SLACK + "shouldTellTheSessionOnceHowAWithdrawnAnswerEnded"),
+                    "An answer that Slack did not confirm is taken back when Slack shows it."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
-                    List.of(WITHDRAW_PROOF),
-                    "A disconnect withdraws the pending replies of the Slack entries that it erases. Another source"
-                            + " erasure removes no entry that a post replies to."),
+                    List.of(SAME_PERSON_PROOF),
+                    "The send checks the connection again, so nothing goes out after a disconnect."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
                     Action.KEEP,
-                    List.of(
-                            SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure",
-                            SLACK + "shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted",
-                            SLACK + "shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted"),
-                    "The erased person's own pending posts are deleted. A pending reply in another person's Slack"
-                            + " conversation whose answer the erasure redacts is withdrawn, not posted as a failure. Its"
-                            + " ended reply is forgotten with the answer."),
+                    List.of(SAME_PERSON_PROOF),
+                    "The send checks the account of the recipient again, so nothing goes out to an erased person."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.WAITING_SLACK_MESSAGE,
@@ -428,28 +202,14 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(CascadeCause.ERASURE, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             new Cell(CascadeCause.NARROWING, CascadeDependent.BACKUP, Action.KEEP, List.of(), BACKUPS),
             // EXPORT
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.EXPORT,
-                    Action.ERASE,
-                    List.of(
-                            EXPORTS + "shouldExpireOnlyTheReadyExportOfTheOwnerWhoseMessageIsErased",
-                            EXPORTS + "shouldLeaveNoMessageOfADeletedConversationInAnyExport"),
-                    ""),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.EXPORT,
-                    Action.KEEP,
-                    List.of(),
-                    EXPORT + " An app reply that repeats an erased source and that the erasure does not redact stays"
-                            + " in the conversation and in the export."),
+            new Cell(CascadeCause.REMOVAL, CascadeDependent.EXPORT, Action.KEEP, List.of(), EXPORT),
+            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.EXPORT, Action.KEEP, List.of(), EXPORT),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.EXPORT,
-                    Action.ERASE,
-                    List.of(PERSON_ERASURE
-                            + "shouldExpireTheReadyExportOfAConversationTheErasureRedactsAndKeepAnUnrelatedOne"),
-                    "The erased person's own exports go with the account."),
+                    Action.KEEP,
+                    List.of(),
+                    EXPORT + " The erased person's own exports go with the account."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.EXPORT,
@@ -554,7 +314,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL boards sent for a review",
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
-            "PostgreSQL conversations",
             "PostgreSQL durable work",
             "PostgreSQL feedback plan of an item",
             "PostgreSQL host pairing requests",
@@ -594,12 +353,6 @@ class CascadeTableTest extends BaseUnitTest {
      * {@link #NO_DEPENDENT}.
      */
     static final Map<String, Set<CascadeDependent>> DEPENDENT_STORES = Map.ofEntries(
-            Map.entry(
-                    "conversation_entry",
-                    EnumSet.of(CascadeDependent.CONVERSATION_COPY, CascadeDependent.DERIVED_ANSWER)),
-            Map.entry("conversation_entry_tool_result_copy", EnumSet.of(CascadeDependent.CONVERSATION_COPY)),
-            Map.entry("conversation_entry_feedback_copy", EnumSet.of(CascadeDependent.DERIVED_ANSWER)),
-            Map.entry("conversation_turn", EnumSet.of(CascadeDependent.ANSWERING_TURN)),
             Map.entry("agent_action", EnumSet.of(CascadeDependent.WAITING_SLACK_MESSAGE)),
             Map.entry("account_export", EnumSet.of(CascadeDependent.EXPORT)),
             Map.entry("result", EnumSet.of(CascadeDependent.PRACTICE_RESULT)),
@@ -636,7 +389,6 @@ class CascadeTableTest extends BaseUnitTest {
             "calibration_file",
             "connection_audit",
             "consent_decision",
-            "conversation",
             "event_publication",
             "feedback_basis",
             "feedback_copied_identity",
@@ -703,7 +455,6 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_reply_deletion",
             "person_data_request_administration",
             "person_data_store_administration",
-            "person_evidence_copy",
             "practice_version",
             "practice_version_publication",
             "workflow_decision",
@@ -733,15 +484,12 @@ class CascadeTableTest extends BaseUnitTest {
             "result_mark_created_actor",
             "result_mark_removed_actor",
             "review",
-            "review_attempt_input",
             "review_batch",
             "review_feedback",
             "review_item_copied_identity",
-            "review_job",
             "review_occasion",
             "review_schedule",
             "review_person",
-            "review_step",
             "review_target",
             "silent_mode",
             "slack_channel_consent_event",

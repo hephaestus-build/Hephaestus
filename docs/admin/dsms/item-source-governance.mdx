@@ -107,10 +107,8 @@ present No AI as removal from every model input.
 The operator's privacy notice must cover the wider Slack-thread and person-scoped history scope.
 Engineering approval does not replace that review.
 
-`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. For settled jobs, the server removes
-the diagnostic output and the capture, including its source summary and readiness report, after
-`hephaestus.agent.payload-retention` (14 days by default).
-The job row has a separate retention period, `hephaestus.agent.row-retention` (90 days by default). Attempt input lifetime and deletion are defined by
+`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. The runtime deletes its state of a review, with the
+copies of the work, 30 days after the capture. Attempt input lifetime and deletion are defined by
 [ADR 0090, decision 9](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md). Verification results do
 not authorize retaining complete inputs or replaying a review.
 

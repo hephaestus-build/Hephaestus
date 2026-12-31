@@ -60,8 +60,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     private static final PlanDocument OTHER = named("Second release");
 
     /** Where each message, task or event for a person starts. */
-    private static final List<String> WAYS_OUT =
-            List.of("agent_action", "conversation_entry", "event_publication", "mentor_event", "mentor_request");
+    private static final List<String> WAYS_OUT = List.of("agent_action", "event_publication");
 
     @Autowired
     private WebTestClient client;

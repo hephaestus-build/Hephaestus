@@ -65,9 +65,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         long connectionId = Objects.requireNonNull(connection.getId());
 
         seedChannel(workspaceId, connectionId);
-        UUID conversation =
-                check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId), connectionId);
-        check.seedQuestion(conversation, "1700000000.000200", WORDS);
+        check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId), connectionId);
         seedDirectMessages(workspaceId);
         insert(
                 "slack_personal_context_grant",
@@ -92,9 +90,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         tables.put(Erased.MESSAGES, Set.of("slack_message", "slack_thread"));
         tables.put(Erased.CHANNELS, Set.of("slack_monitored_channel"));
         tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack_personal_context_grant"));
-        tables.put(
-                Erased.DIRECT_MESSAGES,
-                Set.of("conversation_entry", "provider_event", "provider_event_step", "agent_action"));
+        tables.put(Erased.DIRECT_MESSAGES, Set.of("provider_event", "provider_event_step", "agent_action"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack_participant_consent");
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));

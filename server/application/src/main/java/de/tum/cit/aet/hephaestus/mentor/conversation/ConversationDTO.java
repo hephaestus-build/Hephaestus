@@ -51,7 +51,4 @@ public record ConversationDTO(
                 description =
                         "Mentor session position of this snapshot. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
-        long position) {
-
-    static final ConversationDTO NONE = new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null, 0);
-}
+        long position) {}

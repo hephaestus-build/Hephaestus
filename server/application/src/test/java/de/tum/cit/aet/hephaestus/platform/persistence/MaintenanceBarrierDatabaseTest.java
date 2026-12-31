@@ -27,9 +27,7 @@ class MaintenanceBarrierDatabaseTest {
             "conversation",
             "scope_epoch counts history removals; agent_run leases conversation work",
             "llm_usage_event",
-            "lease_epoch names the epoch of the run whose model call it counts",
-            "review_step",
-            "lease_epoch names the epoch of the run that began the step; agent_run holds the lease");
+            "lease_epoch names the epoch of the run whose model call it counts");
 
     static final String CONVENTION =
             "(a.attname ~ '(lease|heartbeat)' OR a.attname ~ '_epoch$' OR a.attname = 'next_attempt_at')";

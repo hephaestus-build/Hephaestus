@@ -12,10 +12,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSubjectDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
@@ -157,7 +157,7 @@ class MentorMessagesControllerTest {
         assertThat(current.lastAnswerAt()).isAfter(current.lastReadAt());
         assertThat(current.activeTurns()).singleElement().satisfies(turn -> {
             assertThat(turn.position()).isEqualTo(29);
-            assertThat(turn.status()).isEqualTo(ConversationTurn.Status.RUNNING);
+            assertThat(turn.status()).isEqualTo(ConversationTurnDTO.Status.RUNNING);
             assertThat(Objects.requireNonNull(turn.partial()).activity())
                     .isEqualTo(ConversationTurnPartialDTO.Activity.TOOL);
         });
@@ -183,8 +183,8 @@ class MentorMessagesControllerTest {
                 .satisfies(entry -> {
                     assertThat(entry.position()).isEqualTo(27);
                     assertThat(entry.about()).isNull();
-                    assertThat(entry.surface()).isEqualTo(ConversationEntry.Surface.SLACK);
-                    assertThat(entry.slackDelivery()).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+                    assertThat(entry.surface()).isEqualTo(ConversationEntryDTO.Surface.SLACK);
+                    assertThat(entry.slackDelivery()).isEqualTo(ConversationEntryDTO.SlackDelivery.DELIVERED);
                 });
         assertThatThrownBy(() -> controller.listConversationEntries(workspace, room, "15.0", 5))
                 .isInstanceOf(ResponseStatusException.class);

@@ -19,7 +19,7 @@ public record ConversationTurnDTO(
         @Schema(description = "The submission or schedule key; the stimulus entry carries the same value") @NonNull
         String requestId,
 
-        ConversationTurn.@NonNull Status status,
+        @NonNull Status status,
 
         @Schema(
                 description =
@@ -27,7 +27,8 @@ public record ConversationTurnDTO(
                                 + " slot of the deployment is taken, so it starts when one is free. Absent when the turn does"
                                 + " not wait, waits for an earlier question of its conversation, or waits for a reason that"
                                 + " the server does not know, such as a server without a configured conversation turn capacity.")
-        ConversationTurn.@Nullable WaitingFor waitingFor,
+        @Nullable
+        WaitingFor waitingFor,
 
         @Schema(
                 description = "Attempts started so far; 0 while the turn waits for its first start. A lost lease"
@@ -42,14 +43,15 @@ public record ConversationTurnDTO(
                 requiredMode = RequiredMode.REQUIRED)
         long scopeEpoch,
 
-        ConversationTurn.@NonNull Surface surface,
+        @NonNull Surface surface,
 
         @Schema(
                 description =
                         "Where the running attempt stands. STARTING: it prepares, and the server admitted none of its"
                                 + " model calls yet. WORKING: the server admitted a model call of the attempt. Only while the"
                                 + " turn runs.")
-        ConversationTurn.@Nullable Phase phase,
+        @Nullable
+        Phase phase,
 
         @Schema(
                 description = "The attempts the turn may take: its first and its retries after a lost holder",
@@ -62,8 +64,8 @@ public record ConversationTurnDTO(
         @Schema(description = "Why the turn failed, worded for the developer; only on a failed turn") @Nullable
         String error,
 
-        @Schema(description = "Why the turn failed, for a client to act on; only on a failed turn")
-        ConversationTurn.@Nullable FailureReason failureReason,
+        @Schema(description = "Why the turn failed, for a client to act on; only on a failed turn") @Nullable
+        FailureReason failureReason,
 
         @NonNull Instant createdAt,
         @Nullable Instant finishedAt,
@@ -72,4 +74,45 @@ public record ConversationTurnDTO(
                 description =
                         "Mentor session position of the last change to this turn. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
-        long position) {}
+        long position) {
+
+    public enum Status {
+        QUEUED,
+        RUNNING,
+        DONE,
+        FAILED,
+        STOPPED,
+    }
+
+    public enum Phase {
+        /** The attempt prepares: the server has admitted none of its model calls yet. */
+        STARTING,
+        /** The server admitted a model call of the attempt. */
+        WORKING,
+    }
+
+    public enum FailureReason {
+        /** The turn waited past its start window for a free Hephaestus. */
+        START_WAIT_EXPIRED,
+        /** The turn's holder was lost on its last attempt. */
+        ATTEMPTS_EXHAUSTED,
+        /** The model or its provider stopped answering. */
+        MODEL_UNAVAILABLE,
+        /** Some information the turn needed was no longer available. */
+        CONTEXT_ERASED,
+        /** Any other failure, or one whose cause was not recorded. */
+        UNKNOWN,
+    }
+
+    public enum WaitingFor {
+        /** A server may start it, and every Hephaestus slot of the deployment is taken. */
+        CAPACITY,
+    }
+
+    public enum Surface {
+        APP,
+        SLACK,
+        /** Proactive work starts from a real system entry, never a developer's fabricated question. */
+        SYSTEM,
+    }
+}

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -27,19 +26,13 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
     private ConversationContextFence fence;
 
     @Autowired
-    private ConversationContextChanges changes;
-
-    @Autowired
-    private ConversationAccess conversations;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
 
     /**
-     * An erasure holds the context fence of its workspace while it selects and redacts, then revokes. A handoff that
+     * An erasure holds the context fence of its workspace while it selects and erases. A handoff that
      * comes while it holds the fence is refused at once and holds nothing. A handoff that came first commits before the
      * erasure selects.
      */
@@ -57,10 +50,9 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
                     fence.exclude(List.of(workspaceId));
                     erasedAfterHandoff.set(committed(handoffXid.get()));
                     hold.run();
-                    changes.changed(workspaceId);
                 }),
                 hold -> transactions.executeWithoutResult(status -> {
-                    boolean shared = conversations.tryShareContext(workspaceId);
+                    boolean shared = fence.tryShare(workspaceId);
                     handedOff.set(shared);
                     if (!shared) return;
                     handoffXid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));

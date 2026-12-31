@@ -409,7 +409,6 @@ The catalog grants no access to the underlying decision.
 | Term                           | Meaning                                                                                                   | Identifier                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | **Feedback reader** | One person at one place. A feedback call receives the eligible results and earlier feedback for that reader. | Reader |
-| **Job** | Execution of a review by an earlier release, with attempts and costs. This release adds none. | review_job |
 | **Agent** | A model with its tools that a workflow runs in the runtime. | agent runtime |
 | **Attempt** | One claimed execution of a job by an earlier release. A model call also counts its attempts. | attempt |
 | **Browser fault**              | A failure that a reader met in the browser and that the browser reported, such as an error that no code caught. It is not an SCM issue, and "fault" here is not the blame in a no-fault attempt. | browser.fault, browser_faults_total |
@@ -428,8 +427,8 @@ The catalog grants no access to the underlying decision.
 | **Capture**                    | The authorized collection of material and its explicit source facts for a review.                         | capture stage                  |
 | **Writer** | A person who wrote the work or a comment that an attempt captured, or a committer of the work. Before each call to the AI, a review checks the AI choice of its writers. A person whom the capture only names is not a writer. | writers of the capture's receipt |
 | **Readiness**                  | Whether the captured sources meet the practice's declared requirements.                                   | review_practice                |
-| **Copy of the work** | The captured files of one review and the facts about them. Every run of the review reads this copy. | PinnedEvidence, person_evidence_copy |
-| **Review call** | One execution of a workflow or agent in a review. The [call journal](./practice-script-runner.mdx) records the call and its state. | `review_step`, `ReviewCallDTO` |
+| **Copy of the work** | The captured files of one review and the facts about them. Every run of the review reads this copy. | PinnedEvidence |
+| **Review call** | One call to a model in a run of a review. The [call journal](./practice-script-runner.mdx) records the call and its state. | `llm_usage_event`, `ReviewCallDTO` |
 | **Call key** | The identity of a call within one review. The host can use it to find a prior answer. | `call_key` |
 | **Runtime non-result** | A practice that stopped before it could return a result. Its reason describes the review process. | `Failure` |
 | **No sandbox room**            | History only: the stop reason of a review that an earlier version ended for lack of sandbox room. No code gives it now, and old reviews keep it. It describes capacity, never the work. "Hephaestus had no room to run this review in time." | NO_SANDBOX_ROOM |

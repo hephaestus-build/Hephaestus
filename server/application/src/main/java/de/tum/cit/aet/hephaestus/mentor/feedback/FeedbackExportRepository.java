@@ -28,19 +28,13 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     List<Received> findReceived(@Param("accountId") long accountId, @Param("states") Collection<String> states);
 
-    /**
-     * The posted pieces of these feedback rows, in order. A conversation receipt's words are read from its answer
-     * ({@code conversation_receipt_words}), not from the copy, so a redacted answer shows none. A receipt that the 1.0
-     * upgrade brought from 0.x has no answer and no write fence: its copy is the only home of its words.
-     */
+    /** The posted pieces of these feedback rows, in order. A piece that a conversation showed has a date and no words. */
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
         SELECT c.feedback_id AS feedbackId, c.kind AS kind, c.path AS path, c.start_line AS startLine,
           c.end_line AS endLine,
-          CASE WHEN c.kind<>'CHAT_TURN' OR (c.conversation_entry_id IS NULL AND coalesce(cp.write_started_at,c.chat_write_started_at) IS NULL) THEN c.body
-            ELSE conversation_receipt_words(c.workspace_id,c.feedback_id,c.conversation_entry_id,c.conversation_turn_id)
-            END AS body,
-          coalesce(cp.posted_at,c.chat_posted_at) AS postedAt, c.conversation_entry_id AS entryId
+          c.body AS body,
+          coalesce(cp.posted_at,c.chat_posted_at) AS postedAt
         FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
         WHERE f.person_account_id=:accountId AND c.feedback_id IN (:feedbackIds)
           AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
@@ -102,10 +96,6 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
         String getBody();
 
         Instant getPostedAt();
-
-        /** The answer that a conversation receipt reads its words from, or none. */
-        @Nullable
-        UUID getEntryId();
     }
 
     interface Response {

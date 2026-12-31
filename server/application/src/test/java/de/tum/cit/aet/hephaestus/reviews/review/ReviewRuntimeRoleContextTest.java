@@ -4,12 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
@@ -82,7 +80,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             RepositoryMonitors.class,
             MembershipReviewSelection.class,
             ReviewSettingsRepository.class,
-            HistoryCustodyQuery.class,
             SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
             ResultRepository.class,
@@ -104,7 +101,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             NotReadLines.class,
             ReviewEnded.class,
             ReviewRepository.class,
-            ReviewJobRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
             PracticeVersionRepository.class,

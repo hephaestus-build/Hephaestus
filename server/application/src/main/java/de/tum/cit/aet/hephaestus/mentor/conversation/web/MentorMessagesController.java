@@ -5,11 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationThreadDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
@@ -189,7 +187,7 @@ public class MentorMessagesController {
             WorkspaceContext workspace,
             @PathVariable UUID turnId,
             @Valid @RequestBody ConversationTurnStatusRequestDTO request) {
-        if (request.status() != ConversationTurn.Status.STOPPED)
+        if (request.status() != ConversationTurnDTO.Status.STOPPED)
             throw new InvalidInputException("You can only stop a turn.");
         var row = timeline.find(workspace.id(), "turn", turnId);
         var current = timeline.turn(row);
@@ -247,7 +245,7 @@ public class MentorMessagesController {
             WorkspaceContext workspace,
             @PathVariable UUID entryId,
             @Valid @RequestBody ConversationVoteRequestDTO request) {
-        return vote(workspace.id(), entryId, request.vote() == ConversationEntry.Vote.HELPFUL ? "up" : "down");
+        return vote(workspace.id(), entryId, request.vote() == ConversationEntryDTO.Vote.HELPFUL ? "up" : "down");
     }
 
     @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)

@@ -80,9 +80,6 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("tenancy_violation_total", "a refused statement creates its series"),
             Map.entry("llm_budget_blocked_total", "the first blocked call creates it, with its surface and cap"),
             Map.entry("llm_budget_exhausted_total", "the first exhausted budget creates it, with its cap"),
-            Map.entry(
-                    "conversation_turn_completed_total",
-                    "the first ended turn creates it, with its outcome and detail"),
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
             Map.entry(

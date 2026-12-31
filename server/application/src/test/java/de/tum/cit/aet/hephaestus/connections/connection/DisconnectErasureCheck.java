@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.integrations.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.mentor.feedback.ShownConversationAnswers;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ChatReceipts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,11 +50,13 @@ public class DisconnectErasureCheck {
     /** Stands in each seeded text that the disconnect must erase, also where the row around it stays. */
     public static final String WORDS = "words-that-the-disconnect-erases";
 
+    /** The agent runtime holds these in its sessions, not in a table: {@code ToolDisconnectsTest} covers them. */
+    private static final Set<Erased> SESSION_DATA = Set.of(Erased.ANSWERS);
+
     private static final String OTHER_WORK = "a-result-about-other-work-stays";
 
     private final JdbcTemplate jdbc;
     private final PlatformTransactionManager transactions;
-    private final OwnerScope owners;
     private final PracticeModelTestFixtures practices;
     private final ConnectionLifecycle connections;
     private final ConnectionErasures erasures;
@@ -87,7 +89,6 @@ public class DisconnectErasureCheck {
                         "feedback_thread_resolution",
                         "thread_message",
                         "card_command"));
-        tables.put(Erased.ANSWERS, Set.of("conversation_entry"));
         return tables;
     }
 
@@ -96,9 +97,6 @@ public class DisconnectErasureCheck {
         var counts = new EnumMap<Kept, String>(Kept.class);
         counts.put(
                 Kept.WORKSPACE, "SELECT count(*) FROM membership m JOIN practice p ON p.workspace_id = m.workspace_id");
-        counts.put(
-                Kept.CONVERSATIONS,
-                "SELECT count(*) FROM conversation_entry WHERE kind = 'USER' AND surface = 'APP' AND redacted_at IS NULL");
         counts.put(Kept.REVIEW_RECORDS, "SELECT count(*) FROM review");
         counts.put(Kept.CONNECTION_HISTORY, "SELECT count(*) FROM sync_job");
         return counts;
@@ -118,11 +116,13 @@ public class DisconnectErasureCheck {
             Map<Erased, Set<String>> tables,
             Map<Kept, String> kept) {
         var declared = erasures.effects(connection.getKind(), strategy.stepsAfterDisconnect(appInstallation));
-        assertThat(declared.erased()).containsExactlyInAnyOrderElementsOf(tables.keySet());
+        assertThat(declared.erased())
+                .filteredOn(category -> !SESSION_DATA.contains(category))
+                .containsExactlyInAnyOrderElementsOf(tables.keySet());
         // The provider keeps its content: Hephaestus has no row that could show it.
         assertThat(declared.kept()).contains(Kept.PROVIDER_CONTENT);
         assertThat(declared.kept())
-                .filteredOn(category -> category != Kept.PROVIDER_CONTENT)
+                .filteredOn(category -> category != Kept.PROVIDER_CONTENT && category != Kept.CONVERSATIONS)
                 .containsExactlyInAnyOrderElementsOf(kept.keySet());
 
         var keptBefore = counts(kept);
@@ -167,24 +167,19 @@ public class DisconnectErasureCheck {
     }
 
     /**
-     * A review of the item with a result, delivered feedback, and an answer in Hephaestus that showed
-     * the feedback. The person also asked a question that has nothing to do with them.
-     *
-     * @return the person's conversation
+     * A review of the item with a result and with feedback that a conversation delivered.
      */
-    public UUID seedReview(Workspace workspace, long person, String itemKind, long sourceId) {
-        return seedReview(workspace, person, itemKind, sourceId, null);
+    public void seedReview(Workspace workspace, long person, String itemKind, long sourceId) {
+        seedReview(workspace, person, itemKind, sourceId, null);
     }
 
-    public UUID seedReview(
+    public void seedReview(
             Workspace workspace, long person, String itemKind, long sourceId, @Nullable Long connectionId) {
         var work = practices.work(
                 workspace, "disconnected-practice", itemKind, sourceId, ReviewAudience.PERSONAL, connectionId);
         var result = practices.resultWithProblem(work, person, WORDS, WORDS);
         var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
-        UUID conversation = new ShownConversationAnswers(jdbc, transactions, owners)
-                .show(piece, WORDS)
-                .conversation();
+        ChatReceipts.insert(jdbc, piece, null, Instant.now());
         assertThat(jdbc.update("""
                 WITH decision AS (
                   INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
@@ -194,8 +189,6 @@ public class DisconnectErasureCheck {
                 INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written)
                 SELECT workspace_id,id,1,true,true,false FROM decision
                 """, workspace.getId(), piece.getId())).isOne();
-        seedQuestion(conversation, null, "How do I start a review?");
-        return conversation;
     }
 
     /**
@@ -211,23 +204,6 @@ public class DisconnectErasureCheck {
                 SELECT (SELECT count(*) FROM result whole_row WHERE whole_row::text LIKE '%%%1$s%%')
                      * (SELECT count(*) FROM feedback whole_row WHERE whole_row::text LIKE '%%%1$s%%')
                 """.formatted(OTHER_WORK);
-    }
-
-    /** A message of the person, written in Slack when it has a Slack timestamp and in the app when it has none. */
-    public void seedQuestion(UUID conversation, @Nullable String slackTs, String text) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
-                                                slack_ts, payload, created_at)
-                SELECT ?, c.workspace_id, c.id, c.account_id,
-                       (SELECT COALESCE(max(e.seq), 0) + 1 FROM conversation_entry e WHERE e.conversation_id = c.id),
-                       'USER', ?, ?, ?,
-                       jsonb_build_object('type', 'message', 'id', 'pi-' || ?, 'message',
-                           jsonb_build_object('role', 'user',
-                               'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', ?::text)))),
-                       now()
-                FROM conversation c WHERE c.id = ?
-                """, id, slackTs == null ? "APP" : "SLACK", text, slackTs, id.toString(), text, conversation);
     }
 
     /** An ended sync of the connection. */

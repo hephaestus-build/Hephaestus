@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.metrics.ConversationMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,12 +32,12 @@ public class ConversationContextFence {
     /** Half a turn's retries of a busy model call: a longer hold can fail turns, and its alert fires. */
     private static final Duration HOLD_ALERT = Duration.ofSeconds(60);
 
-    private final ConversationRepository conversations;
+    private final JdbcClient jdbc;
     private final Timer holds;
 
-    public ConversationContextFence(ConversationRepository conversations, MeterRegistry registry) {
-        this.conversations = conversations;
-        this.holds = Timer.builder(ConversationMetrics.CONTEXT_FENCE_HOLD)
+    public ConversationContextFence(JdbcClient jdbc, MeterRegistry registry) {
+        this.jdbc = jdbc;
+        this.holds = Timer.builder("conversation.context.fence.hold")
                 .description("Time a transaction held a workspace's conversation context fence exclusively")
                 .serviceLevelObjectives(Duration.ofSeconds(1), Duration.ofSeconds(10), HOLD_TARGET, HOLD_ALERT)
                 .register(registry);
@@ -50,7 +50,7 @@ public class ConversationContextFence {
     @Transactional(propagation = Propagation.MANDATORY)
     public void exclude(Collection<Long> workspaceIds) {
         if (workspaceIds.isEmpty()) return;
-        workspaceIds.stream().distinct().sorted().forEach(workspaceId -> conversations.lockScope(key(workspaceId)));
+        workspaceIds.stream().distinct().sorted().forEach(this::lock);
         timeTheHold(workspaceIds);
     }
 
@@ -63,7 +63,7 @@ public class ConversationContextFence {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryExclude(long workspaceId) {
-        if (!conversations.tryLockScope(key(workspaceId))) return false;
+        if (!answer("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))", workspaceId)) return false;
         timeTheHold(List.of(workspaceId));
         return true;
     }
@@ -71,7 +71,13 @@ public class ConversationContextFence {
     /** Whether this transaction holds the workspace's fence exclusively: a shared hold does not count. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean heldExclusively(long workspaceId) {
-        return conversations.holdsExclusively(key(workspaceId));
+        // PostgreSQL shows a bigint key as its high half in classid and its low half in objid, with objsubid = 1.
+        return answer("""
+                SELECT EXISTS (SELECT 1 FROM pg_locks l
+                               WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
+                                 AND l.mode = 'ExclusiveLock' AND l.objsubid = 1
+                                 AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended(:key, 0))
+                """, workspaceId);
     }
 
     /**
@@ -81,7 +87,7 @@ public class ConversationContextFence {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryShare(long workspaceId) {
-        return conversations.tryShare(key(workspaceId));
+        return answer("SELECT pg_try_advisory_xact_lock_shared(hashtextextended(:key, 0))", workspaceId);
     }
 
     private void timeTheHold(Collection<Long> workspaceIds) {
@@ -90,6 +96,17 @@ public class ConversationContextFence {
                 || TransactionSynchronizationManager.getSynchronizations().stream()
                         .anyMatch(HoldTimer.class::isInstance)) return;
         TransactionSynchronizationManager.registerSynchronization(new HoldTimer(System.nanoTime(), workspaceIds));
+    }
+
+    private void lock(long workspaceId) {
+        jdbc.sql("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))) locked")
+                .param("key", key(workspaceId))
+                .query(Integer.class)
+                .single();
+    }
+
+    private boolean answer(String sql, long workspaceId) {
+        return jdbc.sql(sql).param("key", key(workspaceId)).query(Boolean.class).single();
     }
 
     private static String key(long workspaceId) {

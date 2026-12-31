@@ -2943,10 +2943,10 @@ REVOKE ALL ON FUNCTION public.plan_text_names(text, text[]) FROM PUBLIC, hephaes
 CREATE FUNCTION public.person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     CASE p_table
@@ -2954,31 +2954,31 @@ BEGIN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan t WHERE t.person = ANY(people);
     WHEN 'send_intent' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
                 OR EXISTS (SELECT FROM unnest(t.covers || t.depends_on) x WHERE public.plan_text_names(x, people));
     WHEN 'item_news' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people)
                 OR EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_advice t WHERE t.account_id = reader;
     WHEN 'person_quiet' THEN
-        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = account;
+        RETURN QUERY SELECT to_jsonb(t) FROM public.person_quiet t WHERE t.account_id = reader;
     WHEN 'send_pass' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_item_read' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader;
     WHEN 'session_person' THEN
         RETURN QUERY SELECT to_jsonb(t) FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account;
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader;
     ELSE
         RAISE EXCEPTION 'person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
     END CASE;
@@ -2991,10 +2991,10 @@ GRANT EXECUTE ON FUNCTION public.person_plan_rows(text) TO hephaestus_app;
 CREATE FUNCTION public.erase_person_plan_rows(p_table text) RETURNS SETOF jsonb
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    account bigint := public.current_owner_account();
-    people text[] := ARRAY[account::text, 'tool:' || account];
+    reader bigint := public.current_owner_account();
+    people text[] := ARRAY[reader::text, 'tool:' || reader];
 BEGIN
-    IF account IS NULL THEN
+    IF reader IS NULL THEN
         RAISE EXCEPTION 'erase_person_plan_rows: no account is bound' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     -- A step of a plan reads these rows and writes them back whole, so its lock comes first, in the order of the items.
@@ -3017,7 +3017,7 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- A send that only told the person goes. One that also told others keeps them.
         DELETE FROM public.send_intent t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
                 OR (cardinality(t.covers) > 0
                     AND NOT EXISTS (SELECT FROM unnest(t.covers) x WHERE NOT public.plan_text_names(x, people)));
         UPDATE public.send_intent t SET
@@ -3030,29 +3030,29 @@ BEGIN
         RETURN QUERY SELECT r FROM public.person_plan_rows(p_table) r;
         -- News that is only about the person. Other news can name somebody else too, and keeps that.
         DELETE FROM public.item_news t
-            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || account
-                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || account
-                OR starts_with(t.what, account || ' wants quiet ')
+            WHERE t.by_session = 'mentor:' || t.workspace_id || '/' || reader
+                OR t.news_id = 'ended:mentor:' || t.workspace_id || '/' || reader
+                OR starts_with(t.what, reader || ' wants quiet ')
                 OR split_part(t.news_id, '|', 2) = ANY(people);
         UPDATE public.item_news t SET touches = ARRAY(SELECT x FROM unnest(t.touches) WITH ORDINALITY one(x, place)
                     WHERE NOT public.plan_text_names(x, people) ORDER BY place)
             WHERE EXISTS (SELECT FROM unnest(t.touches) x WHERE public.plan_text_names(x, people));
     WHEN 'feedback_plan_advice' THEN
-        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.feedback_plan_advice t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'person_quiet' THEN
-        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = account RETURNING to_jsonb(t);
+        RETURN QUERY DELETE FROM public.person_quiet t WHERE t.account_id = reader RETURNING to_jsonb(t);
     WHEN 'send_pass' THEN
         RETURN QUERY DELETE FROM public.send_pass t
-            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.sender = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_item_read' THEN
         RETURN QUERY DELETE FROM public.session_item_read t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'feedback_plan_ended_session' THEN
         RETURN QUERY DELETE FROM public.feedback_plan_ended_session t
-            WHERE t.session = 'mentor:' || t.workspace_id || '/' || account RETURNING to_jsonb(t);
+            WHERE t.session = 'mentor:' || t.workspace_id || '/' || reader RETURNING to_jsonb(t);
     WHEN 'session_person' THEN
         RETURN QUERY DELETE FROM public.session_person t
-            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || account
+            WHERE t.subject = ANY(people) OR t.session = 'mentor:' || t.workspace_id || '/' || reader
             RETURNING to_jsonb(t);
     ELSE
         RAISE EXCEPTION 'erase_person_plan_rows: unknown table' USING ERRCODE = 'invalid_parameter_value';
@@ -3092,8 +3092,8 @@ BEGIN
     RETURN QUERY WITH taken AS (
         DELETE FROM public.session_person s WHERE s.subject = before RETURNING s.*
     ), given AS (
-        INSERT INTO public.session_person(workspace_id, session, subject)
-        SELECT t.workspace_id, t.session, now_named FROM taken t
+        INSERT INTO public.session_person(session, workspace_id, subject)
+        SELECT t.session, t.workspace_id, now_named FROM taken t
         ON CONFLICT DO NOTHING
     ) SELECT t.* FROM taken t;
 

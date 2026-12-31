@@ -70,10 +70,7 @@ class RecoverySteps {
             collections.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)
                             Objects.requireNonNull(fact.refs().get("collectionId")));
-        content.deleteAgain(
-                RecoveryOrder.messageDeletions(replays),
-                RecoveryOrder.conversationDeletions(replays),
-                RecoveryOrder.recordDeletions(replays));
+        content.deleteAgain(RecoveryOrder.recordDeletions(replays));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_CHANNEL_ERASED)) {
             Instant erasedAt = Objects.requireNonNullElse((Instant) fact.refs().get("erasedAt"), restorePoint);
             slackChannels.eraseAgain(

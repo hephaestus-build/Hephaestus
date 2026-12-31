@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
@@ -750,18 +749,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         for (var piece : List.of(inApp, inSlack, waiting)) {
             jdbc.update("UPDATE feedback SET person_account_id = ? WHERE id = ?", developer, piece.getId());
         }
-        UUID conversation = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)"
-                        + " VALUES (?,?,?,?,?)",
-                conversation,
-                workspace.getId(),
-                developer,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
         assertThat(staffAnswers()).as("before any chat copy is posted").isEqualTo(before);
-        shownIn(inApp, conversation, 1, "APP");
-        shownIn(inSlack, conversation, 2, "SLACK");
+        ChatReceipts.insert(jdbc, inApp, null, AT);
+        ChatReceipts.insert(jdbc, inSlack, null, AT);
 
         assertThat(staffAnswers())
                 .as("after the app and Slack copies are posted")
@@ -882,35 +872,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .noneMatch(statement -> CONVERSATION_TABLE
                         .matcher(statement.replace(LOCATION_LITERAL, "''"))
                         .find());
-    }
-
-    /** A conversation copy of {@code parent} posted in a Hephaestus message written on {@code surface}. */
-    private void shownIn(Feedback parent, UUID conversation, int seq, String surface) {
-        UUID entry = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,"
-                        + "created_at) VALUES (?,?,?,(SELECT account_id FROM conversation WHERE id = ?),?,'ANSWER',?,"
-                        + "'Add a focused regression test.',?)",
-                entry,
-                workspace.getId(),
-                conversation,
-                conversation,
-                seq,
-                surface,
-                Timestamp.from(AT));
-        UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.CHAT_TURN, 0);
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,"
-                        + "chat_write_started_at,chat_posted_at,conversation_entry_id,created_at)"
-                        + " VALUES (?,?,?,'CHAT_TURN',0,'POSTED',?,?,?,?,?)",
-                id,
-                workspace.getId(),
-                parent.getId(),
-                id.toString(),
-                Timestamp.from(AT),
-                Timestamp.from(AT),
-                entry,
-                Timestamp.from(AT));
     }
 
     @Test

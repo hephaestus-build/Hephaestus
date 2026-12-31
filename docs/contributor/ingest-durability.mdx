@@ -409,8 +409,6 @@ Therefore a registry redelivery still needs an idempotency rule; the framework c
 | --- | --- |
 | `ItemEventReviewListener.on(ItemEventRecorded)` | Records a request on the occasion. The worker uses the event ID to find a review that already started. |
 | `ReviewCommandListener.on(BotCommandReceivedEvent)` | The provider, comment id and kind derive the review request key. The reply to a refusal has the comment as its key, so a repeat queues no second one. |
-| `ConversationTurnCompletion.billTakenBack` | Each model call already has its ledger row, so a repeat bills nothing twice; the cost metric can repeat. |
-| `ConversationTurnCompletion.settle` | Settles the remaining conversation-copy claims by their persisted receipt identity. |
 | `ReviewedItemListener.onReviewCompleted` | Slack advances the thread watermark only if the current version still matches the reviewed version. |
 | `ActivationChecks.on` | Asks the tool of the connection to read its provider again. GitHub reads the current state of the installation, and the other tools read nothing. A repeat applies the same state again, and an ended connection is skipped. |
 | `ConnectionUpkeep.onCredentialsReplaced` | Asks the provider only while a webhook check is due, so a repeat after a complete check does nothing. It logs a failure of the check and completes: the check every 5 minutes asks again. If the old credential stopped the syncs, it then requests a read that starts after the check. A repeat requests a later read. |

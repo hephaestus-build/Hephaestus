@@ -123,14 +123,6 @@ public class FeedbackCopy {
     @Column(name = "removal_asked_at", nullable = true)
     private @Nullable Instant removalAskedAt;
 
-    /** The Hephaestus turn whose attempt claimed this conversation copy ({@code show_feedback}). */
-    @Column(name = "conversation_turn_id", nullable = true, columnDefinition = "UUID")
-    private @Nullable UUID conversationTurnId;
-
-    /** The Hephaestus answer that showed this conversation copy, recorded at settle. */
-    @Column(name = "conversation_entry_id", nullable = true, columnDefinition = "UUID")
-    private @Nullable UUID conversationEntryId;
-
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -150,8 +142,6 @@ public class FeedbackCopy {
             @Nullable CitationSide side,
             @Nullable FeedbackStopReason stopReason,
             @Nullable Instant removalAskedAt,
-            @Nullable UUID conversationTurnId,
-            @Nullable UUID conversationEntryId,
             Instant createdAt,
             @Nullable FeedbackCopyState state,
             @Nullable FeedbackCopyReadback readback,
@@ -180,8 +170,6 @@ public class FeedbackCopy {
         this.side = side;
         this.stopReason = stopReason;
         this.removalAskedAt = removalAskedAt;
-        this.conversationTurnId = conversationTurnId;
-        this.conversationEntryId = conversationEntryId;
         this.createdAt = createdAt;
         if (kind == FeedbackCopyKind.CHAT_TURN) {
             chatState = state;

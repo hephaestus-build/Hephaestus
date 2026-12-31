@@ -70,11 +70,9 @@ class FeedbackHistoryEntryTest extends BaseUnitTest {
                 List.of(REVIEW_JOB),
                 List.of(people),
                 List.of(REPOSITORY),
-                null,
                 authority,
                 null,
                 true,
-                recorded,
-                null);
+                recorded);
     }
 }

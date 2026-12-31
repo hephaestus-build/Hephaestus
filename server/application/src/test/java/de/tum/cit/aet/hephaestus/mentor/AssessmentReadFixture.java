@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor;
 
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -14,12 +14,12 @@ import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public record AssessmentReadFixture(
-        ResultHistoryQuery history, ResultEvidenceQuery evidence, ReviewJobRepository jobs) {
-    public void read(EntityManager entities, long workspace, long account, UUID review, UUID job) {
+        ResultHistoryQuery history, ResultEvidenceQuery evidence, ReviewRepository reviews) {
+    public void read(EntityManager entities, long workspace, long account, UUID review) {
         history.forDeveloper(workspace, account, Instant.EPOCH, 1);
         evidence.problemCitations(workspace, List.of(review));
-        jobs.findById(job);
-        entities.find(ReviewJob.class, job);
+        reviews.findById(review);
+        entities.find(Review.class, review);
     }
 
     public void readReviewStatus(ReviewAssignmentQuery assignments, long workspace, long account, UUID review) {

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalConversations;
 import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,46 +33,19 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"agent_run", "review_job", "llm_usage_event", "instance_llm_settings"})
+@PersonDataStores({"agent_run", "llm_usage_event", "instance_llm_settings"})
 public class AgentPersonDataCatalog implements PersonDataCatalog {
-    // A review id is unique. The composite foreign key binds each job to its review's workspace.
-    // A review can name someone without copying their work. Only copies belong in the derived job IDs.
-    private static final String SELECTED_JOBS = """
-        SELECT j.id,j.workspace_id,j.review_id FROM review_job j JOIN unnest(:reviews) r(id) ON r.id=j.review_id
-        UNION ALL SELECT id,workspace_id,review_id FROM review_job WHERE id=ANY(:derivedJobs)
-        """;
-    private static final String JOB_IDS = "SELECT id FROM (" + SELECTED_JOBS + ") jobs";
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final List<JobEvidence> evidenceCopies;
     private final AgentRuns agentRuns;
     private final PersonalReviews reviews;
     private final PersonalConversations conversations;
     private final ReportDrafts reports;
 
-    private Map<String, Object> jobParameters(PersonScope person) {
-        var account = person.accountId();
-        return jobParameters(
-                person, account == null ? Set.of() : conversations.of(account).reviewIds());
-    }
-
-    private Map<String, Object> jobParameters(PersonScope person, Set<UUID> feedbackReviews) {
-        var ids = new HashSet<>(reviews.reviewIds(
-                person.accountId(), person.scmArtifactIds(), person.conversationIds(), person.outlineDocumentIds()));
-        ids.addAll(feedbackReviews);
-        return Map.of(
-                "reviews",
-                new SqlArrayValue("uuid", ids.toArray()),
-                "derivedJobs",
-                new SqlArrayValue("uuid", person.derivedJobIds().toArray()));
-    }
-
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new PersonalAnswerStore(),
-                new AgentJobStore(),
                 new LedgerStore(
                         "llm_usage_event",
                         "llm_usage_event",
@@ -82,9 +54,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         // an event to the turn's workspace. Select by turn ID and keep the event's workspace.
                         """
                         t.source_type <> 'PERSONAL_CONVERSATION' AND (
-                            t.source_id IN (SELECT id FROM jobs)
-                            OR t.review_id IN (SELECT review_id FROM jobs)
-                            OR t.review_id = ANY(:reviews)
+                            t.review_id = ANY(:reviews)
                             OR (t.source_type='CONVERSATION_TURN' AND t.source_id IN
                                 (SELECT source_id FROM sources WHERE workspace_id IS NOT NULL))
                             OR (t.source_type='PRODUCT_FEEDBACK_DRAFT' AND t.workspace_id IS NULL
@@ -104,17 +74,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "updated_by_account_id=NULL",
                         true));
-    }
-
-    private class JobDataStore extends JdbcPersonDataStore {
-        JobDataStore(String store, String table, String predicate, String columns, String keys, String redaction) {
-            super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
-        }
-
-        @Override
-        public PersonDataSelection select(PersonScope scope) {
-            return selectUsing(jobParameters(scope));
-        }
     }
 
     private final class PersonalAnswerStore extends LiveJdbcPersonDataStore {
@@ -137,94 +96,9 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
     }
 
-    /** One job exactly as the frozen selection names it: its id together with its own workspace. */
-    private record JobKey(UUID id, long workspaceId) {}
-
-    private final class AgentJobStore extends JobDataStore {
-        AgentJobStore() {
-            super(
-                    "review_job",
-                    "review_job",
-                    "t.id IN (" + JOB_IDS + ")",
-                    "id,workspace_id,review_id,status,submitted_at,started_at,completed_at,processing_status",
-                    "id,workspace_id",
-                    "");
-        }
-
-        /**
-         * Deletes the selected jobs, then their runs: a run without its job has nothing left to drive. A job that handed
-         * off keeps its ended measuring run too, and a deferred trigger refuses the commit while that run outlives it.
-         */
-        @Override
-        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-            Map<Long, List<UUID>> runs = new HashMap<>();
-            for (var key : keys(selection))
-                jdbc.query(
-                                "SELECT run FROM review_job, unnest(ARRAY[run_id,handed_off_run_id]) run"
-                                        + " WHERE id=:id AND workspace_id=:workspace AND run IS NOT NULL",
-                                Map.of("id", key.id(), "workspace", key.workspaceId()),
-                                (row, number) -> Objects.requireNonNull(row.getObject("run", UUID.class)))
-                        .forEach(run -> runs.computeIfAbsent(key.workspaceId(), workspace -> new ArrayList<>())
-                                .add(run));
-            long erased = super.erase(selection, frozenScope);
-            runs.forEach(agentRuns::forget);
-            return erased;
-        }
-
-        private boolean holdsEvidence(PersonDataSelection selection) {
-            for (var key : keys(selection))
-                if (Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS(SELECT 1 FROM review_job WHERE id=:id AND workspace_id=:workspace"
-                                + " AND capture IS NOT NULL)",
-                        Map.of("id", key.id(), "workspace", key.workspaceId()),
-                        Boolean.class))) return true;
-            return false;
-        }
-
-        private Set<JobKey> keys(PersonDataSelection selection) {
-            return selection.rows().stream()
-                    .map(row -> new JobKey(
-                            UUID.fromString(Objects.requireNonNull(row.columns().get("id"))),
-                            Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id")))))
-                    .collect(Collectors.toUnmodifiableSet());
-        }
-
-        /**
-         * Detaches the ledger rows of the selected jobs. The upgrade ended every job, so none still runs. Each step
-         * uses the job id together with its own workspace, exactly as the frozen selection names it.
-         *
-         * <p>The detach gives the job's rows one new source id together and keeps every row with its tokens, cost and date.
-         * A call that returns later measures its detached row and never writes the job back. Repeating the preparation is
-         * safe: a detached row no longer names the job.
-         */
-        @Override
-        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
-            for (var key : keys(selection)) detachLedger(key);
-            eraseEvidence(selection);
-        }
-
-        /** A turn's calls are never a job's: every other source kind can name the job as its source. */
-        private void detachLedger(JobKey key) {
-            jdbc.update(
-                    "UPDATE llm_usage_event SET source_id=:detached, review_id=NULL, review_step_id=NULL"
-                            + " WHERE workspace_id=:workspace AND source_id=:job AND source_type<>'CONVERSATION_TURN'",
-                    Map.of("detached", UUID.randomUUID(), "workspace", key.workspaceId(), "job", key.id()));
-        }
-
-        private void eraseEvidence(PersonDataSelection selection) {
-            if (selection.rows().isEmpty()) return;
-            Set<UUID> ids = selection.rows().stream()
-                    .map(row -> UUID.fromString(row.columns().get("id")))
-                    .collect(Collectors.toUnmodifiableSet());
-            if (evidenceCopies.isEmpty() && holdsEvidence(selection))
-                throw new IllegalStateException("Evidence-copy erasure acknowledgement is unavailable");
-            evidenceCopies.forEach(copy -> copy.eraseJobEvidence(ids));
-        }
-    }
-
     /**
-     * The ledger rows of the person's jobs, turns, report drafts and personal conversations, selected by their source:
-     * a job or a turn, each with its own workspace, or a draft or a personal attempt with none. The person's turns are
+     * The ledger rows of the person's reviews, turns, report drafts and personal conversations, selected by their
+     * source: a review's run or a turn, each with its own workspace, or a draft or a personal attempt with none. The person's turns are
      * selected also before they have a row, because a call of a turn that runs may open after the preview. A personal
      * call opens only under the person-data write fence, so an erasure that holds it sees every one. The erasure
      * detaches every row of each selected source from it: all of them take one new source id together and lose their
@@ -264,7 +138,11 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     account == null ? new PersonalConversations.Found(Set.of(), Set.of()) : conversations.of(account);
             var drafts = account == null ? Set.<UUID>of() : reports.draftIds(account);
             var turns = List.copyOf(feedback.turns());
-            var parameters = new HashMap<>(jobParameters(scope, feedback.reviewIds()));
+            var reviewIds = new HashSet<>(reviews.reviewIds(
+                    scope.accountId(), scope.scmArtifactIds(), scope.conversationIds(), scope.outlineDocumentIds()));
+            reviewIds.addAll(feedback.reviewIds());
+            var parameters = new HashMap<String, Object>();
+            parameters.put("reviews", new SqlArrayValue("uuid", reviewIds.toArray()));
             parameters.put("drafts", new SqlArrayValue("uuid", drafts.toArray()));
             parameters.put(
                     "turns",
@@ -279,8 +157,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                                     .map(PersonalConversations.Turn::workspaceId)
                                     .toArray()));
             var sources = new PersonDataSelection(jdbc.query(
-                    "WITH jobs AS (" + SELECTED_JOBS + "), "
-                            + "sources(source_id,workspace_id) AS (SELECT * FROM unnest(:turns,:workspaces)"
+                    "WITH sources(source_id,workspace_id) AS (SELECT * FROM unnest(:turns,:workspaces)"
                             + " UNION ALL SELECT unnest(:drafts), NULL::bigint) "
                             + "SELECT s.source_id::text, s.workspace_id::text FROM ("
                             + "SELECT t.source_id, t.workspace_id FROM llm_usage_event t WHERE " + predicate

@@ -27,7 +27,7 @@ public record ConversationContextRequest(
 
     /**
      * Hears the sources of the documents. The turn binds each one to its attempt before the documents leave the server,
-     * so an erasure of the source finds what the attempt wrote ({@code ConversationBasis}).
+     * so an erasure of the source finds what the attempt wrote.
      */
     public interface Sources {
         /** A source that hears nothing: a build whose documents no conversation stores. */

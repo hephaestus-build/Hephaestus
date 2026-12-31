@@ -1,10 +1,6 @@
 import { ClipboardList } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FollowedItemTrace, MyReview, ReviewCalls as CallJournal } from "@/api/types.gen";
-import {
-	ReviewCalls,
-	type ReviewCallsProps,
-} from "@/areas/reviews/admin/practice-reviews/ReviewCalls";
+import type { FollowedItemTrace, MyReview } from "@/api/types.gen";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -41,20 +37,11 @@ interface Props {
 	earlierPage?: boolean;
 	stale?: boolean;
 	detail: Read<FollowedItemTrace>;
-	/** The calls of the open review. */
-	calls?: PanelState<{ journal: CallJournal }>;
-	callDetail?: ReviewCallsProps["detail"];
 	profile?: ReactNode;
 	runs?: ReactNode;
 }
 
-function progress({
-	detail,
-	calls,
-	callDetail,
-	runs,
-	profile,
-}: Pick<Props, "detail" | "calls" | "callDetail" | "profile" | "runs">) {
+function progress({ detail, runs, profile }: Pick<Props, "detail" | "profile" | "runs">) {
 	if (detail.status === "loading") {
 		return <p role="status">Loading review…</p>;
 	}
@@ -121,16 +108,6 @@ function progress({
 			)}
 			{results.length > 0 && profile}
 			{runs !== undefined && <div className="flex flex-wrap gap-3">{runs}</div>}
-			{calls !== undefined && (
-				<ReviewCalls
-					state={calls}
-					detail={callDetail}
-					names={{
-						people: {},
-						practices: Object.fromEntries(live.practices.map(({ slug, name }) => [slug, name])),
-					}}
-				/>
-			)}
 		</div>
 	);
 }
@@ -141,8 +118,6 @@ export function MyReviewsPage({
 	onSelect,
 	onPage,
 	detail,
-	calls,
-	callDetail,
 	runs,
 	profile,
 	earlierPage = false,
@@ -169,7 +144,7 @@ export function MyReviewsPage({
 						)
 					}
 				>
-					{progress({ detail, calls, callDetail, profile, runs })}
+					{progress({ detail, profile, runs })}
 					<Button variant="outline" onClick={() => onSelect(undefined)}>
 						Close review
 					</Button>
@@ -216,7 +191,7 @@ export function MyReviewsPage({
 											</span>
 										</AccordionTrigger>
 										<AccordionContent>
-											{open && progress({ detail, calls, callDetail, profile, runs })}
+											{open && progress({ detail, profile, runs })}
 										</AccordionContent>
 									</AccordionItem>
 								);

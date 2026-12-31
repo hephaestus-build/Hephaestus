@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationShownSubjectDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationThreadDTO;
@@ -133,7 +132,7 @@ class MentorTimeline {
         row.remove("room");
         return row.put(
                 "surface",
-                ConversationEntry.Surface.ofSession(row.required("surface").asString())
+                ConversationEntryDTO.Surface.ofSession(row.required("surface").asString())
                         .name());
     }
 }

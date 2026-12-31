@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.actions.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.actions.spi.ThreadResolutionWriter;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -225,8 +223,6 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         developer = Objects.requireNonNull(scenario.account().getId());
-        when(custody.find(anyLong(), anyList()))
-                .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         when(removals.holdForAccount(anyLong(), eq(Removals.AccountWrite.CONTENT)))
                 .thenReturn(true);
         when(evidence.permitsAll(anyLong(), anyCollection(), any()))
@@ -967,7 +963,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
             CapturedTextProbe probe) {
         var pending =
                 admissions.pending(scenario, Instant.now().minus(Duration.ofMinutes(minutesAgo)), developer, version);
-        admissions.running(pending, 1);
+        admissions.running(pending);
         var candidate = shaped.apply(admissions.candidate(pending, outcome));
         return admissions.admit(pending, probe, candidate).getFirst();
     }

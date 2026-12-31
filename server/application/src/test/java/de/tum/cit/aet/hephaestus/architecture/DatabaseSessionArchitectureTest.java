@@ -17,20 +17,15 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 
 /**
  * The connections that the server holds as a whole session, not for one transaction (docs/contributor/transactions.mdx
- * § 6). A transaction-mode connection pooler cannot carry them, and the chart's connection budget counts the
- * {@code LISTEN} sessions.
+ * § 6). A transaction-mode connection pooler cannot carry them.
  */
 class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
-    /** Each opens one {@code LISTEN} session of its own, outside the pool. */
-    private static final Set<String> LISTENERS =
-            Set.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
-
     /**
-     * The chart keeps five slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
-     * from an older chart. A new listener takes one of them.
+     * The chart keeps six slots for each server that no session uses: a lower {@code max_connections} stops the WAL
+     * replay of a backup from an older chart. A class that opens a session of its own takes one of them.
      */
-    private static final int FREE_LISTENER_SLOTS = 5;
+    private static final int FREE_SLOTS = 6;
 
     /** Each holds a pooled connection as a session for its session lock. */
     private static final Set<String> POOLED_SESSIONS = Set.of(
@@ -52,8 +47,8 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
     private static final Path CHART_HELPERS = Path.of("../../deploy/chart/hephaestus/templates/_helpers.tpl");
 
     @Test
-    void onlyTheListenersOpenASessionOfTheirOwn() {
-        assertThat(callersOf(DriverManager.class)).isEqualTo(LISTENERS);
+    void noClassOpensASessionOutsideThePool() {
+        assertThat(callersOf(DriverManager.class)).isEmpty();
     }
 
     @Test
@@ -75,15 +70,15 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
                     .collect(Collectors.toSet());
         }
 
-        assertThat(writers).isSubsetOf(union(union(LISTENERS, POOLED_SESSIONS), MIGRATION));
+        assertThat(writers).isSubsetOf(union(POOLED_SESSIONS, MIGRATION));
     }
 
     @Test
-    void theChartBudgetsASessionForEachListenerAndTheFreeSlots() throws IOException {
-        var budget = Pattern.compile("\\$listeners := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
+    void theChartKeepsTheFreeSlots() throws IOException {
+        var budget = Pattern.compile("\\$free := mul (\\d+) \\$servers").matcher(Files.readString(CHART_HELPERS));
 
         assertThat(budget.find()).isTrue();
-        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(LISTENERS.size() + FREE_LISTENER_SLOTS);
+        assertThat(Integer.parseInt(budget.group(1))).isEqualTo(FREE_SLOTS);
     }
 
     /** Classes that call or reference {@code getConnection} of {@code owner}, by the class that declares the code. */

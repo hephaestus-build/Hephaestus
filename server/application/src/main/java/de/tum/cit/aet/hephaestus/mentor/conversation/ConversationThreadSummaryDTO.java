@@ -32,15 +32,4 @@ public record ConversationThreadSummaryDTO(
                 description =
                         "Mentor session position of the last change in this thread. Zero before the first event or outside the session.",
                 requiredMode = RequiredMode.REQUIRED)
-        long position) {
-
-    static ConversationThreadSummaryDTO from(ConversationEntryRepository.ThreadSummary thread) {
-        return new ConversationThreadSummaryDTO(
-                thread.getConversationId(),
-                thread.getParentEntryId(),
-                thread.getReplies(),
-                thread.getLastReplyAt(),
-                thread.getLatestSeq(),
-                0);
-    }
-}
+        long position) {}

@@ -81,41 +81,7 @@ enum SearchedText {
             "chat_locator",
             "chat_earlier",
             "removal_asked_at",
-            "created_at"),
-    /**
-     * {@code search_text} repeats the text. The payload is the Pi entry of an answer, and Pi makes its {@code id}. The
-     * {@code thinkingSignature} is searched: a provider can send its reasoning there alone.
-     */
-    CONVERSATION_ENTRY(
-            "request_id",
-            "kind",
-            "surface",
-            "vote",
-            "search_text",
-            "slack_ts",
-            "slack_post_team_id",
-            "slack_post_channel_id",
-            "created_at",
-            "edited_at",
-            "redacted_at",
-            "payload.type",
-            "payload.id",
-            "payload.parentId",
-            "payload.timestamp",
-            "payload.message.role",
-            "payload.message.api",
-            "payload.message.provider",
-            "payload.message.model",
-            "payload.message.responseModel",
-            "payload.message.thinkingLevel",
-            "payload.message.providerThinkingLevel",
-            "payload.message.stopReason",
-            "payload.message.rawStopReason",
-            "payload.message.content[].type",
-            "payload.message.content[].name",
-            "payload.message.content[].namespace",
-            "payload.message.content[].textSignature",
-            "payload.message.content[].thoughtSignature");
+            "created_at");
 
     @SuppressWarnings("ImmutableEnumChecker") // List.of returns an unmodifiable list.
     private final List<String> unsearched;

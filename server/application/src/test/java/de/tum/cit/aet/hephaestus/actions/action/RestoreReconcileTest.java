@@ -8,10 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration;
@@ -27,10 +24,7 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentActions;
@@ -84,7 +78,6 @@ import tools.jackson.databind.node.ObjectNode;
 class RestoreReconcileTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long WORKSPACE = 997_961L;
-    private static final long SLACK_PROVIDER = 997_962L;
 
     @Autowired
     private ActionStore store;
@@ -609,42 +602,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         assertThat(row(id)).containsEntry("restore_outcome", rule == RestoreScopeRule.NOT_NEEDED ? null : "PENDING");
-    }
-
-    @Test
-    void shouldCheckAReplyUsingTheQuestionTime() {
-        Instant heldSince = raiseAndLift();
-        long workspaceId = workspace();
-        var account = accounts.saveAndFlush(new Account("Restore reply"));
-        long accountId = Objects.requireNonNull(account.getId());
-        // A conversation write needs a person with a linked identity, and a turn's run a member of the workspace.
-        jdbc.update(
-                "INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')",
-                workspaceId,
-                accountId);
-        jdbc.update("""
-            INSERT INTO identity_provider (id, type, server_url) VALUES (?, 'SLACK', ?) ON CONFLICT (id) DO NOTHING
-            """, SLACK_PROVIDER, "https://slack-" + SLACK_PROVIDER + ".test");
-        var identity = new Identity();
-        identity.setAccount(account);
-        identity.setProviderId(SLACK_PROVIDER);
-        identity.setProviderUserKey("U" + accountId);
-        context.getBean(IdentityRepository.class).saveAndFlush(identity);
-        var replies = context.getBean(ConversationSlackReplies.class);
-        var conversations = context.getBean(ConversationService.class);
-        // A reply goes only to a stored Slack turn whose request names its Slack question.
-        var main = conversations.findOrCreateMain(workspaceId, accountId);
-        conversations.bindSlackIdentity(workspaceId, main.getId(), "T1", "U1", "D9");
-        String ts = SlackTs.ofInstant(heldSince.minusSeconds(1));
-        var asked = context.getBean(ConversationTurnService.class)
-                .submit(
-                        workspaceId,
-                        main.getId(),
-                        new ConversationTurnService.Question(
-                                ConversationTurn.Surface.SLACK, "How are my reviews?", "slack:T1:D9:" + ts, ts, null));
-
-        transactions.executeWithoutResult(status -> replies.ended(asked.turn(), accountId, asked.question()));
-        assertPending(ConversationSlackReplies.replyKey(asked.question().getId()));
     }
 
     @Test

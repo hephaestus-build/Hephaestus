@@ -505,9 +505,6 @@ it("reads personal steps from the member route without an admin request", async 
 		http.get(`*/workspaces/acme/my-reviews/${review.id}`, () => HttpResponse.json(trace)),
 		http.get("*/workspaces/acme/my-reviews", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/practices/items/:item/own-trace", () => HttpResponse.json(trace)),
-		http.get("*/workspaces/acme/my-reviews/:review/calls", () =>
-			HttpResponse.json({ reviewId: review.id, calls: [], workflows: [], contentState: "SHOWN" }),
-		),
 		http.get(`${endpoint}/events`, ({ request }) => {
 			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);

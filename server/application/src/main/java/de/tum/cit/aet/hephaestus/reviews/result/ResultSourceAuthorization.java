@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -39,7 +38,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -68,7 +66,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class ResultSourceAuthorization implements ResultProofAccess {
     private final ProductItemQuery items;
     private final ReviewItemRepository assignments;
-    private final HistoryCustodyQuery custody;
     private final ResultRepository results;
     private final ReviewItemCustody custodies;
     private final Removals removals;
@@ -336,9 +333,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         /**
-         * Registers what the checks of {@code owned} may ask and this read has not seen: the rows' practice versions, their
-         * work items and those items' parents, and whether an active erasure holds each row. The first check that asks for one reads all of its kind in chunked
-         * collection queries. An item that a read does not return is kept as absent, as its single lookup finds it.
+         * Registers what the checks of {@code owned} may ask and this read has not seen: the
+         * rows' work items, those items' parents, and whether an active erasure holds each row. The first check that asks
+         * for one reads all of its kind in chunked collection queries. An item that a read does not return is kept as
+         * absent, as its single lookup finds it.
          */
         void prefetchChecks(long workspaceId, List<ResultFacts> owned) {
             pendingWorkspace = workspaceId;
@@ -794,36 +792,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         var lookups = lookups(workspaceId);
         var item = lookups.item(workspaceId, itemId);
         return item.isPresent() && source(item.orElseThrow(), purpose, SourceReadAudience.PROCESSING, lookups);
-    }
-
-    /**
-     * The jobs among {@code jobs}, each of the review {@code reviewId} of {@code itemId}, whose stored text
-     * {@code purpose} may read. The fences are those of {@link #permitsAll}, for text that names neither its sources nor
-     * the person it is about, such as the output of a step. So it counts as text that read the change, and as text about
-     * each person whose practices the review took up. Each job has its own record of what it copied.
-     */
-    @Transactional(readOnly = true)
-    public Set<UUID> permitsJobs(
-            long workspaceId, UUID reviewId, long itemId, Collection<UUID> jobs, SourceUsePurpose purpose) {
-        if (jobs.isEmpty()) return Set.of();
-        var audience = SourceReadAudience.PROCESSING;
-        var lookups = lookups(workspaceId);
-        var found = lookups.item(workspaceId, itemId);
-        if (found.isEmpty() || !source(found.orElseThrow(), purpose, audience, lookups)) return Set.of();
-        var item = found.orElseThrow();
-        var developers = Set.copyOf(assignments.people(workspaceId, reviewId));
-        if (!developers.stream().allMatch(id -> ResultWorkRefusals.accountPermits(id, audience, lookups)))
-            return Set.of();
-        var records = custody.findEach(workspaceId, jobs);
-        return jobs.stream()
-                .filter(job -> {
-                    var facts = records.get(job);
-                    return facts != null
-                            && facts.complete()
-                            && !refusals.withholdsPart(item, facts, audience, lookups)
-                            && custodyAuthorized(workspaceId, developers, facts, purpose, audience, lookups);
-                })
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Transactional(readOnly = true)

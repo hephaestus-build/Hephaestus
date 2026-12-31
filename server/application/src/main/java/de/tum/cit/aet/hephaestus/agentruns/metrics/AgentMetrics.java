@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.metrics;
 
 public final class AgentMetrics {
-    public static final String AGENT_JOB_RETENTION_DELETED = "agent.job.retention.deleted";
-    public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
-
     public static final String EVIDENCE_RECONCILE_LAST_SUCCESS = "evidence.reconcile.last.success";
     public static final String EVIDENCE_RECONCILE_FAILURES = "evidence.reconcile.failures";
     public static final String LLM_BUDGET_ALERT_FAILURE = "llm.budget.alert.failure";
@@ -38,11 +35,6 @@ public final class AgentMetrics {
     public static final String LLM_USAGE_REPRICE_UNRESOLVED = "llm.usage.reprice.unresolved";
     public static final String LLM_USAGE_UNCOSTED = "llm.usage.uncosted";
     public static final String LLM_USAGE_UNVERIFIABLE = "llm.usage.unverifiable";
-    public static final String CONVERSATION_TURN_COMPLETED = "conversation.turn.completed";
-    public static final String CONVERSATION_TURN_COST = "conversation.turn.cost";
-    public static final String CONVERSATION_TURN_DURATION = "conversation.turn.duration";
-    public static final String AGENT_RUN_FIRST_TOKEN = "agent.run.first_token";
-    public static final String CONVERSATION_TURN_RETRIED = "conversation.turn.retried";
 
     private AgentMetrics() {}
 }

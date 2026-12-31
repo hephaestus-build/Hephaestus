@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository.ChatCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository.RemovableCopy;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -79,12 +78,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
         long getBodies();
     }
 
-    @Query(value = """
-        SELECT c.conversation_turn_id AS turn, c.conversation_entry_id AS entry FROM feedback_copy c
-        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[])) AND c.kind = 'CHAT_TURN'
-          AND (c.conversation_turn_id IS NOT NULL OR c.conversation_entry_id IS NOT NULL)
-        """, nativeQuery = true)
-    List<ChatCopy> chatCopiesOf(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
     /**
      * Locks the copies of these feedback without waiting, and returns the feedback with a copy that another transaction
      * holds. Until the caller commits, no other transaction can add a thread to a locked copy.
@@ -299,7 +292,7 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
     @Query(value = """
  UPDATE feedback_copy SET chat_state='PLANNED',stop_reason=NULL,chat_last_error=NULL
  WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND chat_state='WITHHELD'
- AND stop_reason='RESULT_MARKED_INCORRECT' AND chat_write_started_at IS NULL AND conversation_turn_id IS NULL
+ AND stop_reason='RESULT_MARKED_INCORRECT' AND chat_write_started_at IS NULL
  """, nativeQuery = true)
     int restoreChat(long workspaceId, UUID feedbackId);
 
