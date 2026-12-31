@@ -93,6 +93,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -107,6 +108,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -1381,6 +1383,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheCommitsAndTheNamedIssuesOfAMergeRequest() {
         mirrorHolds(true);
+        // The application's own content source reads a git storage that is off here.
+        pullContent = new PullRequestContentSource(
+                mapper,
+                git,
+                pulls,
+                context.getBean(PullRequestReviewCommentRepository.class),
+                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup),
+                context.getBean(DeliveredPullRequestCommentLookup.class));
+        sources = pipeline(git).sources();
         String address = UUID.randomUUID() + "@example.com";
         var fixture = fixture();
         var pullRef = pullRequestItem(fixture);
@@ -1443,6 +1454,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
         // A person of the commits is not known any more: nobody can tell who must agree.
         commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
+                .isFalse();
+        // A server that stores no repositories holds no range either.
+        commitsNameTheirAuthor(address);
+        mirrorHolds(false);
         assertThat(sources.readCommits(pinned, commit -> commits.add("another")))
                 .isFalse();
         assertThat(commits).hasSize(1);
