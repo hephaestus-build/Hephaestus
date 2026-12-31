@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -140,7 +141,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         assertThat(workspacesIn(owner, table)).contains(other).doesNotContain(ws));
     }
 
-    private static List<Long> workspacesIn(JdbcTemplate reader, String table) {
+    private static List<@Nullable Long> workspacesIn(JdbcTemplate reader, String table) {
         return reader.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class);
     }
 
