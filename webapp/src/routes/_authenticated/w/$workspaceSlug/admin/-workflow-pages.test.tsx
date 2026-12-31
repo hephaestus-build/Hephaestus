@@ -847,7 +847,7 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 	const coverage = [
 		{
 			receipts: [
-				{ id: "1", query: search, status: "complete", matches: 2 },
+				{ id: "1", query: search, status: "complete", matches: 1 },
 				{
 					id: "2",
 					query: { op: "range", path: "README.md", from: 3, to: 9 },
@@ -855,10 +855,7 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 					matches: 0,
 				},
 			],
-			read: [
-				{ source: file, revision: "4f2a", from: 110, to: 125 },
-				{ source: "README.md", revision: "4f2a", from: 3, to: 9 },
-			],
+			read: [{ source: file, revision: "4f2a", from: 110, to: 125 }],
 		},
 	];
 	server.use(
@@ -956,10 +953,10 @@ it("opens a result with its problems, the reads of its check, its feedback and t
 		"Fetch the row first, then check the grant, and answer 403 when the caller may not read it.",
 	);
 
-	// What the check read of the work, and each read and search that it asked for.
-	await details.findByText("Read changes · 2 passages", undefined, ROUTE_RENDER_WAIT);
+	// What the check read of the work, and each read and search that it asked for. A count of one is singular.
+	await details.findByText("Read changes · 1 passage", undefined, ROUTE_RENDER_WAIT);
 	details.getByText("Lines 110–125 · 4f2a");
-	details.getByText("Search for “NotFoundException” in repository · 2 matches");
+	details.getByText("Search for “NotFoundException” in repository · 1 match");
 	details.getByText("Read README.md · Lines 3–9 · partial");
 
 	// Where the feedback of this result went.
