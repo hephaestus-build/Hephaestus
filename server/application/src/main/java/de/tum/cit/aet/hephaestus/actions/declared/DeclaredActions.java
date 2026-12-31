@@ -57,7 +57,8 @@ public class DeclaredActions {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9._:-]{1," + MAX_KEY_LENGTH + "}");
     private static final int MAX_ATTEMPTS = 5;
     private static final String NOT_CONNECTED = "The workspace has no such active connection.";
-    static final String HELD_BACK = "Silent mode held this back, and what it held back is not sent later.";
+    static final String HELD_BACK =
+            "Silent mode is on, or it was on after a cause of this text. What it held back is not sent later.";
     /** An action that could not start within this time answers a moment that has passed. */
     private static final Duration TIMELY = Duration.ofMinutes(30);
 

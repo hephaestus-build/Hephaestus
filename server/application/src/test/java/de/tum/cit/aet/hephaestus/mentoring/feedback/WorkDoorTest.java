@@ -126,6 +126,22 @@ class WorkDoorTest extends BaseUnitTest {
         assertThat(proposal.causeAt()).isEqualTo(REVIEWED);
     }
 
+    /** Silent mode can have held back the text of the older result, and a newer result must not carry it along. */
+    @Test
+    void shouldNameTheOldestResultThatTheTextTellsAsTheCause() {
+        var other = new EntryKey(UUID.randomUUID(), "33", Place.WORK);
+        allowed(Map.of(
+                entry,
+                new Point(said(review, REVIEWED), "Handles errors"),
+                other,
+                new Point(said(UUID.randomUUID(), REVIEWED.minusSeconds(60)), "Handles errors")));
+
+        say(send(Intent.Kind.TELL, List.of(entry, other), List.of()), Map.of("text", "words"));
+
+        assertThat(proposed().inputs()).as("the version of the newest review").containsEntry("head", "abc");
+        assertThat(proposed().causeAt()).isEqualTo(REVIEWED.minusSeconds(60));
+    }
+
     @Test
     void shouldSendNothingTwiceForOneKey() {
         var first = new Answer.Done<>(4L, intent(send(Intent.Kind.TELL, List.of(entry), List.of())));
@@ -158,13 +174,14 @@ class WorkDoorTest extends BaseUnitTest {
     @Test
     void shouldAnswerAPersonWhoAskedAndHasNoAnswer() {
         when(plans.has(WS, ITEM, "asked:GITHUB:44")).thenReturn(true);
-        when(sends.unanswered(WS, ITEM, "44")).thenReturn(true);
+        refusedRequest();
         when(gate.version(WS, ITEM)).thenReturn(Optional.of(new ItemVersion("version now", null)));
         when(evidence.place(WS, ITEM, "version now", null)).thenReturn(Optional.of(place(null, "now")));
 
         say(send(Intent.Kind.TELL, List.of(), List.of("thread:44")), Map.of("text", "words"));
 
         assertThat(proposed().inputs()).isEqualTo(Map.of("text", "words", "head", "now", "replyTo", "44"));
+        assertThat(proposed().causeAt()).as("the time of the request").isEqualTo(NOW.minusSeconds(60));
     }
 
     @Test
@@ -477,22 +494,11 @@ class WorkDoorTest extends BaseUnitTest {
     }
 
     private void allowed() {
-        var said = new Said(
-                UUID.randomUUID(),
-                review,
-                REVIEWED,
-                1,
-                33L,
-                "AUTHOR",
-                false,
-                true,
-                "MAJOR",
-                "The upload has no error path.",
-                null,
-                null,
-                List.of(new Quote("src/a.ts", 3, "quoted line")));
-        when(points.hold(eq(WS), any()))
-                .thenReturn(new Points(Map.of(entry, new Point(said, "Handles errors")), Map.of()));
+        allowed(Map.of(entry, new Point(said(review, REVIEWED), "Handles errors")));
+    }
+
+    private void allowed(Map<EntryKey, Point> told) {
+        when(points.hold(eq(WS), any())).thenReturn(new Points(told, Map.of()));
         when(reviews.target(WS, review))
                 .thenReturn(Optional.of(new DeliveryTarget(
                         ITEM,
@@ -504,6 +510,23 @@ class WorkDoorTest extends BaseUnitTest {
         lenient()
                 .when(evidence.place(WS, ITEM, "version reviewed", "def"))
                 .thenReturn(Optional.of(place("def", "abc")));
+    }
+
+    private static Said said(UUID review, Instant at) {
+        return new Said(
+                UUID.randomUUID(),
+                review,
+                at,
+                1,
+                33L,
+                "AUTHOR",
+                false,
+                true,
+                "MAJOR",
+                "The upload has no error path.",
+                null,
+                null,
+                List.of(new Quote("src/a.ts", 3, "quoted line")));
     }
 
     private static Evidence.Place place(@Nullable String base, @Nullable String head) {
