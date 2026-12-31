@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Asked;
@@ -14,9 +18,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.WorkDoor;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,6 +31,7 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.util.AopTestUtils;
 
 /**
  * A test integration whose two actions no other code names: it puts a stamp on a widget, and it takes its own stamp
@@ -45,6 +52,8 @@ public class StampIntegration {
     public static final class StampTool {
         public final Map<String, String> stamps = new ConcurrentHashMap<>();
         public final AtomicInteger writes = new AtomicInteger();
+        /** The signed record that came with the text of each write. */
+        public final List<String> records = new CopyOnWriteArrayList<>();
         /** The next write arrives, and its answer does not. */
         public volatile boolean losesAnswer;
 
@@ -62,6 +71,7 @@ public class StampIntegration {
         public void reset() {
             stamps.clear();
             writes.set(0);
+            records.clear();
             losesAnswer = false;
             prepares = false;
             answers = null;
@@ -103,6 +113,13 @@ public class StampIntegration {
             }
             return !stopped.contains(key);
         }
+    }
+
+    /** Lets the owner of the sessions agree to every key. The real one refuses a key without a saved send. */
+    public static void agree(WorkDoor sessions) {
+        doReturn(true)
+                .when(AopTestUtils.<WorkDoor>getUltimateTargetObject(sessions))
+                .mayStart(anyLong(), anyString());
     }
 
     /** A connection of the workspace to the tool. */
@@ -203,6 +220,7 @@ public class StampIntegration {
             if (refuses != null) return new Performed.Refused(refuses);
             String id = "stamp-" + tool.writes.incrementAndGet();
             tool.stamps.put(call.key(), id);
+            tool.records.add(Objects.requireNonNull(call.record("text")));
             if (tool.losesAnswer) {
                 tool.losesAnswer = false;
                 return new Performed.Unknown();

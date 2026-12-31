@@ -59,17 +59,21 @@ public interface ActionPerformer {
      * @param personAccountId the person who acts with their own access; null when the app acts
      * @param inputs the declared inputs by name. The value of an {@link ActionDeclaration.Input.Type#OWN} input is the
      *     native id that the tool gave the earlier action
+     * @param records the signed provenance record of each text: of a text input under the name of the input, of a note
+     *     under {@link #note}
      */
     record Call(
             Target target,
             String key,
             ActionDeclaration.Account as,
             @Nullable Long personAccountId,
-            Map<String, String> inputs) {
+            Map<String, String> inputs,
+            Map<String, String> records) {
         public Call {
             Objects.requireNonNull(target);
             Objects.requireNonNull(as);
             inputs = Map.copyOf(inputs);
+            records = Map.copyOf(records);
             if (key.isBlank()) throw new IllegalArgumentException("An action needs its key");
             if ((as == ActionDeclaration.Account.PERSON) != (personAccountId != null))
                 throw new IllegalArgumentException("Exactly an action of a person names the person");
@@ -82,6 +86,16 @@ public interface ActionPerformer {
         /** The value of an input that a call can leave out. */
         public @Nullable String optional(String name) {
             return inputs.get(name);
+        }
+
+        /** The name of the record of one note, counted from zero. */
+        public static String note(String input, int number) {
+            return input + "." + number;
+        }
+
+        /** The signed record of a text; null when the action has none for it. */
+        public @Nullable String record(String text) {
+            return records.get(text);
         }
     }
 

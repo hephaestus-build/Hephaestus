@@ -181,7 +181,7 @@ class GitLabThreadCalls {
                 work,
                 "gitlab.action-reply",
                 HttpMethod.POST,
-                Map.of("body", RepositoryActions.body(call.input("text"), List.of(call.key()))),
+                Map.of("body", RepositoryActions.body(call.input("text"), List.of(call.key()), call.record("text"))),
                 Note.class,
                 DISCUSSION + "/notes",
                 discussion);
@@ -217,7 +217,9 @@ class GitLabThreadCalls {
                 work,
                 "gitlab.action-edit",
                 HttpMethod.PUT,
-                Map.of("body", RepositoryActions.edited(call.input("text"), current.body(), call.key())),
+                Map.of(
+                        "body",
+                        RepositoryActions.edited(call.input("text"), current.body(), call.key(), call.record("text"))),
                 Void.class,
                 NOTE,
                 id);

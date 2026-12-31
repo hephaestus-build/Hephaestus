@@ -14,8 +14,9 @@ public interface ActionGate {
      * <p>An exception says that the owner cannot decide now, for example while the workspace changes. Nothing is written,
      * and Hephaestus asks again later without spending an attempt.
      *
-     * @param key the key under which the action was proposed. The server also takes actions back under keys of its own,
-     *     and the answer for a key that the owner does not know is true
+     * @param key the key under which the action was proposed. The server also takes actions back under keys of its own
+     *     ({@link DeclaredActions#takesBack}), and the owner lets them start. An action whose own record the owner no
+     *     longer has, for example after an erasure, does not start
      * @return false to end the action as {@link ActionOutcome#NOT_ATTEMPTED}. This transaction then rolls back with
      *     every change of the owner in it, and the owner learns the end through {@link ActionReceipts}
      */

@@ -14,7 +14,8 @@ import org.springframework.modulith.NamedInterface;
  * @param id the record's own identity, which this instance can look up
  * @param issuer the web address of the instance that signed it
  * @param version the Hephaestus release that generated the text
- * @param model the model that generated it, as its provider names it; {@code null} when no model was involved
+ * @param model the model that generated it, as its provider names it; {@code null} when no model was
+ *     involved or the model is not known
  * @param generatedAt when the text was generated
  * @param contentSha256 the base64url SHA-256 of {@link ProvenanceText#canonical} of the text
  */
