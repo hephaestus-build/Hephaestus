@@ -40,7 +40,7 @@ Use the emergency stop when reviews must end now, for example after wrong result
    In a few seconds, the reviews that ran show **Canceled** with the emergency stop as the reason.
    Conversations with Hephaestus say that it is paused.
 
-The emergency stop does not change silent mode.
+The emergency stop also turns on silent mode. While the stop is on, you cannot turn off silent mode.
 
 ## Stop external writes
 
@@ -171,6 +171,7 @@ Record the action in your incident record.
 1. If you used the emergency stop, fix the cause first. Then send `GET /api/admin/settings/emergency-stop`, and send `DELETE /api/admin/settings/emergency-stop` with the `etag` of the answer in the `If-Match` header.
 
    Hephaestus can ask you to sign in again before the `DELETE`.
+   Silent mode stays on, so Hephaestus still sends nothing.
    Reviews that waited in the queue start, if they are still allowed. Reviews that the stop ended do not start again, and Hephaestus does not send what the stop held back. To review that work again, ask for a new review.
 
 2. Before you turn off silent mode, fix the cause and check that the next review gives correct feedback.

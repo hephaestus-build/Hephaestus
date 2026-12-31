@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.actions.emergencystop;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.actions.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.platform.egress.EmergencyStop;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -29,6 +30,7 @@ public class EmergencyStopService implements EmergencyStop {
     private final EmergencyStopRepository repository;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
+    private final SilentModeService silentMode;
     private final Clock clock;
 
     /** @param revision the value that a request to release the stop names; null while no row exists */
@@ -65,16 +67,21 @@ public class EmergencyStopService implements EmergencyStop {
                 .orElse(new State(false, null, null));
     }
 
-    /** An admin stops the work of the instance. It needs no precondition, so a stale page can always do it. */
+    /**
+     * An admin stops the work of the instance. It needs no precondition, so a stale page can always do it. Silent mode
+     * goes on in the same transaction.
+     */
     @Transactional
     State turnOn(long actor) {
         lockActingAdmin(actor);
         // The time is read behind the lock, so it is later than the start of each work that held the stop off.
         var _ = repository.lock();
         repository.turnOn(clock.instant());
+        silentMode.turnOnWithEmergencyStop(actor);
         return changed(true, actor);
     }
 
+    /** Ends only the stop: silent mode stays on until an admin allows the sends again. */
     @Transactional
     State turnOff(long actor, @Nullable EntityTagPrecondition precondition) {
         lockActingAdmin(actor);

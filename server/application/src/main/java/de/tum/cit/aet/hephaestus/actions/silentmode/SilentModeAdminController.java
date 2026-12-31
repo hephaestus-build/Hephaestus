@@ -68,6 +68,13 @@ public class SilentModeAdminController {
             description = "Silent Mode updated",
             content = @Content(schema = @Schema(implementation = SilentModeDTO.class)))
     @ApiResponse(
+            responseCode = "409",
+            description = "The emergency stop is on, so silent mode cannot be turned off",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "412",
             description = "The supplied ETag is stale",
             content =
