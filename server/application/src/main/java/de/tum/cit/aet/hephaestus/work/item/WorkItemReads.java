@@ -244,7 +244,7 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents, S
 
     @Query(
             value =
-                    "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,path,removed_at AS removedAt,connection_id AS connectionId,source_tool AS sourceTool"
+                    "SELECT id,kind,source_id AS sourceId,parent_id AS parentId,path,removed_at AS removedAt,(SELECT own.connection_id FROM item_source own WHERE own.item_id=item.id) AS connectionId,source_tool AS sourceTool"
                             + " FROM item WHERE workspace_id=:ws AND id = ANY(CAST(:ids AS bigint[]))",
             nativeQuery = true)
     List<ItemRow> readItems(long ws, Long[] ids);

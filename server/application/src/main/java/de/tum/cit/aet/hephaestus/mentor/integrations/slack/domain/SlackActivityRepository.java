@@ -77,7 +77,7 @@ public interface SlackActivityRepository extends Repository<SlackMessage, Long> 
 
     // Only the original send time is an occurrence. Edits and reconciliation cannot move a message into a range.
     String TURNS = """
-        FROM slack_thread t JOIN item i ON i.workspace_id=t.workspace_id AND i.connection_id=t.connection_id
+        FROM slack_thread t JOIN item i ON i.workspace_id=t.workspace_id
           AND i.source_id=t.id AND i.kind='chat.thread' AND i.source_tool='SLACK' AND i.removed_at IS NULL
           AND i.parent_id IS NULL
         JOIN slack_message m ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id

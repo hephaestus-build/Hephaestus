@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -138,7 +140,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void sameRepositoryOnTwoConnectionsNeedsAnExplicitImport(
+    void shouldKeepOneItemOfARepositoryThatTwoConnectionsRead(
             @Autowired ItemIndexService index, @Autowired ActivityRepositoryWithdrawal withdrawal) {
         var repo = mirror();
         long workspace = tenantMonitoring(repo).workspaceId();
@@ -149,9 +151,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
             FROM connection WHERE workspace_id=? AND id=? RETURNING id
             """, Long.class, workspace, first));
         importWithEvidence(workspace, first, repo.id());
-        assertThat(index.findSource(workspace, "scm.repository", repo.id())).isPresent();
-        importWithEvidence(workspace, second, repo.id());
-        assertThat(index.findSource(workspace, "scm.repository", repo.id())).isEmpty();
+        var item = index.findSource(workspace, "scm.repository", repo.id()).orElseThrow();
+        assertThat(index.importRoot(
+                        new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repo.id(), null, null), second))
+                .isEqualTo(item);
+        assertThat(index.findSource(workspace, "scm.repository", repo.id())).contains(item);
 
         jdbc.update("""
             INSERT INTO activity_event(id,workspace_id,connection_id,repository_id,event_key,event_type,occurred_at)
@@ -232,16 +236,19 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private long importWithEvidence(long workspaceId, long connectionId, long repositoryId) {
         return Objects.requireNonNull(jdbc.queryForObject("""
             WITH root AS (
-                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id)
-                VALUES (?,?,'GITHUB','scm.repository',?) RETURNING workspace_id,connection_id,id
+                INSERT INTO item(workspace_id,source_tool,kind,source_id)
+                VALUES (?,'GITHUB','scm.repository',?) RETURNING workspace_id,id
+            ), connected AS (
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,'GITHUB' FROM root
             ), imported AS (
-                INSERT INTO item(workspace_id,connection_id,source_tool,kind,parent_id,path)
-                SELECT workspace_id,connection_id,'GITHUB','scm.file',id,'file.txt' FROM root RETURNING workspace_id,id
+                INSERT INTO item(workspace_id,source_tool,kind,parent_id,path)
+                SELECT workspace_id,'GITHUB','scm.file',id,'file.txt' FROM root RETURNING workspace_id,id
             )
             INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence)
             SELECT gen_random_uuid(),workspace_id,id,'scm.file.updated',now(),'SYNC','v1','{"copy":true}'
             FROM imported RETURNING item_id
-            """, Long.class, workspaceId, connectionId, repositoryId));
+            """, Long.class, workspaceId, repositoryId, connectionId));
     }
 
     private long linkedTeam(long workspaceId, long connectionId, long providerId) {

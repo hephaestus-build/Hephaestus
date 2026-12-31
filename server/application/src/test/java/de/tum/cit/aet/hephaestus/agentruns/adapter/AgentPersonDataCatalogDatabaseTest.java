@@ -107,13 +107,13 @@ class AgentPersonDataCatalogDatabaseTest {
                 .containsExactly(child);
 
         jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at,connection_id,source_tool)
-                SELECT 993701,workspace_id,'chat.thread',992110,id,now(),now(),connection_id,source_tool
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at,source_tool)
+                SELECT 993701,workspace_id,'chat.thread',992110,id,now(),now(),source_tool
                 FROM item WHERE workspace_id=992101 AND id=4
                 """);
         jdbc.getJdbcTemplate().update("""
-                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,connection_id,source_tool)
-                SELECT 993702,workspace_id,'chat.thread',992109,id,now(),connection_id,source_tool
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,source_tool)
+                SELECT 993702,workspace_id,'chat.thread',992109,id,now(),source_tool
                 FROM item WHERE workspace_id=992101 AND id=993701
                 """);
         jdbc.getJdbcTemplate().update("""
@@ -142,10 +142,10 @@ class AgentPersonDataCatalogDatabaseTest {
         assertThat(sources.find(List.of(), ids, List.of()))
                 .containsExactlyInAnyOrder(new Match(992101, 993702, true), new Match(992201, 993703, true));
 
-        // A live child must still match its parent's connection.
+        // A live child must still match the tool of its parent.
         assertThat(jdbc.getJdbcTemplate().update("""
                 UPDATE item SET removed_at=NULL
-                WHERE workspace_id=992101 AND id=5 AND connection_id IS NULL AND removed_at IS NOT NULL
+                WHERE workspace_id=992101 AND id=5 AND source_tool IS NULL AND removed_at IS NOT NULL
                 """)).isOne();
         assertThat(sources.find(ids, List.of(), List.of()))
                 .extracting(Match::itemId)

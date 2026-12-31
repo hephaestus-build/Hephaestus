@@ -23,7 +23,7 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
         return jdbc.query(
                 """
                 SELECT i.id FROM outline_document d JOIN item i
-                  ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id AND i.source_id=d.id
+                  ON i.workspace_id=d.workspace_id AND i.source_id=d.id
                 WHERE i.source_tool='OUTLINE' AND i.kind='docs.document' AND d.id=ANY(:ids)
                 """, Map.of("ids", new SqlArrayValue("bigint", documentIds.toArray())), (row, index) -> row.getLong(1));
     }

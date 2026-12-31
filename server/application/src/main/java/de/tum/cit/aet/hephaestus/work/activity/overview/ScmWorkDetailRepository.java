@@ -135,11 +135,11 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         FROM item i
         JOIN pull_request_requested_team r ON r.pull_request_id=i.source_id
         JOIN team t ON t.id=r.team_id AND t.provider_id=:providerId
-        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=i.connection_id
+        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=:connectionId
             AND link.organization_id=t.organization_id
         LEFT JOIN "user" a ON a.id=r.requested_by_id AND a.provider_id=t.provider_id
             AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
             AND i.removed_at IS NULL AND t.id NOT IN (SELECT team_id FROM hidden)
         ORDER BY t.name,t.id
         """)
@@ -168,7 +168,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         ) x ON x.user_id IS NOT NULL
         JOIN "user" a ON a.id=x.user_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
           AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
           AND i.source_id=:sourceId AND i.removed_at IS NULL
         ORDER BY x.role,a.login,a.id
         """)
@@ -191,7 +191,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         LEFT JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
           AND NOT c.author_erased
           AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader r WHERE r.item_id=i.id AND r.connection_id=:connectionId AND r.ended_at IS NULL)
           AND i.source_id=:sourceId AND i.removed_at IS NULL
         """)
     List<CommitAuthor> commitAuthors(

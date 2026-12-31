@@ -16,7 +16,7 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
     @NativeQuery("""
         SELECT i.id, p.type AS tool FROM item i
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
-            AND parent.kind='scm.repository' AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
+            AND parent.kind='scm.repository' AND parent.source_tool=i.source_tool
         JOIN issue w ON w.id=i.source_id AND w.repository_id=parent.source_id
         JOIN identity_provider_view p ON p.id=w.provider_id
         WHERE i.kind=:kind AND i.source_id=:issueId AND i.source_tool=p.type

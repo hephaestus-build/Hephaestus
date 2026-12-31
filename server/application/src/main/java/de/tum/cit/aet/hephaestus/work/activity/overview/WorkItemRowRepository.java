@@ -153,7 +153,6 @@ class WorkItemRowRepository {
 
     record Latest(long itemId, Instant at) {}
 
-    record Stored(long connectionId, long workId) {}
 
     record Located(ItemRef ref, ProviderReference.Origin origin) {}
 
@@ -167,7 +166,8 @@ class WorkItemRowRepository {
             @Nullable Long median,
             @Nullable Long upper) {}
 
-    private static final String ROW = "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,"
+    private static final String ROW = "SELECT i.id,i.kind,i.source_id,i.parent_id,"
+            + "(SELECT own.connection_id FROM item_source own WHERE own.item_id=i.id),i.source_tool,"
             + STATUS + ",i.opened_at," + LAST + " ";
     // Where ROW has these columns. The first six are the reference of the item.
     private static final int ROW_STATUS = 6;
@@ -191,39 +191,29 @@ class WorkItemRowRepository {
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
     }
 
-    /**
-     * Where stored work is, for the work that the list would show this reader. An event belongs to the connection that
-     * recorded it, and it is there only if that connection gives the reader the work. The item is the one of the list.
-     */
-    public Map<Stored, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
-        var reader = admit(workspaceId, accountId);
-        var statement = new Statement(reader, Filter.ALL, false);
+    /** Where stored work is, by the work, for the work that the list would show this reader. */
+    public Map<Long, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
+        var statement = new Statement(admit(workspaceId, accountId), Filter.ALL);
         statement.numbers.put("works", workIds.toArray(Long[]::new));
-        var admitted = new ArrayList<Stored>();
-        var first = new HashMap<Long, Located>();
-        for (var row : statement
+        return statement
                 .query(
                         session(),
-                        "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,"
+                        "SELECT i.id,i.kind,i.source_id,i.parent_id,own.connection_id,i.source_tool,"
                                 + "provider.server_url "
-                                + statement.text(" JOIN workspace_source_provider source"
+                                + statement.text(" JOIN item_source own ON own.item_id=i.id"
+                                        + " JOIN workspace_source_provider source"
                                         + " ON source.workspace_id=i.workspace_id"
-                                        + " AND source.connection_id=i.connection_id"
+                                        + " AND source.connection_id=own.connection_id"
                                         + " JOIN identity_provider_view provider ON provider.id=source.provider_id")
-                                + " AND i.source_id=ANY(CAST(:works AS bigint[])) ORDER BY i.id")
-                .getResultList()) {
-            var ref = ref(workspaceId, row);
-            admitted.add(new Stored(number(row[4]), number(row[2])));
-            first.putIfAbsent(
-                    number(row[2]),
-                    new Located(
-                            ref,
-                            ProviderReference.Origin.connection(
-                                    number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6])));
-        }
-        var result = new HashMap<Stored, Located>();
-        for (var stored : admitted) result.put(stored, Objects.requireNonNull(first.get(stored.workId())));
-        return result;
+                                + " AND i.source_id=ANY(CAST(:works AS bigint[]))")
+                .getResultList()
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> number(row[2]),
+                        row -> new Located(
+                                ref(workspaceId, row),
+                                ProviderReference.Origin.connection(
+                                        number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6]))));
     }
 
     private static ItemRef ref(long workspaceId, Object[] row) {
@@ -603,12 +593,6 @@ class WorkItemRowRepository {
         private final boolean changes;
 
         Statement(Admitted reader, Filter filter) {
-            this(reader, filter, true);
-        }
-
-        /** @param once whether work of two connections is one item, as everywhere where a person sees it */
-        Statement(Admitted reader, Filter filter, boolean once) {
-            if (once) text.append(ReadableItems.ONCE);
             query = filter.query();
             period = filter.from() != null;
             values.put("workspaceId", reader.workspaceId());
@@ -727,7 +711,7 @@ class WorkItemRowRepository {
         boolean offered(Session session) {
             var sql = "SELECT count(*) FROM " + ReadableItems.READABLE
                     + " JOIN item root ON root.workspace_id=:workspaceId AND root.listed"
-                    + " AND root.connection_id=readable.connection_id AND root.source_id=readable.repository_id"
+                    + " AND root.source_id=readable.repository_id"
                     + " AND root.kind='" + ScmItemEvents.REPOSITORY.value() + "'"
                     + " WHERE (CAST(:types AS text[]) IS NULL"
                     + " OR (root.source_tool||':'||readable.kind)=ANY(CAST(:types AS text[])))"

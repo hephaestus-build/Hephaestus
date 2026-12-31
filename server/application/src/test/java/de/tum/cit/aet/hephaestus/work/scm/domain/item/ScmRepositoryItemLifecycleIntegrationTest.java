@@ -415,17 +415,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var repository = fixture.repository();
         reconcile(monitor(fixture.workspace(), repository), repository);
         long itemId = repositoryItemId(fixture);
-        var second = new Connection(space, IntegrationKind.GITHUB, new GitHubAppConfig(randomId(), null));
-        ConnectionFixtures.confirmRoot(second, new Connection.Root(randomId(), AccountType.ORG, "second", null));
-        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
-        long peer = Objects.requireNonNull(connections.saveAndFlush(second).getId());
-        reconcile(
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                        fixture.workspace(), peer, repository.getNameWithOwner(), repository.getNativeId())),
-                repository);
-        long peerItemId = items.findOnConnection(space, ScmItemEvents.REPOSITORY.value(), repository.getId(), peer)
-                .orElseThrow()
-                .getId();
+        reconcile(secondMonitor(fixture), repository);
+        assertThat(repositoryItemId(fixture)).isEqualTo(itemId);
         var other = sharing(fixture, IdentityProviderType.GITHUB);
         reconcile(
                 monitors.findByWorkspaceIdAndConnectionIdAndNativeId(
@@ -439,15 +430,88 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         WorkspaceTestFixtures.sourceId(other.getId()))
                 .orElseThrow()
                 .getId();
-        assertActive(fixture.workspace(), peerItemId, true);
+        assertActive(fixture.workspace(), itemId, true);
 
         monitorService.removeDeletedRepository(
                 space, WorkspaceTestFixtures.sourceId(space), repository.getProviderId(), repository.getNativeId());
 
         assertActive(fixture.workspace(), itemId, false);
-        assertActive(fixture.workspace(), peerItemId, false);
         // GitHub tells each workspace itself.
         assertActive(other, otherItemId, true);
+    }
+
+    /** One connection stops, and the work stays while the other one reads it. It ends with the last one. */
+    @Test
+    void shouldKeepTheItemUntilTheLastConnectionStops() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        long space = fixture.workspace().getId();
+        var repository = fixture.repository();
+        long issueId = mirroredIssue(repository, 1, false);
+        var first = monitor(fixture.workspace(), repository);
+        reconcile(first, repository);
+        var second = secondMonitor(fixture);
+        reconcile(second, repository);
+        long holder = repositoryItemId(fixture);
+        long issue = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
+
+        stop(first, repository);
+
+        assertActive(fixture.workspace(), holder, true);
+        assertThat(named(issue)).isEqualTo("#1 Mirrored issue");
+        assertThat(items.findByIdAndWorkspaceId(issue, space).orElseThrow().getConnectionId())
+                .isEqualTo(second.getConnectionId());
+
+        stop(second, repository);
+
+        assertActive(fixture.workspace(), holder, false);
+        assertThat(named(issue)).isNull();
+    }
+
+    /**
+     * The sync reads that the repository is monitored. Then the stop removes the monitor, ends the item and commits, and
+     * only then the sync writes. Its old answer must not bring the import back: it asks again under the lock of the
+     * repository, which the stop holds here until it commits.
+     */
+    @Test
+    void shouldNotBringBackARepositoryThatStoppedAfterTheSyncFoundItMonitored() throws Exception {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var repository = fixture.repository();
+        var monitor = monitor(fixture.workspace(), repository);
+        reconcile(monitor, repository);
+        long holder = repositoryItemId(fixture);
+
+        var stop = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForObject("SELECT id FROM repository WHERE id=? FOR UPDATE", Long.class, repository.getId());
+            stop(monitor, repository);
+        });
+        var sync = CompletableFuture.runAsync(() -> confirm(monitor, repository));
+        stop.commitAfter(sync);
+        sync.get(20, TimeUnit.SECONDS);
+
+        assertActive(fixture.workspace(), holder, false);
+    }
+
+    private RepositoryToMonitor secondMonitor(Fixture fixture) {
+        var second = new Connection(
+                fixture.workspace().getId(), IntegrationKind.GITHUB, new GitHubAppConfig(randomId(), null));
+        ConnectionFixtures.confirmRoot(second, new Connection.Root(randomId(), AccountType.ORG, "second", null));
+        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
+        long connection = Objects.requireNonNull(connections.saveAndFlush(second).getId());
+        var repository = fixture.repository();
+        return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                fixture.workspace(), connection, repository.getNameWithOwner(), repository.getNativeId()));
+    }
+
+    private void stop(RepositoryToMonitor monitor, Repository repository) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM repository_to_monitor WHERE id=?", monitor.getId());
+            confirm(monitor, repository);
+        });
+    }
+
+    private void confirm(RepositoryToMonitor monitor, Repository repository) {
+        lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
+                monitor.getWorkspaceId(), monitor.getConnectionId(), List.of(repository.getId())));
     }
 
     /** The workspace's announced monitoring changes that name the fixture's repository. */

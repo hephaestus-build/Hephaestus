@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -48,7 +47,6 @@ public class ReviewRequestService {
     private final ItemDescriptorRegistry descriptors;
     private final ReviewRequestAdmission admission;
     private final ReviewRequestTransactions transactions;
-    private final ActingItems acting;
 
     public boolean mayRequest(long workspaceId, ItemSnapshot snapshot, long accountId) {
         return mayRequest(workspaceId, snapshot, accountId, access::isAdmin);
@@ -115,7 +113,7 @@ public class ReviewRequestService {
             BooleanSupplier admin,
             @Nullable UUID requestKey,
             ReviewRequest.@Nullable CommentAnswer answer) {
-        var item = toReview(workspaceId, requestedItemId);
+        var item = items.require(workspaceId, requestedItemId);
         try {
             var pinned = check(item, accountId, admin);
             var id = reviews.request(asked(pinned, accountId)
@@ -140,7 +138,7 @@ public class ReviewRequestService {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("The check of a review request runs only outside a database transaction");
         try {
-            var pinned = check(toReview(item.workspaceId(), item.itemId()), accountId, access::isAdmin);
+            var pinned = check(items.require(item.workspaceId(), item.itemId()), accountId, access::isAdmin);
             var request = asked(pinned, accountId).build();
             transactions.read(() -> {
                 admission.requireAdmissible(request, pinned);
@@ -164,12 +162,6 @@ public class ReviewRequestService {
             case REQUESTER_QUOTA_EXHAUSTED -> ReviewRequestAdmission.OWN_QUOTA_EXHAUSTED;
             default -> PracticeLabels.reviewRequestReason(reason).text();
         };
-    }
-
-    /** Admission refuses the item that is asked for when the connection that acts has not imported it. */
-    private ItemRef toReview(long workspaceId, long requestedItemId) {
-        return items.require(
-                workspaceId, acting.of(workspaceId, requestedItemId).orElse(requestedItemId));
     }
 
     private static ReviewRequest.ReviewRequestBuilder asked(ItemSnapshot pinned, long accountId) {

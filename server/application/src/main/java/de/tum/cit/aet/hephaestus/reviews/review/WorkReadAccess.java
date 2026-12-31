@@ -96,7 +96,7 @@ public class WorkReadAccess {
             var seen = new HashSet<Long>();
             while (item != null && !scanScopes.contains(item.kind()) && seen.add(item.itemId())) {
                 item = found.get(item.parentId());
-                if (item != null && !Objects.equals(work.connectionId(), item.connectionId())) break;
+                if (item != null && !Objects.equals(work.sourceTool(), item.sourceTool())) break;
             }
             if (item == null || !scanScopes.contains(item.kind())) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
@@ -138,7 +138,7 @@ public class WorkReadAccess {
             item = parent == null
                     ? null
                     : items.findAlsoRemoved(workspaceId, parent).orElse(null);
-            if (item == null || !Objects.equals(work.connectionId(), item.connectionId())) return false;
+            if (item == null || !Objects.equals(work.sourceTool(), item.sourceTool())) return false;
         }
         var allowed = new HashSet<Reviewed>();
         var pending = new HashMap<Reviewed, ItemKind>();
@@ -155,21 +155,25 @@ public class WorkReadAccess {
             boolean includesEvidence,
             Set<Reviewed> allowed,
             Map<Reviewed, ItemKind> pending) {
-        var connection = work.connectionId();
         var repository = root.sourceId();
-        if (connection == null || !connection.equals(root.connectionId()) || repository == null) return;
-        var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
+        if (work.sourceTool() == null || !work.sourceTool().equals(root.sourceTool()) || repository == null) return;
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
         if (!(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) return;
         var required = repositoryWork.repositoryFeatures();
-        if (required.isEmpty() || !granted.containsAll(required)) return;
+        if (required.isEmpty() || !RepositoryReadAccess.permits(grants, repository, required)) return;
         if (includesEvidence
-                && !granted.contains(Feature.ISSUES)
-                && !descriptor.evidence().linkedIssueSources().isEmpty()) {
+                && !descriptor.evidence().linkedIssueSources().isEmpty()
+                && !RepositoryReadAccess.permits(grants, repository, withIssues(required))) {
             if (request.reviewId() != null) pending.put(request, work.kind());
         } else {
             allowed.add(request);
         }
+    }
+
+    private static Set<Feature> withIssues(Set<Feature> required) {
+        var all = new HashSet<>(required);
+        all.add(Feature.ISSUES);
+        return all;
     }
 
     private void allowWithoutIssues(long workspaceId, Map<Reviewed, ItemKind> pending, Set<Reviewed> allowed) {

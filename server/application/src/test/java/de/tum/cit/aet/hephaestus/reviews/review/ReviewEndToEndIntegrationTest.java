@@ -120,7 +120,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
@@ -1395,7 +1394,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
         var ended = mock(ReviewEnded.class);
         var commands = new ReviewCommandListener(
-                requests, ended, mock(ReviewRepository.class), transactions, mock(ActingItems.class));
+                requests, ended, mock(ReviewRepository.class), transactions);
 
         commands.on(new BotCommandReceivedEvent(
                 IntegrationKind.GITHUB,

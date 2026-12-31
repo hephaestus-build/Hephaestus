@@ -16,6 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Formula;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -44,8 +45,11 @@ public class Item {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
-    /** The connection that imported this item. A submission has no connection. */
-    @Column(updatable = false)
+    /**
+     * The connection that Hephaestus reads and acts through, of all that read this work. An ended import names the one
+     * that read it last. A submission has no connection.
+     */
+    @Formula("(SELECT own.connection_id FROM item_source own WHERE own.item_id=id)")
     private @Nullable Long connectionId;
 
     /** The original tool stays known even if the adapter leaves the installation. */

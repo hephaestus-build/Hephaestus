@@ -530,9 +530,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                       CROSS JOIN generate_series(1, ?) g
                       WHERE m.workspace_id = ? AND m.review_id = ? AND i.path = ?
                     ), items AS (
-                      INSERT INTO item (id, workspace_id, kind, parent_id, path, created_at, connection_id, source_tool)
-                      SELECT c.item_id, i.workspace_id, i.kind, i.parent_id, c.path, i.created_at, i.connection_id,
-                        i.source_tool
+                      INSERT INTO item (id, workspace_id, kind, parent_id, path, created_at, source_tool)
+                      SELECT c.item_id, i.workspace_id, i.kind, i.parent_id, c.path, i.created_at, i.source_tool
                       FROM copied c JOIN item i ON i.id = c.source_item AND i.workspace_id = c.workspace_id
                     ), results AS (
                       INSERT INTO result SELECT n.* FROM copied c

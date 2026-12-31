@@ -22,7 +22,7 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.query(
                 """
                 WITH sources AS (
-                    SELECT workspace_id, id, connection_id, source_tool FROM item
+                    SELECT workspace_id, id, source_tool FROM item
                     WHERE (kind IN ('scm.issue','scm.pull_request') AND source_id=ANY(:issues))
                        OR (kind='chat.thread' AND source_id=ANY(:threads))
                        OR (kind='docs.document' AND id=ANY(:documentItems))
@@ -33,10 +33,9 @@ public class SourceItemsAdapter implements SourceItems {
                     SELECT child.workspace_id, child.id, false FROM sources s JOIN item child
                         ON (child.workspace_id,child.parent_id)=(s.workspace_id,s.id)
                         AND (
-                            (child.connection_id IS NOT DISTINCT FROM s.connection_id
-                             AND child.source_tool IS NOT DISTINCT FROM s.source_tool)
+                            child.source_tool IS NOT DISTINCT FROM s.source_tool
                             -- A removed child can lose its mirror before migration and still hold personal copies.
-                            OR (child.removed_at IS NOT NULL AND child.connection_id IS NULL AND child.source_tool IS NULL)
+                            OR (child.removed_at IS NOT NULL AND child.source_tool IS NULL)
                         )
                 ) matches GROUP BY workspace_id, id
                 """,
