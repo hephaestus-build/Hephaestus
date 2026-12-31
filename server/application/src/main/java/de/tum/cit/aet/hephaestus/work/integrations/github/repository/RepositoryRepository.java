@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Repository for Repository entities.
  *
  * <p>This repository contains only domain-agnostic queries for the work.scm domain.
- * Scope-filtered queries (those that join with RepositoryToMonitor or other consuming module
+ * Scope-filtered queries (those that join with ConnectedRepository or other consuming module
  * entities) belong in the consuming packages (activity, practices, etc.) to maintain
  * clean architecture boundaries.
  *
@@ -144,7 +145,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /**
      * Finds all repositories that match the workspace's monitored repo names.
-     * Uses nameWithOwner to join with RepositoryToMonitor entries,
+     * Uses nameWithOwner to join with ConnectedRepository entries,
      * ensuring subgroup repos are included (not just top-level group repos).
      *
      * <p>Ordered because callers scan a CAPPED prefix of the result into agent context: an arbitrary plan
@@ -153,7 +154,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT r FROM Repository r
         WHERE EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -162,7 +163,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     List<Repository> findAllByWorkspaceMonitors(@Param("workspaceId") Long workspaceId);
 
     @Query("""
-        SELECT r FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
+        SELECT r FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
         WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         ORDER BY r.nameWithOwner
@@ -216,7 +217,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository.Visibility.PRIVATE
                 THEN true ELSE false END AS privateOnProvider,
             r.readersListedAt AS readersListedAt
-        FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
+        FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner = r.nameWithOwner
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         WHERE m.workspaceId = :workspaceId
         """)
@@ -231,7 +232,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
 
     @Query("""
-        SELECT (COUNT(m) > 0) FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner=r.nameWithOwner
+        SELECT (COUNT(m) > 0) FROM Repository r JOIN ConnectedRepository m ON m.nameWithOwner=r.nameWithOwner
         WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         """)
@@ -241,7 +242,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT (COUNT(r) > 0) FROM Repository r
         WHERE r.id = :repositoryId AND EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -279,7 +280,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         SELECT r FROM Repository r
         WHERE r.providerId = :providerId
         AND EXISTS (
-            SELECT 1 FROM RepositoryToMonitor m
+            SELECT 1 FROM ConnectedRepository m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -287,4 +288,20 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         """)
     List<Repository> findAllByWorkspaceMonitorsOnProvider(
             @Param("workspaceId") Long workspaceId, @Param("providerId") Long providerId);
+
+    /**
+     * Whether the workspace connects the repository through this connection.
+     *
+     * @param available whether the repository must also be available now, with a current proof of its readers
+     */
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT FROM github.repository r JOIN github.connected_repository rtm ON rtm.name_with_owner = r.name_with_owner
+            WHERE r.id = :repositoryId AND rtm.workspace_id = :workspaceId AND rtm.connection_id = :connectionId
+              AND (NOT :available OR (rtm.unavailable_since IS NULL AND EXISTS (
+                  SELECT FROM github.repository_proof proof
+                  WHERE proof.monitor_id = rtm.id AND proof.workspace_id = rtm.workspace_id AND proof.is_current)))
+              AND
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")")
+    boolean isConnected(long workspaceId, long connectionId, long repositoryId, boolean available);
 }

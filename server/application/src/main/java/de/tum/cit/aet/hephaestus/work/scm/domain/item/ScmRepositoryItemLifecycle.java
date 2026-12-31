@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,7 @@ public class ScmRepositoryItemLifecycle {
                     new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId, event.connectionId());
             writer.idsOfSources(event.workspaceId(), List.of(source))
                     .keySet()
-                    .forEach(itemId -> removeWithWork(event.workspaceId(), itemId));
+                    .forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
         }
     }
 
@@ -60,15 +61,18 @@ public class ScmRepositoryItemLifecycle {
                                 List.of(new ItemIndexService.Source(
                                         ScmItemEvents.REPOSITORY.value(), repository.getId())))
                         .keySet()));
-        writer.findAll(event.workspaceId(), items).values().stream()
-                .filter(item ->
-                        event.connectionId() == null || event.connectionId().equals(item.connectionId()))
-                .forEach(item -> removeWithWork(event.workspaceId(), item.itemId()));
+        items.forEach(itemId -> removeWithWork(event.workspaceId(), itemId, event.connectionId()));
     }
 
-    // The repository first: every writer below it locks it before its own item.
-    private void removeWithWork(long workspaceId, long itemId) {
-        writer.remove(workspaceId, itemId, clock.instant());
+    /**
+     * The repository first: every writer below it locks it before its own item. The work of a repository that another
+     * connection still reads stays.
+     *
+     * @param connectionId the connection that reads the repository no more, or null for every connection
+     */
+    private void removeWithWork(long workspaceId, long itemId, @Nullable Long connectionId) {
+        if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
+        else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
         removeBelow(workspaceId, itemId);
     }
 
@@ -80,23 +84,25 @@ public class ScmRepositoryItemLifecycle {
     }
 
     /** The work below keeps its history, so a later deletion in the tool must still find it. */
-    private void stop(long workspaceId, long itemId, long repositoryId) {
+    private void stop(long workspaceId, long itemId, long repositoryId, @Nullable Long connectionId) {
+        if (connectionId == null) writer.remove(workspaceId, itemId, clock.instant());
+        else if (!writer.disconnect(workspaceId, itemId, connectionId, clock.instant())) return;
         repositories
                 .findById(repositoryId)
                 .ifPresent(repository ->
                         writer.keepNativeId(workspaceId, itemId, repository.getProviderId(), repository.getNativeId()));
-        writer.remove(workspaceId, itemId, clock.instant());
     }
 
     /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
     @EventListener
     @Transactional
     public void onMirrorErased(ScmMirrorErasedEvent event) {
+        var connectionId = event.connectionId();
         var sources = event.repositoryIds().stream()
-                .map(id -> new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), id, event.connectionId()))
+                .map(id -> new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), id, connectionId))
                 .toList();
         writer.idsOfSources(event.workspaceId(), sources)
-                .forEach((itemId, source) -> stop(event.workspaceId(), itemId, source.sourceId()));
+                .forEach((itemId, source) -> stop(event.workspaceId(), itemId, source.sourceId(), connectionId));
     }
 
     @EventListener
@@ -118,7 +124,7 @@ public class ScmRepositoryItemLifecycle {
             if (!repositories.monitors(workspaceId, connectionId, repositoryId)) {
                 if (retainIndex) continue;
                 writer.findOnConnection(workspaceId, connectionId, ScmItemEvents.REPOSITORY.value(), repositoryId)
-                        .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId));
+                        .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId, connectionId));
                 continue;
             }
             repositories.claimForIndex(repositoryId);
@@ -144,10 +150,7 @@ public class ScmRepositoryItemLifecycle {
             }
             var item = writer.importRoot(
                     new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, repositoryId, null), connectionId);
-            writer.restore(workspaceId, item.itemId());
-            // A rename in the tool has no event of its own.
-            writer.refresh(ScmItemEvents.REPOSITORY, List.of(repositoryId));
-            work.reconcile(item);
+            work.reconcile(writer.reconnect(item, connectionId));
         }
     }
 }

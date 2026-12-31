@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -27,12 +28,20 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
 
     Optional<PullRequestReview> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
-    /** The submitted reviews with their author, oldest first. */
     @Query("""
-        SELECT prr FROM PullRequestReview prr LEFT JOIN FETCH prr.author
+        SELECT prr FROM PullRequestReview prr
+        LEFT JOIN FETCH prr.author JOIN FETCH prr.pullRequest p LEFT JOIN FETCH p.author
+        WHERE prr.id IN :ids
+        """)
+    List<PullRequestReview> findAllByIdWithPeople(@Param("ids") Collection<Long> ids);
+
+    /** The submitted reviews with their author, newest first. */
+    @Query("""
+        SELECT prr FROM PullRequestReview prr
+        LEFT JOIN FETCH prr.author JOIN FETCH prr.pullRequest p LEFT JOIN FETCH p.author
         WHERE prr.pullRequest.id = :pullRequestId
             AND prr.state <> de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReview$State.PENDING
-        ORDER BY prr.submittedAt ASC NULLS FIRST, prr.id
+        ORDER BY prr.submittedAt DESC NULLS FIRST, prr.id DESC
         """)
     List<PullRequestReview> findSubmittedByPullRequestId(@Param("pullRequestId") long pullRequestId);
 }

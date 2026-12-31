@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -23,6 +26,9 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldRequireATransaction() {
@@ -74,6 +80,34 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             owners.ofBoardJob(11, 15);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
         });
+    }
+
+    @Test
+    void shouldNeverHoldAPersonsSlackUsersTogetherWithAWorkspace() {
+        long slack = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO identity_provider (type, server_url, created_at)
+                VALUES ('SLACK', 'https://slack.com', now()) RETURNING id
+                """, Long.class));
+        var people = List.of(new PersonIdentity(slack, "U1", "T1"));
+        String bound = "SELECT slack_team_id || '/' || slack_user_id FROM public.current_owner_slack_users()";
+        var transaction = new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status -> {
+            owners.ofPerson(null, people);
+            assertThat(jdbc.queryForList(bound, String.class)).containsExactly("T1/U1");
+            assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
+            // The next people replace them, and none ends the binding.
+            owners.ofPerson(13L, List.of(new PersonIdentity(slack, "U2", "T1")));
+            assertThat(jdbc.queryForList(bound, String.class)).containsExactly("T1/U2");
+            owners.ofPerson(13L, List.of());
+            assertThat(jdbc.queryForList(bound, String.class)).isEmpty();
+        });
+        transaction.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(11);
+            assertThatThrownBy(() -> owners.ofPerson(null, people)).isInstanceOf(IllegalStateException.class);
+        });
+        // A pooled connection keeps an empty setting, and that is no person.
+        transaction.executeWithoutResult(status -> owners.ofWorkspaceJob(11));
     }
 
     @Test

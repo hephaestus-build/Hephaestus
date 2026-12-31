@@ -28,7 +28,7 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
                 w.draft,w.target_branch,w.source_branch,w.head_sha,w.read_whole_at,w.pipeline_status,w.pipeline_sha,
                 w.merge_status,w.discussions_read_whole,w.discussions_unstored_notes,w.discussions_observed_at
             FROM item i
-            JOIN item owner ON owner.workspace_id=i.workspace_id AND owner.connection_id=i.connection_id
+            JOIN item owner ON owner.workspace_id=i.workspace_id
                 AND owner.removed_at IS NULL AND owner.id=CASE WHEN i.kind=:review THEN i.parent_id ELSE i.id END
                 AND owner.kind=CASE WHEN i.kind=:review THEN :change ELSE i.kind END
             JOIN (SELECT :issue AS kind,id,provider_id,project_id,web_url,iid,title,false AS draft,NULL AS target_branch,
@@ -40,11 +40,12 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
                     detailed_merge_status,discussions_read_whole,discussions_unstored_notes,discussions_observed_at
                 FROM gitlab.merge_request WHERE deleted_at IS NULL AND NOT authored_text_erased) w
                 ON w.id=owner.source_id AND w.kind=owner.kind
-            JOIN item parent ON parent.workspace_id=owner.workspace_id AND parent.connection_id=owner.connection_id
+            JOIN item parent ON parent.workspace_id=owner.workspace_id
                 AND parent.id=owner.parent_id AND parent.source_id=w.project_id AND parent.kind=:repository
                 AND parent.removed_at IS NULL
             JOIN gitlab.project p ON p.id=w.project_id AND p.provider_id=w.provider_id
-            WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId AND i.source_tool=:tool
+            WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader held WHERE held.item_id=i.id
+              AND held.connection_id=:connectionId AND held.ended_at IS NULL) AND i.source_tool=:tool
                 AND i.removed_at IS NULL AND length(w.title)<=512 AND length(p.path_with_namespace)<=512
                 AND (i.kind<>:review
                     OR EXISTS (SELECT 1 FROM gitlab.approval a WHERE a.id=i.source_id AND a.merge_request_id=w.id)
@@ -56,7 +57,8 @@ class GitLabChangeEvidence implements ToolChangeEvidence {
             FROM item i JOIN gitlab.merge_request w ON w.id=i.source_id
             JOIN gitlab.note n ON n.merge_request_id=w.id AND (n.new_path IS NOT NULL OR n.old_path IS NOT NULL)
             LEFT JOIN gitlab.discussion d ON d.id=n.discussion_id AND d.merge_request_id=w.id
-            WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId AND i.kind=:change AND i.removed_at IS NULL
+            WHERE i.workspace_id=:workspaceId AND EXISTS (SELECT FROM item_reader held WHERE held.item_id=i.id
+              AND held.connection_id=:connectionId AND held.ended_at IS NULL) AND i.kind=:change AND i.removed_at IS NULL
                 AND w.id=:changeId
             """;
 

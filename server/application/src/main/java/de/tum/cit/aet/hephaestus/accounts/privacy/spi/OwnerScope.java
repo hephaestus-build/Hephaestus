@@ -4,7 +4,9 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.Collection;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -40,6 +42,7 @@ public class OwnerScope {
     private void bindWorkspace(long workspace) {
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+                            AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                         THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
             """, String.class, workspace, workspace, workspace);
@@ -94,6 +97,7 @@ public class OwnerScope {
         requireTransaction();
         String scope = jdbc.queryForObject("""
             SELECT CASE WHEN public.current_owner_account() IS NULL
+                            AND COALESCE(NULLIF(pg_catalog.current_setting('hephaestus.owner_slack_users', true), ''), '[]') = '[]'
                             AND COALESCE(public.current_owner_workspace(), ?) = ?
                             AND (public.current_owner_workspace() IS NULL OR public.current_owner_board() IS NOT NULL)
                             AND COALESCE(public.current_owner_board(), ?) = ?
@@ -102,6 +106,31 @@ public class OwnerScope {
             """, String.class, workspace, workspace, board, board, workspace, board);
         if (scope == null) {
             throw new IllegalStateException("Board owner scope could not be set.");
+        }
+    }
+
+    /**
+     * The owner is a person: the account, if there is one, and the Slack users among these identities, whose rows it may
+     * read and delete in every workspace. The last call decides about the Slack users, also with none.
+     */
+    public void ofPerson(@Nullable Long account, Collection<PersonIdentity> identities) {
+        requireTransaction();
+        if (account != null) bind(account);
+        String scope = jdbc.queryForObject(
+                """
+                SELECT CASE WHEN public.current_owner_workspace() IS NULL AND public.current_owner_board() IS NULL
+                    THEN pg_catalog.set_config('hephaestus.owner_slack_users', COALESCE((
+                        SELECT jsonb_agg(DISTINCT jsonb_build_object('team', i.team, 'user', i.subject))::text
+                        FROM unnest(?::bigint[], ?::text[], ?::text[]) i(provider, subject, team)
+                        JOIN public.identity_provider p ON p.id = i.provider AND p.type = 'SLACK'
+                        WHERE i.team IS NOT NULL), '[]'), true) END
+                """,
+                String.class,
+                identities.stream().map(PersonIdentity::providerId).toArray(Long[]::new),
+                identities.stream().map(PersonIdentity::subject).toArray(String[]::new),
+                identities.stream().map(PersonIdentity::teamId).toArray(String[]::new));
+        if (scope == null) {
+            throw new IllegalStateException("Person owner scope could not be set.");
         }
     }
 

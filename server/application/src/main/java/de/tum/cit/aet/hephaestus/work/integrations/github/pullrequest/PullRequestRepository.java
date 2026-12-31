@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubWork;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.StoredItem;
-import de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -110,15 +110,35 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     Optional<PullRequest> findByRepositoryIdAndNumber(
             @Param("repositoryId") long repositoryId, @Param("number") int number);
 
+    record Numbered(long id, int number) {}
+
     /** The pull requests with these numbers that GitHub still has. */
     @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.integrations.scm.LinkedIssues$NamedChange(p.id, p.number)
+        SELECT new de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository$Numbered(p.id, p.number)
         FROM PullRequest p
         WHERE p.repository.id = :repositoryId AND p.number IN :numbers AND p.deletedAt IS NULL
         """)
-    List<LinkedIssues.NamedChange> findNamedChanges(
+    List<Numbered> findNumbered(
             @Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
+
+    @WorkspaceAgnostic("Reads the row of an indexed item; its repository is authorized before use")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+            p.id, true, p.repository.id, CASE WHEN p.deletedAt IS NULL THEN false ELSE true END,
+            p.baseRefOid, p.headRefOid, p.headRefName, p.title, p.body)
+        FROM PullRequest p WHERE p.id = :id
+        """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
+
+    @WorkspaceAgnostic("Reads the row of an indexed item; its repository is authorized before use")
+    @Query("""
+        SELECT p FROM PullRequest p
+        LEFT JOIN FETCH p.author LEFT JOIN FETCH p.mergedBy JOIN FETCH p.repository LEFT JOIN FETCH p.labels
+        LEFT JOIN FETCH p.milestone
+        WHERE p.id = :id
+        """)
+    Optional<PullRequest> findStored(@Param("id") long id);
 
     /**
      * The pull request, with its row locked until the transaction ends. A webhook or a sync compares what it read
@@ -182,7 +202,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND (p.headCheckSha IS NULL OR p.headCheckSha IS DISTINCT FROM p.headRefOid
                   OR p.headCheckState IS NULL OR p.headCheckState IN (PENDING, FAILURE, CANCELLED))))
           AND EXISTS (
-              SELECT 1 FROM RepositoryToMonitor m
+              SELECT 1 FROM ConnectedRepository m
               WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, p.repository.nativeId, p.repository.providerId) = true
           )
@@ -424,13 +444,14 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("numbers") Collection<Integer> numbers,
             @Param("before") Instant before);
 
-    /**
-     * The issues that GitHub says the pull request closes, with their labels, in number order. Only issues of the pull
-     * request's own repository count: a review names a candidate by its bare number.
-     */
-    @Query(
-            "SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id AND i.repository = p.repository ORDER BY i.number")
-    List<Issue> findClosingIssuesById(@Param("id") Long id);
+    /** The issues that GitHub closes when it merges the pull request, also in another repository. */
+    @Query("""
+        SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i
+        LEFT JOIN FETCH i.author JOIN FETCH i.repository LEFT JOIN FETCH i.labels LEFT JOIN FETCH i.milestone
+        LEFT JOIN FETCH i.issueType
+        WHERE p.id = :id ORDER BY i.repository.id, i.number
+        """)
+    List<Issue> findClosingIssuesById(@Param("id") long id);
 
     /** As {@link IssueRepository#findDiscussionTarget}, for a pull request. */
     @Query("""

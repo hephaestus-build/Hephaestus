@@ -359,16 +359,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The backup still has the work and the note. The recovered facts identify the copies to remove. */
     private UUID restoredCase(List<PersonIdentity> roles) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        long item = Objects.requireNonNull(owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id,kind,source_id,connection_id,source_tool)
-                VALUES (?,'scm.pull_request',?,?,?) RETURNING id
-                """,
-                Long.class,
-                workspace.getId(),
-                System.nanoTime(),
-                connection.getId(),
-                connection.getKind().name()));
+        long item = Objects.requireNonNull(
+                owner.queryForObject("""
+                WITH added AS (
+                    INSERT INTO item(workspace_id,kind,source_id,source_tool)
+                    SELECT workspace_id,'scm.pull_request',?,kind FROM connection WHERE id=? RETURNING id,workspace_id,source_tool)
+                INSERT INTO item_connection(item_id,workspace_id,connection_id,source_tool)
+                SELECT id,workspace_id,?,source_tool FROM added RETURNING item_id
+                """, Long.class, System.nanoTime(), connection.getId(), connection.getId()));
         var id = UUID.randomUUID();
         owner.update(
                 """

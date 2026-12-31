@@ -645,7 +645,7 @@ void describe("ci-contract: draft tier", () => {
 	void test(
 		"the tooling tests run without read access to the pending changesets",
 		{ skip: process.platform === "win32" ? "Windows has no POSIX file modes" : false },
-		async () => {
+		async (t) => {
 			const quality = called.get("Quality");
 			assert.ok(quality);
 			const jobPath = ["jobs", "quality"];
@@ -660,6 +660,7 @@ void describe("ci-contract: draft tier", () => {
 			const names = steps.items.map((item) => (isMap(item) ? item.get("name") : undefined));
 			assert.ok(names.indexOf(name) < names.indexOf("Quality gates"));
 			const directory = await mkdtemp(path.join(tmpdir(), "pending-changesets-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
 			await mkdir(path.join(directory, ".changeset/pre"), { recursive: true });
 			const files = ["README.md", "a.md", "b.c.md", "config.json", "pre/d.md"].map(
 				(file) => `.changeset/${file}`,

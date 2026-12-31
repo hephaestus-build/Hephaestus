@@ -1,9 +1,10 @@
 import type { ReactElement } from "react";
 
-import type { WorkCounts } from "@/api/types.gen";
+import type { IncompleteTool, WorkCounts } from "@/api/types.gen";
 import { byProvider, workTypeOfKey } from "@/integrations/registry";
 import { formatCalendarDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
+import { andList, hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type { WorkGroup } from "./activity/activity-search";
@@ -39,8 +40,8 @@ export type WorkTableState = PanelState<{
 	current?: boolean;
 	/** The server gives only the first groups. */
 	cut?: boolean;
-	/** The keys of the connections that did not answer in full, so work of them can be missing. */
-	incomplete?: readonly string[];
+	/** The tools that did not answer in full, so work of them can be missing. */
+	incomplete?: readonly IncompleteTool[];
 	refreshFailure?: RefreshFailure;
 }>;
 
@@ -50,6 +51,15 @@ export interface CountedBy {
 	listLink: (query: string) => ReactElement;
 	/** The word of a tool for a status of its type. */
 	statusName?: (type: string, status: string) => string | undefined;
+}
+
+/** Names the tools that did not answer in full, with their server where the reader has several. */
+export function incompleteText(incomplete: readonly IncompleteTool[]) {
+	const tools = incomplete.map(({ tool, name }) => {
+		const known = byProvider.get(tool)?.name ?? "One tool";
+		return hasText(name) ? `${known} (${name})` : known;
+	});
+	return `${andList.format(tools)} did not answer in full, so some work can be missing.`;
 }
 
 const WEEKS = 12;

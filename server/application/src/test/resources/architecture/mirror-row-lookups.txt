@@ -15,13 +15,24 @@ work.scm.context.SharedToolOwnWork#comments -> IssueCommentRepository#findRecent
 work.scm.context.SharedToolOwnWork#latestReviews -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
-work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
-work.integrations.github.GitHubStoredChange$Discussion#comments -> IssueCommentRepository#findByPullRequestIdWithAuthor | HELD the admitted change names the pull request
-work.integrations.github.GitHubStoredChange$Discussion#lineComments -> PullRequestReviewCommentRepository#findSubmittedByPullRequestId | HELD the admitted change names the pull request
-work.integrations.github.GitHubStoredChange$Discussion#reviews -> PullRequestReviewRepository#findSubmittedByPullRequestId | HELD the admitted change names the pull request
-work.integrations.github.GitHubStoredChange$Work#closing -> PullRequestRepository#findClosingIssuesById | HELD the admitted change names the pull request
-work.integrations.github.GitHubStoredChange$Work#numbered -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
-work.integrations.github.GitHubStoredChange$Work#numbered -> PullRequestRepository#findNamedChanges | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
+work.integrations.github.GitHubStoredWork#revision -> IssueRepository#findRevision | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#revision -> PullRequestRepository#findRevision | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#issue -> IssueRepository#findStored | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#change -> PullRequestRepository#findStored | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#closedBy -> PullRequestRepository#findClosingIssuesById | HELD the admitted change names the pull request
+work.integrations.github.GitHubStoredWork#issues -> IssueRepository#findAllByRepositoryIdAndNumberIn | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
+work.integrations.github.GitHubStoredWork#changesNumbered -> PullRequestRepository#findNumbered | CHECKED the admitted change names the repository, and the reader keeps only work that its workspace admits
+work.integrations.github.GitHubStoredWork#reviews -> PullRequestReviewRepository#findAllByIdWithPeople | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#repositories -> RepositoryRepository#findAllById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredWork#children -> IssueRepository#countChildrenByParentIssueId | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> IssueRepository#findById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> PullRequestRepository#findById | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#state -> IssueCommentRepository#countByIssue_Id | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#messages -> IssueCommentRepository#findMessages | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#lineComments -> PullRequestReviewCommentRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#threads -> PullRequestReviewThreadRepository#findAllWithComments | HELD the caller holds the item of its workspace that names the row
+work.integrations.github.GitHubStoredDiscussions#reviewsOf -> PullRequestReviewRepository#findSubmittedByPullRequestId | HELD the caller holds the item of its workspace that names the row
+work.integrations.gitlab.GitLabChanges#read -> MergeRequestRepository#findById | HELD the origin query over the workspace returned the merge request
 work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
 work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted

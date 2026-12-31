@@ -24,10 +24,10 @@ interface GitLabWorkRepository extends Repository<Item, Long> {
               WHERE deleted_at IS NULL) w ON w.id=i.source_id AND w.kind=i.kind
         JOIN gitlab.project p ON p.id=w.project_id AND p.provider_id=w.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
-          AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
+          AND parent.source_tool=i.source_tool
           AND parent.kind='scm.repository' AND parent.source_id=p.id AND parent.removed_at IS NULL
         JOIN "user" a ON a.id=w.author_id AND a.provider_id=p.provider_id AND a.native_id>0
-        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND EXISTS (SELECT FROM item_reader held WHERE held.item_id=i.id AND held.connection_id=:connectionId AND held.ended_at IS NULL)
           AND i.source_id=:sourceId AND i.kind=:kind AND i.source_tool='GITLAB' AND i.removed_at IS NULL
         """)
     Optional<Origin> origin(long workspaceId, long itemId, long connectionId, long sourceId, String kind);

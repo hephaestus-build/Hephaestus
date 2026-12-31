@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -58,11 +59,31 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
-    /** The issues with these numbers that GitHub still has, with their author and labels. */
+    @WorkspaceAgnostic("Reads the row of an indexed item; its repository is authorized before use")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+            i.id, false, i.repository.id, CASE WHEN i.deletedAt IS NULL THEN false ELSE true END,
+            CAST(NULL AS string), CAST(NULL AS string), CAST(NULL AS string), i.title, i.body)
+        FROM Issue i WHERE i.id = :id
+        """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
+
+    @WorkspaceAgnostic("Reads the row of an indexed item; its repository is authorized before use")
+    @Query("""
+        SELECT i FROM Issue i
+        LEFT JOIN FETCH i.author JOIN FETCH i.repository LEFT JOIN FETCH i.labels LEFT JOIN FETCH i.milestone
+        LEFT JOIN FETCH i.issueType
+        WHERE i.id = :id
+        """)
+    Optional<Issue> findStored(@Param("id") long id);
+
+    /** The issues with these numbers, also those that GitHub no longer has. */
     @WorkspaceAgnostic("The reader holds the change of its workspace that names these numbers, and checks each answer")
     @Query("""
-        SELECT i FROM Issue i LEFT JOIN FETCH i.author LEFT JOIN FETCH i.labels
-        WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.deletedAt IS NULL
+        SELECT i FROM Issue i
+        LEFT JOIN FETCH i.author JOIN FETCH i.repository LEFT JOIN FETCH i.labels LEFT JOIN FETCH i.milestone
+        LEFT JOIN FETCH i.issueType
+        WHERE i.repository.id = :repositoryId AND i.number IN :numbers ORDER BY i.number
         """)
     List<Issue> findAllByRepositoryIdAndNumberIn(
             @Param("repositoryId") long repositoryId, @Param("numbers") Collection<Integer> numbers);
@@ -107,7 +128,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     // A mirror id alone does not grant access. Check the path, native id and connected provider again at the write.
     String MONITORED_DISCUSSION = """
         i.deletedAt IS NULL AND EXISTS (
-            SELECT 1 FROM Repository r, RepositoryToMonitor m
+            SELECT 1 FROM Repository r, ConnectedRepository m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
                 AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
@@ -134,7 +155,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         WHERE i.repository.id = :repositoryId
             AND i.deletedAt IS NULL AND i.commentsCount IS NULL
             AND EXISTS (
-                SELECT 1 FROM RepositoryToMonitor m
+                SELECT 1 FROM ConnectedRepository m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
                     AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId,
                         i.repository.nativeId, i.repository.providerId) = true

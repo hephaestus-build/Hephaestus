@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -47,6 +48,7 @@ class ItemFactsMigrationTest {
     private static final long TWO = 2;
     private static final long PERSON = 11;
     private static final long OTHER = 12;
+    private static @Nullable TestDatabase schema;
 
     @Test
     void shouldNameOnlyWhatTheStoredRowsProve() throws Exception {
@@ -67,7 +69,10 @@ class ItemFactsMigrationTest {
             // GitLab has no comment reviews: the sync made them up from comments on lines.
             review(rows, 201, GITLAB, 104, "COMMENTED");
             review(rows, 202, GITLAB, 105, "APPROVED");
+            // The author answered in a review of the own work. That is no review; the one of another person is.
             review(rows, 203, GITHUB, 107, "COMMENTED");
+            review(rows, 204, GITHUB, 107, "COMMENTED");
+            jdbc.update("UPDATE pull_request_review SET author_id=? WHERE id=204", OTHER);
             for (long work = 101; work <= 107; work++)
                 item(rows, work, work == 104 || work == 105 || work == 107 ? "scm.pull_request" : "scm.issue", work);
             item(rows, 113, "scm.issue", 103, Map.of("workspace_id", TWO));
@@ -110,7 +115,7 @@ class ItemFactsMigrationTest {
                     opened_at=now(),ended_at=now(),last_event_at=now() WHERE id=101
                 """)).isOne());
         for (String change : List.of(
-                "parent_id=2",
+                "parent_id=NULL",
                 "source_id=102",
                 "kind='scm.pull_request'",
                 "connection_id=NULL,source_tool=NULL",
@@ -242,6 +247,13 @@ class ItemFactsMigrationTest {
             jdbc.update("DELETE FROM repository WHERE id=1");
         });
         assertThat(rows(database, WORK)).containsExactly(gone(101), gone(102));
+
+        // The tool named the repository again. The work under it did not change, and it is listed again with it.
+        live(database, jdbc -> {
+            jdbc.execute("SET session_replication_role = 'replica'");
+            repository(new SchemaRowSeeder(jdbc));
+        });
+        assertThat(rows(database, WORK)).containsExactly(gone(101), shown(102));
     }
 
     @Test
@@ -308,6 +320,201 @@ class ItemFactsMigrationTest {
         assertThat(rows(database, WORK)).containsExactlyElementsOf(listed);
     }
 
+    /**
+     * A writer of a stored source says nothing to its item. Each of these is such a write without an event: a check run,
+     * a pipeline, a review decision, the same version again, a state, a note, a count, and each person of the work.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE issue SET head_check_state='FAILURE', head_check_sha='abc', head_ref_oid='abc' WHERE id=102",
+                "UPDATE issue SET review_decision='CHANGES_REQUESTED' WHERE id=102",
+                "UPDATE issue SET is_draft=true WHERE id=102",
+                "UPDATE issue SET title='The same version, read again' WHERE id=102",
+                "UPDATE issue SET updated_at='2026-11-03T10:00:00Z' WHERE id=101",
+                "UPDATE issue SET state='CLOSED', closed_at='2026-11-03T10:00:00Z' WHERE id=101",
+                "UPDATE issue SET comments_count=1 WHERE id=103",
+                "INSERT INTO issue_comment(id,native_id,provider_id,issue_id,author_id,created_at,updated_at)"
+                        + " VALUES (301,301,2,104,21,now(),now())",
+                "DELETE FROM issue_comment WHERE id=302",
+                "UPDATE issue_comment SET author_id=11 WHERE id=300",
+                "INSERT INTO issue_assignee(issue_id,user_id) VALUES (101,12)",
+                "DELETE FROM issue_assignee WHERE issue_id=102",
+                "INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id,requested_at) VALUES (102,11,now())",
+                "UPDATE pull_request_requested_reviewers SET review_state='REVIEWED' WHERE pull_request_id=102",
+                "DELETE FROM pull_request_requested_reviewers WHERE pull_request_id=102",
+                "INSERT INTO pull_request_requested_team(pull_request_id,team_id) VALUES (105,1)",
+                "INSERT INTO pull_request_review(id,native_id,provider_id,pull_request_id,author_id,state,submitted_at,"
+                        + "is_dismissed) VALUES (401,401,1,102,12,'APPROVED',now(),false)",
+                "UPDATE pull_request_review SET state='DISMISSED' WHERE id=400",
+                "DELETE FROM pull_request_review WHERE id=400",
+                "UPDATE repository SET name_with_owner='team/renamed' WHERE id=1",
+                "UPDATE connection SET state='DISCONNECTED' WHERE id=8",
+            })
+    void shouldFollowAStoredChangeThatNoWriterReports(String write) throws Exception {
+        var database = upgraded(ItemFactsMigrationTest::followed);
+        var before = rows(database, COPY);
+
+        // Without the checks of the foreign keys, as a restore writes. The triggers run always.
+        live(database, jdbc -> {
+            jdbc.execute("SET session_replication_role = 'replica'");
+            jdbc.update(write);
+        });
+
+        var followed = rows(database, COPY);
+        assertThat(followed).as("the write changes what a list shows").isNotEqualTo(before);
+        live(database, jdbc -> jdbc.queryForList("SELECT item_refresh(ARRAY(SELECT id FROM item))"));
+        assertThat(rows(database, COPY))
+                .as("a refresh by hand finds nothing to do")
+                .isEqualTo(followed);
+    }
+
+    /** A sync stores what it read. Most of the time that is what the row held, or a column that no list shows. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE issue SET title=title, state=state, updated_at=updated_at, head_check_state=head_check_state",
+                "UPDATE issue SET body='Other words', last_sync_at=now()",
+                "UPDATE issue_comment SET body='Other words'",
+                "UPDATE pull_request_review SET body='Other words', is_dismissed=true",
+                "UPDATE repository SET description='Other words', pushed_at=now()",
+            })
+    void shouldWriteNothingWhenAWriteChangesNothingThatAListShows(String write) throws Exception {
+        var database = upgraded(ItemFactsMigrationTest::followed);
+        String versions =
+                "SELECT 'item', id, xmin FROM item UNION ALL SELECT 'person', id, xmin FROM item_person ORDER BY 1,2";
+        var before = rows(database, versions);
+
+        live(database, jdbc -> {
+            jdbc.execute("BEGIN");
+            assertThat(jdbc.update(write)).isPositive();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM item_stale", Long.class))
+                    .as("no item is asked to look again")
+                    .isZero();
+            jdbc.execute("COMMIT");
+        });
+
+        assertThat(rows(database, versions)).isEqualTo(before);
+    }
+
+    /** The row of a change that did touch a list stays only until the commit, and the refresh then writes only the item that differs. */
+    @Test
+    void shouldRefreshOnceAtTheCommitAndOnlyTheItemThatDiffers() throws Exception {
+        var database = upgraded(ItemFactsMigrationTest::followed);
+        String versions = "SELECT id, xmin FROM item WHERE id <> 102 ORDER BY 1";
+        var others = rows(database, versions);
+
+        live(database, jdbc -> {
+            jdbc.execute("BEGIN");
+            jdbc.update("UPDATE issue SET title='First' WHERE id=102");
+            jdbc.update("UPDATE issue SET title='Second' WHERE id=102");
+            jdbc.update("UPDATE issue_assignee SET user_id=12 WHERE issue_id=102");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM item_stale", Long.class))
+                    .isOne();
+            assertThat(jdbc.queryForObject("SELECT title FROM item WHERE id=102", String.class))
+                    .as("inside the transaction the item still shows the last commit")
+                    .isEqualTo("Title 102");
+            jdbc.execute("COMMIT");
+        });
+
+        assertThat(rows(
+                        database,
+                        "SELECT i.title, p.user_id FROM item i JOIN item_person p ON p.item_id=i.id"
+                                + " WHERE i.id=102 AND p.role='ASSIGNEE'"))
+                .containsExactly(row("Second", "12"));
+        assertThat(rows(database, versions)).isEqualTo(others);
+        assertThat(rows(database, "SELECT count(*) FROM item_stale")).containsExactly(row("0"));
+    }
+
+    /**
+     * item_refresh reads the tool's tables only through three views, and each column that they read has a trigger. A view
+     * that reads one more column fails here until item_watch ran again.
+     */
+    @Test
+    void shouldWatchEachColumnThatARefreshReads() throws Exception {
+        var database = upgraded(jdbc -> {});
+        String unwatched = """
+                SELECT d.refobjid::regclass || '.' || a.attname
+                FROM pg_rewrite v JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = v.oid AND d.refobjsubid > 0
+                    JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+                WHERE v.ev_class IN ('item_roots'::regclass, 'item_facts'::regclass, 'item_people'::regclass)
+                  AND d.refobjid <> 'identity_provider'::regclass
+                  AND (SELECT relkind FROM pg_class WHERE oid = d.refobjid) = 'r'
+                  AND NOT EXISTS (SELECT FROM pg_trigger t WHERE t.tgrelid = d.refobjid AND t.tgname = 'item_watch_change'
+                      AND t.tgenabled = 'A' AND d.refobjsubid = ANY (t.tgattr::int2[]))
+                """;
+        assertThat(rows(database, unwatched)).isEmpty();
+        assertThat(
+                        rows(
+                                database,
+                                "SELECT tgrelid::regclass FROM pg_trigger WHERE tgname = 'item_watch_row' AND tgenabled = 'A' ORDER BY 1"))
+                .extracting(List::getFirst)
+                .containsExactlyInAnyOrder(
+                        "issue",
+                        "issue_assignee",
+                        "issue_comment",
+                        "pull_request_requested_reviewers",
+                        "pull_request_requested_team",
+                        "pull_request_review",
+                        "repository");
+        assertThat(rows(
+                        database,
+                        "SELECT prosrc ~ 'public\\.(issue|repository|pull_request|identity_provider)' FROM pg_proc"
+                                + " WHERE proname = 'item_refresh'"))
+                .as("item_refresh names no table of a tool")
+                .containsExactly(row("f"));
+
+        live(
+                database,
+                jdbc -> jdbc.execute("CREATE OR REPLACE VIEW item_roots AS SELECT r.id AS source_id,"
+                        + " r.name_with_owner AS title, r.html_url AS url FROM repository r"
+                        + " WHERE r.name_with_owner IS NOT NULL AND NOT r.is_archived"));
+        assertThat(rows(database, unwatched)).containsExactly(row("repository.is_archived"));
+        live(database, jdbc -> jdbc.queryForList("SELECT item_watch()"));
+        assertThat(rows(database, unwatched)).isEmpty();
+
+        live(
+                database,
+                jdbc -> assertThatThrownBy(() -> jdbc.execute(
+                                "CREATE OR REPLACE VIEW item_roots AS SELECT r.id AS source_id, r.name_with_owner AS title,"
+                                        + " r.html_url AS url FROM repository r WHERE r.name_with_owner IS NOT NULL"
+                                        + " AND EXISTS (SELECT FROM label l WHERE l.repository_id = r.id);"
+                                        + " SELECT item_watch()"))
+                        .hasMessageContaining("no item is named for a row of label"));
+    }
+
+    private static final String COPY =
+            "SELECT i.id,i.listed,i.title,i.reference,i.url,i.status,i.checks,i.opened_at,i.ended_at,"
+                    + "i.last_event_at,(SELECT string_agg(p.role||':'||p.user_id||':'||coalesce(p.since::text,''),',' ORDER BY p.role,"
+                    + "p.user_id,p.since) FROM item_person p WHERE p.item_id=i.id) FROM item i ORDER BY i.id";
+
+    /** Issues and a pull request of GitHub, and a GitLab issue without a note count, one with a note, and a merge request. */
+    private static void followed(JdbcTemplate jdbc) {
+        var rows = new SchemaRowSeeder(jdbc);
+        work(rows, 101, GITHUB, "ISSUE", Map.of("comments_count", 1));
+        work(rows, 102, GITHUB, "PULL_REQUEST", Map.of());
+        work(rows, 103, GITLAB, "ISSUE", Map.of());
+        work(rows, 104, GITLAB, "ISSUE", Map.of("comments_count", 1));
+        work(rows, 105, GITLAB, "PULL_REQUEST", Map.of("read_whole_at", LATER));
+        rows.insert(
+                "issue_comment",
+                Map.of("id", 300L, "native_id", 300L, "provider_id", GITHUB, "issue_id", 101L, "author_id", OTHER));
+        // The author wrote the only comment, so the issue has no reply. Without the comment that is not proven.
+        work(rows, 106, GITHUB, "ISSUE", Map.of("comments_count", 1));
+        rows.insert(
+                "issue_comment",
+                Map.of("id", 302L, "native_id", 302L, "provider_id", GITHUB, "issue_id", 106L, "author_id", PERSON));
+        jdbc.update("UPDATE issue_comment SET created_at=now(), updated_at=now()");
+        rows.insert("issue_assignee", Map.of("issue_id", 102L, "user_id", OTHER));
+        rows.insert("pull_request_requested_reviewers", Map.of("pull_request_id", 102L, "user_id", OTHER));
+        review(rows, 400, GITHUB, 102, "APPROVED");
+        jdbc.update("UPDATE pull_request_review SET author_id=? WHERE id=400", OTHER);
+        item(rows, 101, "scm.issue", 101);
+        item(rows, 102, "scm.pull_request", 102);
+        for (long work = 103; work <= 106; work++)
+            item(rows, work, work == 105 ? "scm.pull_request" : "scm.issue", work);
+    }
+
     private static final String WORK = "SELECT i.id,i.title,i.reference,i.url,count(p.id) FROM item i"
             + " LEFT JOIN item_person p ON p.item_id=i.id WHERE i.id > 100 GROUP BY i.id ORDER BY i.id";
 
@@ -332,7 +539,7 @@ class ItemFactsMigrationTest {
                 "provider_id",
                 provider,
                 "repository_id",
-                provider,
+                1L,
                 "issue_type",
                 type,
                 "number",
@@ -372,10 +579,10 @@ class ItemFactsMigrationTest {
                         "{\"mode\":\"GITHUB_APP\"}"));
     }
 
-    private static void repository(SchemaRowSeeder rows, long id) {
+    private static void repository(SchemaRowSeeder rows) {
         rows.insert(
                 "repository",
-                Map.of("id", id, "native_id", id, "provider_id", id, "name_with_owner", "team/repository-" + id));
+                Map.of("id", 1, "native_id", 1, "provider_id", GITHUB, "name_with_owner", "team/repository-1"));
     }
 
     private static void review(SchemaRowSeeder rows, long id, long provider, long work, String state) {
@@ -418,15 +625,27 @@ class ItemFactsMigrationTest {
         rows.insert("item", row);
     }
 
+    /** The earlier change sets run once for all cases. Each case then has a copy of its own. */
+    private static synchronized TestDatabase schemaBefore() throws Exception {
+        if (schema == null) {
+            var database = PostgreSQLTestContainer.createDatabase("item_facts_before");
+            PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+            schema = database;
+        }
+        return schema;
+    }
+
     private static TestDatabase upgraded(Consumer<JdbcTemplate> seed) throws Exception {
-        var database = PostgreSQLTestContainer.createDatabase(
-                "item_facts_" + UUID.randomUUID().toString().replace("-", ""));
-        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
+        String name = "item_facts_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.copyDatabase(name, schemaBefore());
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
         live(database, jdbc -> {
             jdbc.execute("SET session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
-            rows.insert("identity_provider", Map.of("id", GITHUB, "type", "GITHUB"));
-            rows.insert("identity_provider", Map.of("id", GITLAB, "type", "GITLAB"));
+            // An earlier change set stores the two public servers under these numbers.
+            assertThat(jdbc.queryForList(
+                            "SELECT type FROM identity_provider WHERE id IN (1,2) ORDER BY id", String.class))
+                    .containsExactly("GITHUB", "GITLAB");
             for (long person : List.of(PERSON, OTHER, PERSON + 10))
                 jdbc.update(
                         "INSERT INTO \"user\"(id,native_id,provider_id,login,type) VALUES (?,?,?,?,'USER')",
@@ -434,8 +653,10 @@ class ItemFactsMigrationTest {
                         person,
                         person > OTHER ? GITLAB : GITHUB,
                         "person-" + person);
-            repository(rows, GITHUB);
-            repository(rows, GITLAB);
+            for (long workspace = ONE; workspace <= 3; workspace++)
+                rows.insert(
+                        "workspace", Map.of("id", workspace, "slug", "item-facts-" + workspace, "status", "ACTIVE"));
+            repository(rows);
             connection(rows, 8, ONE, "ACTIVE");
             connection(rows, 9, TWO, "DISCONNECTED");
             connection(rows, 10, 3, "ACTIVE");

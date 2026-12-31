@@ -390,7 +390,7 @@ public class ScmPlaces implements PlaceReader {
                     .map(RepositoryReadAccess.Source::repositoryId)
                     .toArray(Long[]::new);
             if (issues.length == 0 && changes.length == 0) continue;
-            for (var row : places.actors(workspaceId, entry.getKey(), issues, changes)) {
+            for (var row : places.actors(workspaceId, issues, changes)) {
                 if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
                     result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
             }

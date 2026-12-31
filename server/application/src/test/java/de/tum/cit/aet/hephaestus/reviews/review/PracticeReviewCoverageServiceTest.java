@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.SharedToolRepositories;
-import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -37,7 +36,6 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final WorkItems items = mock(WorkItems.class);
     final ProductItemQuery productItems = mock(ProductItemQuery.class);
     final ReviewSettingsRepository scope = mock(ReviewSettingsRepository.class);
-    final ActingItems acting = mock(ActingItems.class);
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
             scope,
             new ReviewRepositorySelection(targets),
@@ -45,8 +43,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            productItems,
-            acting);
+            productItems);
     Workspace workspace;
 
     @BeforeEach
@@ -69,6 +66,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
                         new ReviewScopeRepository(1L, 8L, List.of("main")),
                         new ReviewScopeRepository(1L, 9L, List.of())));
         when(indexed.repositories(1)).thenReturn(Map.of(2L, new MonitoredRepositoryRef(2, 8, "owner/repo")));
+        when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L));
 
         assertThat(service.summary(WorkspacePortFixtures.reviewWorkspace(workspace), 0)
                         .selectedRepositories())
@@ -197,31 +195,17 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountAChoiceOfEitherImportForTheConnectionThatReviews() {
-        when(indexed.repositories(1))
-                .thenReturn(Map.of(
-                        2L, new MonitoredRepositoryRef(2, 8, "group/project"),
-                        3L, new MonitoredRepositoryRef(3, 9, "group/project")));
-        when(acting.replacedRepositories(1)).thenReturn(Map.of(3L, 2L));
+    void shouldCountAChoiceForAnyConnectionThatReadsTheRepository() {
+        when(indexed.itemsByMonitor(1)).thenReturn(Map.of(8L, 2L, 9L, 2L));
         when(targets.findByWorkspaceId(1L))
                 .thenReturn(List.of(
                         new ReviewScopeRepository(1L, 8L, List.of("main")),
                         new ReviewScopeRepository(1L, 9L, List.of("dev"))));
 
-        assertThat(new ReviewRepositorySelection(targets).indexedTargets(1, Map.of(8L, 2L, 9L, 2L)))
+        assertThat(service.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
+                        .repositories())
                 .singleElement()
                 .satisfies(target -> assertThat(target.baseBranches()).containsExactlyInAnyOrder("main", "dev"));
-        assertThat(service.fromWire(
-                                1,
-                                new WorkspaceReviewScopeDTO(
-                                        ReviewScopeMode.SELECTED,
-                                        ReviewScopeMode.ALL,
-                                        List.of(
-                                                new ReviewScopeRepositoryDTO("2", List.of("main")),
-                                                new ReviewScopeRepositoryDTO("3", List.of())),
-                                        List.of()))
-                        .repositories())
-                .containsExactly(new ReviewRepositoryTarget(2, List.of()));
     }
 
     @Test

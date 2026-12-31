@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;

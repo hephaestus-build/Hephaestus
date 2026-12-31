@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -214,8 +214,9 @@ void test("a report from other cases, a missing result or an unknown result fail
 	assert.ok(changed.failures.includes("invented: a result for a case that does not exist"));
 });
 
-void test("the command exits non-zero on a leak and zero on a faithful run", () => {
+void test("the command exits non-zero on a leak and zero on a faithful run", (t) => {
 	const directory = mkdtempSync(path.join(tmpdir(), "product-feedback-eval-"));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
 	const script = fileURLToPath(new URL("product-feedback-eval.ts", import.meta.url));
 	const exitCode = (report: Report) => {
 		const file = path.join(directory, "report.json");

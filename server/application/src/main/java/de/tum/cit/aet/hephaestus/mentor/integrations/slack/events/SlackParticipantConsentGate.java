@@ -62,6 +62,13 @@ public class SlackParticipantConsentGate {
         return allowsIngestion(workspaceId, teamId, slackUserId);
     }
 
+    /** Whether the person may be kept as a member of a channel. It holds the decision, so an opt-out comes after. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean admitMember(long workspaceId, String teamId, String slackUserId) {
+        participantConsentRepository.lockDecision(workspaceId, teamId, slackUserId);
+        return allowsIngestion(workspaceId, teamId, slackUserId);
+    }
+
     /**
      * @return {@code true} iff this Slack user is allowed to be ingested in this workspace — i.e. has NOT opted out.
      *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.

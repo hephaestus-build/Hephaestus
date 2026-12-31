@@ -161,15 +161,30 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     @Query(value = """
         SELECT t.id,t.run_id,t.practice_id,t.practice_version_id,
             coalesce(t.closure->>'kind',CASE WHEN r.id IS NOT NULL THEN 'result' ELSE 'open' END),
-            t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome'),v.name
+            t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
         FROM review_target t LEFT JOIN result r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.result_id
-        JOIN practice_version v ON v.workspace_id=t.workspace_id AND v.id=t.practice_version_id AND v.practice_id=t.practice_id
         WHERE t.workspace_id=:workspaceId AND t.review_id=:review
           AND (cast(:person as bigint) IS NULL OR t.person_account_id=:person)
           AND (t.closed_at IS NULL OR t.closure IS NOT NULL OR r.id IS NOT NULL)
         ORDER BY t.practice_id,t.id
         """, nativeQuery = true)
-    List<RunOutcomeDTO> outcomes(long workspaceId, UUID review, @Nullable Long person);
+    List<Outcome> outcomes(long workspaceId, UUID review, @Nullable Long person);
+
+    /** What one check of a review closed with. Practices owns the name of its practice version. */
+    record Outcome(
+            UUID target,
+            UUID run,
+            long practiceId,
+            long practiceVersionId,
+            String state,
+            @Nullable String reason,
+            @Nullable UUID resultId,
+            @Nullable String verdict) {
+        RunOutcomeDTO named(@Nullable String practiceName) {
+            return new RunOutcomeDTO(
+                    target, run, practiceId, practiceVersionId, state, reason, resultId, verdict, practiceName);
+        }
+    }
 
     @Query("""
         SELECT e FROM RunEvent e WHERE e.workspaceId=:workspaceId AND e.runId=:run AND e.position>:after

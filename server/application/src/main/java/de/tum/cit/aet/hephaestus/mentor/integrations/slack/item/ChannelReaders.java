@@ -26,7 +26,8 @@ public interface ChannelReaders {
     /** Asks about every admitted channel once, for a list or a count. */
     Open open(long workspaceId, long reader);
 
-    record Channel(long connectionId, String teamId, String channelId) {}
+    /** @param restricted whether Slack opens the channel only to its members */
+    record Channel(long connectionId, String teamId, String channelId, boolean restricted) {}
 
     interface Open {
         /** The channels that Slack opened. A query filters by them and still rechecks its threads. */

@@ -601,6 +601,13 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspace.getId(), "C1", "100.1"))
                 .isFalse();
         assertThat(threadRepository.findById(threadId)).isEmpty();
+        // … the item of the thread ended …
+        assertThat(jdbc.queryForObject(
+                        "SELECT removed_at IS NOT NULL FROM item WHERE workspace_id=? AND kind='chat.thread' AND source_id=?",
+                        Boolean.class,
+                        workspace.getId(),
+                        threadId))
+                .isTrue();
         // … derived feedback + result gone.
         assertThat(feedbackRepository.findById(feedbackId)).isEmpty();
         assertThat(practiceResultRepository.findById(practiceResultId)).isEmpty();

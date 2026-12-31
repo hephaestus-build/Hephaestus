@@ -24,7 +24,7 @@ const meta = preview.meta({
 		title: "Review requested, longer than 3 days",
 		count: { value: 4, noun: { one: "pull request", many: "pull requests" } },
 		narrowedTo: {
-			kind: "place",
+			kind: "structure",
 			name: "tidewater",
 			link: <WorkLevelLink level={structureLevel("github.team.tidewater")} />,
 		},
@@ -72,7 +72,7 @@ export const Release = meta.story({
 		title: "Released in v4.2.4",
 		count: { value: 1, noun: { one: "merge request", many: "merge requests" } },
 		narrowedTo: {
-			kind: "place",
+			kind: "structure",
 			name: "tidewater-ui",
 		},
 		period: "1 to 7 February",
@@ -108,7 +108,7 @@ export const LongNames = meta.story({
 		title: "Opened by somebody outside the team, in review for longer than 14 days, with no answer",
 		count: { value: 12_480, noun: { one: "merge request", many: "merge requests" } },
 		narrowedTo: {
-			kind: "place",
+			kind: "structure",
 			name: "course/ws26/teams/team-05-pier-planner/imports/tide-gauge-readings-of-the-northern-archipelago",
 		},
 		period: "1 January to 29 December",
