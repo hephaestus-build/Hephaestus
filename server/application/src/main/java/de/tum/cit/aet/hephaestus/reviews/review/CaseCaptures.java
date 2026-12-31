@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.ai.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,12 +44,8 @@ class CaseCaptures {
 
     record Taken(Capture capture, CaseFiles.Frozen frozen, ItemSnapshot pinned, Set<SourceKind> sources) {}
 
-    /** The caller holds {@code admission} until it stored the case, so an erasure waits for the store. */
-    Taken take(
-            ReviewRequest request,
-            long owner,
-            PersonDataCopyFence.Lease admission,
-            PersonDataCopyRecorder.Capture copied) {
+    /** The caller holds the capture lease until it stored the case, so an erasure waits for the store. */
+    Taken take(ReviewRequest request, long owner, PersonDataCopyRecorder.Capture copied) {
         long ws = request.workspaceId();
         UUID id = UUID.randomUUID();
         var item = items.require(ws, request.itemId());
@@ -72,7 +67,7 @@ class CaseCaptures {
                         SandboxLayout.PRACTICE_CONTRACT_VERSION)))) {
             var record = items.source(item).record(pinned, prepared.files());
             var frozen = files.freeze(pinned, record, prepared);
-            if (!copied.copiedJobIds().isEmpty() || suppressed.isSuppressed(copied.identities(), admission.jdbc()))
+            if (!copied.copiedJobIds().isEmpty() || suppressed.isSuppressed(copied.identities()))
                 throw CaseFiles.incomplete();
             var deps = new Dependencies(
                     request.practiceIds().getFirst(),

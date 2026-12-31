@@ -1,56 +1,55 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItemCopiedIdentity;
 import java.util.List;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcOperations;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.SqlArrayValue;
-import org.springframework.stereotype.Component;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
+import org.springframework.data.repository.Repository;
 
 /** Whether a copy names a person whose erasure refuses new records about them. */
-@Component
-@RequiredArgsConstructor
-public class SuppressedPeople {
-    private final JdbcTemplate jdbc;
+public interface SuppressedPeople extends Repository<ReviewItemCopiedIdentity, Long> {
 
-    public boolean isSuppressed(List<PersonCopyIdentity> identities) {
-        return isSuppressed(identities, jdbc);
-    }
-
-    public boolean isSuppressed(List<PersonCopyIdentity> identities, JdbcOperations controls) {
+    default boolean isSuppressed(List<PersonCopyIdentity> identities) {
         if (identities.isEmpty()) return false;
-        return isSuppressed(identities, suppressionControls(identities, controls));
+        var refused = refused(
+                identities.stream().map(PersonCopyIdentity::subject).distinct().toArray(String[]::new),
+                PersonCopyIdentity.PROVIDER_TYPES.toArray(String[]::new));
+        return refused.stream()
+                .map(person -> new PersonCopyIdentity(
+                        person.getProviderType(), person.getServerUrl(), person.getSubject(), person.getTeamId()))
+                .anyMatch(person -> identities.stream().anyMatch(identity -> names(person, identity)));
     }
 
-    List<PersonCopyIdentity> suppressionControls(List<PersonCopyIdentity> identities, JdbcOperations controls) {
-        if (identities.isEmpty()) return List.of();
-        return controls.query(
-                """
-                SELECT DISTINCT p.type,p.server_url,s.provider_user_key,NULLIF(s.provider_team_id,'')
-                FROM person_view s JOIN identity_provider_view p ON s.provider_id=p.id
-                WHERE s.refuses_records AND s.provider_user_key=ANY(?) AND p.type=ANY(?)
-                """,
-                (rs, row) -> new PersonCopyIdentity(
-                        Objects.requireNonNull(rs.getString(1)), Objects.requireNonNull(rs.getString(2)),
-                        Objects.requireNonNull(rs.getString(3)), rs.getString(4)),
-                new SqlArrayValue(
-                        "text",
-                        identities.stream()
-                                .map(PersonCopyIdentity::subject)
-                                .distinct()
-                                .toArray()),
-                new SqlArrayValue("text", PersonCopyIdentity.PROVIDER_TYPES.toArray()));
+    /** An Outline erasure without a team refuses each team. */
+    private static boolean names(PersonCopyIdentity refused, PersonCopyIdentity identity) {
+        return refused.providerType().equals(identity.providerType())
+                && refused.providerOrigin().equals(identity.providerOrigin())
+                && refused.subject().equals(identity.subject())
+                && (Objects.equals(refused.teamId(), identity.teamId())
+                        || (refused.providerType().equals("OUTLINE") && refused.teamId() == null));
     }
 
-    static boolean isSuppressed(List<PersonCopyIdentity> identities, List<PersonCopyIdentity> blocked) {
-        return blocked.stream()
-                .anyMatch(control -> identities.stream()
-                        .anyMatch(identity -> control.providerType().equals(identity.providerType())
-                                && control.providerOrigin().equals(identity.providerOrigin())
-                                && control.subject().equals(identity.subject())
-                                && (Objects.equals(control.teamId(), identity.teamId())
-                                        || (control.providerType().equals("OUTLINE") && control.teamId() == null))));
+    @WorkspaceAgnostic("An erasure refuses new records about a person in every workspace; it reads no workspace data")
+    @NativeQuery("""
+            SELECT DISTINCT p.type AS "providerType", p.server_url AS "serverUrl", s.provider_user_key AS "subject",
+                NULLIF(s.provider_team_id, '') AS "teamId"
+            FROM person_view s JOIN identity_provider_view p ON s.provider_id = p.id
+            WHERE s.refuses_records AND s.provider_user_key = ANY(CAST(:subjects AS text[]))
+                AND p.type = ANY(CAST(:types AS text[]))
+            """)
+    List<Refused> refused(String[] subjects, String[] types);
+
+    interface Refused {
+        String getProviderType();
+
+        String getServerUrl();
+
+        String getSubject();
+
+        @Nullable
+        String getTeamId();
     }
 }
