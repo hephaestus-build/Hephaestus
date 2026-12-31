@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.actions.declared;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
@@ -31,13 +30,13 @@ public interface ActionPerformer {
      * The work or place of an action.
      *
      * @param connectionId the connection of the workspace to the tool
+     * @param kind the kind of the work or place, as its declaration names it
      * @param item the key of the work or place, as the integration names it. It is an id of the tool, stable for the life
      *     of the work. It is stored, so it holds no path and no name: either can name a person
      */
-    record Target(long workspaceId, long connectionId, ItemKind kind, String item) {
+    record Target(long workspaceId, long connectionId, String kind, String item) {
         public Target {
-            Objects.requireNonNull(kind);
-            if (workspaceId <= 0 || connectionId <= 0 || item.isBlank())
+            if (workspaceId <= 0 || connectionId <= 0 || kind.isBlank() || item.isBlank())
                 throw new IllegalArgumentException("Invalid action target");
         }
     }
