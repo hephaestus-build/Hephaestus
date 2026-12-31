@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -46,6 +47,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -90,6 +92,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Mock
     private ItemErasure erasure;
 
+    @Mock
+    private ToolDisconnects mentors;
+
     /**
      * The start of the current monitoring period ({@code ingest_after}), well before the test messages (ts "100.1"),
      * so the live floor passes. Live ingest reads only this floor, never the reconciliation watermark.
@@ -125,7 +130,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                                 messageRepository,
                                 mock(SlackChannelMembers.class)),
                         mock(ConversationContextFence.class),
-                        mock(ToolDisconnects.class),
+                        mentors,
                         events::add,
                         journal),
                 conversationIngestEnabled,
@@ -404,6 +409,60 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 .containsExactly(new Fact(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                         Map.of("workspaceId", 7L, "messageId", 42L, "change", MessageChange.DELETED)));
+    }
+
+    @Test
+    void shouldEndWhatLookedAtTheThreadOfADeletedMessageAndRecordWhatARestoreRepeats() {
+        Instant through = Instant.parse("2026-01-02T00:05:00Z");
+        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "T1", "C1")).thenReturn(Optional.of(INGEST_AFTER));
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.100000")).thenReturn(Optional.of(42L));
+        when(threadRepository.lockForMessage(7L, 42L)).thenReturn(Optional.of(11L));
+        when(threadRemoval.itemOf(7L, 11L)).thenReturn(Optional.of(900L));
+        Instant postedAt = Instant.ofEpochSecond(100).plusMillis(100);
+        when(mentors.forgetItems(7L, Set.of(900L), postedAt)).thenReturn(through);
+
+        service.tombstoneMessage("T1", "C1", "100.100000", EventSteps.untracked());
+
+        verifyNoMoreInteractions(mentors);
+        assertThat(journal.facts())
+                .containsExactly(new Fact(
+                        PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
+                        Map.of(
+                                "workspaceId",
+                                7L,
+                                "messageId",
+                                42L,
+                                "change",
+                                MessageChange.DELETED,
+                                "itemId",
+                                900L,
+                                "postedAt",
+                                postedAt,
+                                "copiesErasedThrough",
+                                through)));
+    }
+
+    /** An edit ends nothing that a session wrote, and a thread without an item was in no look. */
+    @Test
+    void shouldEndNothingInTheSessionsForAnEditOrForAThreadWithoutAnItem() {
+        when(history.findStoredWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(monitoredChannelRepository.findConsentAnnouncedAt(7L, "T1", "C1")).thenReturn(Optional.of(INGEST_AFTER));
+        when(messageRepository.findIdOf(7L, "T1", "C1", "100.1")).thenReturn(Optional.of(42L));
+        when(messageRepository.applyEdit(eq(7L), eq("T1"), eq("C1"), eq("100.1"), eq("New words"), any()))
+                .thenReturn(1);
+        when(threadRepository.lockForMessage(7L, 42L)).thenReturn(Optional.of(11L));
+        when(threadRemoval.itemOf(7L, 11L)).thenReturn(Optional.empty());
+
+        service.refreshEdit(
+                7L,
+                "T1",
+                "C1",
+                new SlackIngestService.Edit("100.1", null, "U1", "New words", "200.1"),
+                EventSteps.untracked());
+        service.tombstoneMessage("T1", "C1", "100.1", EventSteps.untracked());
+
+        verifyNoInteractions(mentors);
     }
 
     @Test

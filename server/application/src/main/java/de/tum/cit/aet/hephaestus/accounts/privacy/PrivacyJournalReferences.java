@@ -62,6 +62,7 @@ final class PrivacyJournalReferences {
             "closedAt",
             "erasedAt",
             "eraseAfter",
+            "postedAt",
             "copiesErasedThrough");
     private static final Set<String> LONGS = Set.of(
             "workspaceId",
@@ -104,6 +105,7 @@ final class PrivacyJournalReferences {
             "endedBy");
 
     private static final Set<String> SLACK_PLACE = Set.of("slackTeamId", "channelId", "message", "through");
+    private static final Set<String> SLACK_LOOKS = Set.of("itemId", "postedAt", "copiesErasedThrough");
 
     private PrivacyJournalReferences() {}
 
@@ -207,7 +209,7 @@ final class PrivacyJournalReferences {
                                     && identity.linkedAt().isAfter(now))) return true;
             if (!(entry.getValue() instanceof Instant time) || !time.isAfter(now)) continue;
             if (kind == PrivacyJournalKind.CONNECTION_REMOVED && entry.getKey().equals("eraseAfter")) continue;
-            if (kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED
+            if ((kind == PrivacyJournalKind.SLACK_CHANNEL_ERASED || kind == PrivacyJournalKind.SLACK_MESSAGE_CHANGED)
                     && entry.getKey().equals("copiesErasedThrough")) continue;
             if (kind == PrivacyJournalKind.RESEARCH_DATASET_RELEASED) {
                 if (entry.getKey().equals("useUntil")) continue;
@@ -256,7 +258,16 @@ final class PrivacyJournalReferences {
             // The records that the deleted one took in when two accounts of the person became one.
             case RECORD_DELETED -> Set.of("joinedIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
-            case SLACK_MESSAGE_CHANGED -> Set.of("messageId", "slackTeamId", "channelId", "message", "through");
+            case SLACK_MESSAGE_CHANGED ->
+                Set.of(
+                        "messageId",
+                        "itemId",
+                        "postedAt",
+                        "copiesErasedThrough",
+                        "slackTeamId",
+                        "channelId",
+                        "message",
+                        "through");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
             // A fact that an earlier release recorded has no nativeId or no connectionId; recovery then stops only a
@@ -285,8 +296,15 @@ final class PrivacyJournalReferences {
                 && to.equals(to.truncatedTo(ChronoUnit.DAYS));
     }
 
-    /** A stored message has an ID. A message that only a session holds has its whole place in Slack instead. */
+    /**
+     * A stored message has an ID. A message that only a session holds has its whole place in Slack instead. A deleted one
+     * that sessions could read in its thread also names the item of the thread and the time of the looks.
+     */
     private static boolean validSlackMessage(Map<String, Object> refs) {
+        if (SLACK_LOOKS.stream().anyMatch(refs::containsKey)
+                && !(refs.containsKey("messageId")
+                        && refs.keySet().containsAll(SLACK_LOOKS)
+                        && "DELETED".equals(refs.get("change")))) return false;
         return refs.containsKey("messageId")
                 ? SLACK_PLACE.stream().noneMatch(refs::containsKey)
                 : refs.keySet().containsAll(SLACK_PLACE);
@@ -327,6 +345,7 @@ final class PrivacyJournalReferences {
                     "closedAt",
                     "erasedAt",
                     "eraseAfter",
+                    "postedAt",
                     "copiesErasedThrough" -> value instanceof Instant;
             case "scope" -> "MONITORED_CHANNELS".equals(value);
             case "beforeRevision" -> value instanceof Long revision && revision > 0 && revision <= Integer.MAX_VALUE;
