@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -179,11 +180,11 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
     }
 
     private static StoredChange stored(PullRequest pull) {
-        String head = pull.getHeadRefOid();
+        var runs = pull.getHeadCheckRuns();
         return new StoredChange(
                 work(pull),
                 pull.getBaseRefOid(),
-                head,
+                pull.getHeadRefOid(),
                 pull.getBaseRefName(),
                 pull.getHeadRefName(),
                 pull.isDraft(),
@@ -196,7 +197,11 @@ public class SharedToolStoredWork implements ToolStoredWork, ToolStoredRepositor
                 pull.getReviewDecision() == null
                         ? null
                         : pull.getReviewDecision().name(),
-                head == null ? null : PullRequestChecksRecord.current(pull, head));
+                Stream.of(pull.getHeadRefOid(), pull.getHeadCheckSha(), runs == null ? null : runs.sha())
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .map(commit -> PullRequestChecksRecord.current(pull, commit))
+                        .toList());
     }
 
     private static StoredWork work(Issue work) {
