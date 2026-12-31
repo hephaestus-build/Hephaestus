@@ -264,7 +264,7 @@ public class ItemSends {
         if (!intent.open()) {
             return new Go(Start.ENDED, intent.intent());
         }
-        if (step.unseen(intent).stream().anyMatch(one -> one.stops() == Stops.ALWAYS)) {
+        if (!intent.wish() && step.unseen(intent).stream().anyMatch(one -> one.stops() == Stops.ALWAYS)) {
             boolean tried = intent.getState() == Intent.State.ATTEMPTING;
             return new Go(tried ? Start.STOPPED_AFTER_A_TRY : Start.STOPPED_BEFORE_A_TRY, intent.intent());
         }
@@ -284,7 +284,12 @@ public class ItemSends {
         }
         List<String> touches = touches(intent);
         end(step, intent, reason);
-        return step.arrive("ended:" + key, "not sent: " + reason, touches, Stops.ONCE, null);
+        return step.arrive(
+                "ended:" + key,
+                (intent.wish() ? "the comment that the author wants removed is still there: " : "not sent: ") + reason,
+                touches,
+                Stops.ONCE,
+                null);
     }
 
     /** The door of the tool refused a send that was just saved. The caller gets the reason as its answer. */
@@ -323,7 +328,13 @@ public class ItemSends {
         step.release(intent);
         intent.failed(reason);
         giveReason(step, intent, reason);
-        return step.arrive("failed:" + key, "the tool refused the text: " + reason, touches(intent), Stops.ONCE, null);
+        return step.arrive(
+                "failed:" + key,
+                (intent.wish() ? "the tool refused the removal that the author wants: " : "the tool refused the text: ")
+                        + reason,
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
@@ -345,12 +356,20 @@ public class ItemSends {
                 entry.unsure();
             }
         }
-        return step.arrive("uncertain:" + key, "not proven that the text was sent", touches(intent), Stops.ONCE, null);
+        return step.arrive(
+                "uncertain:" + key,
+                intent.wish()
+                        ? "not proven that the comment that the author wants removed is gone"
+                        : "not proven that the text was sent",
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
-     * A person looked at the work and says whether an unproven send is there. The caller checks who may say it. The
-     * first answer stays, because the session goes on with it.
+     * A person looked at the work and says whether the comment of an unproven send is there. The caller checks who may
+     * say it. The first answer stays, because the session goes on with it. A removal that the author wanted is done when
+     * the comment is not there.
      */
     @Transactional
     public long settle(long workspaceId, long itemId, String key, long person, boolean sent) {
@@ -360,12 +379,18 @@ public class ItemSends {
             return step.n();
         }
         intent.settled(person, clock.instant());
-        if (sent) {
+        if (sent != intent.wish()) {
             return confirm(step, key, "seen by a person", List.of());
         }
         step.release(intent);
         return step.arrive(
-                "settled:" + key, "a person saw that the text was not sent", touches(intent), Stops.ONCE, null);
+                "settled:" + key,
+                intent.wish()
+                        ? "a person saw that the comment that the author wants removed is still there"
+                        : "a person saw that the text was not sent",
+                touches(intent),
+                Stops.ONCE,
+                null);
     }
 
     /**
@@ -387,6 +412,20 @@ public class ItemSends {
                 intent.getState() == Intent.State.NOT_ATTEMPTED || intent.getState() == Intent.State.FAILED;
         intent.confirmed(nativeId);
         List<String> touches = touches(intent);
+        if (intent.wish()) {
+            for (EntryKey covered : intent.covered()) {
+                PlanEntry entry = step.entries.get(covered);
+                if (entry == null) {
+                    continue;
+                }
+                if (key.equals(entry.getHeld())) {
+                    entry.said();
+                }
+                entry.tookBack();
+                entry.owes(false);
+            }
+            return step.arrive("receipt:" + key, "the author had the comment removed", touches, Stops.ONCE, null);
+        }
         if (endedBefore) {
             // The tool was past the time in which a call can land, and it landed. The plan has moved on, so the
             // writer of the place removes what was sent.

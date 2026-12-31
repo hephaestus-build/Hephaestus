@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.actions.declared;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -41,6 +42,9 @@ interface ToolActionRows extends Repository<ToolAction, ToolAction.Key> {
 
     @Query(STORED + " where a.workspaceId = :workspaceId and a.key = :key")
     Optional<Stored> find(long workspaceId, String key);
+
+    @Query(STORED + " where a.workspaceId = :workspaceId and a.key in :keys")
+    List<Stored> among(long workspaceId, Collection<String> keys);
 
     @Query(STORED + """
              where a.workspaceId = :workspaceId and a.connectionId = :connectionId and a.itemKind = :itemKind

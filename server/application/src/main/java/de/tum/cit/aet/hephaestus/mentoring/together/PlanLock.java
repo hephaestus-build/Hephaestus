@@ -231,7 +231,10 @@ class PlanLock {
                             : intentRows
                                     .find(workspaceId, itemId, entry.getHeld())
                                     .orElse(null);
-                    if (intent != null && intent.getState() == Intent.State.SAVED) {
+                    if (intent != null && intent.wish()) {
+                        // The comment can stay, and then it is wrong.
+                        entry.owes(true);
+                    } else if (intent != null && intent.getState() == Intent.State.SAVED) {
                         release(intent);
                     }
                 }

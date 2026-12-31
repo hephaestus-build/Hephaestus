@@ -19619,6 +19619,75 @@ paths:
       summary: Say whether an unconfirmed comment is on the work
       tags:
       - Feedback plan
+  /workspaces/{workspaceSlug}/practices/items/{itemId}/feedback-plan/sends/{sendKey}/removal:
+    put:
+      description: "Hephaestus removes the whole comment, also when it says more than\
+        \ one thing. The removal waits while Hephaestus sends nothing. Nobody can\
+        \ bring the comment back. A repeated request changes nothing, except that\
+        \ it tries a failed removal again."
+      operationId: removeFeedbackComment
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: path
+        name: sendKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackPlan"
+          description: The plan after your request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: You are not the author of the work
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such work, or the work has no such comment"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus is changing the comment, or it cannot remove it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Have a comment on your work removed
+      tags:
+      - Feedback plan
   /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace:
     get:
       operationId: getOwnItemTrace
@@ -33192,6 +33261,10 @@ components:
     FeedbackPlanEntry:
       type: object
       properties:
+        commentKey:
+          type: string
+          description: "The key of the comment that says it. Only the author of the\
+            \ work gets it, to ask for the removal of the comment"
         decidedAt:
           type: string
           format: date-time
@@ -33210,6 +33283,11 @@ components:
         reason:
           type: string
           description: "Why Hephaestus did not say it, or did not say it yet"
+        removal:
+          $ref: "#/components/schemas/FeedbackPlanRemoval"
+          description: "What the author of the work can do about the comment, or what\
+            \ became of their request. Absent when there is no comment that Hephaestus\
+            \ can remove"
         sendKey:
           type: string
           description: The key of the comment that Hephaestus sends now or that nobody
@@ -33230,6 +33308,14 @@ components:
       - SAYING
       - SAID
       - CLOSED
+    FeedbackPlanRemoval:
+      type: string
+      enum:
+      - AVAILABLE
+      - ASKED
+      - HELD
+      - FAILED
+      - REMOVED
     FeedbackPreference:
       type: object
       properties:
