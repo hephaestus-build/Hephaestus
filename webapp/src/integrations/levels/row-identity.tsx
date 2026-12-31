@@ -29,7 +29,7 @@ export function RowIdentity({
 					render={link}
 					ref={ref}
 					lines={1}
-					className="justify-self-start"
+					className="max-w-full justify-self-start"
 					aria-describedby={described && link ? detailId : undefined}
 				>
 					{name}
