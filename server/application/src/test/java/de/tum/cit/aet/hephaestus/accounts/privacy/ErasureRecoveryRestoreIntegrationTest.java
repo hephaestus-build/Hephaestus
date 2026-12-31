@@ -1004,6 +1004,35 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(held).isEmpty();
     }
 
+    /** The fact holds no words, so the replay of an edit takes the message back as well. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETED", "EDITED"})
+    void shouldEndTheRestoredExportOfAMessageToHephaestusThatItsAuthorChangedInSlack(String change) throws Exception {
+        long outsider = accountId(persistUser("restore-outsider-" + UUID.randomUUID()));
+        long elsewhere = createWorkspace(
+                        "restore-elsewhere-" + System.nanoTime(),
+                        "Elsewhere",
+                        "restore-elsewhere-" + System.nanoTime(),
+                        AccountType.ORG,
+                        persistUser("restore-elsewhere-owner-" + UUID.randomUUID()))
+                .getId();
+        var sessions = new SessionStores(beans.getBean(RuntimeClient.class), mapper);
+        sessions.saidNow(workspace.getId(), ownerAccount);
+        sessions.saidNow(elsewhere, outsider);
+        long export = readyExport(ownerAccount, SessionStores.REPEATED);
+        long other = readyExport(outsider, SessionStores.REPEATED);
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"entryId":"%s","kind":"SLACK_MESSAGE_CHANGED","recordedAt":"%s","refs":{"workspaceId":%d,
+                  "slackTeamId":"T-restore","channelId":"D-restore","message":"1700000005.000500","through":"%s",
+                  "change":"%s"}}]}
+                """.formatted(UUID.randomUUID(), Instant.now(), workspace.getId(), Instant.now(), change));
+
+        assertThat(exportStatus(export)).isEqualTo("EXPIRED");
+        assertThat(exportStatus(other)).isEqualTo("READY");
+    }
+
     @Test
     void shouldEraseAgainASlackChannelThatARestoreBroughtBack() throws Exception {
         jdbc.update(
