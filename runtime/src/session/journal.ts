@@ -74,6 +74,8 @@ export interface Turn {
 	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
+	// The model heard once that it would end without a word about the plan entries that it holds.
+	holds?: true;
 }
 // What the unread news up to the wake `upTo` cost, over every turn that read it: requests to the
 // model, time, and turns that failed. News that arrives later has a count of its own.
