@@ -8,6 +8,7 @@ import {
 	reviewCalls,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { ownItemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { MyReviewsPage } from "./MyReviewsPage";
 
 const { item, review } = ownItemTrace;
@@ -35,6 +36,7 @@ const meta = preview.meta({
 	component: MyReviewsPage,
 	tags: ["autodocs"],
 	args: {
+		back: <PageBackLink onClick={fn()}>Back to Work</PageBackLink>,
 		reviews: { status: "ready", data: { content: [row] } },
 		selected: `${row.reviewId}/${row.itemId}`,
 		onSelect: fn(),
@@ -46,6 +48,15 @@ export const Completed = meta.story({
 	args: { runs: <a href="/runs">Open Run</a> },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: "Open Run" })).toBeVisible();
+	},
+});
+/** The title takes the width beside the state, so a usual title keeps to one line. */
+export const Closed = meta.story({
+	args: { selected: undefined },
+	play: async ({ canvas }) => {
+		const trigger = canvas.getByRole("button", { expanded: false });
+		const time = trigger.querySelector("time");
+		await expect(time?.parentElement?.clientWidth).toBeGreaterThan(trigger.clientWidth / 2);
 	},
 });
 export const Loading = meta.story({ args: { reviews: loading } });
@@ -83,6 +94,31 @@ export const Running = meta.story({
 		await expect(canvas.getByText("Being reviewed now.")).toBeVisible();
 		await expect(canvas.getByText(/needs the checks/u)).toBeVisible();
 		await expect(canvas.queryByText("Met")).not.toBeInTheDocument();
+	},
+});
+/** A review that stopped says so about the review, and shows no result it did not record. */
+export const Failed = meta.story({
+	args: {
+		reviews: { status: "ready", data: { content: [{ ...row, status: "FAILED" }] } },
+		detail: {
+			status: "ready",
+			data: {
+				...trace,
+				review: { ...review, feedbackAfterReview: { work: "NO_FEEDBACK" } },
+				results: [],
+				live: { ...trace.live, status: "FAILED", practices: [] },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"The review stopped before it finished. What it recorded up to then still stands.",
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("There is no observation to show.")).toBeVisible();
+		await expect(canvas.queryByText(/Not met/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("heading", { name: "Feedback" })).not.toBeInTheDocument();
 	},
 });
 /** The page lists calls while the review is still running. */

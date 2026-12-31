@@ -24,11 +24,11 @@ The questions about rights are at the right border. All other interfaces are at 
 | --- | --- | --- |
 | Workspaces API | Workspace, Membership | The web app |
 | Workspace of Account | Workspace | Connections |
-| Workspace Events | Workspace, Membership | Practices, AI, Delivery |
+| Workspace Events | Workspace, Membership | Practices, AI, Actions |
 | Connected Provider | Connections | Workspace, Membership |
-| Closed Workspaces | Workspace | Delivery |
+| Closed Workspaces | Workspace | Actions |
 | Provider Members | Membership | Work |
-| Members | Access | Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance |
+| Members | Access | Connections, Actions, AI, Work, Practices, Reviews, Mentoring, Operations |
 | Workspace Grants | Access | Accounts |
 | Workspace State | Workspace | Access, Membership |
 | Memberships | Membership | Access |
@@ -52,7 +52,7 @@ None of these packages is on main yet.
 | --- | --- | --- |
 | Workspaces API | An owner pauses the workspace. An admin makes Ada an admin, and Ben leaves. | **Yes.** The page that shows what a removal waits for: **not built yet** ([#7577](https://github.com/hephaestus-build/Hephaestus/issues/7577)) |
 | Workspace of Account | An organization installs the GitHub App and has no workspace yet. Later it changes its name, and in the end it removes the app. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
-| Closed Workspaces | The app was removed and the workspace closed. Delivery asks which owners have not decided about the data yet. | **Yes** |
+| Closed Workspaces | The app was removed and the workspace closed. Actions asks which owners have not decided about the data yet. | **Yes** |
 | Workspace Events | A workspace is created, and Practices installs the catalog. Ada becomes an admin and gets an email. | **Yes** for these two cases. The role event is in Accounts. AI does not listen yet |
 | Connected Provider | The list of workspaces shows the provider of each one. | **Changes** ([#7514](https://github.com/hephaestus-build/Hephaestus/issues/7514)) |
 | Provider Members | GitLab sends a list of members. Work hands it over and says if it is complete. | **Changes** ([#7495](https://github.com/hephaestus-build/Hephaestus/issues/7495)) |

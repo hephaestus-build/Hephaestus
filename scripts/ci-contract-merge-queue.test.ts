@@ -2499,9 +2499,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	);
 	const sources = await posixGlob("server/application/src/main/**/*.java");
 	for (const name of [
-		"mentor/conversation/ConversationDeletions.java",
-		"agentruns/run/AgentRuns.java",
-		"agentruns/run/AgentRunRepository.java",
+		"mentoring/conversation/ConversationDeletions.java",
+		"ai/run/AgentRuns.java",
+		"ai/run/AgentRunRepository.java",
 	]) {
 		const source = sources.find((file) => file.endsWith(`/${name}`));
 		assert.ok(source !== undefined, name);

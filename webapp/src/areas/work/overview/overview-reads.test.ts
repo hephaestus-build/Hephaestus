@@ -1,242 +1,249 @@
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
-import { exampleReference } from "@/stories/integrations/test-data";
+import type { Tool, WorkOverview, WorkOverviewCount } from "@/api/types.gen";
 
-import {
-	countsOfSources,
-	groupsOfSources,
-	measuresOf,
-	overviewFromReads,
-	codeMeasuresOf,
-} from "./overview-reads";
+import { gapsOf, measuresOf, overviewFromReads } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
-const count = (
-	provider: string,
-	kind: string,
-	date: string,
-	value: number,
-): SourceActivityCount => ({
-	count: value,
-	day: day(date),
+
+const type = (key: string, kind: string, one: string) => ({
+	key,
 	kind,
-	origin: { provider, name: provider, sourceKey: provider },
+	name: { one, many: `${one}s` },
+	part: { one: "file", many: "files" },
+	group: "code",
+	events: [],
+	onWork: [],
+	peopleRoles: [],
+	roles: [],
+	statuses: [],
 });
-const SUMMARY: SourceActivitySummary = {
-	current: {
-		from: day("2026-12-01"),
-		to: day("2026-12-04"),
-		counts: [
-			count("GITHUB", "issue.closed", "2026-12-01", 2),
-			count("GITHUB", "issue.closed", "2026-12-03", 5),
-			count("GITLAB", "issue.closed", "2026-12-02", 4),
-			count("SLACK", "message.posted", "2026-12-02", 9),
-			count("SLACK", "unnamed", "2026-12-02", 1),
-		],
-	},
-	previous: {
-		from: day("2026-11-28"),
-		to: day("2026-12-01"),
-		counts: [
-			count("GITHUB", "issue.closed", "2026-11-29", 3),
-			count("OUTLINE", "document.updated", "2026-11-29", 6),
-		],
-	},
-};
-const label = (_provider: string, kind: string) =>
-	({
-		"issue.closed": "Issues closed",
-		"message.posted": "Messages",
-		"document.updated": "Documents updated",
-	})[kind];
+const word = (measure: string, itemKinds: string[], one: string, many: string, code = measure) => ({
+	code,
+	measure,
+	itemKinds,
+	did: "did",
+	counted: { one, many },
+});
+const REQUEST = "scm.pull_request";
+const ISSUE = "scm.issue";
+const GITLAB = {
+	key: "GITLAB",
+	name: "GitLab",
+	placeKinds: [],
+	types: [
+		type("gitlab.merge_request", REQUEST, "merge request"),
+		type("gitlab.issue", ISSUE, "issue"),
+	],
+	activities: [
+		word("PULL_REQUEST_MERGED", [REQUEST], "merged merge request", "merged merge requests"),
+		word(
+			"REVIEWED",
+			[REQUEST],
+			"reviewed merge request",
+			"reviewed merge requests",
+			"REVIEW_APPROVED",
+		),
+		word(
+			"REVIEWED",
+			[REQUEST],
+			"reviewed merge request",
+			"reviewed merge requests",
+			"REVIEW_COMMENTED",
+		),
+		word("COMMENTED", [REQUEST], "merge request with comments", "merge requests with comments"),
+		word("COMMENTED", [ISSUE], "issue with comments", "issues with comments"),
+	],
+} satisfies Tool;
+
+const counted = (
+	of: string,
+	activity: string,
+	total: number,
+	before?: number,
+): WorkOverviewCount => ({
+	key: `${of}.${activity.toLowerCase()}`,
+	type: of,
+	activity,
+	total,
+	before,
+	bucket: "DAY",
+	buckets: [
+		{ start: day("2026-12-01"), count: total },
+		{ start: day("2026-12-02"), count: 0 },
+	],
+	query: `event=${activity}&of=activity&type=${of}`,
+});
+const missing = (
+	of: string,
+	activity: string,
+	reason: WorkOverviewCount["missing"],
+): WorkOverviewCount => ({
+	key: `${of}.${activity.toLowerCase()}`,
+	type: of,
+	activity,
+	missing: reason,
+	bucket: "DAY",
+	query: "",
+});
+const ofGitLab = (...counts: WorkOverviewCount[]): WorkOverview["tools"][number] => ({
+	tool: "GITLAB",
+	complete: true,
+	counts,
+	open: [],
+});
 
 describe("measuresOf", () => {
-	const measures = measuresOf(SUMMARY, label);
-
-	it("keeps each tool's count apart and sets the previous period beside it", () => {
-		expect(measures.map(({ key, total, previous }) => [key, total, previous])).toStrictEqual([
-			["GITHUB:issue.closed", 7, 3],
-			["GITLAB:issue.closed", 4, 0],
-			["SLACK:message.posted", 9, 0],
-			["OUTLINE:document.updated", 0, 6],
+	it("has each count of the server in the server's order, in the tool's words", () => {
+		const measures = measuresOf(
+			ofGitLab(
+				counted("gitlab.merge_request", "PULL_REQUEST_MERGED", 4, 6),
+				counted("gitlab.merge_request", "REVIEWED", 0, 0),
+			),
+			GITLAB,
+		);
+		expect(measures).toStrictEqual([
+			{
+				key: "gitlab.merge_request.pull_request_merged",
+				provider: "GITLAB",
+				kind: REQUEST,
+				noun: { one: "merged merge request", many: "merged merge requests" },
+				label: "Merged merge requests",
+				total: 4,
+				previous: 6,
+				bucket: "DAY",
+				buckets: [
+					{ start: Date.UTC(2026, 11, 1), count: 4 },
+					{ start: Date.UTC(2026, 11, 2), count: 0 },
+				],
+				query: "event=PULL_REQUEST_MERGED&of=activity&type=gitlab.merge_request",
+			},
+			expect.objectContaining({ label: "Reviewed merge requests", total: 0, previous: 0 }),
 		]);
 	});
 
-	it("has a bucket for every day of the period, also a day with nothing", () => {
-		expect(measures[0]?.buckets.map(({ count: n }) => n)).toStrictEqual([2, 0, 5]);
+	it("keeps a count without an earlier number apart from one that was zero", () => {
+		const measures = measuresOf(
+			ofGitLab(
+				counted("gitlab.merge_request", "PULL_REQUEST_MERGED", 4),
+				counted("gitlab.merge_request", "REVIEWED", 4, 0),
+			),
+			GITLAB,
+		);
+		expect(measures.map(({ previous }) => previous)).toStrictEqual([undefined, 0]);
 	});
 
-	it("leaves out a count that its tool does not name", () => {
-		expect(measures.some(({ kind }) => kind === "unnamed")).toBe(false);
+	it("takes the word of the type where one activity counts two types", () => {
+		const measures = measuresOf(
+			ofGitLab(
+				counted("gitlab.merge_request", "COMMENTED", 5),
+				counted("gitlab.issue", "COMMENTED", 2),
+				counted("gitlab.merge_request", "REVIEWED", 3),
+			),
+			GITLAB,
+		);
+		expect(measures.map(({ label }) => label)).toStrictEqual([
+			"Merge requests with comments",
+			"Issues with comments",
+			"Reviewed merge requests",
+		]);
+	});
+
+	it("leaves out a count that its tool does not name, and one without a number", () => {
+		const counts = ofGitLab(
+			counted("gitlab.merge_request", "RENAMED", 5),
+			counted("gitlab.epic", "COMMENTED", 5),
+			missing("gitlab.issue", "COMMENTED", "NO_ACCESS"),
+		);
+		expect(measuresOf(counts, GITLAB)).toStrictEqual([]);
+		expect(measuresOf(counts, undefined)).toStrictEqual([]);
+	});
+});
+
+describe("gapsOf", () => {
+	it("keeps the reasons apart, each with its types once", () => {
+		const counts = ofGitLab(
+			missing("gitlab.merge_request", "PULL_REQUEST_MERGED", "NO_ACCESS"),
+			missing("gitlab.merge_request", "REVIEWED", "NO_ACCESS"),
+			missing("gitlab.issue", "COMMENTED", "INCOMPLETE"),
+			counted("gitlab.merge_request", "COMMENTED", 0),
+		);
+		expect(gapsOf(counts, GITLAB)).toStrictEqual([
+			{ provider: "GITLAB", reason: "NO_ACCESS", types: ["merge requests"] },
+			{ provider: "GITLAB", reason: "INCOMPLETE", types: ["issues"] },
+		]);
 	});
 });
 
 describe("overviewFromReads", () => {
+	const period = { label: "Last 30 days", previous: "Previous 30 days" };
+	const none = {
+		openWork: undefined,
+		flows: undefined,
+		reviewing: undefined,
+		measures: undefined,
+		gaps: undefined,
+		incompleteHistory: undefined,
+		years: undefined,
+	};
+
 	it("leaves out every block that no read fills", () => {
-		const overview = overviewFromReads({
-			period: { label: "Last 30 days", previous: "Previous 30 days" },
-			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
-			activityLabel: label,
-		});
-		expect(overview).toStrictEqual({
-			period: {
-				label: "Last 30 days",
-				previous: "Previous 30 days",
-				span: { from: day("2026-12-01"), to: day("2026-12-04") },
-			},
-			openWork: undefined,
-			flows: undefined,
-			reviewing: undefined,
-			measures: undefined,
-			years: undefined,
+		expect(overviewFromReads({ period, tools: [GITLAB], openWork: [] })).toStrictEqual({
+			period: { ...period, span: undefined },
+			...none,
 		});
 	});
-});
 
-const GITLAB_WORDS = new Map([
-	["scm.pull_request", { label: "Merge requests", states: ["OPEN", "MERGED"] }],
-	["scm.pull_request_review", { label: "Approvals", states: ["APPROVED"] }],
-	["scm.issue", { label: "Issues", states: ["OPEN", "CLOSED"] }],
-]);
-const gitLabWords = (provider: string, kind: string) =>
-	provider === "GITLAB" ? GITLAB_WORDS.get(kind) : undefined;
-
-const GITHUB_REVIEWS = new Map([
-	[
-		"scm.pull_request_review",
-		{ label: "Reviews", states: ["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "PENDING"] },
-	],
-]);
-const gitHubReviews = (_: string, kind: string) => GITHUB_REVIEWS.get(kind);
-
-describe("codeMeasuresOf", () => {
-	const people = {
-		from: day("2026-12-01"),
-		to: day("2026-12-04"),
-		actionSeries: {
-			weeks: [],
-			days: [
-				{
-					start: day("2026-12-01"),
-					actions: [
-						{ kind: "PULL_REQUEST_OPENED" as const, count: 3 },
-						{ kind: "PULL_REQUEST_MERGED" as const, count: 1 },
-						{ kind: "REVIEW_APPROVED" as const, count: 4 },
-						{ kind: "REVIEW_COMMENTED" as const, count: 6 },
-					],
-				},
-				{
-					start: day("2026-12-03"),
-					actions: [
-						{ kind: "PULL_REQUEST_OPENED" as const, count: 2 },
-						{ kind: "ISSUE_CLOSED" as const, count: 7 },
-						{ kind: "ISSUE_OPENED" as const, count: 9 },
-					],
-				},
-			],
-		},
-	};
-	it("starts with the requests merged, then the reviews and the issues closed, in the tool's words", () => {
-		const measures = codeMeasuresOf([{ provider: "GITLAB", people }], gitLabWords);
-		// GitLab has approvals: a review that only comments is none.
-		expect(measures.map((measure) => [measure.label, measure.total])).toStrictEqual([
-			["Merge requests merged", 1],
-			["Merge requests opened", 5],
-			["Approvals", 4],
-			["Issues closed", 7],
-		]);
-		expect(measures[1]?.buckets.map((bucket) => bucket.count)).toStrictEqual([3, 0, 2]);
-		expect(measures[0]?.query).toBeUndefined();
-	});
-
-	it("counts every decision that the tool has as a state of a review", () => {
-		const measures = codeMeasuresOf([{ provider: "GITHUB", people }], gitHubReviews);
-		expect(measures.map((measure) => [measure.label, measure.total])).toStrictEqual([
-			["Reviews", 10],
-		]);
-	});
-
-	it("adds the sources of one tool into one row", () => {
-		const measures = codeMeasuresOf(
-			[
-				{ provider: "GITLAB", people },
-				{ provider: "GITLAB", people },
-			],
-			gitLabWords,
-		);
-		expect(measures.map((measure) => [measure.key, measure.total])).toStrictEqual([
-			["GITLAB:PULL_REQUEST_MERGED", 2],
-			["GITLAB:PULL_REQUEST_OPENED", 10],
-			["GITLAB:REVIEWS", 8],
-			["GITLAB:ISSUE_CLOSED", 14],
-		]);
-	});
-
-	it("has no row for a tool that does not name its work", () => {
-		expect(codeMeasuresOf([{ provider: "GITHUB", people }], gitLabWords)).toStrictEqual([]);
-	});
-});
-
-/** A count of one source of a tool that has two of them. */
-const fromSource = (sourceKey: string, value: number): SourceActivityCount => ({
-	...count("SLACK", "REPLIED", "2026-12-02", value),
-	origin: { provider: "SLACK", name: "Slack", sourceKey },
-});
-
-describe("countsOfSources", () => {
-	const answer: SourceActivitySummary = {
-		current: {
+	it("takes the days of the period from the server", () => {
+		const counts: WorkOverview = {
+			asOf: day("2026-12-03"),
 			from: day("2026-12-01"),
-			to: day("2026-12-04"),
-			counts: [fromSource("slack:T1", 4), fromSource("slack:T2", 9)],
-		},
-		previous: {
-			from: day("2026-11-28"),
-			to: day("2026-12-01"),
-			counts: [fromSource("slack:T1", 2), fromSource("slack:T2", 5)],
-		},
-	};
-
-	it("keeps the counts of a source and drops those of another source of the same tool", () => {
-		const kept = countsOfSources(answer, ["slack:T2"]);
-		expect(kept?.current.counts.map((row) => row.count)).toStrictEqual([9]);
-		expect(kept?.previous?.counts.map((row) => row.count)).toStrictEqual([5]);
-		// The tool still has a row, with the counts of the source that stayed only.
-		assert(kept);
-		const [replies] = measuresOf(kept, (_, kind) => kind);
-		expect(replies?.total).toBe(9);
-		expect(replies?.previous).toBe(5);
+			to: day("2026-12-03"),
+			tools: [],
+			query: "",
+			items: { content: [] },
+		};
+		expect(overviewFromReads({ period, tools: [GITLAB], counts })).toStrictEqual({
+			period: { ...period, span: { from: day("2026-12-01"), to: day("2026-12-03") } },
+			...none,
+		});
 	});
 
-	it("keeps the days of the answer when no source of it remains", () => {
-		const kept = countsOfSources(answer, []);
-		expect(kept?.current).toStrictEqual({ ...answer.current, counts: [] });
-		expect(kept?.previous?.counts).toStrictEqual([]);
+	it("names a tool with an incomplete history only when the server says that it is", () => {
+		const counts: WorkOverview = {
+			asOf: day("2026-12-03"),
+			from: day("2026-12-01"),
+			to: day("2026-12-03"),
+			tools: [
+				{ ...ofGitLab(), historyComplete: false },
+				{ ...ofGitLab(), tool: "GITHUB", historyComplete: true },
+				{ ...ofGitLab(), tool: "SLACK" },
+			],
+			query: "",
+			items: { content: [] },
+		};
+		expect(overviewFromReads({ period, tools: [GITLAB], counts }).incompleteHistory).toStrictEqual([
+			"GITLAB",
+		]);
 	});
 
-	it("has nothing for a read without an answer", () => {
-		expect(countsOfSources(undefined, ["slack:T1"])).toBeUndefined();
-	});
-});
-
-/** The answer of one organization of a tool that has three of them. */
-const organization = (sourceKey: string) => ({
-	source: exampleReference({ provider: "GITHUB", kind: "site", id: sourceKey, sourceKey }),
-});
-
-describe("groupsOfSources", () => {
-	it("keeps the answers of the sources by key and drops another source of the same tool", () => {
-		const kept = groupsOfSources(
-			[organization("17"), organization("18"), organization("19")],
-			["18", "19"],
-		);
-		expect(kept.map(({ source }) => source.id)).toStrictEqual(["18", "19"]);
-	});
-
-	it("has no answer of a source that the reader may not see, which has no key", () => {
-		expect(groupsOfSources([{ source: { availability: "UNAVAILABLE" } }], ["17"])).toStrictEqual(
-			[],
-		);
+	it("leaves the first import of a tool to its own notice, and names the other tool with an incomplete history", () => {
+		const counts: WorkOverview = {
+			asOf: day("2026-12-03"),
+			from: day("2026-12-01"),
+			to: day("2026-12-03"),
+			tools: [
+				{ ...ofGitLab(), historyComplete: false },
+				{ ...ofGitLab(), tool: "GITHUB", historyComplete: false },
+			],
+			query: "",
+			items: { content: [] },
+		};
+		// GitHub only runs one more update, which `updatedAt` tells from a first import.
+		const updated = { ...GITLAB, key: "GITHUB", importing: true, updatedAt: day("2026-12-02") };
+		const tools: Tool[] = [{ ...GITLAB, importing: true }, updated];
+		expect(overviewFromReads({ period, tools, counts }).incompleteHistory).toStrictEqual([
+			"GITHUB",
+		]);
 	});
 });

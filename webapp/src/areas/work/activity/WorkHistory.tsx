@@ -15,11 +15,10 @@ import {
 } from "@/components/ui/timeline";
 import { useNow } from "@/hooks/use-now";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, timeAgo, formatTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
-import { hasText } from "@/lib/text";
+import { isAvailableReference, refKey } from "@/lib/item-reference";
+import { firstNonBlank, hasText } from "@/lib/text";
 
 /** An account ID alone does not give the reader a name for the person who acted. */
 function hasActivityName(person?: VisibleReference): person is VisibleReference {
@@ -84,7 +83,11 @@ export function WorkHistory({
 	if (events.length === 0 && !historyDetails) {
 		return null;
 	}
-	const actors = events.flatMap(({ actor }) => (hasActivityName(actor) ? [actor] : []));
+	const named = (actor: VisibleReference) =>
+		grammar.artwork?.namesByLogin === true && isAvailableReference(actor)
+			? { ...actor, title: firstNonBlank(actor.nativeLabel, actor.title) }
+			: actor;
+	const actors = events.flatMap(({ actor }) => (hasActivityName(actor) ? [named(actor)] : []));
 	return (
 		<div data-agent-hidden className="grid gap-3">
 			{historyDetails && <Suspense fallback={null}>{historyDetails}</Suspense>}
@@ -110,7 +113,8 @@ export function WorkHistory({
 										{hasActivityName(actor) && (
 											<>
 												{" "}
-												· <ItemReference to={actor} level="named" quiet interactive={false} />
+												·{" "}
+												<ItemReference to={named(actor)} level="named" quiet interactive={false} />
 											</>
 										)}
 									</TimelineTitle>

@@ -30,15 +30,15 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             "Accounts\topen",
             "Practices\tclosed",
             "Reviews\topen",
-            "Mentor\topen",
+            "Mentoring\topen",
             "",
             "accounts\tAccounts",
-            "mentoring\tMentor",
+            "mentoring\tMentoring",
             "platform\tplatform",
             "practices\tPractices",
             "practices.Client\tPractices\tpublished",
             "practices.old\tReviews",
-            "practices.old.Told\tMentor"));
+            "practices.old.Told\tMentoring"));
 
     @Test
     void shouldAddNoUseAcrossABorder() throws IOException {
@@ -101,7 +101,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     void shouldFindTheModuleOfTheNearestLine() {
         assertThat(Stream.of("practices.A", "practices.old.B", "practices.old.Told", "platform.C", "unknown.D")
                         .map(fixture -> MODULES.moduleOf(name(fixture)).orElse("none")))
-                .containsExactly("Practices", "Reviews", "Mentor", "none", "none");
+                .containsExactly("Practices", "Reviews", "Mentoring", "none", "none");
     }
 
     @Test
@@ -116,7 +116,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("accounts.A", "practices.contract.PracticeVersions")))
                 .as("also of its contract and its annotations")
                 .isEqualTo(Map.of(
-                        "Practices", Set.of("Mentor Told", "Mentor Figures", "Mentor Audited"),
+                        "Practices", Set.of("Mentoring Told", "Mentoring Figures", "Mentoring Audited"),
                         "Accounts", Set.of("Practices PracticeVersions")));
     }
 
@@ -126,7 +126,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("mentoring.A", "practices.Practice"),
                         use("mentoring.A", "practices.contractual.Terms"),
                         use("mentoring.A", "practices.rules.contract.Inner")))
-                .isEqualTo(Map.of("Mentor", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
+                .isEqualTo(Map.of("Mentoring", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
         assertThat(refused(
                         use("mentoring.A", "practices.contract.PracticeVersions"),
                         use("mentoring.A", "practices.Client"),
@@ -148,7 +148,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldNameThePlaceOfANewUseAndRefuseALineWithoutAUse() {
-        var listed = Borders.parse(List.of("# debt: shrink-only", "Mentor Gone", "Mentor More", "Mentor Fewer"));
+        var listed =
+                Borders.parse(List.of("# debt: shrink-only", "Mentoring Gone", "Mentoring More", "Mentoring Fewer"));
         var found = refusedUses(
                 use("practices.A", "mentoring.More"),
                 use("practices.B", "mentoring.More"),
@@ -156,8 +157,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 use("practices.A", "mentoring.New"));
         assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
                 .containsExactly(
-                        "Practices uses Mentor New from practices.A",
-                        "Practices uses Mentor Gone no more: remove its line");
+                        "Practices uses Mentoring New from practices.A",
+                        "Practices uses Mentoring Gone no more: remove its line");
     }
 
     @Test

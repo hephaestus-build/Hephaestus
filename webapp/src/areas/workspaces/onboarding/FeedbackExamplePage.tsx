@@ -13,8 +13,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { providerGrammar } from "@/integrations/items/grammar";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/ladder";
 import { PracticeFeedbackCard } from "@/integrations/items/PracticeFeedbackCard";
-import { refText } from "@/integrations/items/sentence";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 
 import type { FeedbackExample } from "./feedback-example";

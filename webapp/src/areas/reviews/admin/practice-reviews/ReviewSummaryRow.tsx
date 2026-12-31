@@ -1,7 +1,7 @@
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
-import { refText } from "@/integrations/items/sentence";
+import { refText } from "@/integrations/items/ladder";
 
 import { type RecordTableColumn, RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
 import { ReviewItemCell } from "@/areas/reviews/practice-trace/ReviewDayTable";

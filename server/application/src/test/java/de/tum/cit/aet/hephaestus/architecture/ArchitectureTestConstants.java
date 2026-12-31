@@ -91,7 +91,6 @@ public final class ArchitectureTestConstants {
      */
     static final String[] AGENT_CODE = {
         BASE_PACKAGE + ".ai..",
-        BASE_PACKAGE + ".ai..",
         BASE_PACKAGE + ".mentoring.adapter..",
         BASE_PACKAGE + ".mentoring.context..",
         BASE_PACKAGE + ".mentoring.conversation..",
@@ -103,7 +102,6 @@ public final class ArchitectureTestConstants {
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
                     BASE_PACKAGE + ".ai.spi..",
-                    BASE_PACKAGE + ".reviews.calibration..",
                     BASE_PACKAGE + ".actions.spi..",
                     BASE_PACKAGE + ".mentoring..",
                     BASE_PACKAGE + ".operations.research..",

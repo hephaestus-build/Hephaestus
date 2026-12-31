@@ -9,7 +9,7 @@ import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { buttonVariants } from "@/components/ui/button";
 import { withStandardPage } from "@/stories/decorators";
 import {
-	NO_CODE_SUMMARY,
+	NO_CODE_MEASURES,
 	NO_CODE_YEAR,
 	overviewOf,
 	TOOL_NAMES,
@@ -181,7 +181,7 @@ export const WithoutCode = meta.story({
 	args: {
 		insights: (
 			<WorkCharts
-				overview={overviewOf({ summary: NO_CODE_SUMMARY, years: NO_CODE_YEAR })}
+				overview={overviewOf({ measures: NO_CODE_MEASURES, years: NO_CODE_YEAR })}
 				listLink={listLink}
 			/>
 		),
@@ -190,8 +190,8 @@ export const WithoutCode = meta.story({
 		// The charts stand behind the cards of the tools.
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		const activity = within(await canvas.findByRole("table", { name: "Activity" }));
-		await expect(activity.getByText("Replies")).toBeVisible();
-		await expect(activity.getByText("Documents updated")).toBeVisible();
+		await expect(activity.getByText("Threads with new messages")).toBeVisible();
+		await expect(activity.getByText("Revised documents")).toBeVisible();
 	},
 });
 

@@ -11,9 +11,7 @@ export const MEMBER_VISIBILITY_READS: ReadonlySet<string> = new Set([
 	"listGitLabMemberships",
 	"getPerson",
 	"listPeople",
-	"getSourceActivitySummary",
-	"getOwnActivityBySource",
-	"getActivityBySource",
 	"getWorkCounts",
+	"getWorkOverview",
 	"listWorkItems",
 ]);

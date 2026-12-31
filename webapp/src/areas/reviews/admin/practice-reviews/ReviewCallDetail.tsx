@@ -12,10 +12,11 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { RunEvidence } from "@/integrations/citations/CitationEvidence";
+import { RunEvidence } from "@/integrations/citations/StoredPassage";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
+import { CallDetailPending } from "./CallDetailPending";
 import { type CallNames, personName, practiceName } from "./review-calls";
 import { costText } from "./review-usage";
 import { WorkflowFacts } from "./WorkflowFacts";
@@ -151,7 +152,7 @@ export function ReviewCallDetail({
 	names?: CallNames;
 }) {
 	if (state.status === "loading") {
-		return <p role="status">Loading call details…</p>;
+		return <CallDetailPending />;
 	}
 	if (state.status === "error") {
 		return (

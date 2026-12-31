@@ -135,8 +135,6 @@ function Lifecycles({ board, focusPiece }: { board: Board; focusPiece: (piece: P
 const highlights = {
 	GH: ["GH-250", "GH-251", "GH-230"],
 	GL: ["GL-200", "GL-201", "GL-165"],
-	SL: ["SL-119", "SL-120", "SL-122"],
-	FG: ["FG-123", "FG-124", "FG-130"],
 } satisfies Record<Prefix, PieceId[]>;
 const batchSize = 12;
 

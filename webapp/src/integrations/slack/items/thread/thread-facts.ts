@@ -1,49 +1,55 @@
-import type { VisibleReference, WorkDiscussion, WorkMessage } from "@/api/types.gen";
+import type { SlackMessage } from "@/api/types.gen";
 import { address } from "@/lib/external-address";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { isAvailableReference } from "@/lib/item-reference";
+import { firstNonBlank } from "@/lib/text";
 import type { Person } from "./Person";
 
-/** Stands for an author the tool gave no name for. It never borrows another person's name. */
+/** Stands for an author without a name. It never borrows another person's name. */
 export const unknownAccount: Person = { name: "Unknown account", unknown: true };
 
-export function threadAuthors(actors?: readonly VisibleReference[]) {
-	const people = new Map(actors?.map((actor) => [actor.id, actor]));
-	return function author({ author: id, authorName }: Pick<WorkMessage, "author" | "authorName">) {
-		const actor = people.get(id);
-		const name = firstNonBlank(authorName, actor?.title, actor?.nativeLabel, id);
-		// A bare member ID identifies an account to Slack only.
-		return !hasText(name) || /^[UW][A-Z0-9]+$/u.test(name)
-			? unknownAccount
-			: { name, photo: address(actor?.avatarUrl)?.href };
-	};
+/** The messages of a thread that are on the page. */
+export interface ShownThread {
+	/** Oldest first. */
+	messages: readonly SlackMessage[];
+	/** Slack has messages of this thread that Hephaestus does not have. */
+	incomplete: boolean;
+	/** Older replies wait to be loaded. */
+	hasEarlier: boolean;
 }
 
-/** Facts that the messages prove. A partial thread proves no count and no last reply. */
-export function threadFacts(
-	{ messages, partial, threadTs }: WorkDiscussion,
-	actors?: readonly VisibleReference[],
-) {
-	const author = threadAuthors(actors);
-	const first = messages.find((message) => !message.reply && message.ts === threadTs);
-	if (partial) {
-		return { started: first && { by: author(first), at: first.sentAt } };
+export function authorOf({ author }: Pick<SlackMessage, "author">): Person {
+	const name = isAvailableReference(author)
+		? firstNonBlank(author.title, author.nativeLabel)
+		: undefined;
+	return name === undefined ? unknownAccount : { name, photo: address(author?.avatarUrl)?.href };
+}
+
+/** The message that started the thread, if it is here. */
+export function openingOf({ messages: [first] }: Pick<ShownThread, "messages">) {
+	return first?.reply === false ? first : undefined;
+}
+
+/** Facts that the messages prove. Part of a thread proves no count and no list of people. */
+export function threadFacts(thread: ShownThread) {
+	const { messages, incomplete, hasEarlier } = thread;
+	const opening = openingOf(thread);
+	const started = opening && { by: authorOf(opening), at: opening.sentAt };
+	if (incomplete || hasEarlier) {
+		return { started };
 	}
 	const replies = messages.filter((message) => message.reply);
 	const named = new Map<string, Person>();
-	const unnamed = new Set<string>();
 	for (const message of messages) {
-		const person = author(message);
-		if (person.unknown === true) {
-			unnamed.add(message.author);
-		} else if (!named.has(message.author)) {
-			named.set(message.author, person);
+		const person = authorOf(message);
+		if (message.author && person !== unknownAccount && !named.has(message.author.id)) {
+			named.set(message.author.id, person);
 		}
 	}
 	return {
-		started: first && { by: author(first), at: first.sentAt },
+		started,
 		replies: replies.length,
 		lastReply: replies.at(-1)?.sentAt,
-		people: [...named.values()],
-		unknownPeople: unnamed.size,
+		people: [...named].map(([id, person]) => ({ id, person })),
+		hasUnnamed: messages.some((message) => authorOf(message) === unknownAccount),
 	};
 }

@@ -91,7 +91,11 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 						<time dateTime={review.queuedAt.toISOString()}>{formatDateTime(review.queuedAt)}</time>
 					</p>
 				</div>
-				{actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
+				{actions !== undefined && (
+					<div data-slot="level-actions" className="flex flex-wrap gap-2">
+						{actions}
+					</div>
+				)}
 			</div>
 			{review.reason !== undefined && <p className="text-sm">{review.reason}</p>}
 			{review.feedback?.map((sentence) => (

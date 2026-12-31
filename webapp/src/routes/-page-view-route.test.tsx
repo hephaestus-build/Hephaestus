@@ -189,13 +189,9 @@ describe("switching views", () => {
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 
-	it.each([
-		{ entry: "Work", path: "/w/acme/my-reviews", tabs: ["Yours", "Workspace", "My reviews"] },
-		{ entry: "Practices", path: `${PRACTICES}?view=yours`, tabs: ["Yours", "Workspace"] },
-	])("show a member nothing to manage in $entry at $path", async ({ entry, path, tabs }) => {
-		openAs("MEMBER", path);
-		const links = await tabsOf(entry);
-		expect(textOf(links)).toStrictEqual(tabs);
+	it("show a member nothing to manage in Practices", async () => {
+		openAs("MEMBER", `${PRACTICES}?view=yours`);
+		expect(textOf(await tabsOf("Practices"))).toStrictEqual(["Yours", "Workspace"]);
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 
