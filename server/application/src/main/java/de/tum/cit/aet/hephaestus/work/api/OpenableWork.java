@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -42,8 +43,14 @@ class OpenableWork implements OpenableItems {
         for (var batch : batches(ids))
             admitted.addAll(admission.admit(workspaceId, accountId, rows.current(workspaceId, accountId, batch)));
         if (admitted.isEmpty()) return Opened.NONE;
+        var revisions = new HashMap<Long, String>();
+        for (var row : admitted) {
+            var revision = row.revision();
+            if (revision != null) revisions.put(row.ref().itemId(), revision);
+        }
         return new Opened(
                 admitted.stream().map(row -> row.ref().itemId()).collect(Collectors.toSet()),
+                revisions,
                 () -> recheck(workspaceId, accountId, admitted));
     }
 
@@ -71,8 +78,8 @@ class OpenableWork implements OpenableItems {
         return batches;
     }
 
-    private record Opened(Set<Long> items, Supplier<Set<Long>> again) implements Opening {
-        private static final Opened NONE = new Opened(Set.of(), Set::of);
+    private record Opened(Set<Long> items, Map<Long, String> revisions, Supplier<Set<Long>> again) implements Opening {
+        private static final Opened NONE = new Opened(Set.of(), Map.of(), Set::of);
 
         @Override
         public Set<Long> recheck() {

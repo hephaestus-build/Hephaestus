@@ -1,9 +1,10 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { lazyRouteComponent, useLocation } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { lazyRouteComponent, useLocation, useNavigate } from "@tanstack/react-router";
+import { Suspense, useEffect } from "react";
 
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
-import type { WorkResult, VisibleReference } from "@/api/types.gen";
+import type { GetWorkItemResponse, WorkResult, VisibleReference } from "@/api/types.gen";
+import { chooseSubject, openSubject, subjectAt } from "@/areas/mentor/lib/question-subject";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
@@ -12,10 +13,12 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
-import type { Arrival } from "@/integrations/items/ArrivalTarget";
-import { refKey } from "@/integrations/items/ladder";
+import { type Arrival, AskAboutPart } from "@/integrations/items/ArrivalTarget";
+import { partLabel } from "@/integrations/items/item-part";
+import { refKey, refText } from "@/integrations/items/ladder";
 import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -65,6 +68,30 @@ export function WorkItem({
 	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const artwork = useArtwork(query.data?.item.reference.origin.provider);
+	const {
+		name: workName,
+		partIn,
+		revision: seen,
+	} = subjectIn(query.isSuccess && query.isFetchedAfterMount ? query.data : undefined, selected);
+	useEffect(
+		() =>
+			workName === undefined
+				? undefined
+				: openSubject(workspaceSlug, {
+						about: subjectAt(itemId, { part: partIn, revision: seen }),
+						label: workName,
+					}),
+		[workspaceSlug, itemId, partIn, seen, workName],
+	);
+	const navigate = useNavigate();
+	const canAsk = useConversationAnswers();
+	const askAboutPart = (anchor: string) => {
+		chooseSubject(workspaceSlug, {
+			about: subjectAt(itemId, { part: anchor, revision: seen }),
+			label: ["a comment", workName].filter(hasText).join(" on "),
+		});
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	};
 	// A closing reference identifies the issue but may omit its state. Closing a
 	// request does not imply the issue was closed.
 	const peers =
@@ -233,43 +260,45 @@ export function WorkItem({
 		};
 	});
 	return (
-		<WorkItemDetails
-			state={state}
-			at={at ?? target.at}
-			part={selected}
-			itemLink={pageLink}
-			partLink={
-				partLink ??
-				((anchor) => (
-					<WorkLink
-						workspaceSlug={workspaceSlug}
-						itemId={itemId}
-						hash={encodeURI(anchor).replaceAll("#", "%23")}
-					/>
-				))
-			}
-			frame={
-				panel
-					? "panel"
-					: {
-							back: (
-								<PageBack
-									parent={
-										selected === undefined
-											? {
-													path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
-													name: entryLabel("activity"),
-												}
-											: {
-													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
-													name: state.status === "ready" ? state.reference.noun.one : "item",
-												}
-									}
-								/>
-							),
-						}
-			}
-		/>
+		<AskAboutPart value={canAsk ? askAboutPart : undefined}>
+			<WorkItemDetails
+				state={state}
+				at={at ?? target.at}
+				part={selected}
+				itemLink={pageLink}
+				partLink={
+					partLink ??
+					((anchor) => (
+						<WorkLink
+							workspaceSlug={workspaceSlug}
+							itemId={itemId}
+							hash={encodeURI(anchor).replaceAll("#", "%23")}
+						/>
+					))
+				}
+				frame={
+					panel
+						? "panel"
+						: {
+								back: (
+									<PageBack
+										parent={
+											selected === undefined
+												? {
+														path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
+														name: entryLabel("activity"),
+													}
+												: {
+														path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+														name: state.status === "ready" ? state.reference.noun.one : "item",
+													}
+										}
+									/>
+								),
+							}
+				}
+			/>
+		</AskAboutPart>
 	);
 }
 
@@ -344,6 +373,20 @@ function ObservationEvidence({
 			</CitationEvidence>
 		</div>
 	);
+}
+
+/** How a question names the open work. A part that the tool does not find here is not named. */
+function subjectIn(detail: GetWorkItemResponse | undefined, selected: string | undefined) {
+	const reference = detail?.item.reference;
+	if (!detail || !isAvailableReference(reference)) {
+		return {};
+	}
+	const part = hasText(selected) ? partLabel(selected, detail) : null;
+	return {
+		name: [refText(reference, "named"), part].filter(hasText).join(" · "),
+		partIn: hasText(part) ? selected : undefined,
+		revision: detail.revision,
+	};
 }
 
 /** The router decodes words in a fragment, but preserves escaped separators and percent signs. */

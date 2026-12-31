@@ -1715,10 +1715,6 @@ export type ConversationAnswerRefKind = string;
  */
 export type ConversationAnswerUse = {
 	/**
-	 * Whether the person asked from a page of the app, which the answer also read
-	 */
-	askedFromPage: boolean;
-	/**
 	 * Whether a message of the answer links an observation, a problem or feedback
 	 */
 	cited: boolean;
@@ -1749,6 +1745,10 @@ export type ConversationContextDocument = string;
  * One message of a Hephaestus conversation
  */
 export type ConversationEntry = {
+	/**
+	 * What this question is about; only on the developer's messages
+	 */
+	about?: ConversationShownSubject;
 	conversationId: string;
 	createdAt: Date;
 	/**
@@ -1900,6 +1900,40 @@ export type ConversationReadRequest = {
 };
 
 /**
+ * What a question was about, as the reader may open it now
+ */
+export type ConversationShownSubject = {
+	itemId: string;
+	/**
+	 * The part of the item. Absent for the whole item and for work that the reader cannot open
+	 */
+	part?: string;
+	/**
+	 * The item now. Work that the reader cannot open is unavailable, whatever the reason
+	 */
+	reference: ProviderReference;
+	/**
+	 * The revision that the page showed. Absent where the part would be hidden
+	 */
+	revision?: string;
+};
+
+/**
+ * What a question is about, by its address
+ */
+export type ConversationSubject = {
+	itemId: string;
+	/**
+	 * The part of the item, as the page addresses it, for example "file:src/app.ts:NEW:42", "comment:<id>" or "result:<id>". Absent for the whole item.
+	 */
+	part?: string;
+	/**
+	 * The revision of the item that the page showed, if the page knows one
+	 */
+	revision?: string;
+};
+
+/**
  * A stored question and the turn that answers it
  */
 export type ConversationSubmission = {
@@ -2042,9 +2076,9 @@ export type ConversationTurnPhase = string;
  */
 export type ConversationTurnRequest = {
 	/**
-	 * The page the developer asks from, for example "Pull request #421 in acme/web"
+	 * The work, or the part of it, that the question is about. Absent when it is about none.
 	 */
-	pageContext?: string;
+	about?: ConversationSubject;
 	/**
 	 * Ask in the thread on this top-level message; the first reply opens the thread
 	 */
@@ -24491,6 +24525,10 @@ export type SubmitConversationTurnErrors = {
 	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. A field that breaks a rule is named in errors.
 	 */
 	400: ProblemDetail;
+	/**
+	 * The person cannot open the work that the question is about, for any reason. Nothing is stored.
+	 */
+	404: ProblemDetail;
 	/**
 	 * Hephaestus declines the developer (conversation-refused), the requestId was used for a message with other text, or the parent cannot have a thread
 	 */

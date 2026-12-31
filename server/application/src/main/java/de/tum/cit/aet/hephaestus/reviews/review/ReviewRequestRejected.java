@@ -32,6 +32,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         TRIAL_ACTIVE,
         /** The requester asked for as many reviews in the last hour as one person may. */
         REQUESTER_QUOTA_EXHAUSTED,
+        /** The session of the item had as many looks at this revision as it may. Only a new revision gives more. */
+        LOOKS_USED,
         /**
          * The workspace has a ready review model, and the AI choice of the person who asks keeps every one from the
          * work. A retry fails until that person changes the choice.
@@ -155,7 +157,8 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         return switch (reason) {
             case REQUEST_CONFLICT, VERSION_CHANGED, WORKSPACE_INACTIVE, PRACTICES_CHANGED, ERASURE_RUNNING ->
                 HttpStatus.CONFLICT;
-            case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
+            case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED, LOOKS_USED ->
+                HttpStatus.TOO_MANY_REQUESTS;
             case ITEM_INELIGIBLE, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };

@@ -1,5 +1,5 @@
 import type { InputController } from "@ui-sdk/core/input";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { ConversationComposer } from "@/areas/mentor/conversation/ConversationComposer";
 import {
@@ -27,6 +27,8 @@ import {
 	useHasDraft,
 	writeDraft,
 } from "@/areas/mentor/lib/composer-drafts";
+import { type AskedSubject, chooseSubject } from "@/areas/mentor/lib/question-subject";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { firstNonBlank } from "@/lib/text";
@@ -83,8 +85,8 @@ export interface MainConversationProps extends ConversationAccess {
 	workspaceSlug: string;
 	livePaused: boolean;
 	threadActions: (parentEntryId: string) => ThreadActions;
-	/** The page the developer asks from, sent with each message while the chip stays. */
-	pageContext?: { label: string; chip: ReactNode };
+	/** What the next question is about. It is sent with the question while the developer keeps it. */
+	subject?: AskedSubject;
 	jumpTo?: string;
 	/** The Hephaestus panel was just opened, so its composer takes focus. */
 	focusComposer?: boolean;
@@ -98,7 +100,7 @@ export function MainConversation({
 	canAsk,
 	livePaused,
 	threadActions,
-	pageContext,
+	subject,
 	jumpTo,
 	focusComposer = false,
 	focusRequest = 0,
@@ -142,9 +144,19 @@ export function MainConversation({
 						focusOnMount={focusComposer || exampleFocusRequest > 0}
 						focusRequest={focusRequest + exampleFocusRequest}
 						draftKey={draftKey}
-						context={pageContext?.chip}
+						context={
+							subject && (
+								<RemovableToken
+									label={`About ${subject.label}`}
+									removeLabel="Do not ask about this work"
+									onRemove={subject.onRemove}
+								/>
+							)
+						}
 						onSend={(text) => {
-							actions.send(text, { pageContext: pageContext?.label });
+							actions.send(text, { about: subject?.about });
+							// A chosen part goes with one question. Open work stays offered.
+							chooseSubject(workspaceSlug, undefined);
 						}}
 						stop={
 							stoppable === undefined

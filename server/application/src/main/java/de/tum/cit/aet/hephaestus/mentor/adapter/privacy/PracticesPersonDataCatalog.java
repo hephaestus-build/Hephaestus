@@ -370,7 +370,10 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 "review",
                                 "review",
-                                "t.requested_by_id=:account",
+                                // A session writes its question about the work of these people.
+                                "t.requested_by_id=:account OR (t.cause_source='SESSION' AND t.question IS NOT NULL"
+                                        + " AND EXISTS(SELECT 1 FROM review_person rp WHERE rp.workspace_id=t.workspace_id"
+                                        + " AND rp.review_id=t.id AND rp.account_id=:account))",
                                 "id,workspace_id,kind,origin,requested_by_id,question,created_at,ordered_at,completed_at",
                                 "id,workspace_id",
                                 "requested_by_id=NULL,saved_case_id=NULL,question=NULL,question_sources=NULL"),
