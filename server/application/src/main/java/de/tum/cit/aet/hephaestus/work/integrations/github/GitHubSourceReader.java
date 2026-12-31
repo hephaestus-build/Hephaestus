@@ -124,9 +124,10 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                 || access.ownerKind().equals("mentor")) return facts;
         var result = new ArrayList<>(facts);
         var check = current.closingCheck();
-        if (check != null && inventory.empty(current.origin(), pull, check)) {
+        var linked = pull.issues();
+        if (check != null && linked != null && inventory.empty(current.origin(), pull, check)) {
             result.removeIf(section -> section.scope().equals("issues"));
-            result.add(new SourceOperations.Section("issues", "complete", List.of(), List.of()));
+            result.add(change.issues(place(current), linked.withClosingConfirmed()));
         }
         var authors = current.changeAuthors();
         if (authors != null) {
@@ -180,6 +181,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                 // merged.
                 record.put("state", Issue.State.MERGED.name());
                 record.put("mergedAt", pull.mergedAt().toString());
+                ChangeSections.mergedByAuthor(record, pull.mergedByAuthor());
             }
             if (pull.mergeCommit() != null) record.put("mergeCommit", pull.mergeCommit());
             if (pull.reviewDecision() != null)

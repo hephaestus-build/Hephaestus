@@ -4,14 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceSections;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.BeanUtils;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AssignableTypeFilter;
 
 @Tag("unit")
 class RunSectionsTest {
@@ -55,5 +64,36 @@ class RunSectionsTest {
         assertThat(split.required(practice)).containsExactly("record", "commits");
         assertThat(split.required(practice)).containsExactly("record");
         assertThat(split.holds(OTHER, "commits")).isTrue();
+    }
+
+    /** A result is refused when its workflow left out a section that the practice needs. */
+    @Test
+    void shouldNeedOnlySectionsThatTheWorkflowOfAShippedPracticeReads() throws Exception {
+        var scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AssignableTypeFilter(SourceSections.class));
+        var owners = new ArrayList<SourceSections>();
+        for (var owner : scanner.findCandidateComponents("de.tum.cit.aet.hephaestus.work"))
+            owners.add((SourceSections) BeanUtils.instantiateClass(Class.forName(owner.getBeanClassName())));
+        var shipped = new RunSections(owners);
+        var missing = new TreeMap<String, List<String>>();
+        int own = 0;
+        for (var entry : ShippedCatalogFixture.LOADER.catalog().practices()) {
+            var workflow = Path.of("../../runtime/src/converter/workflows/" + entry.slug() + ".ts");
+            if (!Files.exists(workflow)) continue;
+            own++;
+            var inputs = Pattern.compile("(?s)\\binputs: \\[(.*?)]").matcher(Files.readString(workflow));
+            assertThat(inputs.find()).as(entry.slug()).isTrue();
+            var practice = mock(PinnedPractice.class);
+            when(practice.reads())
+                    .thenReturn(entry.definition().definition().reads().sources().stream()
+                            .map(read -> new PinnedPractice.Read(read.source(), read.need()))
+                            .toList());
+            var left = shipped.required(practice).stream()
+                    .filter(section -> !inputs.group(1).contains('"' + section + '"'))
+                    .toList();
+            if (!left.isEmpty()) missing.put(entry.slug(), left);
+        }
+        assertThat(own).isPositive();
+        assertThat(missing).isEmpty();
     }
 }
