@@ -160,6 +160,8 @@ class GitLabActivity {
                 || current.getTitle().isBlank()
                 || current.getTitle().length() > 4096) return Optional.empty();
         Merge merge = null;
+        boolean code = false;
+        boolean issues = false;
         var accounts = new TreeSet<Long>(List.of(author.id()));
         var dependencies = new LinkedHashSet<String>();
         dependencies.add(SourceDependencies.writer(identity));
@@ -167,7 +169,7 @@ class GitLabActivity {
             var provider = new IdentityProviderLookup.Provider(
                     origin.providerId(), IdentityProviderType.GITLAB, active.origin());
             // GitLab can show a merge request to a person who may not read the code. Its checks run on that code.
-            boolean code = readers.proof(
+            code = readers.proof(
                             workspace,
                             connection,
                             origin.repositoryId(),
@@ -175,7 +177,7 @@ class GitLabActivity {
                             Set.of(Feature.CHANGES, Feature.FILES))
                     .isPresent();
             // A project can show its merge requests to a person and keep its issues from them.
-            boolean issues = readers.proof(
+            issues = readers.proof(
                             workspace, connection, origin.repositoryId(), access.accountId(), Set.of(Feature.ISSUES))
                     .isPresent();
             merge = changes.read(item, source, revision, provider, purpose, issues, code)
@@ -224,7 +226,10 @@ class GitLabActivity {
         dependencies.forEach(content::add);
         if (merge != null) content.add(changes.digest(merge));
         String standing = ScmVersion.ofContentDigest(
+                        // A copy holds the code and the linked issues only for a reader who may see them.
                         "gitlab.standing",
+                        Boolean.toString(code),
+                        Boolean.toString(issues),
                         Long.toString(connection),
                         active.origin(),
                         Long.toString(active.fencingToken().lifecycleGeneration()),

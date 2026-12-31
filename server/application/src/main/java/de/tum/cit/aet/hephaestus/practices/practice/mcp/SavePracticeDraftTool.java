@@ -44,7 +44,7 @@ class SavePracticeDraftTool implements McpTool {
                "expectedVersionId": {"type": ["string", "null"], "pattern": "^[1-9][0-9]{0,17}$",
                  "description": "The practice's current version, as get_practice or list_practice_proposals returned it. Required for a practice or draft that exists, and null or absent for a new slug. If the practice changed since, nothing is saved"},
                "workflowBase": {"type":"object", "required":["draftRevision","practices"], "additionalProperties":false,
-                 "description":"The workflow draft that this folder replaces. Pass draft as expectedVersion, draftRevision and practices, as get_workflow_draft returned them for the workflow with this slug. Required with workflow.ts when the workflow has a draft that is not in use. Without it, or if the draft changed since, nothing is saved",
+                 "description":"The workflow draft that this folder replaces. Pass draft as expectedVersion, draftRevision and practices, as get_workflow_draft returned them for the workflow with this slug. Required with workflow.ts when the workflow has a draft that no practice uses yet. Without it, or if the draft changed since, nothing is saved",
                  "properties":{"expectedVersion":{"type":["string","null"]},"draftRevision":{"type":"integer","minimum":0},
                    "practices":{"type":"object","additionalProperties":{"type":"string"}}}},
                "files": {"type": "object", "minProperties": 1, "maxProperties": 72,

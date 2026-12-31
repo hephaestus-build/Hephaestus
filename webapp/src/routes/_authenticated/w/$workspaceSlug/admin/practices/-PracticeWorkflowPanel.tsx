@@ -205,6 +205,8 @@ export function usePracticeWorkflow(
 		onUse: (targets) =>
 			change.mutate(async () => {
 				await putPracticeVersionsInUse({ path, body: { targets }, throwOnError: true });
+				// The base names the versions in use before this change. A draft in use needs no base.
+				setWorkflowBase(undefined);
 				return { message: "Version in use" };
 			}),
 	});

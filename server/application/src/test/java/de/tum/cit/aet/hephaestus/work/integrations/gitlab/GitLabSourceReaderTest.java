@@ -346,10 +346,13 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         assertThat(repository.status()).isEqualTo("complete");
         assertThat(repository.tree()).isEqualTo(new Tree(RepositoryTreeContentSource.KIND, head));
 
+        var whole = reader.standing(review, ITEM).orElseThrow();
+
         // This reader may see merge requests, but not the code.
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(Optional.empty());
         when(people.findAll(Set.of(10L, 11L))).thenReturn(Map.of(10L, sam, 11L, kim));
         var withoutCode = reader.read(review, pinned);
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
         assertThat(withoutCode).filteredOn(section -> section.tree() != null).isEmpty();
         assertThat(withoutCode)
                 .filteredOn(section ->
@@ -361,6 +364,12 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(section -> assertThat(section.entries()).isNotEmpty());
         when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES, Feature.FILES))).thenReturn(grant);
+
+        // A project can hide its issues and still show its merge requests.
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(Optional.empty());
+        assertThat(reader.standing(review, ITEM).orElseThrow().key()).isNotEqualTo(whole.key());
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.ISSUES))).thenReturn(grant);
+        assertThat(reader.standing(review, ITEM)).contains(whole);
 
         // The person who wrote the comment is being erased.
         when(people.findAll(Set.of(10L, 11L, 12L))).thenReturn(Map.of(10L, sam, 12L, lee));

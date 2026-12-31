@@ -242,6 +242,20 @@ class PracticeWorkflowRoutesIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
     }
 
+    @Test
+    void shouldTakeAFolderWithoutABaseWhenThePracticeUsesTheDraft() {
+        String second = versionId(save(Map.of("expectedVersionId", first, "files", folder("Read once."))));
+        post("publish", untested(targets(answered(slug, first, second))))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        use(targets(target(slug, first, second))).expectStatus().isOk().expectBody(Void.class);
+
+        versionId(save(Map.of("expectedVersionId", second, "files", folder("Read twice."))));
+
+        assertThat(opened().path("files").path("workflow.ts").asString()).contains("Read twice.");
+    }
+
     private JsonNode opened() {
         return Objects.requireNonNull(
                 send(HttpMethod.POST, root() + "/calibration/workflow", token(), Map.of("workflow", slug))
