@@ -5,8 +5,8 @@ import { PracticePatternLine } from "@/areas/mentoring/feedback/PracticePatternL
 import {
 	AllPracticeGroupsTable,
 	type AllPracticeGroupsTableProps,
-} from "@/areas/reviews/practice-profile/AllPracticeGroupsTable";
-import { PracticeGroupDetailLevel } from "@/areas/reviews/practice-profile/PracticeGroupDetailLevel";
+} from "@/areas/reviews/standing/AllPracticeGroupsTable";
+import { PracticeGroupDetailLevel } from "@/areas/reviews/standing/PracticeGroupDetailLevel";
 import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	sortPracticeGroups,

@@ -235,7 +235,7 @@
 			// Work references in conversations and personal feedback use the shared vocabulary.
 			"files": [
 				"src/areas/mentoring/**/*.{ts,tsx}",
-				"src/areas/reviews/practice-profile/**/*.{ts,tsx}",
+				"src/areas/reviews/standing/**/*.{ts,tsx}",
 				"src/areas/reviews/practice-trace/**/*.{ts,tsx}",
 				"src/areas/work/activity/*Row.tsx",
 				"src/areas/reviews/profile/*Row.tsx"
