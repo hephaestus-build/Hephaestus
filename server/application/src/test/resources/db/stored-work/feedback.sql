@@ -16,6 +16,10 @@ INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_i
      '{"citations": []}', 1, '2026-12-15T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request');
 INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_at) VALUES
     ('00000000-0000-4000-8000-0000000097c9', 9801, '00000000-0000-4000-8000-0000000097a7', 'INCORRECT', 'It is not so.', '2026-12-16T10:00:00Z');
+-- Somebody took this mark back, so the result counts again.
+INSERT INTO result_mark (id, workspace_id, result_id, kind, reason, created_at, removed_at, removal_reason) VALUES
+    ('00000000-0000-4000-8000-0000000097ca', 9801, '00000000-0000-4000-8000-0000000097a6', 'INCORRECT', 'It is not so.', '2026-12-16T10:00:00Z',
+     '2026-12-16T11:00:00Z', 'It is so.');
 INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, identity)
 SELECT ('00000000-0000-4000-8000-0000000097' || p.id)::uuid, 9801, ('00000000-0000-4000-8000-0000000097' || p.result)::uuid, p.position, p.severity,
     'Invented.', 'Invented.', jsonb_build_array(jsonb_build_object('sourceKind', 'scm.pull-request.diff', 'sourcePath', 'diff.patch',
