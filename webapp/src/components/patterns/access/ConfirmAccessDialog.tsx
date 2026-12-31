@@ -18,6 +18,8 @@ import { SignInProviderButton, type SignInChoice } from "./SignInProviderButton"
 export interface ConfirmAccessDialogProps {
 	open: boolean;
 	contentRef?: Ref<HTMLDivElement>;
+	/** Where focus goes when the dialog is gone, for a caller whose trigger leaves with it. */
+	finalFocus?: () => HTMLElement | null;
 	onOpenChange: (open: boolean) => void;
 	/**
 	 * Registrations this account can confirm with — the caller has already intersected what the
@@ -38,6 +40,7 @@ function signInWindow(maxAgeSeconds: number): string {
 export function ConfirmAccessDialog({
 	open,
 	contentRef,
+	finalFocus,
 	onOpenChange,
 	state,
 	maxAgeSeconds,
@@ -73,7 +76,7 @@ export function ConfirmAccessDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent ref={contentRef}>
+			<DialogContent ref={contentRef} finalFocus={finalFocus}>
 				<DialogHeader>
 					<DialogTitle>Confirm access</DialogTitle>
 					{state.status === "ready" && state.providers.length > 0 && (
