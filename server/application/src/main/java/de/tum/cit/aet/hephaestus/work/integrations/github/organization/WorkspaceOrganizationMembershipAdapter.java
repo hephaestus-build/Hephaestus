@@ -255,7 +255,7 @@ public class WorkspaceOrganizationMembershipAdapter implements ToolOrganizationR
         return desiredRoles;
     }
 
-    private ProviderMembers.Role providerRole(OrganizationMemberRole orgRole) {
+    private ProviderMembers.Role providerRole(@Nullable OrganizationMemberRole orgRole) {
         if (orgRole == OrganizationMemberRole.ADMIN) {
             return ProviderMembers.Role.ADMIN;
         }

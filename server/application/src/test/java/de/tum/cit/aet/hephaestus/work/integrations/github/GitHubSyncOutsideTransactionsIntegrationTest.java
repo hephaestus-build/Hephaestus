@@ -2035,8 +2035,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         "SELECT role FROM github.organization_member WHERE organization_id=?",
                         String.class,
                         organizationId))
-                .as("the stored roles stay, and a member without a named role is only a member")
-                .containsExactlyInAnyOrder("ADMIN", "ADMIN", "MEMBER");
+                .as("the stored roles stay, and nobody says a role that GitHub did not name")
+                .containsExactlyInAnyOrder("ADMIN", "ADMIN", null);
     }
 
     @ParameterizedTest
