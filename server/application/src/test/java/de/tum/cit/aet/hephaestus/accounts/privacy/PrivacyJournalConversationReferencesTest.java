@@ -27,21 +27,14 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
         return refs;
     }
 
-    private static PersonDataRecovery.ConversationDeletion replayed(Map<String, Object> refs) {
-        return RecoveryOrder.conversationDeletions(List.of(new PersonDataRecovery.Replay(ENTRY, KIND, refs, THROUGH)))
-                .getFirst();
-    }
-
     @Test
-    void shouldKeepTheFirstSafeRevisionInTheJournalAndRecoveryLog() {
+    void shouldKeepTheFirstSafeRevisionInTheRecoveryLog() {
         var kind = PrivacyJournalKind.ENTRY_DELETED;
         var refs = PrivacyJournalReferences.parse(mapper.readTree("""
                 {"workspaceId":3,"accountId":4,"entryId":"00000000-0000-4000-8000-000000000001","beforeRevision":2}
                 """), mapper.reader());
         PrivacyJournalReferences.validate(kind, refs);
         assertThat(PrivacyJournalReferences.logTargetIds(refs)).isEqualTo(refs);
-        assertThat(RecoveryOrder.messageDeletions(List.of(new PersonDataRecovery.Replay(ENTRY, kind, refs, THROUGH))))
-                .containsExactly(new PersonDataRecovery.MessageDeletion(3, ENTRY, 2L));
     }
 
     @Test
@@ -85,23 +78,20 @@ class PrivacyJournalConversationReferencesTest extends BaseUnitTest {
                     .isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** A journal of an earlier release holds such facts, and a restore must still read them. */
     @Test
-    void shouldReplayTheErasedEntriesThatTheFactNames() {
-        var deletion = replayed(parsed("""
+    void shouldReadTheErasedEntriesThatAFactOfAnEarlierReleaseNames() {
+        assertThat(parsed("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z",
                  "entryIds":["00000000-0000-4000-8000-000000000001"]}
-                """));
-
-        assertThat(deletion).isEqualTo(new PersonDataRecovery.ConversationDeletion(3, 4, THROUGH, List.of(ENTRY)));
+                """)).containsEntry("through", THROUGH).containsEntry("entryIds", List.of(ENTRY));
     }
 
     @Test
-    void shouldReplayByTimeWhenAFactWrittenFromTheLogsNamesNoEntries() {
-        var deletion = replayed(parsed("""
+    void shouldReadAFactFromTheLogsThatNamesNoEntries() {
+        assertThat(parsed("""
                 {"workspaceId":3,"accountId":4,"through":"2026-01-02T03:04:05.000006Z"}
-                """));
-
-        assertThat(deletion.entryIds()).isNull();
+                """)).doesNotContainKey("entryIds");
     }
 
     @Test

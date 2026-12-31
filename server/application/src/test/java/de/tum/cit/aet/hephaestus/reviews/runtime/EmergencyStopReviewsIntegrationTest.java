@@ -102,7 +102,7 @@ class EmergencyStopReviewsIntegrationTest extends AbstractResultAdmissionIntegra
 
     private ReviewAdmissionData.Pending running(Scenario of) {
         var pending = admissions.pending(of, Instant.now(), of.account().getId());
-        admissions.running(pending, 1);
+        admissions.running(pending);
         return pending;
     }
 

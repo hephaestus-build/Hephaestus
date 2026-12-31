@@ -359,7 +359,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var entry = history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1)
                 .getFirst();
         assertThat(entry.body()).isEqualTo(row.getBody());
-        assertThat(entry.threadId()).isNull();
         assertThat(entry.deliveredAt()).isNull();
         assertThat(entry.copyAuthorityComplete()).isTrue();
         assertThat(entry.practiceSlugs()).containsExactly("regression-tests");
@@ -744,7 +743,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(migrated.body())
                 .as("the copy is the only home of a migrated receipt's words")
                 .isEqualTo("Words that the upgrade kept on the receipt.");
-        assertThat(migrated.shownByTurnAt()).isNull();
     }
 
     @Test

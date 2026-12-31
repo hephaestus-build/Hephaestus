@@ -351,6 +351,12 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         return request;
     }
 
+    private void fail(UUID request) {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> Objects.requireNonNull(entities.find(PersonDataRequest.class, request))
+                        .fail("TEST"));
+    }
+
     private PersonDataRequest request(UUID request) {
         return personData.get(request).request();
     }
