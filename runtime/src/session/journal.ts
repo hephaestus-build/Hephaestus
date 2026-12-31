@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TurnEnd } from "#src/contract/boundary.ts";
 import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
@@ -66,6 +67,8 @@ export interface Turn {
 	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
 	try: number;
+	// The requests to the model that this turn made, and when it made the first one.
+	used?: { steps: number; since: number };
 	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
@@ -74,9 +77,15 @@ export interface Turn {
 type Debt =
 	| { op: "read"; key: string; body: Together["read"]["request"] }
 	| { op: "removed"; key: string; body: Together["removed"]["request"] }
-	| { op: "spoken"; key: string; body: Together["spoken"]["request"] };
+	| { op: "spoken"; key: string; body: Together["spoken"]["request"] }
+	| { op: "ended"; key: string; body: { end: TurnEnd } };
 export type Owed = Debt & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
+// The limits of one turn, over all its tries and every stop of the process. A turn that asks the
+// model this often does not come to an end. One answer of a slow model can take 25 minutes.
+export const steps = 40;
+export const longest = 3_600_000;
+const limits = { steps: "The turn used too many steps.", time: "The turn took too long." };
 const key = (prefix: string, n: number) => prefix + String(n).padStart(16, "0");
 function requireState(ok: unknown): asserts ok {
 	if (ok === false || ok === undefined || ok === null) {
@@ -216,15 +225,34 @@ export class Journal {
 		this.kv.put("parked", true);
 		this.kv.delete("retry");
 	}
+	// One more request to the model. It is stored before it goes out, so a try or a stop of the
+	// process does not start the count again. False: the turn has ended.
+	step(position: number) {
+		const turn = this.turn(position);
+		if (!turn || this.overdue(turn)) {
+			return false;
+		}
+		const used = turn.used ?? { steps: 0, since: Date.now() };
+		if (used.steps >= steps) {
+			this.exhaust(turn);
+			return false;
+		}
+		this.save({ ...turn, used: { ...used, steps: used.steps + 1 } });
+		return true;
+	}
+	// Ends a turn that took too long. A slow model can be faster later, so what it read is tried again.
+	overdue(turn: Turn) {
+		if (turn.used === undefined || Date.now() - turn.used.since < longest) {
+			return false;
+		}
+		this.finish(turn, { state: "failed", reason: limits.time });
+		return true;
+	}
 	// The turn took every step that it has. What it decided stands, and the next turn goes on from
 	// there. If it decided nothing, only something new can change that.
-	exhaust(tried: Turn) {
-		const turn = this.turn(tried.position);
-		if (!turn) {
-			return;
-		}
+	private exhaust(turn: Turn) {
 		const news = this.unread;
-		this.finish(turn, { state: "failed", reason: "The turn used too many steps." });
+		this.finish(turn, { state: "failed", reason: limits.steps });
 		const moved = turn.calls.some(
 			({ op, result }) =>
 				["say", "leave", "take"].includes(op) &&
@@ -414,6 +442,7 @@ export class Journal {
 		this.timeline.end(turn, this.next(), end.state, reason);
 		const stands = end.state === "confirmed" || end.state === "pending";
 		this.settle(turn, stands ? text : undefined);
+		this.report(turn, end);
 		if (stands || end.state === "quiet") {
 			if (turn.seen.messages.length > 0 || turn.seen.items.length > 0) {
 				this.owe({
@@ -444,6 +473,19 @@ export class Journal {
 			turn: turn.id,
 			act: end.state === "stopped" || end.state === "superseded" ? "stopped" : act,
 			reason: reason ?? end.state,
+		});
+	}
+	private report({ id }: Turn, end: End) {
+		if (end.state === "stopped" || end.state === "superseded") {
+			return;
+		}
+		const missed =
+			"reason" in end && Object.values(limits).includes(end.reason) ? "limited" : "failed";
+		const stands = end.state === "confirmed" || end.state === "pending" || end.state === "quiet";
+		this.owe({
+			op: "ended",
+			key: JSON.stringify([this.address, id, "ended"]),
+			body: { end: stands ? "decided" : missed },
 		});
 	}
 	private spoke(turn: Turn, text: string | undefined, links?: Link[]) {

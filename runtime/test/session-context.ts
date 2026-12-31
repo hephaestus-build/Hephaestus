@@ -74,8 +74,39 @@ console.log("ok a model with a large context");
 	await world.settled("the answer to the next question", world.mentor("7"));
 	const answers = await world.answers("7");
 	assert.equal(answers.at(-1), "Yes.");
+	const mentor = `session:${world.mentor("7")}`;
+	assert.deepEqual(world.ends, [`${mentor}|limited`, `${mentor}|decided`]);
 }
 console.log("ok a model that never ends its turn");
+{
+	await using world = new World({
+		workspace: "17",
+		members: ["7"],
+		admins: [],
+		places: {},
+		items: {},
+		history: {},
+	});
+	const mentor = world.mentor("7");
+	const step = { name: "practices", arguments: {} };
+	world.script = () => {
+		const { length } = world.prompts;
+		if (length === 15) {
+			// The next request fails, so the turn starts another try.
+			world.lose("dispatch");
+		}
+		return length === 30 ? "stop" : step;
+	};
+	await world.open();
+	await accepted(world.say("7", "Is this fine?"));
+	await world.settled("the end of a turn that failed once and was stopped once", mentor);
+	const tries = new Set(world.prompts.map(({ raw }) => raw.split("Input of this turn.").length));
+	assert.ok(tries.size > 1, "the turn had more than one try");
+	// The lost request counts too, and it never reached the model.
+	assert.equal(world.prompts.length, 39, "neither a try nor a stop starts the count again");
+	assert.deepEqual(world.ends, [`session:${mentor}|limited`]);
+}
+console.log("ok the steps of a turn count over its tries and a stop of the process");
 
 const facts = {
 	workspace: "17",
@@ -106,6 +137,7 @@ const work = "work:pr1" as const;
 	await news("the third reply");
 	assert.equal(world.prompts.length, 41);
 	assert.match(world.prompts.at(-1)?.raw ?? "", /- 1: reply .*- 2: reply .*- 3: reply /u);
+	assert.deepEqual(world.ends, [`session:${work}|limited`, `session:${work}|decided`]);
 }
 console.log("ok a work session that cannot write yet, and one that never ends its turn");
 {

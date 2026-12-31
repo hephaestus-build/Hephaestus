@@ -84,6 +84,8 @@ export class World extends AsyncDisposableStack {
 	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
 	readonly looks = new Map<string, { item: string; question: string }>();
 	readonly appears: string[] = [];
+	// How each turn ended, as the operator learns it.
+	readonly ends: string[] = [];
 	// The goals that the Mentors made, beside the one that the person has.
 	// What Java says about the item that a question names. An item without an entry stands as it was.
 	readonly subjects = new Map<string, SubjectNow>();
@@ -239,6 +241,10 @@ export class World extends AsyncDisposableStack {
 			case "appears": {
 				const { subjects } = z.object({ subjects: z.array(z.string()) }).parse(body);
 				this.appears.push(...subjects.map((subject) => `${owner}|${subject}`));
+				return { recorded: true };
+			}
+			case "ended": {
+				this.ends.push(`${owner}|${z.object({ end: z.string() }).parse(body).end}`);
 				return { recorded: true };
 			}
 			case "review": {

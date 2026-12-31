@@ -37,6 +37,7 @@ export const parts = (address: Address) => {
 	const at = address.indexOf(":");
 	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
 };
+export const recorded = z.strictObject({ recorded: z.literal(true) });
 const single = z.enum(["reply", "review", "profile"]);
 
 // What one session asks of Java. Java decides access; a refusal is an answer, not an error.
@@ -117,6 +118,9 @@ export class Java {
 			}
 			case "spoken": {
 				return this.together(op, key, body);
+			}
+			case "ended": {
+				return this.call(op, body, recorded, key);
 			}
 		}
 	}

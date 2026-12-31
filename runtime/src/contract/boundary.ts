@@ -81,6 +81,8 @@ interface Attempt {
 	// For a durable session: what started the turn. Java stores each call's tokens with it.
 	cause?: Cause;
 }
+/** `limited`: the turn used all its steps or its time and did not end itself. */
+export type TurnEnd = "decided" | "failed" | "limited";
 interface Usage {
 	input: number;
 	output: number;
@@ -207,6 +209,8 @@ export interface Java {
 	opens: Pair<{ owner: Durable; circle: Readers; of: readonly Readers[] }, { open: boolean[] }>;
 	// The session holds a note about these people or tool accounts. Erasure finds it by this.
 	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
+	// How a turn ended, for the operator. A turn that somebody stopped is not reported.
+	ended: Pair<{ owner: Durable; end: TurnEnd }, { recorded: true }>;
 	// The model that the session's role is bound to now, with the model's own sizes in tokens.
 	// `operations`: the operations of working together that Java has. A session offers no tool for another one.
 	model: Pair<

@@ -15,7 +15,7 @@ import { internalIds, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
-import { parts, type Java } from "./java.ts";
+import { parts, recorded, type Java } from "./java.ts";
 import { learn, toolOf, type Journal, type Turn } from "./journal.ts";
 import { RefusedError } from "./refused.ts";
 import { history } from "./wire.ts";
@@ -237,7 +237,6 @@ const catalog = z.strictObject({
 		}),
 	),
 });
-const recorded = z.strictObject({ recorded: z.literal(true) });
 
 // The tools that every kind of session has.
 export function shared(desk: Desk) {

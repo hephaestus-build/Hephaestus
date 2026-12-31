@@ -3494,6 +3494,47 @@ tests:
         alertname: HephaestusConversationTurnsFailing
         exp_alerts: []
 
+  - name: session turns that use all their steps fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="WORK_TURN_LIMITED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_DECIDED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: More than a fifth of the session turns of the last hour failed or used all their steps
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: session turns that decide do not fire, also beside another failed operation
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_DECIDED"}'
+        values: "0+1x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="WORK_TURN_FAILED"}'
+        values: "0x60"
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="OPERATION_FAILED"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts: []
+
+  - name: one failed session turn in a quiet hour does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentoring_events_total{job="hephaestus",instance="server-b:9090",runtime_role="server",kind="MENTOR_TURN_FAILED"}'
+        values: "0x30 1x30"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: HephaestusSessionTurnsFailing
+        exp_alerts: []
+
   - name: fast Activity reads and slow other routes do not burn the Activity budget
     interval: 1m
     input_series:

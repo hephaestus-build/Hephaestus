@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { mock } from "node:test";
 import type { Note } from "#src/contract/session.ts";
-import { Journal, type Turn } from "#src/session/journal.ts";
+import { Journal, longest, steps, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
 import type { Readers } from "#src/together/forms.ts";
@@ -67,6 +67,47 @@ const fail = (journal: Journal, turn: Turn) => {
 	assert.ok(now);
 	journal.again(now, "No decision");
 };
+await test("the limits of a turn hold over its tries and over a stop of the process", () => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-30T00:00:00Z") });
+	try {
+		const ended = (kv: SyncKvStorage) => {
+			const journal = new Journal(kv, "work:pr1", standing);
+			const { position = 0 } = journal.pending()[0] ?? {};
+			const goesOn = journal.step(position);
+			const acts = journal.rows<{ body: { reason?: string } }>("entry:");
+			return goesOn ? undefined : acts.at(-1)?.body.reason;
+		};
+		for (const { every, reason, count } of [
+			{ every: 1, reason: "The turn used too many steps.", count: steps },
+			{ every: longest / 10, reason: "The turn took too long.", count: 10 },
+		]) {
+			const kv = store();
+			const journal = new Journal(kv, "work:pr1", standing);
+			wake(journal);
+			const turn = journal.wake();
+			assert.ok(turn);
+			journal.begin(turn, { messages: [], items: [] });
+			for (let n = 1; n <= count; n += 1) {
+				// Each request sees a new journal over the same store, as after a stop of the process.
+				assert.equal(ended(kv), undefined, `step ${String(n)}`);
+				if (n === 3 || n === 7) {
+					fail(new Journal(kv, "work:pr1", standing), turn);
+				}
+				mock.timers.tick(every);
+			}
+			assert.equal(ended(kv), reason);
+			assert.equal(journal.pending().length, 0);
+			assert.deepEqual(
+				journal.owed().map(({ body }) => body),
+				[{ end: "limited" }],
+			);
+			// A model that was slow is asked again later. One that never decides waits for something new.
+			assert.equal(journal.unread, reason === "The turn took too long.");
+		}
+	} finally {
+		mock.timers.reset();
+	}
+});
 await test("a claimed account is the person, and an erasure that arrived first wins", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	const note = (id: string, about: string[], by = "session", readers: Readers = item) =>
@@ -112,8 +153,11 @@ await test("a turn that never decides ends after three tries and gives back what
 	journal.again({ ...turn, epoch: 2 }, "No decision");
 	assert.equal(journal.pending().length, 0);
 	assert.deepEqual(
-		journal.owed().map((debt) => [debt.op, debt.key]),
-		[["spoken", "token/free"]],
+		journal.owed().map(({ op, body }) => [op, "end" in body ? body.end : undefined]),
+		[
+			["spoken", undefined],
+			["ended", "failed"],
+		],
 		"what it read is not marked as read",
 	);
 	assert.equal(journal.unread, true, "the wake is not lost");

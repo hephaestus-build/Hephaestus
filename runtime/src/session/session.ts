@@ -52,8 +52,6 @@ import { absorption, control, envelope, inspect, stream, type Inspection } from 
 // Raised when the stored shape or the texts below change. A session then opens its
 // conversations again from its memory.
 const form = 2;
-// A turn that uses tools this often does not come to an end. It would go on as long as the model asks.
-const rounds = 40;
 const model = z.strictObject({
 	id,
 	digest: id,
@@ -286,8 +284,8 @@ export class Session extends Erasable<Env> {
 	>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
-	// The same message, where the rows of now could not be read.
-	private readonly unread = new WeakSet<object>();
+	// The same message, where the request must not go out.
+	private readonly barred = new WeakSet<object>();
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
@@ -725,10 +723,13 @@ export class Session extends Erasable<Env> {
 							try {
 								await repeat(desk, turn);
 								now.content = await this.now(turn, java);
+								if (!storage.transactionSync(() => desk.journal.step(turn.position))) {
+									this.barred.add(now);
+								}
 							} catch {
 								// The harness goes on after a failed hook. The request below stops instead: the
 								// model never decides without the rows of now.
-								this.unread.add(now);
+								this.barred.add(now);
 							}
 							return { messages: [...messages, now] };
 						},
@@ -741,8 +742,8 @@ export class Session extends Erasable<Env> {
 				"session",
 				async (request, call, _model, context) => {
 					const last = requested.parse(context).messages.at(-1) ?? {};
-					if (this.unread.has(last)) {
-						throw new Error("The rows of now are missing");
+					if (this.barred.has(last)) {
+						throw new Error("The rows of now are missing, or the turn has ended");
 					}
 					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
 				},
@@ -814,8 +815,6 @@ export class Session extends Erasable<Env> {
 						stored,
 						instructions(java.person !== undefined, sizes),
 						"session",
-						undefined,
-						rounds,
 					)
 				: await conversation(
 						harness,
@@ -824,7 +823,6 @@ export class Session extends Erasable<Env> {
 						"session",
 						// The model is offered no other tool there, and a call to another one does not run.
 						this.tools(java, sizes).filter((tool) => mentor.allowed.has(tool.name)),
-						rounds,
 					);
 		kv.put(key, opened.id);
 		if (kv.get("pi:since") === undefined) {
@@ -992,11 +990,7 @@ export class Session extends Erasable<Env> {
 			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
 			// A stop can come while the input is on its way.
 			this.halt();
-			const settled = await submission.wait(cx);
-			if (settled.reason === "turn_limit" && journal.current(turn)) {
-				storage.transactionSync(() => journal.exhaust(turn));
-				return;
-			}
+			await submission.wait(cx);
 			again("The turn ended without a decision.");
 		} catch {
 			if (!this.closing) {
@@ -1009,7 +1003,8 @@ export class Session extends Erasable<Env> {
 	// The next question of a conversation does not wait for the model request of a stopped turn.
 	private halt() {
 		for (const { turn, transcript } of this.active.values()) {
-			if (transcript && this.journal.timeline.state(turn.id)?.status === "STOPPED") {
+			const status = this.journal.timeline.state(turn.id)?.status;
+			if (transcript && (status === "STOPPED" || status === "FAILED")) {
 				this.ctx.waitUntil(transcript.abort(cx));
 			}
 		}
@@ -1087,6 +1082,13 @@ export class Session extends Erasable<Env> {
 		await storage.setAlarm(Date.now() + 5000);
 		const java = new Java(this.env, identity.workspace, identity.address);
 		const { journal } = this;
+		// Java can be away, and the model request of a turn can wait: neither may hold this up.
+		storage.transactionSync(() => {
+			for (const turn of journal.pending()) {
+				journal.overdue(turn);
+			}
+		});
+		this.halt();
 		let { sizes } = this;
 		try {
 			await this.expire(java);

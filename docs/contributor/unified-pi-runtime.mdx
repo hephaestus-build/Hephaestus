@@ -91,8 +91,12 @@ Each input has a key. The same key with the same input gives the first answer ag
 A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
 The wakes that a failed turn took are unread again. The session reads them after a wait that grows from 30 seconds to one hour.
 
-A turn also ends as failed after 40 rounds of tools, without another try.
-If it decided on an entry of the plan, the next turn goes on after the wait. If it decided nothing, the session waits for the next wake.
+A turn also ends as failed after 40 requests to the model, or one hour after its first request.
+The session stores the count and the start before each request.
+Thus, a new try or a stop of the process does not start them again.
+The turn stores which of the two limits ended it.
+After one hour, or if it decided on an entry of the plan, the next turn goes on after the wait.
+If it used its requests and decided nothing, the session waits for the next wake.
 
 A person can stop a turn. A stopped turn gets no more tools.
 
