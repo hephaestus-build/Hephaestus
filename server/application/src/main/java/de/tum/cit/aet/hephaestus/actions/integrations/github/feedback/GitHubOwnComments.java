@@ -33,6 +33,13 @@ final class GitHubOwnComments {
         return correct(source, subject, copies, null, null, correction);
     }
 
+    /** The same for comments that must be on this item. The text of a submitted review counts as a comment here. */
+    List<CopyUpdateReceipt> correctOnItem(
+            WorkspaceConnectionRef source, String subject, List<CopyReceipt> copies, Correction correction) {
+        var client = gitHub.ofWorkspace(source.workspaceId(), source.connectionId());
+        return correct(source, subject, copies, prNodeIdResolver.resolveSubject(client, subject), client, correction);
+    }
+
     @Nullable
     CopyReceipt confirm(WorkspaceConnectionRef source, String subject, CopyReceipt copy, String marker) {
         try {

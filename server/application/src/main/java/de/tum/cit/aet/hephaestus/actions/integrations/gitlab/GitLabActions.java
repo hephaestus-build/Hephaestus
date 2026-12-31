@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Proof;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Whose;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkComments;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -29,13 +30,22 @@ public class GitLabActions implements ToolActions {
     private static final String MERGE_REQUEST_REVIEW = "scm.pull_request_review";
     private static final String COMMENT = "api scope, Planner role or higher";
     private static final String RESOLVE = "api scope, Developer role or higher, or author of the merge request";
-    private static final Input REPLY = Input.own("reply", "The key of the reply of Hephaestus.");
+    private static final Input REPLY = Input.own("reply", "The key of the comment or the reply of Hephaestus.");
+    private static final Input PART_TO_EDIT = Input.part(
+                    "part",
+                    "The part of a COMMENT: summary, or n0, n1 and so on for its notes. Without it, the summary.")
+            .optional();
+    private static final Input PART_TO_REMOVE = Input.part(
+                    "part", "The part of a COMMENT: summary, or n0, n1 and so on for its notes. Without it, all parts.")
+            .optional();
     private static final Input THREAD = Input.part("thread", "The id of the thread.");
 
     private final GitLabThreadCalls threads;
+    private final WorkComments comments;
 
-    GitLabActions(GitLabThreadCalls threads) {
+    GitLabActions(GitLabThreadCalls threads, WorkComments comments) {
         this.threads = threads;
+        this.comments = comments;
     }
 
     @Override
@@ -90,6 +100,34 @@ public class GitLabActions implements ToolActions {
                         Set.of(),
                         "The thread is collapsed and shows who resolved it."),
                 new ActionDeclaration(
+                        new ActionName("COMMENT"),
+                        "Merge request notes",
+                        "Posts a comment on the merge request: a text, notes on lines or files, or both, with one notification.",
+                        new On(Set.of(MERGE_REQUEST), "notes", Whose.ANY),
+                        Set.of(Account.APP),
+                        new Asked.BySession(Default.ON, comments.post(IntegrationKind.GITLAB)),
+                        List.of(
+                                Input.text(
+                                                "text",
+                                                "The text of the comment. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")
+                                        .optional(),
+                                Input.notes(
+                                                "notes",
+                                                "A JSON list of at most 30 notes. Each has path and text, and for a note on a line also line, side (OLD or NEW) and, for a range, start.")
+                                        .optional(),
+                                Input.part(
+                                        "head",
+                                        "The commit that the comment is about. Nothing is posted when the merge request has another one."),
+                                Input.part("base", "The commit that head was compared with."),
+                                Input.part("replyTo", "The id of the comment that asked for this one.")
+                                        .optional()),
+                        Set.of(COMMENT),
+                        Change.of("EDIT_OWN", "REMOVE_OWN"),
+                        new Proof.Marker(),
+                        null,
+                        Set.of("note"),
+                        "One note with the text, and one thread on the diff for each line."),
+                new ActionDeclaration(
                         new ActionName("REPLY"),
                         "Reply to thread",
                         "Answers in a thread of the merge request.",
@@ -110,12 +148,16 @@ public class GitLabActions implements ToolActions {
                 new ActionDeclaration(
                         new ActionName("EDIT_OWN"),
                         "Edit note",
-                        "Replaces the text of a reply that Hephaestus wrote in a thread.",
+                        "Replaces the text of a comment or a reply of Hephaestus.",
                         new On(Set.of(MERGE_REQUEST), "note", Whose.OWN),
                         Set.of(Account.APP),
-                        new Asked.BySession(Default.ON, threads.performer(threads::edit, threads::findEdit)),
+                        new Asked.BySession(
+                                Default.ON,
+                                comments.edit(
+                                        IntegrationKind.GITLAB, threads.performer(threads::edit, threads::findEdit))),
                         List.of(
                                 REPLY,
+                                PART_TO_EDIT,
                                 Input.text(
                                         "text",
                                         "The new text. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
@@ -128,12 +170,16 @@ public class GitLabActions implements ToolActions {
                 new ActionDeclaration(
                         new ActionName("REMOVE_OWN"),
                         "Delete note",
-                        "Deletes a reply that Hephaestus wrote in a thread.",
+                        "Deletes a comment or a reply of Hephaestus.",
                         new On(Set.of(MERGE_REQUEST), "note", Whose.OWN),
                         Set.of(Account.APP),
                         // GitLab sends no event when a note is deleted, a thread is resolved or a reaction goes.
-                        new Asked.BySession(Default.ON, threads.performer(threads::remove, threads::findRemoval)),
-                        List.of(REPLY),
+                        new Asked.BySession(
+                                Default.ON,
+                                comments.remove(
+                                        IntegrationKind.GITLAB,
+                                        threads.performer(threads::remove, threads::findRemoval))),
+                        List.of(REPLY, PART_TO_REMOVE),
                         Set.of(COMMENT),
                         Change.NONE,
                         new Proof.State(true),

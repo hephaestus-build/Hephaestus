@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +50,7 @@ class DeclaredActionAdapterTest {
     private final ToolActionStore store = mock(ToolActionStore.class);
     private final ConnectionLocks connections = mock(ConnectionLocks.class);
     private final OutboundEgressGuard egress = mock(OutboundEgressGuard.class);
+    private final SilentModeQuery silentMode = mock(SilentModeQuery.class);
     private DeclaredActionCatalog catalog;
     private DeclaredActionAdapter stamp;
     private DeclaredActionAdapter unstamp;
@@ -90,6 +92,27 @@ class DeclaredActionAdapterTest {
 
         assertThat(fenceAsked).isZero();
         assertThat(tool.writes).hasValue(0);
+    }
+
+    @Test
+    void shouldEndWhatSilentModeHoldsBackAndLetOnlyATakeBackWait() {
+        when(egress.deliveryAllowed(anyString())).thenReturn(false);
+        when(silentMode.isSilentModeEngaged()).thenReturn(true);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+        assertThat(stamp.execute(attempt(stampPayload(true), false, false))).isInstanceOf(ActionResult.Defer.class);
+        assertThat(tool.writes).hasValue(0);
+    }
+
+    @Test
+    void shouldKeepANativeIdOnTheRowWhenTheOutboxCannotHoldIt() {
+        String many = "parts " + "n0=1".repeat(300);
+        tool.stamps.put(DELIVERY_KEY, many);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), true, false))).isEqualTo(new ActionResult.Done(null));
+
+        verify(store).wrote(WORKSPACE, "k", many);
     }
 
     @Test
@@ -199,7 +222,7 @@ class DeclaredActionAdapterTest {
 
     private DeclaredActionAdapter adapter(ActionName name) {
         ActionKind kind = Objects.requireNonNull(catalog.kinds().get(name));
-        return new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, mapper);
+        return new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, silentMode, mapper);
     }
 
     private JsonNode stampPayload(boolean serverAsked) {

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,6 +40,9 @@ import tools.jackson.databind.ObjectMapper;
 final class DeclaredActionAdapter implements ActionAdapter {
     private static final Logger log = LoggerFactory.getLogger(DeclaredActionAdapter.class);
     private static final Duration REREAD = Duration.ofMinutes(1);
+    /** The outbox row holds no longer reference. */
+    private static final int MAX_OUTBOX_REF = 998;
+
     private static final String EGRESS_OPERATION = "declared-action";
 
     /**
@@ -66,6 +70,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
     private final ToolActionStore store;
     private final ConnectionLocks connections;
     private final OutboundEgressGuard egress;
+    private final SilentModeQuery silentMode;
     private final ObjectMapper mapper;
 
     DeclaredActionAdapter(
@@ -75,6 +80,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             ToolActionStore store,
             ConnectionLocks connections,
             OutboundEgressGuard egress,
+            SilentModeQuery silentMode,
             ObjectMapper mapper) {
         this.kind = kind;
         this.catalog = catalog;
@@ -82,6 +88,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
         this.store = store;
         this.connections = connections;
         this.egress = egress;
+        this.silentMode = silentMode;
         this.mapper = mapper;
     }
 
@@ -104,7 +111,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
         if (readable && (attempt.writeStarted() || attempt.lookFirst())) {
             switch (find(performer, call)) {
                 case Found.Present present -> {
-                    return new ActionResult.Done(present.nativeId());
+                    return done(workspaceId, payload, present.nativeId());
                 }
                 case Found.Absent _ -> {
                     if (attempt.writeStarted()) return new ActionResult.Absent(REREAD, true);
@@ -119,11 +126,20 @@ final class DeclaredActionAdapter implements ActionAdapter {
             return refuse(workspaceId, payload, "The workspace switched the action off.");
         if (performer.allowed(call.target(), call.as()) instanceof Allowed.No no)
             return refuse(workspaceId, payload, no.reason());
-        if (!egress.deliveryAllowed(EGRESS_OPERATION)) return new ActionResult.Defer(REREAD);
+        if (!egress.deliveryAllowed(EGRESS_OPERATION)) {
+            // What Silent Mode holds back is not sent later. A text that the server takes back still has to go, and a
+            // restore ends by itself, so both wait.
+            return payload.serverAsked() || !silentMode.isSilentModeEngaged()
+                    ? new ActionResult.Defer(REREAD)
+                    : new ActionResult.Cancelled(ActionStopReason.SILENCED);
+        }
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         Performed performed;
         try {
-            performed = performer.perform(call);
+            performed = performer.perform(
+                    call,
+                    () -> store.mayPublish(workspaceId, payload.key())
+                            && attempt.fence().beginWrite());
         } catch (RuntimeException e) {
             // The call may have reached the tool, so the attempt does not say that nothing was written.
             log.warn(
@@ -133,7 +149,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
             performed = new Performed.Unknown();
         }
         return switch (performed) {
-            case Performed.Done done -> new ActionResult.Done(done.nativeId());
+            case Performed.Done done -> done(workspaceId, payload, done.nativeId());
             case Performed.Refused refused -> {
                 store.note(workspaceId, payload.key(), refused.reason());
                 yield new ActionResult.Failed(ActionStopReason.REJECTED);
@@ -144,6 +160,12 @@ final class DeclaredActionAdapter implements ActionAdapter {
                         ? new ActionResult.Reread(REREAD)
                         : new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         };
+    }
+
+    private ActionResult done(long workspaceId, Payload payload, String nativeId) {
+        if (nativeId.length() <= MAX_OUTBOX_REF) return new ActionResult.Done(nativeId);
+        store.wrote(workspaceId, payload.key(), nativeId);
+        return new ActionResult.Done(null);
     }
 
     /** Ends an action of which nothing was written, and keeps why. */
