@@ -1,7 +1,6 @@
 import { InfoIcon } from "lucide-react";
 import { useState } from "react";
 
-import type { FeedbackPreference, LearningGoal, OwnNote } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,16 +17,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { problemStatusOf } from "@/lib/problem-detail";
 
-/** One text of the profile. Without `saved`, the person writes a new one. */
-export type ProfileText =
-	| { kind: "goal"; saved?: LearningGoal }
-	| { kind: "preference"; saved?: FeedbackPreference }
-	| { kind: "note"; saved?: OwnNote };
-
-/** A text of the profile that the server holds. */
-export type SavedText = {
-	[K in ProfileText["kind"]]: Required<Extract<ProfileText, { kind: K }>>;
-}[ProfileText["kind"]];
+import { type ProfileText, wordsOf } from "./profile-text";
 
 const COPY = {
 	goal: {
@@ -49,10 +39,6 @@ const COPY = {
 		placeholder: "For example: I am new to this language, but I know databases well.",
 	},
 } satisfies Record<ProfileText["kind"], object>;
-
-export function wordsOf(text: ProfileText) {
-	return (text.kind === "note" ? text.saved?.text : text.saved?.words) ?? "";
-}
 
 export interface ProfileTextDialogProps {
 	/** The text that the person writes now. Without one, the dialog is closed. */

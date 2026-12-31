@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** The tables that GitHub and GitLab still share. It goes when both tools read their own. */
-public abstract class StoredWorkRows implements ToolWorkRows {
+public abstract class StoredWorkRows implements ToolWorkRows, ToolWorkHistory {
     private final IntegrationKind tool;
     private final boolean keepsReviewersListed;
     private final StoredWorkRowsRepository rows;
@@ -84,6 +84,11 @@ public abstract class StoredWorkRows implements ToolWorkRows {
                 .map(row -> new CommitAuthor(
                         row.sha(), row.erased(), account(row.id(), row.login(), row.name(), row.avatar(), row.url())))
                 .toList();
+    }
+
+    @Override
+    public ToolWorkHistory happened() {
+        return this;
     }
 
     @Override
