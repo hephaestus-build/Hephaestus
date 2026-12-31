@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabGroupProjects;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationService.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationService.GitLabProjectItem;
@@ -185,7 +186,7 @@ public class GitLabTokenCheck implements TokenCheck {
                 return Chosen.failed(new IllegalStateException("GitLab misreported project " + id));
             }
             // The project's own namespace, never a group it is only shared into.
-            return GitLabTokenValidationService.isInside(group, path)
+            return GitLabGroupProjects.isInside(group, path)
                     ? new Chosen(new Repository(id, path), null, null)
                     : Chosen.refused("Project " + id + " is not in group " + group + ".");
         } catch (RuntimeException failure) {
