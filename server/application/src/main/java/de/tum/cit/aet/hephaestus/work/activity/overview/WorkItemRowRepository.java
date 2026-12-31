@@ -720,8 +720,7 @@ class WorkItemRowRepository {
                     .setParameter("types", words.get("types"), String[].class)
                     .setParameter("places", words.get("places"), String[].class)
                     .setParameter("kinds", words.get("kinds"), String[].class);
-            for (var name : List.of("connections", "repositories", "files"))
-                asked.setParameter(name, numbers.get(name), Long[].class);
+            for (var name : List.of("repositories", "files")) asked.setParameter(name, numbers.get(name), Long[].class);
             return asked.getSingleResult() > 0;
         }
 
