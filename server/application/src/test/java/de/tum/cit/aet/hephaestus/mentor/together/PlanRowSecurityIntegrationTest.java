@@ -141,7 +141,7 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private static List<Long> workspacesIn(JdbcTemplate reader, String table) {
-        return reader.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class);
+        return reader.query("SELECT DISTINCT workspace_id FROM " + table, (row, _) -> row.getLong(1));
     }
 
     /** One row in each table for each of the people. */
