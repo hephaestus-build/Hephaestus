@@ -9,6 +9,7 @@ import type {
 	Noun,
 	OverviewFlow,
 	OverviewOpenWork,
+	OverviewReviewing,
 	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
@@ -57,6 +58,7 @@ export type ChartDetailChart =
 	| { form: "bars"; series: readonly ChartSeries[] }
 	| { form: "lanes"; types: readonly OverviewOpenWork[] }
 	| { form: "steps"; flows: readonly OverviewFlow[] }
+	| { form: "share"; reviewing: readonly OverviewReviewing[] }
 	| { form: "calendar"; years: readonly OverviewYear[] };
 
 interface BreakdownRow {
@@ -251,7 +253,13 @@ function chartOf(
 			const cut = byPerson(overview);
 			return { breakdowns: cut && [cut], providers: [] };
 		}
-		case "reviewing":
+		case "reviewing": {
+			const reviewing = overview.reviewing ?? [];
+			return {
+				chart: reviewing.length > 0 ? { form: "share", reviewing } : undefined,
+				providers: reviewing.map(({ provider }) => provider),
+			};
+		}
 		case "trends": {
 			return { providers: [] };
 		}
@@ -278,6 +286,7 @@ export function chartDetailOf(
 			openWork: ofTool(overview.openWork),
 			flows: ofTool(overview.flows),
 			places: ofTool(overview.places),
+			reviewing: ofTool(overview.reviewing),
 			years: ofTool(overview.years),
 		},
 		typeKey,

@@ -76,12 +76,7 @@ function numbersOf(placeId: string | undefined) {
 			})),
 			reviewing: (overview.reviewing ?? [])
 				.filter((entry) => entry.provider === tool)
-				.map(({ merged, distribution }) => ({
-					merged: merged.count,
-					byPeople: merged.byPeople.count,
-					reviewers: distribution?.reviewers ?? 0,
-					halfBy: distribution?.halfBy ?? 0,
-				})),
+				.map(({ merged, reviewed }) => ({ merged: merged.count, byPeople: reviewed.count })),
 		};
 	};
 	return {
@@ -131,7 +126,6 @@ describe.each([
 			expect(reviewing.length).toBeLessThanOrEqual(1);
 			expect(sum(reviewing.map((entry) => entry.merged))).toBe(merged.inFlow);
 			expect(reviewing.every((entry) => entry.byPeople <= entry.merged)).toBe(true);
-			expect(reviewing.every((entry) => entry.halfBy <= entry.reviewers)).toBe(true);
 		}
 		expect(
 			numbers.tools.some(({ reviewing }) => reviewing.some((entry) => entry.byPeople > 0)),

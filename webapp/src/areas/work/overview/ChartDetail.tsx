@@ -2,7 +2,6 @@ import { type ReactElement, type ReactNode, useState } from "react";
 
 import { filtersOf, type WorkQuery } from "@/areas/work/work-address";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { ActivityCalendar } from "@/components/patterns/metrics/ActivityCalendar";
 import { MarkLink } from "@/components/patterns/metrics/MarkLink";
 import { Spark } from "@/components/patterns/metrics/Spark";
 import {
@@ -46,7 +45,8 @@ import {
 } from "./chart-detail";
 import { OverviewFlows } from "./OverviewFlows";
 import { PlaceName } from "./OverviewPlaceTables";
-import { Tool } from "./WorkOverview";
+import { OverviewReviewing } from "./OverviewReviewing";
+import { Tool, YearOfType } from "./WorkOverview";
 
 type MarkLinkOf = (patch: WorkQuery) => ReactElement | undefined;
 
@@ -162,27 +162,36 @@ function Chart({ chart, period, markLink }: ChartProps): ReactNode {
 				<OverviewFlows flows={chart.flows} listLink={(query) => markLink?.(filtersOf(query))} />
 			);
 		}
+		case "share": {
+			return (
+				<div className="space-y-6">
+					{chart.reviewing.map((entry) => (
+						<div key={entry.key} className="space-y-2">
+							<Tool provider={entry.provider} />
+							<OverviewReviewing
+								reviewing={entry}
+								listLink={(query) => markLink?.(filtersOf(query))}
+							/>
+						</div>
+					))}
+				</div>
+			);
+		}
 		case "calendar": {
 			return (
 				<div className="space-y-6">
 					{chart.years.map((year) => (
 						<div key={year.key} className="min-w-0 space-y-2">
-							<Tool provider={year.provider} />
-							<Section size="sm" level={4} title={year.title}>
-								<ActivityCalendar
-									days={year.days}
-									weeks={year.weeks}
-									span={year.span}
-									noun={year.noun}
-									weekLink={(week) =>
-										markLink?.({
-											type: [year.key],
-											from: utcDay(week.getTime()),
-											to: utcDay(week.getTime() + WEEK_MS),
-										})
-									}
-								/>
-							</Section>
+							<YearOfType
+								year={year}
+								weekLink={(week) =>
+									markLink?.({
+										type: [year.key],
+										from: utcDay(week.getTime()),
+										to: utcDay(week.getTime() + WEEK_MS),
+									})
+								}
+							/>
 						</div>
 					))}
 				</div>

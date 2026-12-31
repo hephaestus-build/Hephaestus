@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabManualRepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
@@ -29,13 +29,13 @@ public class ManualRepositoryMonitorService {
 
     private final ManualMonitorGrants grants;
     private final GitLabManualRepositoryMonitor gitLab;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryMonitors monitors;
     private final ActiveConnections sources;
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
     /** @param expectedNativeId the repository that must be at the path, or null for any */
-    public RepositoryToMonitor add(
+    public RepositoryMonitor add(
             SyncedWorkspace workspace, long connectionId, String nameWithOwner, @Nullable Long expectedNativeId) {
         String slug = workspace.slug();
 
@@ -55,12 +55,12 @@ public class ManualRepositoryMonitorService {
         if (!GITHUB_SERVER_URL.equals(source.serverUrl())) {
             throw new RepositoryOriginNotSupportedException(slug);
         }
-        if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
+        if (monitors.findAt(workspaceId, source.connectionId(), nameWithOwner).isPresent()) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
         RepositoryIdentity reported =
                 grants.confirmWithOwnCredential(source.fencingToken(), workspace, nameWithOwner, expectedNativeId);
-        RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
+        RepositoryMonitor monitor = transactionTemplate.execute(status -> {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
             var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());
             if (scopeFilter.refusesNew(nameWithOwner, null, source)
@@ -70,10 +70,11 @@ public class ManualRepositoryMonitorService {
             if (current.version() != source.version()) {
                 throw new RepositorySelectionChangedException();
             }
-            if (monitors.monitorsPath(workspaceId, source.connectionId(), nameWithOwner)) {
+            if (monitors.findAt(workspaceId, source.connectionId(), nameWithOwner)
+                    .isPresent()) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            if (monitors.monitorOf(workspaceId, source.connectionId(), reported.nativeId())
+            if (monitors.find(workspaceId, source.connectionId(), reported.nativeId())
                     .isPresent()) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }

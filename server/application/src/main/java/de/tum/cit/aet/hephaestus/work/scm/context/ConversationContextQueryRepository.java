@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
@@ -12,9 +13,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -154,9 +158,41 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     ConversationUserCounts fetchUserCounts(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("gitLab") boolean gitLab,
             @Param("weeks") Weeks weeks);
+
+    /**
+     * The reader on one server.
+     *
+     * @param gitLab whether the server is a GitLab, where the developer's own work also needs the feature
+     * @param issues the repositories whose issues the developer can read; {@code changes} and {@code files} likewise
+     * @param codeChanges the repositories in which one connection lets the developer read both changes and files
+     */
+    record Scope(
+            long providerId,
+            boolean gitLab,
+            List<Long> userIds,
+            Set<Long> issues,
+            Set<Long> changes,
+            Set<Long> files,
+            Set<Long> codeChanges) {
+        static Scope of(Reader reader) {
+            return new Scope(
+                    reader.providerId(),
+                    IntegrationKind.GITLAB.equals(reader.kind()),
+                    reader.userIds(),
+                    reader.repositories(Feature.ISSUES),
+                    reader.repositories(Feature.CHANGES),
+                    reader.repositories(Feature.FILES),
+                    reader.repositories(Feature.CHANGES, Feature.FILES));
+        }
+
+        /** Whether the developer can read the code changes of the repository. */
+        boolean readsCodeChanges(@Nullable Long repositoryId) {
+            return !gitLab || (repositoryId != null && codeChanges.contains(repositoryId));
+        }
+    }
 
     /** The bounds of the last week and the one before it. */
     record Weeks(Instant twoWeeksAgo, Instant weekAgo, Instant now) {}
@@ -187,8 +223,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
         ORDER BY i.createdAt DESC, i.id DESC
         """)
-    List<Issue> findAssignedOpenIssues(
-            @Param("workspaceId") Long workspaceId, @Param("scope") ScmConversationWorkQuery.Actors scope);
+    List<Issue> findAssignedOpenIssues(@Param("workspaceId") Long workspaceId, @Param("scope") Scope scope);
 
     /**
      * Open, ready PRs that ask the user directly for a review they still owe ({@link RequestedReviewer#AWAITING_REVIEW}),
@@ -215,9 +250,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         ORDER BY work.createdAt DESC
         """)
     List<ConversationWorkQuery.RequestedReview> findPendingReviewRequestPrs(
-            @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            @Param("gitLab") boolean gitLab);
+            @Param("workspaceId") Long workspaceId, @Param("scope") Scope scope, @Param("gitLab") boolean gitLab);
 
     /**
      * The developer's own authored pull requests, most recently active first — the work itself, so Hephaestus has a
@@ -237,9 +270,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findRecentAuthoredPullRequests(
-            @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            Pageable page);
+            @Param("workspaceId") Long workspaceId, @Param("scope") Scope scope, Pageable page);
 
     /**
      * The developer's own authored issues (excluding pull requests via {@code TYPE(i) = Issue}), most recently active
@@ -259,9 +290,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         ORDER BY COALESCE(i.updatedAt, i.createdAt) DESC NULLS LAST, i.id DESC
         """)
     List<Issue> findRecentAuthoredIssues(
-            @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            Pageable page);
+            @Param("workspaceId") Long workspaceId, @Param("scope") Scope scope, Pageable page);
 
     /** The developer's open authored pull requests in scope, most recently updated first. */
     @Query("""
@@ -279,9 +308,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         ORDER BY p.updatedAt DESC NULLS LAST, p.id DESC
         """)
     List<PullRequest> findOpenAuthoredPullRequestsOnInstance(
-            @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            Pageable page);
+            @Param("workspaceId") Long workspaceId, @Param("scope") Scope scope, Pageable page);
 
     /**
      * One pull request the developer authored, in whatever state is stored — open, closed or merged — under the
@@ -302,7 +329,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<PullRequest> findAuthoredPullRequestOnInstance(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("pullRequestId") Long pullRequestId);
 
     /**
@@ -331,7 +358,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<Issue> findClosingIssuesOfAuthoredPullRequest(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("pullRequestId") Long pullRequestId,
             Pageable page);
 
@@ -351,9 +378,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     @WorkspaceAgnostic("Reads one pull request that MergeReadinessContentSource first resolved through the"
             + " workspace's monitored repository scope")
     List<PullRequestReviewComment> findThreadCommentsUnresolvedFirst(
-            @Param("pullRequestId") Long pullRequestId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            Pageable page);
+            @Param("pullRequestId") Long pullRequestId, @Param("scope") Scope scope, Pageable page);
 
     /** Which requests still await a verdict under the GitLab rule, including its standing reviews. */
     @WorkspaceAgnostic("Reads one pull request that MergeReadinessContentSource first resolved through the"
@@ -433,9 +458,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND (r.id IN :#{#scope.issues()} OR (:#{#scope.gitLab()} = false AND i.author.id IN :#{#scope.userIds()}))
         """)
     List<Issue> findOwnIssueOnInstance(
-            @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
-            @Param("issueId") Long issueId);
+            @Param("workspaceId") Long workspaceId, @Param("scope") Scope scope, @Param("issueId") Long issueId);
 
     /**
      * The pull requests the provider records as closing {@code issueId}, newest first, each under the scope its issue
@@ -457,7 +480,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<PullRequest> findPullRequestsClosingIssue(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -493,7 +516,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + RELATED_IN_SCOPE)
     List<Issue> findParentInScope(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -508,7 +531,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + RELATED_IN_SCOPE)
     List<Issue> findSubIssuesInScope(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -526,7 +549,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + RELATED_IN_SCOPE)
     List<Issue> findBlockersInScope(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -544,7 +567,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """ + RELATED_IN_SCOPE)
     List<Issue> findBlockedInScope(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("issueId") Long issueId,
             Pageable page);
 
@@ -567,7 +590,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<PullRequest> findAuthoredPullRequestsActiveSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 
@@ -589,7 +612,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<Issue> findAuthoredIssuesActiveSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 
@@ -613,7 +636,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<PullRequestReview> findReviewsGivenSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 
@@ -637,7 +660,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<IssueComment> findCommentsWrittenSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 
@@ -660,7 +683,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<PullRequestReviewComment> findInlineCommentsWrittenSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 
@@ -680,7 +703,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         """)
     List<Commit> findCommitsAuthoredSince(
             @Param("workspaceId") Long workspaceId,
-            @Param("scope") ScmConversationWorkQuery.Actors scope,
+            @Param("scope") Scope scope,
             @Param("since") Instant since,
             Pageable page);
 }

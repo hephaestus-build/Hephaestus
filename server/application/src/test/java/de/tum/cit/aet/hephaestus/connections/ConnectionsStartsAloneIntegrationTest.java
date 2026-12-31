@@ -124,7 +124,7 @@ class ConnectionsStartsAloneIntegrationTest {
             MemberReviewScope.class,
             OrganizationFilter.class,
             WorkspaceAiAvailability.class,
-            WorkspaceRoots.Organizations.class);
+            WorkspaceRoots.ToolOrganizations.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
             List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class);

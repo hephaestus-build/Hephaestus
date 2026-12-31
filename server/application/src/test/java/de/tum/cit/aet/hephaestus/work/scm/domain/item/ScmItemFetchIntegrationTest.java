@@ -113,11 +113,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
+import de.tum.cit.aet.hephaestus.work.spi.WorkPeople;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider.SyncSession;
@@ -193,7 +194,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private RepositoryMonitorQuery workspaceMonitors;
+    private RepositoryMonitors workspaceMonitors;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -235,6 +236,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private WorkPeople workPeople;
 
     @Autowired
     private CommitAuthorResolver authorResolver;
@@ -337,8 +341,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private Pipeline pipeline(GitRepositoryManager git, @Nullable GitTreeSnapshots snapshots) {
         var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
-        var preparer =
-                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
+        var preparer = new ReviewRepositoryPreparer(
+                git, pulls, sourceConnections, credentials, repositories, workspaceMonitors, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent, workspaceMonitors);
         var workLookup = new ScmWorkLookup(
@@ -359,7 +363,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         ? repositoryTree
                         : new RepositoryTreeContentSource(
                                 git, snapshots, preparer, context.getBean(PersonDataCopyRecorder.class)),
-                new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
+                new ScmCaptureContributors(users, consent, workPeople, rangeAuthors),
                 preparer,
                 workLookup,
                 occasionEvidence,

@@ -1,9 +1,12 @@
 import { type ReactNode, useState } from "react";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { ActivityCalendar } from "@/components/patterns/metrics/ActivityCalendar";
+import {
+	ActivityCalendar,
+	type ActivityCalendarProps,
+} from "@/components/patterns/metrics/ActivityCalendar";
 import { WaitingLanes } from "@/components/patterns/metrics/WaitingLanes";
-import { Section } from "@/components/patterns/page/Section";
+import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -32,6 +35,7 @@ import type {
 	OverviewLane,
 	OverviewLinks,
 	OverviewOpenWork,
+	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
 
@@ -225,7 +229,7 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 			return <OverviewPlaces tables={overview.places ?? []} {...links} />;
 		}
 		case "years": {
-			return <Years overview={overview} listLink={listLink} />;
+			return <Years years={overview.years ?? []} links={links} />;
 		}
 		case "trends": {
 			return trends;
@@ -262,32 +266,45 @@ function OpenRequests({
 	);
 }
 
-/** One calendar for each type of work, under the name of its tool. */
-function Years({
-	overview,
-	listLink,
-}: { overview: WorkOverviewData } & Pick<OverviewLinks, "listLink">) {
+/** "Year": one calendar for each type of work, under the name of its tool. */
+function Years({ years, links }: { years: readonly OverviewYear[]; links: OverviewLinks }) {
 	return (
-		<ul className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-2">
-			{(overview.years ?? []).map((year) => (
-				<li key={year.key} className="min-w-0 space-y-2">
-					<Tool provider={year.provider} />
-					<Section size="sm" level={4} title={year.title}>
-						<ActivityCalendar
-							days={year.days}
-							weeks={year.weeks}
-							span={year.span}
-							noun={year.noun}
+		<Section size="md" level={3} title={<Title block="years" links={links} />}>
+			<ul className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-2">
+				{years.map((year) => (
+					<li key={year.key} className="min-w-0 space-y-2">
+						<YearOfType
+							year={year}
 							weekLink={(week) =>
-								listLink?.(
+								links.listLink?.(
 									`of=activity&type=${year.key}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
 								)
 							}
 						/>
-					</Section>
-				</li>
-			))}
-		</ul>
+					</li>
+				))}
+			</ul>
+		</Section>
+	);
+}
+
+/** One calendar under its tool and its type. Its heading is no region: two tools can both have "Issues". */
+export function YearOfType({
+	year,
+	weekLink,
+}: { year: OverviewYear } & Pick<ActivityCalendarProps, "weekLink">) {
+	return (
+		<>
+			<Tool provider={year.provider} />
+			<h4 className={sectionTitleVariants({ size: "sm" })}>{year.title}</h4>
+			<ActivityCalendar
+				days={year.days}
+				weeks={year.weeks}
+				span={year.span}
+				noun={year.noun}
+				weekLink={weekLink}
+			/>
+		</>
 	);
 }
 

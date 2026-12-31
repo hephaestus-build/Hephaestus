@@ -1,4 +1,5 @@
 import type { WorkDurations, WorkStatus } from "@/api/types.gen";
+import { codeReviewsOf } from "@/areas/work/overview/code-reviews";
 import { mergeTimesOf } from "@/areas/work/overview/merge-times";
 import { openWorkOf as laned, openWorkQuery } from "@/areas/work/overview/open-work";
 import type {
@@ -705,78 +706,27 @@ function coverageOf(scope: Scope): OverviewCoverage | undefined {
 
 /**
  * For each tool with requests: how many of the requests that merged in the period a person other
- * than the author reviewed, and how the reviewing of the period spreads over the people who did
- * it. One person who reviewed one request counts once. A review of a bot is none. It keeps no name.
+ * than the author reviewed. A review of a bot is none.
  */
 function reviewingOf(scope: Scope): OverviewReviewing[] {
-	return CHANGE_TOOLS.flatMap((tool): OverviewReviewing[] => {
-		const changes = scope.items.filter((item) => item.tool === tool && isChange(item));
-		const query = queryOf(scope, `kind=${CHANGE_KIND[tool]}&state=merged&${inPeriod(scope)}`);
-		const merged = {
-			count: 0,
-			query,
-			byPeople: { count: 0, query: `${query}&measure=first-review` },
-		};
-		const byReviewer = new Map<number, number>();
-		// How few people did half of it needs every reviewer. One without a name leaves no answer.
-		let allNamed = true;
-		for (const item of changes) {
-			const reviewedBy = new Set<number | undefined>();
-			let byPeople = false;
-			for (const event of eventsOf(scope.world, item.id)) {
-				const { actorId } = event;
-				if (
-					event.kind.startsWith("REVIEW_") &&
-					!byTheAuthor(item, actorId) &&
-					byAPerson(scope, actorId)
-				) {
-					byPeople = true;
-					const at = event.at.getTime();
-					if (at >= scope.from && at < scope.now) {
-						reviewedBy.add(actorId);
-					}
-				}
-			}
-			for (const actorId of reviewedBy) {
-				if (actorId === undefined) {
-					allNamed = false;
-				} else {
-					byReviewer.set(actorId, (byReviewer.get(actorId) ?? 0) + 1);
-				}
-			}
-			if (mergedBetween(item, scope.from, scope.now)) {
-				merged.count += 1;
-				merged.byPeople.count += byPeople ? 1 : 0;
-			}
-		}
-		if (changes.length === 0 || (merged.count === 0 && byReviewer.size === 0 && allNamed)) {
-			return [];
-		}
-		const shares = [...byReviewer.values()].sort((first, second) => second - first);
-		let all = 0;
-		for (const share of shares) {
-			all += share;
-		}
-		// How few people did half of it: the largest shares first, until half is reached.
-		let halfBy = 0;
-		let given = 0;
-		for (const share of shares) {
-			if (given * 2 >= all) {
-				break;
-			}
-			given += share;
-			halfBy += 1;
-		}
-		return [
-			{
-				key: CHANGES[tool].key,
-				provider: tool,
-				noun: CHANGES[tool].noun,
-				merged,
-				distribution:
-					allNamed && shares.length > 0 ? { reviewers: shares.length, halfBy } : undefined,
-			},
-		];
+	return CHANGE_TOOLS.flatMap((tool) => {
+		const merged = scope.items.filter(
+			(item) => item.tool === tool && isChange(item) && mergedBetween(item, scope.from, scope.now),
+		);
+		const reviewed = merged.filter((item) =>
+			eventsOf(scope.world, item.id).some(
+				({ kind, actorId }) =>
+					kind.startsWith("REVIEW_") && !byTheAuthor(item, actorId) && byAPerson(scope, actorId),
+			),
+		);
+		const query = queryOf(scope, `type=${CHANGE_KIND[tool]}&stage=merged&${inPeriod(scope)}`);
+		return (
+			codeReviewsOf(
+				{ key: CHANGE_KIND[tool], provider: tool, noun: CHANGES[tool].noun },
+				{ total: { count: merged.length, query } },
+				{ total: { count: reviewed.length, query: `${query}&measure=first-review` } },
+			) ?? []
+		);
 	});
 }
 

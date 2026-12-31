@@ -14,11 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.Scope;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.ToolOwnWork.Reader;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,14 +49,20 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        source = new ActivityContentSource(queries, work, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+        source = new ActivityContentSource(
+                new OwnWork(List.of(new SharedToolOwnWork(
+                        queries,
+                        mock(IssueRepository.class),
+                        mock(IssueCommentRepository.class),
+                        mock(PullRequestReviewRepository.class)))),
+                work,
+                mapper,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L))
-                .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(), Map.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -64,9 +75,7 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
-        when(work.actors(1L, 2L))
-                .thenReturn(List.of(
-                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
+        when(work.actors(1L, 2L)).thenReturn(List.of(new Reader(5L, IntegrationKind.GITHUB, List.of(200L), Map.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
         List<PullRequestReview> reviews = IntStream.range(0, 30)
@@ -75,11 +84,9 @@ class ActivityContentSourceTest extends BaseUnitTest {
         List<IssueComment> comments = IntStream.range(0, 30)
                 .mapToObj(i -> comment(pullRequest(repository, 200 + i), "C".repeat(400)))
                 .toList();
-        when(queries.findReviewsGivenSince(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
+        when(queries.findReviewsGivenSince(eq(1L), any(Scope.class), any(Instant.class), any(Pageable.class)))
                 .thenReturn(reviews);
-        when(queries.findCommentsWrittenSince(
-                        eq(1L), any(ScmConversationWorkQuery.Actors.class), any(Instant.class), any(Pageable.class)))
+        when(queries.findCommentsWrittenSince(eq(1L), any(Scope.class), any(Instant.class), any(Pageable.class)))
                 .thenReturn(comments);
 
         JsonNode payload = source.buildPayload(1L, 2L);

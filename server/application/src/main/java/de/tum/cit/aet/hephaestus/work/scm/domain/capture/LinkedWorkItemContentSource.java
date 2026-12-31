@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,7 +86,7 @@ public class LinkedWorkItemContentSource {
     private final GitRepositoryManager gitRepositoryManager;
     private final ReviewRepositoryPreparer repositoryPreparer;
     private final ScmCaptureConsent consent;
-    private final RepositoryMonitorQuery monitors;
+    private final RepositoryMonitors monitors;
 
     public LinkedWorkItemContentSource(
             ObjectMapper objectMapper,
@@ -95,7 +95,7 @@ public class LinkedWorkItemContentSource {
             GitRepositoryManager gitRepositoryManager,
             ReviewRepositoryPreparer repositoryPreparer,
             ScmCaptureConsent consent,
-            RepositoryMonitorQuery monitors) {
+            RepositoryMonitors monitors) {
         this.monitors = monitors;
         this.objectMapper = objectMapper;
         this.pullRequestRepository = pullRequestRepository;
