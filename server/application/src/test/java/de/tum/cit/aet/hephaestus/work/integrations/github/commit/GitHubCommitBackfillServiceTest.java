@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.O
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;

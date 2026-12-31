@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.label;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
@@ -123,8 +122,8 @@ public class GitHubLabelProcessor {
         Label saved = labelRepository.save(label);
 
         // Publish domain event with DTO payload (safe for async handling)
-        ScmEventPayload.LabelData labelData = ScmEventPayload.LabelData.from(saved);
-        EventContext eventContext = EventContext.from(context);
+        ScmEventPayload.LabelData labelData = GitHubPayloads.labelData(saved);
+        EventContext eventContext = context.event();
         if (isNew) {
             eventPublisher.publishEvent(new ScmDomainEvent.LabelCreated(labelData, eventContext));
             log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
@@ -183,8 +182,7 @@ public class GitHubLabelProcessor {
         label.removeAllIssues();
 
         labelRepository.delete(label);
-        eventPublisher.publishEvent(
-                new ScmDomainEvent.LabelDeleted(label.getId(), label.getName(), EventContext.from(context)));
+        eventPublisher.publishEvent(new ScmDomainEvent.LabelDeleted(label.getId(), label.getName(), context.event()));
         log.info("Deleted label: labelId={}, labelName={}", label.getId(), label.getName());
     }
 }

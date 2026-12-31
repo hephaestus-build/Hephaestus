@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.metrics.GitHubMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Locale;

@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.common;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.RequestedReviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;

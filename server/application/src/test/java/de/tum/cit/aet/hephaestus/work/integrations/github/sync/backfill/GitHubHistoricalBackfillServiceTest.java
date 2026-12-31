@@ -22,13 +22,13 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncPrope
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillCycleResult;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;

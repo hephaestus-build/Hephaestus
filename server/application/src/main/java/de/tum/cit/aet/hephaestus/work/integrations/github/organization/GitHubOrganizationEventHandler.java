@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.organization.dto.GitHu
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;

@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlC
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;

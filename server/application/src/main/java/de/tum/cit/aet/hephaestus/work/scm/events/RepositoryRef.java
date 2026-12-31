@@ -26,6 +26,10 @@ public record RepositoryRef(
             log.debug("Cannot create RepositoryRef: repository is null");
             return null;
         }
+        return of(repository);
+    }
+
+    public static RepositoryRef of(Repository repository) {
         return new RepositoryRef(
                 repository.getId(),
                 repository.getNameWithOwner(),

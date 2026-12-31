@@ -9,14 +9,10 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;

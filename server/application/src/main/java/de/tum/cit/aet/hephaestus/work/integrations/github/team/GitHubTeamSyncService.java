@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
@@ -17,24 +18,20 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamMe
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamPrivacy;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHTeamRepositoryEdge;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHUser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
@@ -273,7 +270,7 @@ public class GitHubTeamSyncService {
      */
     private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization, ProcessingContext context) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(dto, organization, EventContext.from(context));
+        Team team = teamProcessor.process(dto, organization, context.event());
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParents()
@@ -575,7 +572,7 @@ public class GitHubTeamSyncService {
 
         for (Team team : existingTeams) {
             if (!syncedTeamIds.contains(team.getNativeId())) {
-                teamProcessor.delete(team.getNativeId(), providerId, EventContext.from(context));
+                teamProcessor.delete(team.getNativeId(), providerId, context.event());
                 removed++;
             }
         }

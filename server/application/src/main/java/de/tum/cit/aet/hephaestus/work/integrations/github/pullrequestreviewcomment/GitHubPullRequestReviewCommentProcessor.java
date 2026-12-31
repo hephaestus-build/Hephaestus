@@ -1,24 +1,21 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThread;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -167,7 +164,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (syncedThread == null && comment.getReview() == null) prRepository.recordDiscussionRead(pr.getId(), false);
         PullRequestReviewComment saved = commentRepository.save(comment);
         eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentCreated(
-                ScmEventPayload.ReviewCommentData.from(saved), pr.getId(), EventContext.from(context)));
+                GitHubPayloads.reviewCommentData(saved), pr.getId(), context.event()));
         log.debug("Created review comment: commentId={}, threadId={}", dto.id(), thread.getId());
         return saved;
     }
@@ -200,10 +197,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                     comment.setUpdatedAt(dto.updatedAt());
                     PullRequestReviewComment saved = commentRepository.save(comment);
                     eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
-                            ScmEventPayload.ReviewCommentData.from(saved),
-                            prId,
-                            Set.of("body"),
-                            EventContext.from(context)));
+                            GitHubPayloads.reviewCommentData(saved), prId, Set.of("body"), context.event()));
                     log.debug("Updated review comment: commentId={}", dto.id());
                     return saved;
                 })
@@ -224,7 +218,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                 commentId, Objects.requireNonNull(context.providerId()));
         if (deleted > 0) {
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, EventContext.from(context)));
+                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, context.event()));
             log.debug("Deleted review comment: commentId={}", commentId);
         }
     }

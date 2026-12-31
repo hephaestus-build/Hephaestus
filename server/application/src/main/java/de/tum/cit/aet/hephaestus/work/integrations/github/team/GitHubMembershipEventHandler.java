@@ -12,13 +12,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubAccessRea
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubMembershipEventDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembership;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Objects;

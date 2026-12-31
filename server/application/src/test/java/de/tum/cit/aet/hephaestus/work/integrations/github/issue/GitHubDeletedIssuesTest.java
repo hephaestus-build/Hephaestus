@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
-import static de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.NAME;
-import static de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.NATIVE_ID;
-import static de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.NUMBER;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssuesFixture.NAME;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssuesFixture.NATIVE_ID;
+import static de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssuesFixture.NUMBER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,11 +13,9 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCa
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.DeletedIssuesFixture.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture.Answer;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;

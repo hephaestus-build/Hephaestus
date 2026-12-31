@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -139,7 +140,8 @@ public class GitLabCommitBackfillService {
                             admission
                                     .write(
                                             read,
-                                            () -> persister.persist(info, repository, origin, EventSteps.untracked()))
+                                            () -> persister.persist(
+                                                    info, RepositoryRef.of(repository), origin, EventSteps.untracked()))
                                     .orElse(Outcome.FAILED),
                             1,
                             Integer::sum));

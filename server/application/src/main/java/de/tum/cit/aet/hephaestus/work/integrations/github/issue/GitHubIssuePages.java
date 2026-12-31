@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.issue;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.IssueWithComments;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

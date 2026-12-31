@@ -2,27 +2,24 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.Label;
+import de.tum.cit.aet.hephaestus.work.integrations.github.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.Milestone;
+import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.Team;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestBefore;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -254,11 +251,11 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                         : existing;
                 if (closingIssuesChanged) {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                            ScmEventPayload.PullRequestData.from(stored),
+                            GitHubPayloads.pullRequestData(stored),
                             fillsStoredVersion
                                     ? Set.of("relationships")
                                     : Set.of("relationships", ScmItemEvents.CLOSING_ISSUES_FIELD),
-                            EventContext.from(context)));
+                            context.event()));
                 }
                 if (opening) offerOpening(stored, context);
                 return stored;
@@ -344,16 +341,16 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         // Promotions (ISSUE→PR) are treated as new for event purposes: existingOpt is empty
         // because the entity was an Issue, not a PullRequest, so computeChangedFields would crash.
         if (known == null) {
-            eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                    ScmEventPayload.PullRequestData.from(pr), EventContext.from(context)));
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.PullRequestCreated(GitHubPayloads.pullRequestData(pr), context.event()));
             log.debug("Created pull request: prId={}, prNumber={}", pr.getId(), dto.number());
 
             // Emit lifecycle events for PRs that arrived already in a terminal state during sync.
             // Skipped when called from processClosed() which emits its own events.
             if (!named.contains(ScmDomainEvent.PullRequestClosed.class)
                     && (pr.getState() == Issue.State.CLOSED || pr.getState() == Issue.State.MERGED)) {
-                ScmEventPayload.PullRequestData prData = ScmEventPayload.PullRequestData.from(pr);
-                EventContext eventContext = EventContext.from(context);
+                ScmEventPayload.PullRequestData prData = GitHubPayloads.pullRequestData(pr);
+                EventContext eventContext = context.event();
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, pr.isMerged(), eventContext));
                 if (pr.isMerged()) {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(prData, eventContext));
@@ -377,12 +374,12 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 // The event still settles an occasion that waits for the base. Without these fields it records none.
                 if (fillsStoredVersion) changedFields.removeAll(ScmItemEvents.LINKED_PULL_REQUEST_MATERIAL_FIELDS);
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
-                        ScmEventPayload.PullRequestData.from(pr), changedFields, EventContext.from(context)));
+                        GitHubPayloads.pullRequestData(pr), changedFields, context.event()));
                 log.debug("Updated pull request: prId={}, changedFields={}", pr.getId(), changedFields);
             }
             // A webhook can be the first to show a change whose own webhook is lost. The next sync then finds no
             // difference, so the change is recorded here.
-            known.eventsUntil(pr, EventContext.from(context).withoutReport()).stream()
+            known.eventsUntil(pr, context.event().withoutReport()).stream()
                     .filter(event -> !named.contains(event.getClass()))
                     .forEach(eventPublisher::publishEvent);
         }
@@ -393,8 +390,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
     private void offerOpening(PullRequest pr, ProcessingContext context) {
         if (pr.getState() != Issue.State.OPEN || pr.getDeletedAt() != null) return;
         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestCreated(
-                ScmEventPayload.PullRequestData.from(pr),
-                EventContext.from(context).withoutReport()));
+                GitHubPayloads.pullRequestData(pr), context.event().withoutReport()));
     }
 
     /**
@@ -420,7 +416,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
             BiConsumer<PullRequest, EventContext> publish) {
         PullRequest pr = processInternal(dto, before, context, named, false);
         if (pr != null) {
-            publish.accept(pr, EventContext.from(context).withSourceKey(sourceKey(pr.getId(), dto, before, context)));
+            publish.accept(pr, context.event().withSourceKey(sourceKey(pr.getId(), dto, before, context)));
         }
         return pr;
     }
@@ -598,7 +594,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 return;
             }
             boolean wasMerged = dto.isMerged();
-            ScmEventPayload.PullRequestData prData = ScmEventPayload.PullRequestData.from(pr);
+            ScmEventPayload.PullRequestData prData = GitHubPayloads.pullRequestData(pr);
 
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, wasMerged, eventContext));
 
@@ -622,7 +618,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 return;
             }
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.PullRequestReopened(ScmEventPayload.PullRequestData.from(pr), eventContext));
+                    new ScmDomainEvent.PullRequestReopened(GitHubPayloads.pullRequestData(pr), eventContext));
             log.debug("Reopened pull request: prId={}", pr.getId());
         });
     }
@@ -638,7 +634,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 return;
             }
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.PullRequestReady(ScmEventPayload.PullRequestData.from(pr), eventContext));
+                    new ScmDomainEvent.PullRequestReady(GitHubPayloads.pullRequestData(pr), eventContext));
             log.debug("Marked pull request ready for review: prId={}", pr.getId());
         });
     }
@@ -654,7 +650,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 return;
             }
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.PullRequestDrafted(ScmEventPayload.PullRequestData.from(pr), eventContext));
+                    new ScmDomainEvent.PullRequestDrafted(GitHubPayloads.pullRequestData(pr), eventContext));
             log.debug("Converted pull request to draft: prId={}", pr.getId());
         });
     }
@@ -669,7 +665,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         return processLifecycle(
                 dto, before, context, Set.of(ScmDomainEvent.PullRequestSynchronized.class), (pr, eventContext) -> {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestSynchronized(
-                            ScmEventPayload.PullRequestData.from(pr), eventContext));
+                            GitHubPayloads.pullRequestData(pr), eventContext));
                     log.debug("Synchronized pull request: prId={}", pr.getId());
                 });
     }
@@ -685,7 +681,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                     labelDto, Objects.requireNonNull(context.repository(), "Label event requires a repository"));
             if (label != null) {
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestLabeled(
-                        ScmEventPayload.PullRequestData.from(pr), ScmEventPayload.LabelData.from(label), eventContext));
+                        GitHubPayloads.pullRequestData(pr), GitHubPayloads.labelData(label), eventContext));
                 log.debug("Labeled pull request: prId={}, labelName={}", pr.getId(), label.getName());
             }
         });
@@ -702,7 +698,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                     labelDto, Objects.requireNonNull(context.repository(), "Label event requires a repository"));
             if (label != null) {
                 eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUnlabeled(
-                        ScmEventPayload.PullRequestData.from(pr), ScmEventPayload.LabelData.from(label), eventContext));
+                        GitHubPayloads.pullRequestData(pr), GitHubPayloads.labelData(label), eventContext));
                 log.debug("Unlabeled pull request: prId={}, labelName={}", pr.getId(), label.getName());
             }
         });
@@ -767,7 +763,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         if (isNew && commitOpt.isPresent()) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(
-                    ScmEventPayload.CommitData.from(commitOpt.get()), EventContext.from(context)));
+                    ScmEventPayload.CommitData.from(commitOpt.get()), context.event()));
         }
 
         log.debug(

@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.organization;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.organization.dto.GitHubOrganizationEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.team.TeamRepository;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;

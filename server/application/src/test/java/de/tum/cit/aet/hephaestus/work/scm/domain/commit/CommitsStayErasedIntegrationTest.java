@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityP
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import java.time.Duration;
 import java.time.Instant;
@@ -766,7 +767,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 sha -> "https://example.com/" + sha,
                 userIdByEmail);
         return persister.persist(
-                details, repositories.findById(repository).orElseThrow(), origin, EventSteps.untracked());
+                details,
+                RepositoryRef.of(repositories.findById(repository).orElseThrow()),
+                origin,
+                EventSteps.untracked());
     }
 
     private List<@Nullable String> filesOf(long commit) {

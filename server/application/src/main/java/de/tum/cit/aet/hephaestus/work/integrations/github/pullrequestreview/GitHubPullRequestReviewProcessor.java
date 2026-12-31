@@ -1,20 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
@@ -172,9 +169,9 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                         review.setUpdatedAt(dismissedAt);
                     }
                     review = reviewRepository.save(review);
-                    ScmEventPayload.ReviewData.from(review)
+                    GitHubPayloads.reviewData(review)
                             .ifPresent(reviewData -> eventPublisher.publishEvent(
-                                    new ScmDomainEvent.ReviewDismissed(reviewData, EventContext.from(context))));
+                                    new ScmDomainEvent.ReviewDismissed(reviewData, context.event())));
                     log.debug("Dismissed review: nativeId={}", reviewNativeId);
                 });
     }
@@ -225,14 +222,14 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             review.setAuthorCanPushToRepository(dto.authorCanPushToRepository());
         }
         PullRequestReview saved = reviewRepository.save(review);
-        ScmEventPayload.ReviewData.from(saved).ifPresent(reviewData -> {
+        GitHubPayloads.reviewData(saved).ifPresent(reviewData -> {
             if (!wasSubmitted
                     && saved.getSubmittedAt() != null
                     && saved.getState() != PullRequestReview.State.PENDING) {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(context)));
+                eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));
             } else {
-                eventPublisher.publishEvent(new ScmDomainEvent.ReviewEdited(
-                        reviewData, Set.of("body", "state"), EventContext.from(context)));
+                eventPublisher.publishEvent(
+                        new ScmDomainEvent.ReviewEdited(reviewData, Set.of("body", "state"), context.event()));
             }
         });
         log.debug("Updated review: reviewId={}", dto.id());
@@ -270,7 +267,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         }
 
         PullRequestReview saved = reviewRepository.save(review);
-        var reviewDataOpt = ScmEventPayload.ReviewData.from(saved);
+        var reviewDataOpt = GitHubPayloads.reviewData(saved);
         if (reviewDataOpt.isPresent()) {
             var reviewData = reviewDataOpt.get();
             log.debug(
@@ -280,10 +277,10 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
                     context.scopeId(),
                     reviewData.authorId(),
                     reviewData.repositoryId());
-            eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, EventContext.from(context)));
+            eventPublisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(reviewData, context.event()));
         } else {
             log.warn(
-                    "ReviewData.from() returned empty - no event published: reviewId={}, prId={}, prIsNull={}",
+                    "GitHubPayloads.reviewData() returned empty - no event published: reviewId={}, prId={}, prIsNull={}",
                     saved.getId(),
                     saved.getPullRequest() != null ? saved.getPullRequest().getId() : "null",
                     saved.getPullRequest() == null);

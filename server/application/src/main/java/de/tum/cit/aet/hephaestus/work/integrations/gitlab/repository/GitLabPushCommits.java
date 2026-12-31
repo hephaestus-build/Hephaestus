@@ -194,8 +194,9 @@ class GitLabPushCommits {
             GitLabProjectAdmission.ProjectRead read,
             EventSteps attempt) {
         try {
-            return Objects.requireNonNull(transactions.execute(status ->
-                    mayWrite(read) ? persister.persist(details, repository, origin, attempt) : Outcome.FAILED));
+            return Objects.requireNonNull(transactions.execute(status -> mayWrite(read)
+                    ? persister.persist(details, RepositoryRef.of(repository), origin, attempt)
+                    : Outcome.FAILED));
         } catch (UnexpectedRollbackException reported) {
             return Outcome.FAILED;
         } catch (DataAccessException | TransactionException e) {

@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.team;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.integrations.github.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.team.dto.GitHubTeamEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -106,11 +104,11 @@ public class GitHubTeamProcessor {
 
         Team saved = teamRepository.save(team);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.TeamCreated(ScmEventPayload.TeamData.from(saved), context));
+            eventPublisher.publishEvent(new ScmDomainEvent.TeamCreated(GitHubPayloads.teamData(saved), context));
             log.debug("Created team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         } else {
             eventPublisher.publishEvent(new ScmDomainEvent.TeamUpdated(
-                    ScmEventPayload.TeamData.from(saved), Set.of("name", "description"), context));
+                    GitHubPayloads.teamData(saved), Set.of("name", "description"), context));
             log.debug("Updated team: teamId={}, teamSlug={}", saved.getId(), saved.getName());
         }
 

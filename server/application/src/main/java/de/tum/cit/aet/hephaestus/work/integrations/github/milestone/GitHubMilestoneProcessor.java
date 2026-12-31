@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.milestone;
 
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.milestone.dto.GitHubMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -191,8 +190,8 @@ public class GitHubMilestoneProcessor {
         Milestone saved = milestoneRepository.save(milestone);
 
         // Publish domain event with ScmEventPayload DTO
-        ScmEventPayload.MilestoneData milestoneData = ScmEventPayload.MilestoneData.from(saved);
-        EventContext eventContext = EventContext.from(context);
+        ScmEventPayload.MilestoneData milestoneData = GitHubPayloads.milestoneData(saved);
+        EventContext eventContext = context.event();
         if (isNew) {
             eventPublisher.publishEvent(new ScmDomainEvent.MilestoneCreated(milestoneData, eventContext));
             log.debug("Created milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
@@ -249,8 +248,8 @@ public class GitHubMilestoneProcessor {
                     }
 
                     milestoneRepository.delete(milestone);
-                    eventPublisher.publishEvent(new ScmDomainEvent.MilestoneDeleted(
-                            milestoneId, milestone.getTitle(), EventContext.from(context)));
+                    eventPublisher.publishEvent(
+                            new ScmDomainEvent.MilestoneDeleted(milestoneId, milestone.getTitle(), context.event()));
                     log.info(
                             "Deleted milestone: milestoneId={}, milestoneNumber={}",
                             milestoneId,

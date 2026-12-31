@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -110,7 +111,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         try (var logs = new LogCapture(CommitDetailsPersister.class)) {
             assertThatThrownBy(() -> RejectedInboxWrite.during(
                             rejected,
-                            attempt -> persister.persist(details("subject", "file"), repository, origin, attempt)))
+                            attempt -> persister.persist(
+                                    details("subject", "file"), RepositoryRef.of(repository), origin, attempt)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
         }
@@ -125,7 +127,10 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.of(commit));
 
         Outcome outcome = persister.persist(
-                details("m".repeat(2000), "f".repeat(2000)), repository, origin, EventSteps.untracked());
+                details("m".repeat(2000), "f".repeat(2000)),
+                RepositoryRef.of(repository),
+                origin,
+                EventSteps.untracked());
 
         assertThat(outcome).isEqualTo(Outcome.CAPTURED);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
@@ -164,7 +169,7 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(commit));
 
-        persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked());
+        persister.persist(details("subject", "file"), RepositoryRef.of(repository), origin, EventSteps.untracked());
 
         ArgumentCaptor<ScmDomainEvent.CommitCreated> event =
                 ArgumentCaptor.forClass(ScmDomainEvent.CommitCreated.class);
@@ -181,7 +186,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         stub.setRepository(repository);
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(stub));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
+        assertThat(persister.persist(
+                        details("subject", "file"), RepositoryRef.of(repository), origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.CAPTURED);
 
         verify(commitRepository)
@@ -230,7 +236,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                         any(),
                         eq(true));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
+        assertThat(persister.persist(
+                        details("subject", "file"), RepositoryRef.of(repository), origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.FAILED);
 
         verify(eventPublisher, never()).publishEvent(any(Object.class));
@@ -242,7 +249,8 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
         captured.setGitDetailsCapturedAt(Instant.now());
         when(commitRepository.findByShaAndRepositoryId(SHA, 1L)).thenReturn(Optional.of(captured));
 
-        assertThat(persister.persist(details("subject", "file"), repository, origin, EventSteps.untracked()))
+        assertThat(persister.persist(
+                        details("subject", "file"), RepositoryRef.of(repository), origin, EventSteps.untracked()))
                 .isEqualTo(Outcome.ALREADY_CAPTURED);
 
         verify(commitRepository, never())

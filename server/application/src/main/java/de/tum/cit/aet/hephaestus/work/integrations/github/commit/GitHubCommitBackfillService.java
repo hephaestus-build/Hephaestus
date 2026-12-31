@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.O
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -75,7 +75,7 @@ public class GitHubCommitBackfillService {
                 key,
                 shas -> commitRepository.findGitDetailsCapturedShas(repoId, shas),
                 info -> outcomes.merge(
-                        persister.persist(info, repository, origin, EventSteps.untracked()), 1, Integer::sum));
+                        persister.persist(info, repository.ref(), origin, EventSteps.untracked()), 1, Integer::sum));
         if (outcomes.getOrDefault(Outcome.FAILED, 0) > 0) {
             throw new IllegalStateException("Commit capture failed for one or more commits");
         }

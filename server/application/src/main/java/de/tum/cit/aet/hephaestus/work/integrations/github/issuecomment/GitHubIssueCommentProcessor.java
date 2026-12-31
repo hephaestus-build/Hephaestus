@@ -3,29 +3,26 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.deleteditem.DeletedItems;
+import de.tum.cit.aet.hephaestus.work.integrations.github.events.GitHubPayloads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.github.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import java.util.HashSet;
@@ -289,8 +286,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
         // Publish domain events with DTOs (safe for async handlers)
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommentCreated(
-                    ScmEventPayload.CommentData.from(saved), issueId, EventContext.from(context)));
+            eventPublisher.publishEvent(
+                    new ScmDomainEvent.CommentCreated(GitHubPayloads.commentData(saved), issueId, context.event()));
             if (context.source() != DataSource.WEBHOOK
                     && context.scopeId() != null
                     && issue instanceof PullRequest pull
@@ -318,7 +315,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             log.debug("Created comment: commentId={}, issueId={}", saved.getId(), issueId);
         } else if (!changedFields.isEmpty()) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommentUpdated(
-                    ScmEventPayload.CommentData.from(saved), issueId, changedFields, EventContext.from(context)));
+                    GitHubPayloads.commentData(saved), issueId, changedFields, context.event()));
             log.debug("Updated comment: commentId={}, changedFields={}", saved.getId(), changedFields);
         }
 
@@ -359,8 +356,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                     }
 
                     commentRepository.delete(comment);
-                    eventPublisher.publishEvent(new ScmDomainEvent.CommentDeleted(
-                            commentId, issueId, dto.nodeId(), EventContext.from(context)));
+                    eventPublisher.publishEvent(
+                            new ScmDomainEvent.CommentDeleted(commentId, issueId, dto.nodeId(), context.event()));
                     log.info("Deleted comment: commentId={}", commentId);
                 });
     }
