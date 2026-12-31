@@ -3427,6 +3427,11 @@ export const ConnectionChannelSchema = {
 			$ref: "#/components/schemas/SlackChannelConsent",
 			description: "How far the consent for the channel is",
 		},
+		consentAnnouncedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the channel was told that Hephaestus reads it; absent before that",
+		},
 		name: {
 			type: "string",
 			description: "Name of the channel, or its ID if Slack did not give the name",
@@ -3455,6 +3460,9 @@ export const ConnectionChannelSchema = {
 			type: "string",
 			description: "One sentence about the state; absent if the state says enough",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 		state: {
 			$ref: "#/components/schemas/SlackChannelReading",
 		},
@@ -3477,6 +3485,7 @@ export const ConnectionChannelSchema = {
 		"name",
 		"nativeId",
 		"readersNotice",
+		"reference",
 		"state",
 		"version",
 	],
@@ -5683,6 +5692,24 @@ export const CursorPageDTOFailedEventSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOFigJamBoardRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FigJamBoardRow",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const CursorPageDTOGitHubMemberSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -5889,6 +5916,42 @@ export const CursorPageDTOSavedCaseSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/SavedCase",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOSlackMessageSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SlackMessage",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOSlackThreadRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SlackThreadRow",
 			},
 		},
 		nextCursor: {
@@ -8255,6 +8318,101 @@ export const FeedbackWorkspaceRefSchema = {
 	required: ["displayName", "id", "slug"],
 } as const;
 
+export const FigJamBoardSchema = {
+	type: "object",
+	description: "Your newest submission of one board",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus deletes this submission",
+		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+		},
+		leftOut: {
+			type: "array",
+			description: "What the plugin did not send, by reason",
+			items: {
+				$ref: "#/components/schemas/FigJamLeftOut",
+			},
+		},
+		nodes: {
+			type: "array",
+			description: "In the order of the board",
+			items: {
+				$ref: "#/components/schemas/FigJamNode",
+			},
+		},
+		submissions: {
+			type: "array",
+			description: "Your submissions of this board that are still stored, newest first",
+			items: {
+				$ref: "#/components/schemas/FigJamSubmission",
+			},
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["expiresAt", "extent", "leftOut", "nodes", "submissions", "submittedAt"],
+} as const;
+
+export const FigJamBoardPageSchema = {
+	type: "object",
+	properties: {
+		board: {
+			$ref: "#/components/schemas/FigJamBoard",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["board", "work"],
+} as const;
+
+export const FigJamBoardRowSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus deletes your newest submission",
+		},
+		extent: {
+			$ref: "#/components/schemas/CapturedExtent",
+		},
+		id: {
+			type: "string",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		sections: {
+			type: "integer",
+			format: "int32",
+			description: "Absent if the newest submission was deleted just now",
+		},
+		stickies: {
+			type: "integer",
+			format: "int32",
+			description: "Absent as with sections",
+		},
+		submissions: {
+			type: "integer",
+			format: "int32",
+			description: "Submissions that match the filter",
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+			description: "Your newest submission",
+		},
+	},
+	required: ["expiresAt", "extent", "id", "reference", "submissions", "submittedAt"],
+} as const;
+
 export const FigJamBoundsSchema = {
 	type: "object",
 	properties: {
@@ -8275,6 +8433,90 @@ export const FigJamBoundsSchema = {
 			format: "double",
 		},
 	},
+} as const;
+
+export const FigJamCellSchema = {
+	type: "object",
+	properties: {
+		column: {
+			type: "integer",
+			format: "int32",
+			description: "From 0",
+		},
+		id: {
+			type: "string",
+		},
+		row: {
+			type: "integer",
+			format: "int32",
+			description: "From 0",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["column", "id", "row", "text"],
+} as const;
+
+export const FigJamConnectorEndSchema = {
+	type: "object",
+	description:
+		"Where a connector ends: at an element, at nothing, or at something that was not submitted",
+	properties: {
+		elementId: {
+			type: "string",
+			description: "The element; present only for ELEMENT",
+		},
+		kind: {
+			$ref: "#/components/schemas/SnapshotBoardEndKind",
+		},
+	},
+	required: ["kind"],
+} as const;
+
+export const FigJamConnectorNodeSchema = {
+	type: "object",
+	properties: {
+		from: {
+			$ref: "#/components/schemas/FigJamConnectorEnd",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["CONNECTOR"],
+		},
+		parentId: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+		to: {
+			$ref: "#/components/schemas/FigJamConnectorEnd",
+		},
+	},
+	required: ["from", "id", "kind", "text", "to"],
+} as const;
+
+export const FigJamDaySchema = {
+	type: "object",
+	properties: {
+		boards: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Boards that you submitted on this day",
+		},
+		day: {
+			type: "string",
+			format: "date",
+		},
+		submissions: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["boards", "day", "submissions"],
 } as const;
 
 export const FigJamDetailSchema = {
@@ -8322,6 +8564,118 @@ export const FigJamElementSchema = {
 	required: ["id", "kind", "text"],
 } as const;
 
+export const FigJamInsightsSchema = {
+	type: "object",
+	description:
+		"Your own boards that match the filter. Each number of boards has the query that lists exactly those boards",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		boards: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		days: {
+			type: "array",
+			description: "Days in UTC with a submission, oldest first",
+			items: {
+				$ref: "#/components/schemas/FigJamDay",
+			},
+		},
+		stickies: {
+			type: "integer",
+			format: "int32",
+			description: "Sticky notes in the newest submission of each of these boards",
+		},
+		submissions: {
+			type: "integer",
+			format: "int32",
+			description: "Submissions of these boards that match the filter",
+		},
+	},
+	required: ["asOf", "boards", "days", "stickies", "submissions"],
+} as const;
+
+export const FigJamLeftOutSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["count", "reason"],
+} as const;
+
+export const FigJamNodeSchema = {
+	description: "One element of a submitted board. Its parent is a section that comes before it",
+	discriminator: {
+		mapping: {
+			CONNECTOR: "#/components/schemas/FigJamConnectorNode",
+			NOTE: "#/components/schemas/FigJamNoteNode",
+			SECTION: "#/components/schemas/FigJamSectionNode",
+			TABLE: "#/components/schemas/FigJamTableNode",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/FigJamSectionNode",
+		},
+		{
+			$ref: "#/components/schemas/FigJamNoteNode",
+		},
+		{
+			$ref: "#/components/schemas/FigJamTableNode",
+		},
+		{
+			$ref: "#/components/schemas/FigJamConnectorNode",
+		},
+	],
+} as const;
+
+export const FigJamNoteNodeSchema = {
+	type: "object",
+	properties: {
+		authorName: {
+			type: "string",
+			description: "The name on the note, if the board shows it",
+		},
+		bounds: {
+			$ref: "#/components/schemas/FigJamBounds",
+		},
+		cellId: {
+			type: "string",
+			description: "The table cell that the note lies on, if it is exactly one",
+		},
+		color: {
+			type: "string",
+		},
+		form: {
+			type: "string",
+			enum: ["sticky", "shape", "text"],
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["NOTE"],
+		},
+		parentId: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["form", "id", "kind", "text"],
+} as const;
+
 export const FigJamSectionSchema = {
 	type: "object",
 	properties: {
@@ -8348,6 +8702,83 @@ export const FigJamSectionSchema = {
 		},
 	},
 	required: ["elements", "notes"],
+} as const;
+
+export const FigJamSectionNodeSchema = {
+	type: "object",
+	properties: {
+		bounds: {
+			$ref: "#/components/schemas/FigJamBounds",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["SECTION"],
+		},
+		name: {
+			type: "string",
+		},
+		parentId: {
+			type: "string",
+		},
+	},
+	required: ["id", "kind", "name"],
+} as const;
+
+export const FigJamSubmissionSchema = {
+	type: "object",
+	properties: {
+		revision: {
+			type: "string",
+			description: "The revision that a review of this submission names",
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["revision", "submittedAt"],
+} as const;
+
+export const FigJamTableNodeSchema = {
+	type: "object",
+	description: "A table. The plugin does not say where it lies",
+	properties: {
+		cells: {
+			type: "array",
+			description: "The submitted cells. A position without one was left out",
+			items: {
+				$ref: "#/components/schemas/FigJamCell",
+			},
+		},
+		columns: {
+			type: "integer",
+			format: "int32",
+		},
+		headerColumn: {
+			type: "boolean",
+		},
+		headerRow: {
+			type: "boolean",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["TABLE"],
+		},
+		parentId: {
+			type: "string",
+		},
+		rows: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["cells", "columns", "headerColumn", "headerRow", "id", "kind", "rows"],
 } as const;
 
 export const FileNoteSchema = {
@@ -24477,6 +24908,34 @@ export const SilentModeSchema = {
 	required: ["engaged", "etag"],
 } as const;
 
+export const SlackChannelSchema = {
+	type: "object",
+	description: "A channel that Hephaestus reads and in which you can read threads",
+	properties: {
+		complete: {
+			type: "boolean",
+			description: "False if older messages of the monitored period are known to be missing",
+		},
+		id: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+			description: "Without the sign in front",
+		},
+		private: {
+			type: "boolean",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus last compared its messages with Slack; absent before the first time",
+		},
+	},
+	required: ["complete", "id", "name", "private"],
+} as const;
+
 export const SlackChannelActionSchema = {
 	type: "string",
 	enum: ["post_readers_notice", "activate", "pause", "resume", "end"],
@@ -24579,6 +25038,54 @@ export const SlackChannelConsentTargetSchema = {
 	enum: ["ACTIVE", "PAUSED", "REVOKED"],
 } as const;
 
+export const SlackChannelMemberSchema = {
+	type: "object",
+	properties: {
+		memberships: {
+			type: "array",
+			description: "The person's Slack accounts that are in the channel. At least one",
+			items: {
+				$ref: "#/components/schemas/SlackChannelMembership",
+			},
+		},
+		person: {
+			$ref: "#/components/schemas/Person",
+		},
+	},
+	required: ["memberships", "person"],
+} as const;
+
+export const SlackChannelMembersSchema = {
+	type: "object",
+	description:
+		"The people of the workspace who linked their Slack account and are in the channel, by name",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SlackChannelMember",
+			},
+		},
+		readAt: {
+			type: "string",
+			format: "date-time",
+			description: "Absent if the members are not known. The list is then empty",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const SlackChannelMembershipSchema = {
+	type: "object",
+	properties: {
+		accountKey: {
+			type: "string",
+			description: "The key of one of the person's accounts",
+		},
+	},
+	required: ["accountKey"],
+} as const;
+
 export const SlackChannelPauseReasonSchema = {
 	type: "string",
 	enum: ["admin", "archived", "app_removed", "not_found"],
@@ -24587,6 +25094,170 @@ export const SlackChannelPauseReasonSchema = {
 export const SlackChannelReadingSchema = {
 	type: "string",
 	enum: ["waiting", "importing", "reading", "paused", "failed"],
+} as const;
+
+export const SlackChannelSummarySchema = {
+	type: "object",
+	properties: {
+		channelId: {
+			type: "string",
+		},
+		lastMessageAt: {
+			type: "string",
+			format: "date-time",
+		},
+		messages: {
+			type: "integer",
+			format: "int32",
+		},
+		threads: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		unanswered: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Absent as in the total",
+		},
+	},
+	required: ["channelId", "lastMessageAt", "messages", "threads"],
+} as const;
+
+export const SlackFileSchema = {
+	type: "object",
+	properties: {
+		bytes: {
+			type: "integer",
+			format: "int64",
+		},
+		name: {
+			type: "string",
+		},
+		type: {
+			type: "string",
+		},
+	},
+	required: ["bytes", "type"],
+} as const;
+
+export const SlackInsightsSchema = {
+	type: "object",
+	description:
+		"The threads that you can open and that match the filter. Each number of threads has the query that lists exactly those threads",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		channels: {
+			type: "array",
+			description: "The channels with a matching thread, by name",
+			items: {
+				$ref: "#/components/schemas/SlackChannelSummary",
+			},
+		},
+		complete: {
+			type: "boolean",
+			description:
+				"False if Slack did not say in time whether you can read a channel. The numbers then leave out its threads",
+		},
+		messages: {
+			type: "integer",
+			format: "int32",
+			description: "Messages of these threads that you can read",
+		},
+		threads: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		unanswered: {
+			$ref: "#/components/schemas/WorkCount",
+			description:
+				"Threads that are known to have no reply; absent if the filter asks for threads with one",
+		},
+	},
+	required: ["asOf", "channels", "complete", "messages", "threads"],
+} as const;
+
+export const SlackMembershipsSchema = {
+	type: "object",
+	description:
+		"One Slack account of a person, with the channels in which you can see that it is a member",
+	properties: {
+		accountKey: {
+			type: "string",
+			description: "The key of this account among the person's accounts",
+		},
+		channelIds: {
+			type: "array",
+			description: "Ids of channels. An empty list does not say that the account is in no channel",
+			items: {
+				type: "string",
+			},
+		},
+		personKey: {
+			type: "string",
+		},
+	},
+	required: ["accountKey", "channelIds", "personKey"],
+} as const;
+
+export const SlackMessageSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Absent for a person whom Hephaestus does not show by name",
+		},
+		edited: {
+			type: "boolean",
+		},
+		extras: {
+			$ref: "#/components/schemas/SlackMessageExtras",
+			description: "Absent if Slack did not confirm any just now",
+		},
+		id: {
+			type: "string",
+			description: "Slack's own time of the message, which is unique in its channel",
+		},
+		reply: {
+			type: "boolean",
+		},
+		sentAt: {
+			type: "string",
+			format: "date-time",
+		},
+		text: {
+			type: "string",
+			description: "In Slack's markup",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["edited", "id", "reply", "sentAt", "text"],
+} as const;
+
+export const SlackMessageExtrasSchema = {
+	type: "object",
+	properties: {
+		files: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SlackFile",
+			},
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reactions: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+			description: "How often each reaction was used",
+		},
+	},
+	required: ["files", "observedAt", "reactions"],
 } as const;
 
 export const SlackMonitoredChannelSchema = {
@@ -24764,6 +25435,107 @@ export const SlackScopesSchema = {
 	required: ["missingScopes"],
 } as const;
 
+export const SlackThreadSchema = {
+	type: "object",
+	description: "The opening message and the newest messages of a thread",
+	properties: {
+		channelId: {
+			type: "string",
+		},
+		earlier: {
+			type: "string",
+			description:
+				"Pass as cursor to the messages of this thread to read older ones; absent if all are here",
+		},
+		incomplete: {
+			type: "boolean",
+			description:
+				"True if Slack is known to have messages of this thread that Hephaestus does not store or show",
+		},
+		messages: {
+			type: "array",
+			description:
+				"Oldest first. If the thread is long, the older messages between the first and the second one are in earlier",
+			items: {
+				$ref: "#/components/schemas/SlackMessage",
+			},
+		},
+	},
+	required: ["channelId", "incomplete", "messages"],
+} as const;
+
+export const SlackThreadPageSchema = {
+	type: "object",
+	properties: {
+		thread: {
+			$ref: "#/components/schemas/SlackThread",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["thread", "work"],
+} as const;
+
+export const SlackThreadRowSchema = {
+	type: "object",
+	properties: {
+		answered: {
+			type: "boolean",
+			description:
+				"False only if Slack is known to have no reply; absent if a reply can exist that Hephaestus does not store",
+		},
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Absent if the opening message is not here or its author is not shown by name",
+		},
+		channelId: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		lastMessageAt: {
+			type: "string",
+			format: "date-time",
+		},
+		lastReplyBy: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Absent without a reply, and for a person who is not shown by name",
+		},
+		participants: {
+			type: "array",
+			description:
+				"Everybody shown by name with a message that you can read here, in the order in which they joined",
+			items: {
+				$ref: "#/components/schemas/VisibleReference",
+			},
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Its title is the start of the opening message",
+		},
+		replies: {
+			type: "integer",
+			format: "int32",
+			description: "The replies that you can read here, also those that do not match the filter",
+		},
+		startedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: [
+		"channelId",
+		"id",
+		"lastMessageAt",
+		"participants",
+		"reference",
+		"replies",
+		"startedAt",
+	],
+} as const;
+
 export const SlackUserPreferencesSchema = {
 	type: "object",
 	properties: {
@@ -24775,6 +25547,11 @@ export const SlackUserPreferencesSchema = {
 		},
 	},
 	required: ["workspaces"],
+} as const;
+
+export const SnapshotBoardEndKindSchema = {
+	type: "string",
+	enum: ["ELEMENT", "FREE", "OUTSIDE"],
 } as const;
 
 export const SourceActionSchema = {

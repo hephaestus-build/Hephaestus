@@ -139,8 +139,9 @@ void test("reportStem names files after the image and platform", () => {
 void test(
 	"a native policy acquisition failure is logged once and never rerun",
 	{ skip: process.platform === "win32" && "Linux image scans use POSIX executable stubs" },
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(path.join(tmpdir(), "scan-error-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const bin = path.join(directory, "bin");
 		await mkdir(bin);
 		await writeFile(
@@ -226,8 +227,9 @@ await scanAll([{ image: "server", reference: "registry.example/server:main", rep
 void test(
 	"a platform image without a JVM passes its scan with Syft and without Grype",
 	{ skip: process.platform === "win32" && "Linux image scans use POSIX executable stubs" },
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(path.join(tmpdir(), "platform-scan-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const bin = path.join(directory, "bin");
 		await mkdir(bin);
 		const stub = async (name: string, script: string) =>
