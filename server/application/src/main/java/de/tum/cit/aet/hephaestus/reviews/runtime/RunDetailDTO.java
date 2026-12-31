@@ -16,7 +16,8 @@ public record RunDetailDTO(
         @Schema(
                 description =
                         "Linked work that the read of this step could not open, for staff only. Absent if it opened"
-                                + " everything, or if the step reads no linked work.")
+                                + " everything, if the step reads no linked work, or if the read recorded no reasons."
+                                + " So an absent list does not say that everything was read.")
         @Nullable
         List<RunUnreadDTO> unread) {
     public RunDetailDTO(String state, @Nullable String value) {
