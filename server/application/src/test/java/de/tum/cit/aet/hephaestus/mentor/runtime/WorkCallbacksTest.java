@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentor.together.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Answer;
 import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook.Look;
@@ -50,6 +51,7 @@ class WorkCallbacksTest {
             mock(SessionCalls.class),
             reviews,
             boards,
+            mock(OnWork.class),
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private JsonNode review(String item, String more) {

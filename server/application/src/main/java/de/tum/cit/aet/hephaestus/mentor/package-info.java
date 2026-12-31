@@ -41,6 +41,7 @@
             "connections::spi",
             "actions::action",
             "actions::contract",
+            "actions::declared",
             "actions::spi",
             "actions::text",
             "platform::egress",
