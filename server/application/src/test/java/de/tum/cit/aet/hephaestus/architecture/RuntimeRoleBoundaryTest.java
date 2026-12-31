@@ -227,9 +227,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelAdminController",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.ConnectionChannelController",
                     RuntimeRole.SERVER_PROPERTY),

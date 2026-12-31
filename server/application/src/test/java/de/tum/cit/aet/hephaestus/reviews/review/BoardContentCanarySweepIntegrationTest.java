@@ -237,9 +237,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(
                     W + "/mentoring-plans/{planId}",
                     "A published Mentoring Plan and the reader's own dates; no review content."),
-            Map.entry(
-                    W + "/slack/channels/{slackChannelId}/consent-events",
-                    "A Slack channel's consent events; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels", "Channel names and states; no review content."),
             Map.entry(W + "/connections/{connectionId}/channels/available", "Channel names; no review content."),
             Map.entry(

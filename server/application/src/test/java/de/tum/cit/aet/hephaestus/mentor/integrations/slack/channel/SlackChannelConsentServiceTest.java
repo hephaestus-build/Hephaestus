@@ -191,9 +191,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(c);
         stubActor(5L);
 
-        SlackMonitoredChannelDTO dto = service().transition(WS, CHANNEL, ConsentState.ACTIVE, "pilot go");
+        SlackMonitoredChannel dto = service().transition(WS, CHANNEL, ConsentState.ACTIVE, "pilot go");
 
-        assertThat(dto.consentState()).isEqualTo(ConsentState.ACTIVATING);
+        assertThat(dto.getConsentState()).isEqualTo(ConsentState.ACTIVATING);
         assertThat(c.getConsentAnnouncedAt()).isNull();
         assertThat(c.getConsentAnnouncementId()).isNotNull();
         verifyNoInteractions(slackMessageService);
@@ -290,10 +290,10 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         stubChannel(c);
         stubActor(5L);
 
-        SlackMonitoredChannelDTO dto = service().transition(WS, CHANNEL, ConsentState.PAUSED, null);
+        SlackMonitoredChannel dto = service().transition(WS, CHANNEL, ConsentState.PAUSED, null);
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.PAUSED);
-        assertThat(dto.consentState()).isEqualTo(ConsentState.PAUSED);
+        assertThat(dto.getConsentState()).isEqualTo(ConsentState.PAUSED);
         verify(monitoredChannelRepository).save(c);
         verifyNoInteractions(ingestService, slackMessageService);
     }
@@ -343,8 +343,8 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
         switch (outcome) {
             case NOOP -> {
-                SlackMonitoredChannelDTO dto = svc.transition(WS, CHANNEL, target, null);
-                assertThat(dto.consentState()).isEqualTo(from);
+                SlackMonitoredChannel dto = svc.transition(WS, CHANNEL, target, null);
+                assertThat(dto.getConsentState()).isEqualTo(from);
                 verify(monitoredChannelRepository, never()).save(any());
                 verifyNoInteractions(ingestService, consentEventRepository, slackMessageService);
             }
