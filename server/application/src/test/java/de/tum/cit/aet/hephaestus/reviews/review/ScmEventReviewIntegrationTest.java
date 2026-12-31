@@ -6100,7 +6100,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private int commandReplies(Prepared prepared) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'COMMENT'",
                 Integer.class,
                 prepared.item().workspaceId()));
     }
@@ -6153,7 +6153,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         assertThat(itemReviews(prepared)).hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'COMMENT'",
                         Integer.class,
                         prepared.item().workspaceId()))
                 .isZero();
