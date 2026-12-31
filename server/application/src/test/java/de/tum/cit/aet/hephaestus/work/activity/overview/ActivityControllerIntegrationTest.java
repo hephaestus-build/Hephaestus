@@ -573,6 +573,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 .expectBody()
                                 .jsonPath("$.id")
                                 .isEqualTo(result.getReviewId().toString());
+                        webTestClient
+                                .get()
+                                .uri("/workspaces/{slug}/practices/reviews", workspace.getWorkspaceSlug())
+                                .headers(asMember(reader))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody()
+                                .jsonPath("$.content[0].id")
+                                .isEqualTo(result.getReviewId().toString());
                     } else detail.jsonPath("$.outcome").doesNotExist();
                 }
             } finally {
@@ -1422,7 +1432,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     inlineComment(pr, pending, ada),
                     monday);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2L, monday);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, Instant.parse(TO));
             everyMemberReads();
 
             var series = detail(ada, null, Set.of()).actionSeries();
@@ -1795,9 +1805,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
                     workspace.getId());
             recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
-            var withoutAct = allTime();
-            assertThat(withoutAct.coverage().since()).isNull();
-            assertThat(withoutAct.people()).isEmpty();
+            // A source is listed only when it has an event that activity shows.
+            assertThat(allTimeBySource()).isEmpty();
 
             Instant first = DAY.minus(Duration.ofDays(30));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
@@ -1825,13 +1834,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private ActivityPeopleDTO allTime() {
+        return allTimeBySource().getFirst().people();
+    }
+
+    private List<ActivitySourcePeopleDTO> allTimeBySource() {
         return Objects.requireNonNull(status("/by-source", uri -> uri.queryParam("range", "all"))
-                        .isOk()
-                        .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
-                        .returnResult()
-                        .getResponseBody())
-                .getFirst()
-                .people();
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {})
+                .returnResult()
+                .getResponseBody());
     }
 
     private ActivityScope monitoredScope() {

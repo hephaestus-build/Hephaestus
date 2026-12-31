@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class ReviewDetailQueryServiceTest {
         when(ended.contentState()).thenReturn(ReviewContentState.HIDDEN);
         var summaries = mock(ReviewSummaryQueryService.class);
         when(summaries.require(1L, id)).thenReturn(review);
-        when(summaries.summary(review)).thenReturn(ended);
+        when(summaries.summary(review, Map.of())).thenReturn(ended);
         var runtime = mock(ReviewRuntimeQuery.class);
         when(runtime.usage(anyLong(), any())).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
 

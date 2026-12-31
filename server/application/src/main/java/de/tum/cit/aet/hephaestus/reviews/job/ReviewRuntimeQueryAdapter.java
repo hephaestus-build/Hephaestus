@@ -37,12 +37,14 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * The runs are read in transactions of their own ({@link RunStatistics}). This class opens none around them, which would
+ * hold a second connection.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     /** PostgreSQL's order of UUIDs, which is the order of their text. {@link UUID#compareTo} compares signed halves. */
     private static final Comparator<UUID> UUID_ORDER = Comparator.comparing(UUID::toString);

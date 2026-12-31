@@ -41,13 +41,18 @@ public class ReviewDetailQueryService {
             @Nullable ReviewUsageSnapshot usage,
             @Nullable AccountRefDTO requester) {}
 
-    /** The runs are read in a transaction of their own. This one ends first, so that a page holds one connection. */
+    /** The runs are read in transactions of their own, before and after this one, so that a page holds one connection. */
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
+        var jobs = summaries.jobCounts(ws, id);
         var read = transactions.read(() -> {
             var state = live.require(new Reader(Route.STAFF, ws, id, null, accountId));
             var review = summaries.require(ws, id);
             return new Read(
-                    state, review, summaries.summary(review), runtime.usage(ws, id), references.requester(review));
+                    state,
+                    review,
+                    summaries.summary(review, jobs),
+                    runtime.usage(ws, id),
+                    references.requester(review));
         });
         var review = read.review();
         var state = read.state();
