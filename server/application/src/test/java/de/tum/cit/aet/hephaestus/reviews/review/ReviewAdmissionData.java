@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.ai.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.ai.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.ai.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.ai.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.ai.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;

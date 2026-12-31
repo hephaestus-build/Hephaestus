@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.ai.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import io.micrometer.core.instrument.Counter;

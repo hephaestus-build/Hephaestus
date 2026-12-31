@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.ai.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
 import java.io.IOException;
@@ -27,14 +27,14 @@ class TableUsesTest {
             "Mentor\topen",
             "accounts\tAccounts",
             "practices\tPractices",
-            "mentor\tMentor"));
+            "mentoring\tMentor"));
 
     private static final Schema SCHEMA = new Schema(
             Map.of(
                     "account", name("accounts.Account"),
                     "practice", name("practices"),
-                    "feedback", name("mentor.Feedback"),
-                    "answer", name("mentor.Answer"),
+                    "feedback", name("mentoring.Feedback"),
+                    "answer", name("mentoring.Answer"),
                     "shedlock", name("platform")),
             Map.of("Account", "account", "Feedback", "feedback"));
 
@@ -136,15 +136,15 @@ class TableUsesTest {
 
     @Test
     void shouldRefuseAWriteInBothDirectionsAndAReadAgainstTheOrder() {
-        assertThat(source("mentor.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
+        assertThat(source("mentoring.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
                 .as("a read in the order is free while the module is open")
                 .isEqualTo(Map.of("Mentor", Map.of("Accounts account writes", 1)));
         assertThat(source("accounts.A", "DELETE FROM feedback WHERE id = 1", "SELECT f FROM Feedback f"))
                 .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback writes", 1, "Mentor feedback reads", 1)));
-        assertThat(source("mentor.A", "SELECT * FROM practice"))
+        assertThat(source("mentoring.A", "SELECT * FROM practice"))
                 .as("a closed module")
                 .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
-        assertThat(source("mentor.A", "SELECT * FROM feedback, shedlock")).isEmpty();
+        assertThat(source("mentoring.A", "SELECT * FROM feedback, shedlock")).isEmpty();
     }
 
     @Test
@@ -168,15 +168,15 @@ class TableUsesTest {
     @Test
     void shouldRefuseOnlyTheReadsOfAModuleThatClosedItsTables() {
         var modules = TargetModules.parse(
-                List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentor\tMentor"));
-        var reader = new Borders.Use(name("mentor.A"), "account");
+                List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentoring\tMentor"));
+        var reader = new Borders.Use(name("mentoring.A"), "account");
         assertThat(sizes(TableUses.refused(Map.of(TableUses.READS, List.of(reader)), modules, SCHEMA)))
                 .isEqualTo(Map.of("Mentor", Map.of("Accounts account reads", 1)));
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of("feedback", Set.of("owner")),
                                 Map.of("owner", "SELECT 1 FROM account", "status", "SELECT 2 FROM account"),
-                                Map.of(name("mentor.A"), List.of("SELECT status(?)")),
+                                Map.of(name("mentoring.A"), List.of("SELECT status(?)")),
                                 Map.of(),
                                 modules,
                                 SCHEMA),
@@ -189,7 +189,7 @@ class TableUsesTest {
                 .as("a key in the order")
                 .isEmpty();
         assertThat(Borders.refused(
-                        List.of(new Borders.Use(name("mentor.A"), name("accounts.Account"))), modules, Set.of()))
+                        List.of(new Borders.Use(name("mentoring.A"), name("accounts.Account"))), modules, Set.of()))
                 .as("a class")
                 .isEmpty();
     }
@@ -197,7 +197,7 @@ class TableUsesTest {
     @Test
     void shouldFindAUseAcrossTheBorderOfThePlatform() {
         var platform = new Borders.Use(name("platform.A"), "account");
-        var module = new Borders.Use(name("mentor.A"), "shedlock");
+        var module = new Borders.Use(name("mentoring.A"), "shedlock");
         var key = new Borders.Use("shedlock", "account");
         var own = List.of(new Borders.Use(name("platform.A"), "shedlock"), new Borders.Use("feedback", "account"));
         assertThat(TableUses.acrossPlatform(
@@ -286,7 +286,7 @@ class TableUsesTest {
                                         Set.of("left")),
                                 bodies,
                                 Map.of(
-                                        name("mentor.A"), List.of("SELECT raise(?)"),
+                                        name("mentoring.A"), List.of("SELECT raise(?)"),
                                         name("practices.A"), List.of("SELECT deliver(?)")),
                                 contracts,
                                 MODULES,

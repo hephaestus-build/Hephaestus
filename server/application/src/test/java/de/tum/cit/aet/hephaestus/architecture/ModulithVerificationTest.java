@@ -173,7 +173,7 @@ class ModulithVerificationTest {
         var modules = declaredDependencies().keySet();
         assertThat(missing(MentoringModules.LAYERS, modules)).isEmpty();
         assertThat(missing(List.of(MentoringModules.INSTANCE), modules)).isEmpty();
-        assertThat(missing(List.of("operations"), Set.of("mentor")))
+        assertThat(missing(List.of("operations"), Set.of("mentoring")))
                 .as("a renamed module is reported")
                 .containsExactly("operations");
     }
@@ -186,29 +186,32 @@ class ModulithVerificationTest {
     void shouldRefuseADependencyOfAnOwnerBelowTheMentorOnIt() {
         assertThat(layerViolations(Map.of(
                         "connections",
-                        List.of("mentor::spi"),
+                        List.of("mentoring::spi"),
                         "work",
-                        List.of("mentor::spi"),
-                        "mentor",
+                        List.of("mentoring::spi"),
+                        "mentoring",
                         List.of("work"))))
-                .containsExactlyInAnyOrder("connections -> mentor::spi", "work -> mentor::spi");
+                .containsExactlyInAnyOrder("connections -> mentoring::spi", "work -> mentoring::spi");
     }
 
     @Test
     void shouldRefuseADependencyOfPracticesOnMentoring() {
-        assertThat(layerViolations(Map.of("practices", List.of("platform", "mentor::spi"))))
-                .containsExactly("practices -> mentor::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("agentruns::spi", "reviews::spi"))))
+        assertThat(layerViolations(Map.of("practices", List.of("platform", "mentoring::spi"))))
+                .containsExactly("practices -> mentoring::spi");
+        assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi", "reviews::spi"))))
                 .isEmpty();
     }
 
     @Test
     void shouldLetInstanceDependOnTheMentorAndRefuseTheReverse() {
         assertThat(layerViolations(Map.of(
-                        "mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::contract"))))
-                .containsExactly("mentor -> operations::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
-                .containsExactly("aimodels -> mentor::spi");
+                        "mentoring",
+                        List.of("platform", "operations::spi"),
+                        "operations",
+                        List.of("mentoring::contract"))))
+                .containsExactly("mentoring -> operations::spi");
+        assertThat(layerViolations(Map.of("mentoring", List.of("ai::spi"), "ai", List.of("mentoring::spi"))))
+                .containsExactly("ai -> mentoring::spi");
     }
 
     static ApplicationModules applicationModules() {

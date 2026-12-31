@@ -8,9 +8,9 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaConstructor;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLedgerRecorder;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.mentoring.feedback.FeedbackLedgerRecorder;
 import org.junit.jupiter.api.Test;
 
 class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
@@ -22,9 +22,9 @@ class FeedbackLedgerOwnershipTest extends HephaestusArchitectureTest {
     void shouldKeepFeedbackRepositoriesInsideTheirOwningModule() {
         noClasses()
                 .that()
-                .resideOutsideOfPackages("..mentor..", FEEDBACK_READERS)
+                .resideOutsideOfPackages("..mentoring..", FEEDBACK_READERS)
                 .should()
-                .dependOnClassesThat(resideInAnyPackage("..mentor.feedback.."))
+                .dependOnClassesThat(resideInAnyPackage("..mentoring.feedback.."))
                 .because("the runtime writes feedback through the review feedback port")
                 .check(classes);
     }

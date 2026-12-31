@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.mentoring.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.ai.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetLooks;
+import de.tum.cit.aet.hephaestus.mentoring.runtime.ToolDisconnects.ForgetTool;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class ToolDisconnectsTest {
+    private final Instant at = Instant.parse("2026-01-02T00:00:00Z");
+    private final JsonMapper json = new JsonMapper();
+    private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
+    private final DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+    private final List<Object> events = new ArrayList<>();
+    private final ToolDisconnects disconnects = new ToolDisconnects(
+            new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
+            sessions,
+            mock(OwnerScope.class),
+            new TransactionTemplate(mock(PlatformTransactionManager.class)),
+            events::add,
+            Clock.fixed(at, ZoneOffset.UTC));
+
+    private ForgetTool stored() {
+        disconnects.forgetTool(11, "T");
+        assertThat(events).hasSize(1);
+        return (ForgetTool) events.getFirst();
+    }
+
+    @Test
+    void shouldReachAMentorThatTakesInAHistoryMeanwhile() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        // The claim moves the history of 8 to 7 after the first read. The Mentor of 8 is erased then.
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/8")).thenReturn(List.of("mentor:11/7"));
+        var asked = new ArrayList<String>();
+        var bodies = new ArrayList<JsonNode>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    asked.add(call.getArgument(2));
+                    bodies.add(call.getArgument(5));
+                    return json.readTree(
+                            asked.size() == 1
+                                    ? "{\"ok\":false,\"reason\":\"gone\"}"
+                                    : "{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        disconnects.forget(stored());
+        assertThat(asked).containsExactly("session:mentor:11/8", "session:mentor:11/7");
+        assertThat(bodies.getLast().required("to").asString()).isEqualTo("mentor:11/7");
+        assertThat(bodies.getLast().required("at").asString()).isEqualTo(at.toString());
+        assertThat(bodies.getLast().required("body"))
+                .isEqualTo(json.readTree("{\"kind\":\"forget\",\"connection\":\"T\"}"));
+    }
+
+    @Test
+    void shouldTellEachSessionTheTimeOfTheLooksAgainAfterARestore() {
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(sessions.findAddresses(11)).thenReturn(List.of("mentor:11/7", "work:4"));
+        var told = new ArrayList<String>();
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
+                .thenAnswer(call -> {
+                    told.add(call.getArgument(2) + " "
+                            + call.<JsonNode>getArgument(5).required("body"));
+                    return json.readTree("{\"ok\":true,\"value\":{\"position\":1}}");
+                });
+        var from = Instant.parse("2026-01-01T00:00:00Z");
+        var to = disconnects.forgetLooks(11, from);
+        assertThat(to).isAfter(at);
+        disconnects.forgetLooks(11, from, to);
+        events.forEach(event -> disconnects.forget((ForgetLooks) event));
+        String body = " {\"kind\":\"uncopy\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
+        assertThat(told).hasSize(4).containsOnly("session:mentor:11/7" + body, "session:work:4" + body);
+    }
+
+    @Test
+    void shouldStayOpenWhileAMentorHasNotConfirmed() {
+        var event = stored();
+        when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/7"));
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
+        var runtime = mock(RuntimeClient.class);
+        beans.registerSingleton("runtime", runtime);
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
+                .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
+        assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void shouldNeedNoRuntimeForAWorkspaceWithoutAMentor() {
+        assertThatCode(() -> disconnects.forget(stored())).doesNotThrowAnyException();
+    }
+}

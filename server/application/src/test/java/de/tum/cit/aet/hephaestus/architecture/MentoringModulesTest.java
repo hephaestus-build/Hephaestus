@@ -32,7 +32,7 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldHoldEveryPackageOfTheMentorExceptTheListedOnesThePrivacyAdaptersAndTheNamedTools() {
-        assertThat(COVERED_BEFORE).allMatch(name -> holds("mentor." + name));
+        assertThat(COVERED_BEFORE).allMatch(name -> holds("mentoring." + name));
         assertThat(names(JavaClass::getPackageName).stream().filter(name -> !MentoringModules.holds(name)))
                 .isNotEmpty()
                 .allMatch(name -> Stream.of(ARRIVED, Set.of(MentoringModules.PRIVACY), MentoringModules.INTEGRATIONS)
@@ -43,11 +43,11 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldHoldANewPackageOfTheMentor() {
-        assertThat(holds("mentor.unheard")).isTrue();
-        assertThat(holds("mentor.integrations.unheard")).isTrue();
-        assertThat(holds("mentor.integrations.slackfeed")).isTrue();
-        assertThat(holds("mentor.slack")).isTrue();
-        assertThat(holds("mentor.integrations.slack.unheard")).isFalse();
+        assertThat(holds("mentoring.unheard")).isTrue();
+        assertThat(holds("mentoring.integrations.unheard")).isTrue();
+        assertThat(holds("mentoring.integrations.slackfeed")).isTrue();
+        assertThat(holds("mentoring.slack")).isTrue();
+        assertThat(holds("mentoring.integrations.slack.unheard")).isFalse();
         assertThat(holds("mentoring")).isFalse();
     }
 
@@ -60,11 +60,11 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldLeaveOutOnlyThePackageOfThePrivacyAdapters() {
-        assertThat(holds("mentor.adapter.privacy")).isFalse();
-        assertThat(holds("mentor.adapter.privacy.Store")).isFalse();
-        assertThat(holds("mentor.adapter.privacy.Store$Row")).isFalse();
-        assertThat(holds("mentor.adapter.privacyfeed")).isTrue();
-        assertThat(holds("mentor.adapter.CopiedIdentityMatch")).isTrue();
+        assertThat(holds("mentoring.adapter.privacy")).isFalse();
+        assertThat(holds("mentoring.adapter.privacy.Store")).isFalse();
+        assertThat(holds("mentoring.adapter.privacy.Store$Row")).isFalse();
+        assertThat(holds("mentoring.adapter.privacyfeed")).isTrue();
+        assertThat(holds("mentoring.adapter.CopiedIdentityMatch")).isTrue();
     }
 
     @Test
@@ -74,9 +74,9 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(MentoringModules.withoutCode(MentoringModules.INTEGRATIONS, names(JavaClass::getName)))
                 .isEmpty();
         assertThat(MentoringModules.withoutCode(
-                        Set.of("mentor.integrations.slack", "mentor.gone", "mentor.review.Gone"),
+                        Set.of("mentoring.integrations.slack", "mentoring.gone", "mentoring.review.Gone"),
                         names(JavaClass::getName)))
-                .containsExactly("mentor.gone", "mentor.review.Gone");
+                .containsExactly("mentoring.gone", "mentoring.review.Gone");
     }
 
     private static boolean holds(String name) {
@@ -86,7 +86,8 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     private static Set<String> names(Function<JavaClass, String> name) {
         return classes.stream()
                 .map(name)
-                .filter(found -> found.equals(BASE_PACKAGE + ".mentor") || found.startsWith(BASE_PACKAGE + ".mentor."))
+                .filter(found ->
+                        found.equals(BASE_PACKAGE + ".mentoring") || found.startsWith(BASE_PACKAGE + ".mentoring."))
                 .collect(Collectors.toSet());
     }
 }

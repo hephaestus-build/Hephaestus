@@ -34,13 +34,13 @@ import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.Slack
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackEventsApiSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsent;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.channel.SlackConsentBlocks;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsent;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.interactivity.SlackInteractivityHandler;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackPurgeContributor;
+import de.tum.cit.aet.hephaestus.mentoring.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
@@ -231,7 +231,7 @@ class RuntimeRoleContextIntegrationTest {
      * how many are connected at a given moment depends on timing.
      */
     private static final List<String> LISTENERS =
-            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
+            List.of("de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

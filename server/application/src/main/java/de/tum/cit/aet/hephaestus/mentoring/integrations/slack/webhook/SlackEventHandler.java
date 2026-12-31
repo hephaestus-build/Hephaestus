@@ -1,0 +1,49 @@
+package de.tum.cit.aet.hephaestus.mentoring.integrations.slack.webhook;
+
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.mentoring.handler.events.MentorEventHandling;
+import tools.jackson.databind.JsonNode;
+
+/** Handles one type of Slack event with one call. */
+final class SlackEventHandler extends MentorEventHandling<JsonNode> {
+    private final String eventType;
+    private final Handling handling;
+
+    SlackEventHandler(String eventType, Handling handling) {
+        this.eventType = eventType;
+        this.handling = handling;
+    }
+
+    @FunctionalInterface
+    interface Handling {
+        void handle(String teamId, JsonNode root, EventSteps attempt);
+    }
+
+    @Override
+    public String tool() {
+        return "slack";
+    }
+
+    @Override
+    public String eventName() {
+        return eventType;
+    }
+
+    @Override
+    protected Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    protected void handlePayload(Event delivery, JsonNode root, EventSteps attempt) {
+        handling.handle(teamId(root), root, attempt);
+    }
+
+    static String teamId(JsonNode root) {
+        String team = root.path("team_id").asString("");
+        return team.isBlank()
+                ? root.path("authorizations").path(0).path("team_id").asString("")
+                : team;
+    }
+}

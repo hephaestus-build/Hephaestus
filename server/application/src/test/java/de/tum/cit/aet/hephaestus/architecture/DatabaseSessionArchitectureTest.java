@@ -24,7 +24,7 @@ class DatabaseSessionArchitectureTest extends HephaestusArchitectureTest {
 
     /** Each opens one {@code LISTEN} session of its own, outside the pool. */
     private static final Set<String> LISTENERS =
-            Set.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
+            Set.of("de.tum.cit.aet.hephaestus.mentoring.conversation.ConversationLedgerNotifications");
 
     /**
      * The chart keeps five slots that no listener uses: a lower {@code max_connections} stops the WAL replay of a backup
