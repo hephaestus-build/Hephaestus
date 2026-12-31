@@ -23,6 +23,7 @@ import { server } from "@/mocks/server";
 import { BACKGROUND_POLL_MS, QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { precedes } from "@/test/dom";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
@@ -688,6 +689,41 @@ describe("Your activity", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	it("filters the table by a role at the table, and copies what the table then shows", async () => {
+		const { rows } = threeConnectionsOfWhichOneLeaves();
+		serveGitHubRequests();
+		serveOwnAccount();
+		serveWork([rows]);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			"/w/acme/work?view=yours&type=github.pull_request&by=type&from=2026-09-01&to=2026-09-30",
+		);
+		const table = await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
+		const role = await screen.findByRole("combobox", { name: "Role" });
+		// The bar of the page narrows more than the table, so this filter is not in it.
+		const bar = screen.getByRole("combobox", { name: "Type" }).parentElement;
+		expect(bar?.contains(role)).toBe(false);
+		expect(precedes(role, table)).toBe(true);
+
+		await user.click(role);
+		await user.click(await screen.findByRole("option", { name: "Reviewed" }));
+		await openCopy(user);
+		const preview = await screen.findByLabelText("Text to copy");
+		expect(preview.textContent).toMatch(
+			/^## Pull requests · Reviewed, 1–30 September 2026\n[^]*Pull request 70/u,
+		);
+		expect(copyReads().map(({ searchParams }) => Object.fromEntries(searchParams))).toStrictEqual([
+			{
+				type: "github.pull_request",
+				person: "me",
+				role: "reviewed",
+				from: "2026-09-01",
+				to: "2026-10-01",
+				size: "50",
+			},
+		]);
+	});
+
 	it("copies the first 1,000 items and says that there is more", async () => {
 		const [row] = threeConnectionsOfWhichOneLeaves().rows;
 		serveWork(
@@ -1170,6 +1206,19 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
 		await page.findAllByText("41");
 		page.getAllByText("7");
+	});
+
+	it("offers no copy of the work of all tools and people, which the server refuses to list", async () => {
+		serveGitHubRequests();
+		server.use(http.get("*/workspaces/acme/work/counts", () => HttpResponse.json(ONE_TYPE)));
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Copy as text" })).toBeNull();
+
+		await act(async () => {
+			await router.navigate({ href: "/w/acme/work?view=workspace&tool=github" });
+		});
+		await screen.findByRole("button", { name: "Copy as text" });
 	});
 
 	it("shows the work of one person, without the charts of everyone", async () => {

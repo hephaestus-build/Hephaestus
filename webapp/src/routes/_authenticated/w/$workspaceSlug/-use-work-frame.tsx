@@ -68,7 +68,6 @@ export function useWorkFrame({
 				<WorkFilters
 					tools={tools}
 					search={search}
-					hasPerson={!everyone || search.person !== undefined}
 					onChange={change}
 					person={
 						everyone &&

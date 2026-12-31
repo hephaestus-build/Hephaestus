@@ -146,7 +146,8 @@ export const OneToolNotComplete = meta.story({
 	},
 });
 
-export const Empty = meta.story({ args: { state: { status: "ready", groups: [] } } });
+const filter = <button type="button">Any role</button>;
+const action = <button type="button">Copy as text</button>;
 
 export const StillImporting = meta.story({
 	args: { state: { status: "ready", groups: [] }, importing: ["GitHub", "Slack"] },
@@ -168,7 +169,32 @@ export const StillImportingWithWork = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { state: { status: "loading" } } });
+/** The filter of the table and the action on its work stand above it. */
+export const WithFilterAndAction = meta.story({
+	args: { options: groupOptions, filter, action },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+	},
+});
+
+export const Empty = meta.story({
+	args: { filter, action, state: { status: "ready", groups: [] } },
+	play: async ({ canvas }) => {
+		// The filter can be why nothing is here, so it stays. There is nothing to act on.
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+	},
+});
+
+/** The filter stays under the reader's focus while the work of their choice loads. */
+export const Loading = meta.story({
+	args: { filter, action, state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Any role" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+	},
+});
 
 export const ErrorState = meta.story({
 	name: "Error",
