@@ -1,5 +1,6 @@
 import {
 	Blocks,
+	Bot,
 	CircleAlert,
 	ClipboardList,
 	KeyRound,
@@ -22,6 +23,10 @@ import { Switch } from "@/components/ui/switch";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import type { PanelState } from "@/lib/panel-state";
 import { rendersContent } from "@/lib/react-node";
+import {
+	WorkspaceAutomationAccountsSettings,
+	type WorkspaceAutomationAccountsSettingsProps,
+} from "./WorkspaceAutomationAccountsSettings";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 import {
 	WorkspaceDangerZoneSettings,
@@ -59,6 +64,7 @@ export interface WorkspaceSettingsPageProps {
 		onChange: (enabled: boolean) => void;
 	}>;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
+	automationAccounts: WorkspaceAutomationAccountsSettingsProps;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
 }
 
@@ -72,6 +78,7 @@ export function WorkspaceSettingsPage({
 	practicesEnabled,
 	boardReviews,
 	hiddenPeople,
+	automationAccounts,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
 	const sections: SettingsSection[] = [
@@ -134,6 +141,12 @@ export function WorkspaceSettingsPage({
 			label: "Hidden people",
 			icon: <UserRoundX aria-hidden />,
 			content: <WorkspaceHiddenPeopleSettings workspaceSlug={workspaceSlug} {...hiddenPeople} />,
+		},
+		{
+			id: "automation-accounts",
+			label: "Automation accounts",
+			icon: <Bot aria-hidden />,
+			content: <WorkspaceAutomationAccountsSettings {...automationAccounts} />,
 		},
 		{
 			id: "support-resources",

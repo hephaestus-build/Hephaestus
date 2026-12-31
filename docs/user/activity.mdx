@@ -135,7 +135,8 @@ While you look at the work of a person on **Workspace**, the page leaves out the
 Above the list, you can see how many documents were published or revised, how many have unresolved comments, and how many nobody edited recently.
 Select a number to list exactly those documents.
 Unresolved comments and documents without a recent edit are counted as of today, so the period does not change them.
-Under **Collections**, you see the same numbers for each collection.
+Under **Collections**, you see all documents of each collection, with the same two numbers.
+A list that you open from there can show documents outside your period. Its filter then says so, and you can clear it.
 
 ## Request a review
 
@@ -151,8 +152,8 @@ After the review records an observation about your work, it appears in [Reviews 
 
 ## See your work over a period
 
-1. On **Yours** or **Workspace**, choose **30 days**, **90 days**, **12 months**, **All time** or **Custom period**.
-2. For a custom period, select the first and last day in your local time.
+1. On **Yours** or **Workspace**, choose **30 days**, **90 days**, **12 months** or **Custom period**.
+2. For a custom period, select the first and last day in your local time. A period has at most 400 days.
 3. Select **Apply** to use the custom period.
 
 At the top, each tool with work in the period shows its own counts.
@@ -171,7 +172,6 @@ For example, you can see GitHub **Pull requests** and GitLab **Merge requests** 
 Slack, Outline and FigJam count messages and replies, publications and revisions, and board submissions.
 
 **Activity** also shows the count of the previous period of the same length when it is available.
-**All time** has no previous period, no **Time to merge** and no **Code reviews**.
 The charts count by UTC day or week. Weeks start on Monday.
 
 ### Who receives a count
@@ -185,7 +185,7 @@ These counts do not measure time spent planning, pairing or helping someone.
 
 ## Copy your work as text [#copy-your-timeline-as-text]
 
-1. On **Yours** or **Workspace**, choose a period other than **All time**, and your filters.
+1. On **Yours** or **Workspace**, choose a period and your filters.
 2. Above the table, select **Copy as text**.
 3. Check the preview.
 4. Select the button with the item count, such as **Copy 12 items**.
@@ -210,16 +210,33 @@ You can copy up to 50 items. If more match, the button says **Copy first 50 item
 ### Hide a person from workspace activity
 
 Workspace admins can hide a member under **People**, on the **Members** tab.
+To hide a person without a membership, open them under **People**, then select **Hide** under **Activity**.
 To hide a GitHub team or a GitLab group, open it under **People** and select **Hide**.
 
 The person leaves the **Workspace** tab and its totals.
 To bring back a person without a membership, select **Show again** under **Hidden people** in the workspace’s **Settings**.
+While the person is still open, you can also select **Show** under **Activity**.
 
 Hiding changes the **Workspace** tab and the counts on the [**Workspace** tab of **Practices**](./practices-across-the-workspace.mdx).
 Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
 
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
+
+### Count an account as automation
+
+Workspace admins can count an account as automation, for example a machine user that posts for a build system.
+The mark belongs to one account, not to every account of a person.
+
+1. Open **People** and select the person.
+2. Under **Activity**, select **Treat as automation** beside the account.
+
+A person with such an account is no longer in the **People** list.
+To undo this, open the workspace’s **Settings**.
+Under **Accounts counted as automation**, select **Count as a person** beside the account.
+The list has only accounts that you can open.
+
+An account that GitHub or GitLab calls a bot always stays automation.
 
 ## Troubleshooting
 

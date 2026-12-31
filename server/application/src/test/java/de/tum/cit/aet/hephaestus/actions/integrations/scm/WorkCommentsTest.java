@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Call;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Found;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
@@ -76,8 +77,8 @@ class WorkCommentsTest extends BaseUnitTest {
                 .thenReturn(
                         Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com")));
         lenient()
-                .when(work.place(1L, 10L, "scm.pull_request", "77#42"))
-                .thenReturn(Optional.of(new ActionTargets.Place(5L, "https://github.com", "owner/repo#42", 8720L)));
+                .when(work.locate(1L, 10L, "scm.pull_request", "77#42"))
+                .thenReturn(Optional.of(new ActionTargets.Located(5L, "https://github.com", "owner/repo#42", 8720L)));
         ObjectProvider<InlineCommentWriter> writers = mock(ObjectProvider.class);
         lenient().when(writers.stream()).thenAnswer(_ -> Stream.<InlineCommentWriter>of(tool));
         ObjectProvider<ActionTargets> targets = mock(ObjectProvider.class);
@@ -130,7 +131,7 @@ class WorkCommentsTest extends BaseUnitTest {
         tool.loseAnswer = true;
         assertThat(post().perform(call(KEY, INPUTS))).isEqualTo(new Performed.Unknown());
 
-        lenient().when(work.place(1L, 10L, "scm.pull_request", "77#42")).thenReturn(Optional.empty());
+        lenient().when(work.locate(1L, 10L, "scm.pull_request", "77#42")).thenReturn(Optional.empty());
         assertThat(post().find(call(KEY, INPUTS))).isEqualTo(new Found.Unknown());
     }
 
@@ -153,24 +154,44 @@ class WorkCommentsTest extends BaseUnitTest {
                 .isInstanceOf(
                         switch (head) {
                             case CURRENT -> Performed.Done.class;
-                            case MOVED, SOURCE_BRANCH_MISSING, REPLACED -> Performed.Refused.class;
+                            case MOVED, SOURCE_BRANCH_MISSING, REPLACED -> Performed.NotWanted.class;
                             case RATE_LIMITED, READ_FAILED -> Performed.NotNow.class;
                         });
         assertThat(tool.publications).isEqualTo(head == LiveHead.CURRENT ? 1 : 0);
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "COMMAND_AMBIGUOUS, false",
-        "ANCHOR_VERSION_MISSING, false",
-        "RATE_LIMITED, true",
-        "DRAFTS_DISCARDED, true"
-    })
+    @CsvSource({"COMMAND_AMBIGUOUS, false", "ANCHOR_VERSION_MISSING, false", "RATE_LIMITED, true"})
     void shouldTryAgainOnlyWhatCanWorkLater(CopyNotSentReason reason, boolean later) {
         tool.notSent = reason;
 
         assertThat(post().perform(call(KEY, INPUTS)))
                 .isInstanceOf(later ? Performed.NotNow.class : Performed.Refused.class);
+    }
+
+    @Test
+    void shouldCountATryOfWhichTheToolRefusedOneText() {
+        tool.notSent = CopyNotSentReason.DRAFTS_DISCARDED;
+
+        assertThat(post().perform(call(KEY, INPUTS))).isInstanceOf(Performed.Again.class);
+    }
+
+    @Test
+    void shouldLookForPreparedTextsWhenDeliveryStopsInTheMiddle() {
+        tool.heldAfterStaging = true;
+        assertThat(post().perform(call(KEY, INPUTS))).isEqualTo(new Performed.Unknown());
+
+        tool.heldBeforeStaging = true;
+        assertThat(post().perform(call(KEY, INPUTS))).isInstanceOf(Performed.NotNow.class);
+    }
+
+    @Test
+    void shouldNotCallAHalfDoneRemovalRefused() {
+        String nativeId = posted();
+        tool.foreign = "R2";
+
+        assertThat(comments.remove(IntegrationKind.GITHUB, replies).perform(call(LATER_KEY, Map.of("reply", nativeId))))
+                .isEqualTo(new Performed.Unknown());
     }
 
     @ParameterizedTest
@@ -246,6 +267,11 @@ class WorkCommentsTest extends BaseUnitTest {
         int publications;
         LiveHead head = LiveHead.CURRENT;
         boolean loseAnswer;
+        boolean heldBeforeStaging;
+        boolean heldAfterStaging;
+
+        @Nullable
+        String foreign;
 
         @Nullable
         CopyNotSentReason notSent;
@@ -268,7 +294,9 @@ class WorkCommentsTest extends BaseUnitTest {
         @Override
         public CopyWriteResult postPackage(CommentTarget target, CommentBatch batch, CopyWriteFence fence) {
             if (notSent != null) return batch.notSent(notSent);
+            if (heldBeforeStaging) throw new OutboundEgressSuppressedException("test");
             assertThat(fence.beforeCreate(batch.copyIds(), List.of())).isTrue();
+            if (heldAfterStaging) throw new OutboundEgressSuppressedException("test");
             if (!fence.beforeNotify()) return batch.notSent(CopyNotSentReason.DRAFTS_DISCARDED);
             publications++;
             var footer = ScmFeedbackFixtures.formatter().footer(target.item());
@@ -321,6 +349,7 @@ class WorkCommentsTest extends BaseUnitTest {
             return copies.stream()
                     .map(copy -> {
                         String ref = Objects.requireNonNull(copy.externalRef());
+                        if (ref.equals(foreign)) return CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId());
                         if (ref.equals(undeletable))
                             return new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.UNSUPPORTED, ref, null, "kept");
                         texts.remove(ref);

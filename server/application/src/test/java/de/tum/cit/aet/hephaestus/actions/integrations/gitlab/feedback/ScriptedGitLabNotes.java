@@ -386,6 +386,11 @@ public final class ScriptedGitLabNotes {
                 if (!String.valueOf(number(comment.id())).equals(item.group(2))) continue;
                 if (HttpMethod.GET.equals(call.method()))
                     return ScriptedGitLabRest.respond(200, note(comment.id(), comment.body()));
+                if (HttpMethod.PUT.equals(call.method())) {
+                    String body = String.valueOf(call.json().get("body"));
+                    threads.edit(parent, comment.id(), body);
+                    return ScriptedGitLabRest.respond(200, note(comment.id(), body));
+                }
                 if (HttpMethod.DELETE.equals(call.method())) {
                     threads.delete(parent, comment.id());
                     return ScriptedGitLabRest.respond(204, Map.of());

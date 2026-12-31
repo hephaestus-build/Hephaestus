@@ -105,6 +105,12 @@ public interface ActionPerformer {
         /** The tool refused, and it changed nothing. */
         record Refused(String reason) implements Performed {}
 
+        /** The action no longer fits the work, so the performer sent nothing. */
+        record NotWanted(String reason) implements Performed {}
+
+        /** The tool holds nothing of this try, and a later one can succeed. Each such try counts. */
+        record Again(Duration after, String reason) implements Performed {}
+
         /** The tool takes no call now, for example at a rate limit. Nothing was written. */
         record NotNow(Duration after) implements Performed {}
 

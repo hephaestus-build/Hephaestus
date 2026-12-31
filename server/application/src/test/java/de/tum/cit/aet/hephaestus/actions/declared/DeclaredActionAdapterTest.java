@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +114,30 @@ class DeclaredActionAdapterTest {
 
         assertThat(stamp.execute(attempt(stampPayload(false), true, false))).isEqualTo(new ActionResult.Done(null));
 
-        verify(store).wrote(WORKSPACE, "k", many);
+        assertThat(stamp.check(check(stampPayload(false), true))).isEqualTo(new CheckResult.Found(null));
+        verify(store, times(2)).wrote(WORKSPACE, "k", many);
+    }
+
+    @Test
+    void shouldLookForAnEarlierWriteOnlyWhenDeliveryGoesAgain() {
+        tool.stamps.put(DELIVERY_KEY, "stamp-1");
+        when(egress.deliveryAllowed(anyString())).thenReturn(false);
+        when(silentMode.isSilentModeEngaged()).thenReturn(true);
+
+        assertThat(stamp.execute(attempt(stampPayload(false), true, false))).isInstanceOf(ActionResult.Defer.class);
+    }
+
+    @Test
+    void shouldCountATryThatLeftNothingAndEndWhatTheWorkNoLongerFits() {
+        tool.answers = new ActionPerformer.Performed.Again(Duration.ofMinutes(1), "A note was refused.");
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Retry(Duration.ofMinutes(1)));
+        verify(store).note(WORKSPACE, "k", "A note was refused.");
+
+        tool.answers = new ActionPerformer.Performed.NotWanted("The work moved on.");
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verify(store).note(WORKSPACE, "k", "The work moved on.");
     }
 
     @Test

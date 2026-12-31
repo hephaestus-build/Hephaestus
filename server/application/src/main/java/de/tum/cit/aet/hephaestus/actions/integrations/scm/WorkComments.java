@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Performed;
 import de.tum.cit.aet.hephaestus.actions.declared.NativeParts;
 import de.tum.cit.aet.hephaestus.actions.declared.NativeParts.Part;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolRefusals;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.actions.spi.CommentAnchor;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
@@ -36,6 +38,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -57,8 +60,6 @@ public class WorkComments {
     public static final String SUMMARY = "summary";
 
     private static final Duration SOON = Duration.ofMinutes(1);
-    /** The tool refused a part of the package, so a try within minutes most likely meets the same answer. */
-    private static final Duration LATER = Duration.ofMinutes(5);
 
     private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
     private static final Pattern COMMENT = Pattern.compile("[1-9][0-9]{0,17}");
@@ -193,50 +194,69 @@ public class WorkComments {
 
     private Performed publish(IntegrationKind tool, Call call, BooleanSupplier mayPublish) {
         var target = target(tool, call).orElse(null);
-        if (target == null) return new Performed.Refused(UNREACHABLE);
+        if (target == null) return new Performed.NotWanted(UNREACHABLE);
         var batch = batch(call);
         var writer = writer(tool);
         switch (writer.liveHead(target)) {
             case CURRENT -> {}
             case MOVED -> {
-                return new Performed.Refused("The work has a newer version than the one that the comment is about.");
+                return new Performed.NotWanted("The work has a newer version than the one that the comment is about.");
             }
             case SOURCE_BRANCH_MISSING -> {
-                return new Performed.Refused("The branch of the work is gone.");
+                return new Performed.NotWanted("The branch of the work is gone.");
             }
             case REPLACED -> {
-                return new Performed.Refused("The work is gone.");
+                return new Performed.NotWanted("The work is gone.");
             }
             case RATE_LIMITED, READ_FAILED -> {
                 return new Performed.NotNow(SOON);
             }
         }
         // The outbox saved the start of the write before it called this, so only the publication asks again.
-        var result = writer.postPackage(target, batch.texts(), new CopyWriteFence() {
-            @Override
-            public boolean beforeCreate(List<UUID> attempting, List<CopyReceipt> completed) {
-                return true;
-            }
+        var staging = new AtomicBoolean();
+        var stopped = new AtomicBoolean();
+        CopyWriteResult result;
+        try {
+            result = writer.postPackage(target, batch.texts(), new CopyWriteFence() {
+                @Override
+                public boolean beforeCreate(List<UUID> attempting, List<CopyReceipt> completed) {
+                    staging.set(true);
+                    return true;
+                }
 
-            @Override
-            public boolean beforeNotify() {
-                return mayPublish.getAsBoolean();
-            }
-        });
+                @Override
+                public boolean beforeNotify() {
+                    stopped.set(!mayPublish.getAsBoolean());
+                    return !stopped.get();
+                }
+            });
+        } catch (OutboundEgressSuppressedException held) {
+            // The texts that it prepared can still be in the tool. The lookup before the next write deletes them.
+            if (staging.get()) return new Performed.Unknown();
+            throw held;
+        }
         var receipts = result.receipts();
         if (!receipts.isEmpty() && receipts.stream().allMatch(CopyReceipt::acknowledged))
             return new Performed.Done(batch.written(receipts).nativeId());
         if (receipts.isEmpty() || receipts.stream().anyMatch(receipt -> receipt.notSentReason() == null))
             return new Performed.Unknown();
-        return notSent(Objects.requireNonNull(receipts.getFirst().notSentReason()));
+        return notSent(Objects.requireNonNull(receipts.getFirst().notSentReason()), stopped.get());
     }
 
-    /** The writer gives one reason for the whole package, and then nothing of it is on the work. */
-    private static Performed notSent(CopyNotSentReason reason) {
+    /**
+     * The writer gives one reason for the whole package, and then nothing of it is on the work.
+     *
+     * @param stopped whether Hephaestus itself stopped the publication
+     */
+    private static Performed notSent(CopyNotSentReason reason, boolean stopped) {
         return switch (reason) {
             case ANCHOR_SIDE_MISSING, ANCHOR_VERSION_MISSING, COMMAND_AMBIGUOUS, COMMAND_INVALID ->
                 new Performed.Refused(reason.error());
-            case DRAFTS_DISCARDED -> new Performed.NotNow(LATER);
+            case DRAFTS_DISCARDED ->
+                stopped
+                        ? new Performed.NotNow(SOON)
+                        : new Performed.Again(
+                                SOON, "The tool did not take all texts of the comment, so none of them is posted.");
             case RATE_LIMITED,
                     REVIEWED_VERSION_UNREADABLE,
                     TARGET_UNAVAILABLE,
@@ -274,12 +294,26 @@ public class WorkComments {
         var writer = writer(tool);
         List<CopyUpdateReceipt> receipts = new ArrayList<>();
         for (Part part : removed) {
-            var copy = List.of(receipt(part));
-            var deleted = writer.delete(target, copy);
-            boolean kept = deleted.stream().anyMatch(receipt -> receipt.kind() == CopyUpdateKind.UNSUPPORTED);
-            receipts.addAll(kept ? writer.changeWords(target, copy, ScmCommentFormatter::withdrawnCopyBody) : deleted);
+            try {
+                receipts.addAll(takeAway(writer, target, part));
+            } catch (RuntimeException failure) {
+                if (receipts.isEmpty()) throw failure;
+                return new Performed.Unknown();
+            }
         }
-        return outcome(receipts, true, removed);
+        var outcome = outcome(receipts, true, removed);
+        // A part is gone already, so the next attempt reads and removes the rest.
+        boolean some = receipts.stream()
+                .anyMatch(receipt -> receipt.kind() == CopyUpdateKind.GONE || receipt.kind() == CopyUpdateKind.EDITED);
+        return some && !(outcome instanceof Performed.Done) ? new Performed.Unknown() : outcome;
+    }
+
+    private static List<CopyUpdateReceipt> takeAway(InlineCommentWriter writer, CommentTarget target, Part part) {
+        var copy = List.of(receipt(part));
+        var deleted = writer.delete(target, copy);
+        return deleted.stream().anyMatch(receipt -> receipt.kind() == CopyUpdateKind.UNSUPPORTED)
+                ? writer.changeWords(target, copy, ScmCommentFormatter::withdrawnCopyBody)
+                : deleted;
     }
 
     /** @param goneIsDone whether a comment that is no longer there is what the action wants */
@@ -370,7 +404,7 @@ public class WorkComments {
         if (connection == null) return Optional.empty();
         return targets.stream()
                 .flatMap(work ->
-                        work.place(target.workspaceId(), target.connectionId(), target.kind(), target.item()).stream())
+                        work.locate(target.workspaceId(), target.connectionId(), target.kind(), target.item()).stream())
                 .findFirst()
                 .map(place -> new CommentTarget(
                         new CommentTarget.Item(target.workspaceId(), place.itemId(), target.kind()),
