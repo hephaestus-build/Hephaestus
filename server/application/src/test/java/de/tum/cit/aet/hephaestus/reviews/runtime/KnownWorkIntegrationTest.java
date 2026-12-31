@@ -93,7 +93,7 @@ class KnownWorkIntegrationTest extends AbstractResultAdmissionIntegrationTest {
                 INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e) || jsonb_build_object(
                     'id',gen_random_uuid(),'ordinal',e.ordinal+1,'quote','Words of the writer',
                     'writer_keys',jsonb_build_array(?::text)))).*
-                FROM evidence e WHERE e.result_id=?
+                FROM evidence e WHERE e.result_id=? ORDER BY e.ordinal DESC LIMIT 1
                 """, SourceDependencies.writer(writer), first.getId()))
                 .isOne();
         var told = running(scenario);

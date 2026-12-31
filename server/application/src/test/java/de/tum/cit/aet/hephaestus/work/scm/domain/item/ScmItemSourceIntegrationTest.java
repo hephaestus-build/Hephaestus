@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -1655,7 +1656,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID(),
                         1,
                         Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
-                        "3.4.0",
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
                         3));
         return new String(
                 Objects.requireNonNull(captured.files().get("context/general_comments.json")), StandardCharsets.UTF_8);
@@ -1792,7 +1793,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             var source =
                     ref.kind().equals(ScmItemEvents.ISSUE) ? IssueContentSource.CORE : PullRequestContentSource.CORE;
             assertNotVisible(() -> sources.capture(
-                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.4.0", 3)));
+                    snapshot,
+                    new CaptureRequest(
+                            UUID.randomUUID(),
+                            UUID.randomUUID(),
+                            1,
+                            Set.of(source),
+                            ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                            3)));
             assertRowNotRead(ref.sourceId());
         }
         assertThat(references.preview(workspaceId, 73L, refs)).isEmpty();
