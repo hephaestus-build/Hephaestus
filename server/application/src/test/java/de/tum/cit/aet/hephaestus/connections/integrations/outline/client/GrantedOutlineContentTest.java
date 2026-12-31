@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -121,15 +122,20 @@ class GrantedOutlineContentTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"503,true", "401,false", "403,false", "404,false"})
-    void shouldSayThatOutlineDidNotAnswerOnlyForAnOutage(int status, boolean outage) {
-        var reader = refusing(HttpStatus.valueOf(status), new AtomicInteger());
+    @CsvSource({"503,,true", "429,2,true", "403,2,true", "401,,false", "403,,false", "404,,false"})
+    void shouldSayThatOutlineDidNotAnswerOnlyForAnOutageOrALimit(
+            int status, @Nullable String retryAfter, boolean noAnswer) {
+        var reader = refusing(HttpStatus.valueOf(status), retryAfter, new AtomicInteger());
 
         assertThat(reader.compare(GRANT, "reader", "doc", UUID.randomUUID(), UUID.randomUUID()))
-                .isInstanceOf(outage ? Failed.class : Absent.class);
+                .isInstanceOf(noAnswer ? Failed.class : Absent.class);
     }
 
     private GrantedOutlineContent refusing(HttpStatus status, AtomicInteger calls) {
+        return refusing(status, "2", calls);
+    }
+
+    private GrantedOutlineContent refusing(HttpStatus status, @Nullable String retryAfter, AtomicInteger calls) {
         when(keys.keyOf(GRANT)).thenReturn(Optional.of(new BearerToken("stored", null)));
         return new GrantedOutlineContent(
                 keys,
@@ -137,7 +143,9 @@ class GrantedOutlineContentTest extends BaseUnitTest {
                         request -> {
                             calls.incrementAndGet();
                             return Mono.just(ClientResponse.create(status)
-                                    .header(HttpHeaders.RETRY_AFTER, "2")
+                                    .headers(headers -> {
+                                        if (retryAfter != null) headers.set(HttpHeaders.RETRY_AFTER, retryAfter);
+                                    })
                                     .build());
                         },
                         SERVER));

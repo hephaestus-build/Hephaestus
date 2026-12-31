@@ -15,12 +15,12 @@ public record ItemRef(
         this(workspaceId, itemId, kind, sourceId, parentId, null, null);
     }
 
+    /** An item keeps its tool for good, also before its first connection. A connection always belongs to a tool. */
     public ItemRef {
-
         if (workspaceId <= 0
                 || itemId <= 0
                 || (connectionId != null && connectionId <= 0)
-                || (connectionId == null) != (sourceTool == null)
+                || (connectionId != null && sourceTool == null)
                 || (sourceTool != null && sourceTool.isBlank())
                 || sourceId <= 0
                 || (parentId != null && (parentId <= 0 || parentId == itemId)))
