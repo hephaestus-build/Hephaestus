@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalR
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.GitLabGeneralWords;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ConnectedProjectRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.ProjectRepository;
@@ -156,6 +157,29 @@ class GitLabStoredWork implements ToolStoredWork, ToolStoredRepositories {
                 false,
                 approval.getApprovedAt(),
                 withdrawn ? approval.getWithdrawnAt() : approval.getApprovedAt());
+    }
+
+    /**
+     * GitLab keeps a request for changes only as the state of the reviewer, so it has no item, and the native id of the
+     * person names it.
+     */
+    static StoredReview requestedChanges(Reviewer reviewer) {
+        var change = reviewer.getMergeRequest();
+        return new StoredReview(
+                null,
+                reviewer.getUser().getNativeId(),
+                change.getId(),
+                change.getAuthor(),
+                reviewer.getUser(),
+                StoredReview.State.CHANGES_REQUESTED,
+                StoredReview.State.CHANGES_REQUESTED,
+                false,
+                null,
+                null,
+                change.getWebUrl(),
+                false,
+                reviewer.getStateChangedAt(),
+                reviewer.getStateChangedAt());
     }
 
     /**

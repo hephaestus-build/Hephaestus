@@ -31,6 +31,7 @@ public interface WorkspaceGroupRepository extends JpaRepository<WorkspaceGroup, 
     List<Link> linked(@Param("workspaceIds") Long[] workspaceIds, @Param("connectionIds") Long[] connectionIds);
 
     /** Stores the link. It answers 0 for an organization of another tool, and while the connection has another group. */
+    @WorkspaceAgnostic("Links one group, which the connection of the given workspace named, to that workspace")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery("""
             INSERT INTO gitlab.workspace_group AS stored (workspace_id, connection_id, group_id)

@@ -78,7 +78,8 @@ public class ScmWorkLookup {
 
     /** The stored reviews among {@code reviewIds}, by id. */
     Map<Long, StoredReview> reviews(Set<Long> reviewIds) {
-        return stored.reviews(reviewIds).stream().collect(Collectors.toMap(StoredReview::id, Function.identity()));
+        return stored.reviews(reviewIds).stream()
+                .collect(Collectors.toMap(review -> Objects.requireNonNull(review.id()), Function.identity()));
     }
 
     /**

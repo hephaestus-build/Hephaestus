@@ -2993,21 +2993,21 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         var gitLabWorkspace = gitLabWorkspace();
         connectProject(gitLabWorkspace, gitLabProject(gitLabWorkspace.getAccountLogin() + "/stored-project"));
         for (boolean gitLabIsHighest : new boolean[] {false, true}) {
-            long lower = above(JournalIdSequence.REPOSITORY_MONITOR);
+            long lower = above(JournalIdSequence.TOOL_ROW);
             long highest = lower + 5 * RecoveryJournal.ID_MARGIN;
             store("github.connected_repository", workspace, gitLabIsHighest ? lower : highest);
             store("gitlab.connected_project", gitLabWorkspace, gitLabIsHighest ? highest : lower);
 
             recover(noFacts);
 
-            assertThat(nextId(JournalIdSequence.REPOSITORY_MONITOR))
+            assertThat(nextId(JournalIdSequence.TOOL_ROW))
                     .as(gitLabIsHighest ? "GitLab has the highest ID" : "GitHub has the highest ID")
                     .isGreaterThan(highest);
         }
 
         slackMessage("1.000001", "The only message");
         long message = above(JournalIdSequence.SLACK_MESSAGE);
-        store("slack_message", workspace, message);
+        store("slack.message", workspace, message);
 
         recover(noFacts);
 

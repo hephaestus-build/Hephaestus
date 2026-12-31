@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Approval;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredWorkReader;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Entry;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -25,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -171,6 +175,53 @@ class GitLabStoredWorkIntegrationTest extends GitLabTablesIntegrationTest {
                 .containsExactlyInAnyOrder(
                         tuple(approval.getId(), StoredReview.State.APPROVED),
                         tuple(theirs.getId(), StoredReview.State.COMMENTED));
+    }
+
+    /** GitLab keeps the request on the reviewer. The review of the change must still see that somebody asked for changes. */
+    @Test
+    void shouldReadTheRequestOfAReviewerForChangesUntilTheyTakeItBack() {
+        var change = mergeRequest(7, true);
+        jdbc.update(
+                "INSERT INTO gitlab.reviewer (merge_request_id, user_id, state, state_changed_at)"
+                        + " VALUES (?, ?, 'REQUESTED_CHANGES', now())",
+                change.getId(),
+                reviewer.getId());
+        var decision = Set.of(new Entry(Kind.REVIEW_DECISION, reviewer.getNativeId()));
+
+        assertThat(stored.reviewsOf(change.getId())).singleElement().satisfies(review -> {
+            assertThat(review.id()).isNull();
+            assertThat(review.state()).isEqualTo(StoredReview.State.CHANGES_REQUESTED);
+            assertThat(Objects.requireNonNull(review.author()).getId()).isEqualTo(reviewer.getId());
+        });
+        assertThat(stored.present(workspaceId, change.getId(), decision)).isEqualTo(decision);
+        assertThat(text(capture(
+                        sources.pin(item(ScmItemEvents.PULL_REQUEST, change), null),
+                        Set.of(ReviewThreadContentSource.KIND))))
+                .contains("CHANGES_REQUESTED", reviewer.getLogin());
+
+        jdbc.update("UPDATE gitlab.reviewer SET state = 'REVIEWED' WHERE merge_request_id = ?", change.getId());
+
+        assertThat(stored.reviewsOf(change.getId())).isEmpty();
+        assertThat(stored.present(workspaceId, change.getId(), decision)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAnswerNothingForWorkWithoutARowOfGitLab(boolean change) {
+        GitLabWork work = change ? mergeRequest(7, true) : issue(9, 0);
+        long id = work.getId();
+        var pinned = sources.pin(item(change ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE, work), null);
+
+        jdbc.update("DELETE FROM gitlab." + (change ? "merge_request" : "issue") + " WHERE id = ?", id);
+
+        assertThat(stored.revision(id)).isEmpty();
+        assertThat(stored.issue(id)).isEmpty();
+        assertThat(stored.change(id)).isEmpty();
+        assertThat(stored.discussion(id)).isEmpty();
+        assertThat(stored.messages(id)).isEmpty();
+        assertThatThrownBy(
+                        () -> capture(pinned, Set.of(change ? PullRequestContentSource.CORE : IssueContentSource.CORE)))
+                .isInstanceOf(ItemCaptureException.class);
     }
 
     private void assertRefused(ItemSnapshot pinned, Set<SourceKind> kinds, ItemCaptureCode code) {

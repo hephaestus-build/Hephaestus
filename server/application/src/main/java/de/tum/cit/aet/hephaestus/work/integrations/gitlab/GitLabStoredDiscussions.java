@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepos
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ApprovalRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.Reviewer;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.ReviewerRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredDiscussion;
@@ -44,6 +46,7 @@ class GitLabStoredDiscussions implements ToolStoredDiscussions {
     private final MergeRequestRepository mergeRequests;
     private final NoteRepository notes;
     private final ApprovalRepository approvals;
+    private final ReviewerRepository reviewers;
     private final GitLabDiscussionEntryRepository entries;
 
     @Override
@@ -177,11 +180,15 @@ class GitLabStoredDiscussions implements ToolStoredDiscussions {
     /** Each approval, and each discussion on the changes that somebody other than the author of the merge request began. */
     @Override
     public List<StoredReview> reviewsOf(long changeId) {
-        return Stream.concat(
+        return Stream.of(
                         approvals.findByMergeRequest_Id(changeId).stream().map(GitLabStoredWork::approval),
+                        reviewers.findByMergeRequest_Id(changeId).stream()
+                                .filter(reviewer -> reviewer.getState() == Reviewer.State.REQUESTED_CHANGES)
+                                .map(GitLabStoredWork::requestedChanges),
                         notes.findStartingOn(changeId).stream().map(GitLabStoredWork::remark))
+                .flatMap(Function.identity())
                 .sorted(Comparator.comparing(StoredReview::submittedAt, NEWEST)
-                        .thenComparing(StoredReview::id, Comparator.reverseOrder()))
+                        .thenComparing(StoredReview::nativeId, Comparator.reverseOrder()))
                 .toList();
     }
 

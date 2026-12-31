@@ -40,7 +40,10 @@ interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
         }
     }
 
-    /** An approval has no id in GitLab, so its row id names it. A discussion that began as a review has the id of its first note. */
+    /**
+     * An approval has no id in GitLab, so its row id names it. A request for changes has the id of the person. A
+     * discussion that began as a review has the id of its first note.
+     */
     @NativeQuery("""
             WITH target AS (
                 SELECT id,provider_id FROM gitlab.issue WHERE id=:workId AND deleted_at IS NULL AND NOT confidential
@@ -53,6 +56,10 @@ interface GitLabDiscussionEntryRepository extends Repository<Note, Long> {
             UNION ALL
             SELECT 'REVIEW_DECISION',a.id FROM target t JOIN gitlab.approval a ON a.merge_request_id=t.id
             WHERE a.id=ANY(CAST(:#{#requested.decisions()} AS bigint[]))
+            UNION ALL
+            SELECT 'REVIEW_DECISION',u.native_id FROM target t JOIN gitlab.reviewer r ON r.merge_request_id=t.id
+                JOIN "user" u ON u.id=r.user_id
+            WHERE r.state='REQUESTED_CHANGES' AND u.native_id=ANY(CAST(:#{#requested.decisions()} AS bigint[]))
             UNION ALL
             SELECT 'REVIEW_DECISION',n.native_id FROM target t JOIN gitlab.note n ON n.merge_request_id=t.id
             WHERE n.native_id=ANY(CAST(:#{#requested.decisions()} AS bigint[])) AND n.discussion_id IS NOT NULL

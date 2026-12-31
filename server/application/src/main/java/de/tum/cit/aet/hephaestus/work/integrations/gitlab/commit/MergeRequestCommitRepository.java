@@ -19,6 +19,8 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
      * unlinked commit can have an author whom nobody asked for: it was stored after the merge request was last read. The
      * head counts by itself, because the links to the commits that a force push replaced stay.
      */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Query(value = """
             SELECT CAST(m.iid AS text) FROM gitlab.merge_request m
             WHERE m.project_id = :projectId AND m.deleted_at IS NULL
@@ -37,6 +39,8 @@ public interface MergeRequestCommitRepository extends Repository<MergeRequest, L
             @Param("projectId") long projectId, @Param("since") Instant since, @Param("before") Instant before);
 
     /** Links a merge request to the stored commits of its project. A pair that is there already stays. */
+    @WorkspaceAgnostic(
+            "A sync or event of one project, whose connection it proved, names the project or one of its rows")
     @Modifying
     @Query(value = """
             INSERT INTO gitlab.merge_request_commit (merge_request_id, commit_id)

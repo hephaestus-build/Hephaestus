@@ -154,17 +154,32 @@ class LinkedIssuesTest extends BaseUnitTest {
     }
 
     @Test
-    void namesNothingOnlyWhenAllWordsWereRead() {
+    void dropsOnlyTheUnreadListOfTheProviderOnceItIsConfirmed() {
         names(new IssueMentions(Set.of(), List.of(), List.of(), true));
-        assertThat(read(IdentityProviderType.GITHUB, true, true).namesNothing()).isTrue();
+        var unread = read(IdentityProviderType.GITHUB, true, true);
+        assertThat(unread.gaps())
+                .containsExactly("Issues that GitHub links to this change and that Hephaestus has not read");
+        assertThat(unread.closing()).isEmpty();
+        assertThat(unread.withClosingConfirmed().gaps()).isEmpty();
+
+        // The provider cannot confirm for a reader who may not read issues.
+        var refused = read(IdentityProviderType.GITHUB, false, true);
+        assertThat(refused.listUnread()).isFalse();
+        assertThat(refused.withClosingConfirmed()).isEqualTo(refused);
 
         // The mirror lost the commits, so the messages are not known.
         when(items.issueMentions(PINNED, true)).thenReturn(Optional.empty());
         when(items.issueMentions(PINNED, false))
                 .thenReturn(Optional.of(new IssueMentions(Set.of(), List.of(), List.of(), false)));
         var withoutCommits = read(IdentityProviderType.GITHUB, true, true);
-        assertThat(withoutCommits.namesNothing()).isFalse();
-        assertThat(withoutCommits.gaps()).contains("Issues that only the commit messages name");
+        assertThat(withoutCommits.withClosingConfirmed().gaps())
+                .containsExactly("Issues that only the commit messages name");
+        // A list that sync read leaves nothing to confirm, so no other gap may go in its place.
+        listed = 0;
+        var synced = read(IdentityProviderType.GITLAB, true, true);
+        assertThat(synced.gaps()).containsExactly("Issues that only the commit messages name");
+        assertThat(synced.withClosingConfirmed()).isEqualTo(synced);
+        listed = null;
 
         when(items.issueMentions(PINNED, false)).thenReturn(Optional.empty());
         assertThat(read(IdentityProviderType.GITHUB, true, true).gaps())

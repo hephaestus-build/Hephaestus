@@ -26,6 +26,7 @@ interface GroupRosterQueries extends Repository<Group, Long> {
      * the groups name these people, and they go with an event while the project waits for its next list. A group below
      * counts also when another workspace connects it.
      */
+    @WorkspaceAgnostic("The caller holds the connection whose root group it names")
     @Query(value = """
             WITH RECURSIVE tree AS (
                 SELECT CAST(:rootId AS bigint) AS id

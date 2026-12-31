@@ -100,17 +100,12 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
 
     /** Whether the repository comes through this connection. */
     private boolean imports(Source connection, long repository) {
-        return jdbc.query(
-                        """
-            SELECT i.kind FROM item i JOIN item_connection x ON x.item_id=i.id AND x.workspace_id=i.workspace_id
-            WHERE i.workspace_id=? AND i.source_id=? AND x.connection_id=? AND x.source_tool=? AND x.ended_at IS NULL
-            """,
-                        (rs, n) -> new ItemKind(rs.getString(1)).isRepository(),
-                        workspace,
-                        repository,
-                        connection.id(),
-                        connection.tool())
-                .contains(true);
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                """
+            SELECT EXISTS(SELECT 1 FROM item i JOIN item_connection x ON x.item_id=i.id AND x.workspace_id=i.workspace_id
+              WHERE i.workspace_id=? AND i.kind=? AND i.source_id=?
+                AND x.connection_id=? AND x.source_tool=? AND x.ended_at IS NULL)
+            """, Boolean.class, workspace, ItemKind.REPOSITORY, repository, connection.id(), connection.tool()));
     }
 
     private record Submission(long work, long sender) {}

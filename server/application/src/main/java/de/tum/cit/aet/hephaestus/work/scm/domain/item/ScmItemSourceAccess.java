@@ -425,8 +425,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
                 repositoryIds.forEach(id -> repositoryRows.put(id, Optional.ofNullable(found.get(id))));
             }
             var reviewIds = sources.getOrDefault(ScmItemEvents.PULL_REQUEST_REVIEW, Set.of());
-            var reviews =
-                    stored.reviews(reviewIds).stream().collect(Collectors.toMap(StoredReview::id, Function.identity()));
+            var reviews = stored.reviews(reviewIds).stream()
+                    .collect(Collectors.toMap(review -> Objects.requireNonNull(review.id()), Function.identity()));
             reviewIds.forEach(id -> reviewRows.put(id, Optional.ofNullable(reviews.get(id))));
         }
 
