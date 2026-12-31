@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
+import de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -147,6 +148,16 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
     @Query("SELECT ic FROM IssueComment ic LEFT JOIN FETCH ic.author "
             + "WHERE ic.issue.id = :issueId ORDER BY ic.createdAt DESC, ic.id DESC")
     List<IssueComment> findRecentByIssueIdWithAuthor(@Param("issueId") Long issueId, Pageable pageable);
+
+    /**
+     * The comments, newest first, as stored. A projection rather than entities: in the transaction that wrote a comment,
+     * an entity has the times that Java set, while the column has them as PostgreSQL rounded them, so a digest of
+     * entities would differ from the same digest taken after the commit.
+     */
+    @Query("SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredMessage(ic.nativeId, a, ic.body, "
+            + "ic.authoredTextErased, ic.createdAt, ic.updatedAt) FROM IssueComment ic LEFT JOIN ic.author a "
+            + "WHERE ic.issue.id = :issueId ORDER BY ic.createdAt DESC NULLS FIRST, ic.id DESC")
+    List<StoredMessage> findMessages(@Param("issueId") long issueId);
 
     /**
      * The non-empty comments, oldest first, as stored. Delivery provenance is applied by the caller. A projection rather than

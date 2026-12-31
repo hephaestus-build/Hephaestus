@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+package de.tum.cit.aet.hephaestus.work.scm;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -11,7 +11,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /** Reads which entries of one item's discussion still exist, through the item in its workspace. */
-interface ScmDiscussionEntryRepository extends Repository<Issue, Long> {
+interface SharedDiscussionEntryRepository extends Repository<Issue, Long> {
     /** The kind is the name of a {@code DiscussionEntries.Kind}. */
     record Row(String kind, long id) {}
 
@@ -42,14 +42,7 @@ interface ScmDiscussionEntryRepository extends Repository<Issue, Long> {
     }
 
     @NativeQuery("""
-            WITH target AS (
-                SELECT i.id,i.provider_id FROM item w
-                JOIN item p ON p.workspace_id=w.workspace_id AND p.removed_at IS NULL
-                  AND ((w.kind IN ('scm.issue','scm.pull_request') AND p.id=w.id)
-                    OR (w.kind='scm.pull_request_review' AND p.id=w.parent_id AND p.kind='scm.pull_request'))
-                JOIN issue i ON i.id=p.source_id AND i.deleted_at IS NULL
-                WHERE w.workspace_id=:workspaceId AND w.id=:itemId AND w.kind=:kind AND w.source_id=:sourceId AND w.removed_at IS NULL
-            )
+            WITH target AS (SELECT i.id,i.provider_id FROM issue i WHERE i.id=:workId AND i.deleted_at IS NULL)
             SELECT 'ISSUE_COMMENT' AS kind,c.native_id AS id FROM target t JOIN issue_comment c
               ON c.issue_id=t.id AND c.provider_id=t.provider_id WHERE c.native_id=ANY(CAST(:#{#requested.issueComments()} AS bigint[])) AND c.body ~ '[^[:space:]]'
             UNION ALL
@@ -68,8 +61,6 @@ interface ScmDiscussionEntryRepository extends Repository<Issue, Long> {
             """)
     List<Row> findPresent(
             @Param("workspaceId") long workspaceId,
-            @Param("itemId") long itemId,
-            @Param("kind") String kind,
-            @Param("sourceId") long sourceId,
+            @Param("workId") long workId,
             @Param("requested") Requested requested);
 }

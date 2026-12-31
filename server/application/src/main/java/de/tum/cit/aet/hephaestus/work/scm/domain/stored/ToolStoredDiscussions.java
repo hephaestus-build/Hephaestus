@@ -26,6 +26,9 @@ public interface ToolStoredDiscussions {
     /** The reviews of a change without the pending ones. */
     List<StoredReview> reviewsOf(long changeId);
 
-    /** Those of {@code entries} that this work still has. A comment without words counts as removed. */
-    Set<DiscussionEntries.Entry> present(long workId, Set<DiscussionEntries.Entry> entries);
+    /**
+     * Those of {@code entries} that this work still has. A comment without words counts as removed, and so does a linked
+     * issue in a repository that the workspace does not have.
+     */
+    Set<DiscussionEntries.Entry> present(long workspaceId, long workId, Set<DiscussionEntries.Entry> entries);
 }

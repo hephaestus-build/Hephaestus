@@ -11,6 +11,9 @@ import java.util.Optional;
  * the answers, because only the caller knows what its absence means.
  */
 public interface ToolStoredWork {
+    /** The version fields of an issue or a change. */
+    Optional<StoredRevision> revision(long id);
+
     Optional<StoredIssue> issue(long id);
 
     Optional<StoredChange> change(long id);
@@ -29,6 +32,4 @@ public interface ToolStoredWork {
 
     /** The reviews with these ids, in any state. */
     List<StoredReview> reviews(Collection<Long> ids);
-
-    List<StoredRepository> repositories(Collection<Long> ids);
 }

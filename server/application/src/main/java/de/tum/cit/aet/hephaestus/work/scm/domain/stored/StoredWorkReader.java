@@ -17,6 +17,11 @@ import org.springframework.stereotype.Component;
 public class StoredWorkReader {
     private final List<ToolStoredWork> tools;
     private final List<ToolStoredDiscussions> discussions;
+    private final List<ToolStoredRepositories> repositories;
+
+    public Optional<StoredRevision> revision(long id) {
+        return one(tools, tool -> tool.revision(id));
+    }
 
     public Optional<StoredIssue> issue(long id) {
         return one(tools, tool -> tool.issue(id));
@@ -54,7 +59,13 @@ public class StoredWorkReader {
     }
 
     public List<StoredRepository> repositories(Collection<Long> ids) {
-        return ids.isEmpty() ? List.of() : all(tools, tool -> tool.repositories(ids));
+        return ids.isEmpty() ? List.of() : all(repositories, tool -> tool.repositories(ids));
+    }
+
+    /** As {@link ToolStoredRepositories#monitors}. */
+    public boolean monitors(long workspaceId, long connectionId, long repositoryId, boolean available) {
+        return repositories.stream()
+                .anyMatch(tool -> tool.monitors(workspaceId, connectionId, repositoryId, available));
     }
 
     public Optional<StoredDiscussion> discussion(long workId) {
@@ -77,10 +88,10 @@ public class StoredWorkReader {
         return all(discussions, tool -> tool.reviewsOf(changeId));
     }
 
-    public Set<DiscussionEntries.Entry> present(long workId, Set<DiscussionEntries.Entry> entries) {
+    public Set<DiscussionEntries.Entry> present(long workspaceId, long workId, Set<DiscussionEntries.Entry> entries) {
         if (entries.isEmpty()) return Set.of();
         return discussions.stream()
-                .flatMap(tool -> tool.present(workId, entries).stream())
+                .flatMap(tool -> tool.present(workspaceId, workId, entries).stream())
                 .collect(Collectors.toUnmodifiableSet());
     }
 

@@ -222,6 +222,11 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             "SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id AND i.repository = p.repository ORDER BY i.number")
     List<Issue> findClosingIssuesById(@Param("id") Long id);
 
+    /** Every issue that the pull request closes, also in another repository, with its labels. */
+    @WorkspaceAgnostic("Reads the native SCM mirror rows linked to an indexed pull request after its authorization")
+    @Query("SELECT DISTINCT i FROM PullRequest p JOIN p.closingIssues i LEFT JOIN FETCH i.labels WHERE p.id = :id")
+    List<Issue> findAllClosingIssuesById(@Param("id") long id);
+
     /** How many rows {@link #findClosingIssuesById} would return, without loading them. */
     @Query("SELECT COUNT(i) FROM PullRequest p JOIN p.closingIssues i WHERE p.id = :id AND i.repository = p.repository")
     long countClosingIssuesById(@Param("id") Long id);

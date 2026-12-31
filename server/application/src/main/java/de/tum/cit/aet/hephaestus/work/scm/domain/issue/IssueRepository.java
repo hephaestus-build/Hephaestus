@@ -120,6 +120,17 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     Optional<Issue> findByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
+    @WorkspaceAgnostic("Reads the native SCM mirror row of an indexed item; its repository is authorized before use")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.stored.StoredRevision(
+            i.id, CASE WHEN TYPE(i) = PullRequest THEN true ELSE false END, i.repository.id,
+            CASE WHEN i.deletedAt IS NULL THEN false ELSE true END,
+            TREAT(i AS PullRequest).baseRefOid, TREAT(i AS PullRequest).headRefOid,
+            TREAT(i AS PullRequest).headRefName, i.title, i.body)
+        FROM Issue i WHERE i.id = :id
+        """)
+    Optional<StoredRevision> findRevision(@Param("id") long id);
+
     /**
      * The live issues of a repository with these numbers.
      *
@@ -131,7 +142,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         FROM Issue i
         LEFT JOIN FETCH i.author
         LEFT JOIN FETCH i.labels
-        WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.retired = false AND i.deletedAt IS NULL
+        WHERE i.repository.id = :repositoryId AND i.number IN :numbers AND i.retired = false
           AND (:changes = true OR TYPE(i) = Issue)
         """)
     List<Issue> findAllByRepositoryIdAndNumberIn(
