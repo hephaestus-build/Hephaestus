@@ -163,7 +163,7 @@ public class ReviewSummaryQueryService {
 
     @Transactional(propagation = Propagation.SUPPORTS)
     public ReviewDTO view(long ws, UUID id) {
-        var jobs = jobCounts(ws, id);
+        var jobs = runtime.jobCounts(ws, List.of(id)).getOrDefault(id, Map.of());
         var read = new TransactionTemplate(transactions);
         read.setReadOnly(true);
         var summary = read.execute(ignored -> summary(require(ws, id), jobs));
