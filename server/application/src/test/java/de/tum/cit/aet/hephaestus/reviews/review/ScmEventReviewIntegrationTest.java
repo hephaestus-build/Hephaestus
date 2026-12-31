@@ -4052,10 +4052,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         for (int number = 2; number <= 6; number++) addPractice(prepared, number);
         long six = admissionStatements(prepared, 6);
 
-        // Each further practice adds only its own rows, in the review and in its run. The scope, the members, the
-        // item's
-        // people and the packages are read once.
-        assertThat(six - one).isLessThanOrEqualTo(5L * 3);
+        // Each further practice adds only its own rows: the scope, the members and the item's people are read once.
+        assertThat(six - one).isLessThanOrEqualTo(5L * 2);
     }
 
     /** The statements of one manual review request of the item, cancelled so that the item can be requested again. */
