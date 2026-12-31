@@ -1,3 +1,4 @@
+import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import {
 	credentialConfirmation,
@@ -8,11 +9,12 @@ import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
-import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
+import { AddCollectionDialog } from "@/areas/connections/admin/integrations/outline/AddCollectionDialog";
 import {
 	OutlineConnectCard,
 	OUTLINE_HEADING_ID,
 } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
@@ -20,9 +22,12 @@ import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integration
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
+
+const COLLECTION = { one: "collection", many: "collections" };
 
 export function OutlineConnection({
 	workspaceSlug: slug,
@@ -47,7 +52,7 @@ export function OutlineConnection({
 		serverUrl === undefined ? undefined : { address: serverUrl },
 	);
 	const cleanupId = outline.cleanupConnectionId ?? selectedId;
-	const { connectionId, hasConnection } = outline;
+	const { connectionId, hasConnection, collections } = outline;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
 
 	if (outline.selectionMissing) {
@@ -123,8 +128,36 @@ export function OutlineConnection({
 							/>
 						)}
 
-						{outline.collectionsProps && (
-							<OutlineCollectionsSection {...outline.collectionsProps} />
+						{collections && (
+							<>
+								<WorkspaceConnectionEntries
+									noun={COLLECTION}
+									state={collections.state}
+									entries={collections.collections}
+									add={
+										<Button size="sm" onClick={() => collections.onAddOpenChange(true)}>
+											<PlusIcon data-icon="inline-start" />
+											Add collections
+										</Button>
+									}
+									pendingId={collections.pendingId}
+									onPause={collections.onPause}
+									onResume={collections.onResume}
+									ending={
+										collections.endingId === undefined
+											? undefined
+											: { nativeId: collections.endingId, state: collections.ending }
+									}
+									onEndingChange={collections.onEndingChange}
+									onEnd={collections.onEnd}
+								/>
+								<AddCollectionDialog
+									candidates={collections.available}
+									open={collections.addOpen}
+									onOpenChange={collections.onAddOpenChange}
+									onInclude={collections.onInclude}
+								/>
+							</>
 						)}
 					</>
 				)}
