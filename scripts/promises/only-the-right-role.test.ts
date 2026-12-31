@@ -28,8 +28,6 @@ const MEMBER_MAY = [
 	`PATCH ${HERE}/slack/me/preferences`,
 	`POST ${HERE}/conversation/turns`,
 	`POST ${HERE}/conversations`,
-	`POST ${HERE}/my-reviews/{review}/runs/{run}/stop`,
-	`POST ${HERE}/my-reviews/{review}/runs/{run}/targets/{target}/again`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,

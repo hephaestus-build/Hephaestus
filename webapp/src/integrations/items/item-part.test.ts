@@ -1,9 +1,9 @@
 import { assert, expect, it } from "vitest";
-import { boardPage } from "@/integrations/figma/components/work-example";
+import { boardPage } from "@/integrations/figma/components/work-fixtures";
 import { ownBoard } from "@/integrations/figma/items/board/own-board";
 import { ownDocument } from "@/integrations/outline/items/document/own-document";
 import { ownThread } from "@/integrations/slack/items/thread/own-thread";
-import { threadPage } from "@/integrations/slack/items/thread/work-example";
+import { threadPage } from "@/integrations/slack/items/thread/work-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { filePart } from "./file-part";
 import { partLabel } from "./item-part";

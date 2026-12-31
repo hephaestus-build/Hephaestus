@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integration";
 import { isAvailableReference } from "@/lib/item-reference";
-import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import type { WorkListItem, WorkPerson } from "./work-list-item";
 
@@ -25,15 +24,11 @@ export function workPeople(
 		));
 }
 /** Use the keys that came with this row. A tool login or project path is not a workspace address. */
-export function workListLinks(
-	item: WorkListItem | undefined,
-	{ personLink, placeLink }: ItemLinks,
-) {
+export function workListLinks(item: WorkListItem | undefined, { personLink }: ItemLinks) {
 	const roleLinks = (role: WorkPerson["role"]) => workPeople(item, role, personLink);
 	const reviewers = roleLinks("reviewer");
 	const assignees = roleLinks("assignee");
 	return {
-		place: item && hasText(item.place) ? placeLink?.(item.place) : undefined,
 		author: roleLinks("author")[0],
 		roles: (
 			<>
@@ -51,27 +46,19 @@ export function workListLinks(
 export function workMetadata(
 	props: NativeWorkProps,
 	title: string,
-	branch: (name: string) => ReactNode,
 	time: (when: Date) => ReactNode,
 ) {
-	const { item: data, reference, hidePlace, reason } = props;
-	const item = "tool" in data ? data : undefined;
+	const { item, reference, hidePlace, reason } = props;
 	const { place, nativeLabel: number } = reference;
 	const links = workListLinks(item, props);
-	const requested = item?.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
+	const requested = item.reviewRequestedAt ? time(item.reviewRequestedAt) : undefined;
 	const name =
 		hidePlace !== true && isAvailableReference(place)
 			? firstNonBlank(place.path, place.nativeLabel, place.title)
 			: undefined;
 	const address = (name !== undefined || (hasText(number) && number !== title)) && (
 		<bdi dir="ltr">
-			{links.place && name !== undefined ? (
-				<InlineLink render={links.place} tone="inherit">
-					{name}
-				</InlineLink>
-			) : (
-				name
-			)}
+			{name}
 			{number !== title && number}
 		</bdi>
 	);
@@ -79,27 +66,20 @@ export function workMetadata(
 		address,
 		/** When the review was asked for, for a row that draws the request as its reason. */
 		requested: reason === "requests" ? requested : undefined,
-		attribution: (author: string | undefined, verb: "created" | "opened") => {
-			const byline = links.author ?? (author === undefined ? undefined : <bdi>{author}</bdi>);
-			const at = "tool" in data ? data.openedAt : data.createdAt;
+		attribution: (verb: "created" | "opened") => {
+			const at = item.openedAt;
 			if (!at) {
-				return byline;
+				return links.author;
 			}
 			return (
 				<span>
 					{verb} {time(at)}
-					{byline && <> by {byline}</>}
+					{links.author && <> by {links.author}</>}
 				</span>
 			);
 		},
-		extra: item && (
+		extra: (
 			<>
-				{codeDetails(item, branch)}
-				{item.mergedAt ? (
-					<span>merged {time(item.mergedAt)}</span>
-				) : (
-					item.closedAt && <span>closed {time(item.closedAt)}</span>
-				)}
 				{reason !== "requests" && requested !== undefined && (
 					<span>Review requested {requested}</span>
 				)}
@@ -107,25 +87,4 @@ export function workMetadata(
 			</>
 		),
 	};
-}
-
-function codeDetails(item: WorkListItem, branch: (name: string) => ReactNode) {
-	const { sourceBranch, targetBranch, milestone, commentCount } = item;
-	return (
-		<>
-			{hasText(sourceBranch) && hasText(targetBranch) && (
-				<span className="min-w-0 wrap-anywhere">
-					{branch(sourceBranch)} → {branch(targetBranch)}
-				</span>
-			)}
-			{hasText(milestone) && (
-				<span>
-					Milestone <bdi>{milestone}</bdi>
-				</span>
-			)}
-			{commentCount !== undefined && (
-				<span>{commentCount === 1 ? "1 comment" : `${formatNumber(commentCount)} comments`}</span>
-			)}
-		</>
-	);
 }

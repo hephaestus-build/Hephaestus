@@ -186,6 +186,8 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 		onWork,
 		review,
 		ids,
+		// Its answer can end the turn at any time, and the conversation then lists it no longer.
+		turnId: asString(asRecord(asked.turn, "the turn").id, "the turn's id"),
 		more,
 	};
 }

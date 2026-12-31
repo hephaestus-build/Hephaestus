@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { CitationEvidence } from "./CitationEvidence";
 import { board, discussion, messages, passage } from "./fixtures";
-import { first } from "./reviewed-examples";
+import { first } from "./reviewed-fixtures";
 
 const fileUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aa";
 const lineUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aaR43";

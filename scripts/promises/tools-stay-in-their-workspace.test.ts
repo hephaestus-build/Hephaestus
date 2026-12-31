@@ -37,6 +37,7 @@ const NAMES: Readonly<Record<string, string>> = {
 	repositoryItemId: "repositoryItem",
 	run: "workRun",
 	reviewId: "review",
+	run: "workRun",
 	slug: "practice",
 	trialId: "trial",
 	versionId: "draftVersion",
@@ -169,9 +170,9 @@ const READ_OF_ETAG: Readonly<Record<string, string>> = {
 const isRemoval = ({ name }: Operation) =>
 	name.startsWith("remove_") || name === "delete_practice_case" || name === "delete_test_case";
 
-/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls of its review. */
+/** Only who saved a case or started a trial has it, and an admin outside the team does not read the calls or runs of its review. */
 const isForOnePerson = ({ name }: Operation) =>
-	/case|comparison|trial|^try_|_call|expected_answer/u.test(name);
+	/case|comparison|trial|^try_|_call|_run_|expected_answer/u.test(name);
 
 /** An update ends the version that other calls name, and a removal the thing, so they come last. */
 const turnOf = (operation: Operation) =>
@@ -307,11 +308,13 @@ void test("an AI client stays in its workspace", async (t) => {
 		admin: await Person.signIn("admin"),
 		member: await Person.signIn("admin"),
 		theirs: other.people.admin,
+		watcher: await Person.signIn("admin"),
 	};
 	await join(own.workspace, helpers.admin, "ADMIN");
 	await join(own.workspace, helpers.member, "ADMIN");
 	await join(other.workspace, helpers.admin, "ADMIN");
 	await join(other.workspace, helpers.member, "MEMBER");
+	await join(other.workspace, helpers.watcher, "ADMIN");
 
 	const theirs = other.client;
 	const testCases = { theirs: await testCaseIn(other), own: await testCaseIn(own) };
@@ -401,11 +404,13 @@ void test("an AI client stays in its workspace", async (t) => {
 		review: JSON.stringify(other.values.review),
 		person: JSON.stringify(other.people.colleague.name),
 	};
-	// The server ends the trial on its own, and the comparison below allows no change. The pause saves calls of the owner.
+	// The server ends the trial on its own, and the comparison below allows no change. Its own person asks, so that
+	// the owner has calls left for the last part.
+	const watcher = await AiClient.of(helpers.watcher, other.workspace);
 	await eventually(
 		"the end of all reviews of the other workspace",
 		async () => {
-			const { running, waiting } = await theirs.read("get_review_queue");
+			const { running, waiting } = await watcher.read("get_review_queue");
 			return running === 0 && waiting === 0 ? true : undefined;
 		},
 		{ pause: 1000 },

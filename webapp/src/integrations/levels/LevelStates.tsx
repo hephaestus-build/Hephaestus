@@ -1,5 +1,4 @@
 import { LockIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
@@ -35,19 +34,6 @@ export function LevelLoading({ label, rows = 4 }: LevelLoadingProps) {
 			</div>
 		</LoadingRegion>
 	);
-}
-
-export interface LevelEmptyProps {
-	title: string;
-	/** Why the level is empty and what will appear. */
-	description?: ReactNode;
-	/** One way to get content, such as a control that clears the filters. */
-	action?: ReactNode;
-}
-
-/** A level that the read answered with nothing. */
-export function LevelEmpty({ title, description, action }: LevelEmptyProps) {
-	return <EmptyState variant="plain" title={title} description={description} action={action} />;
 }
 
 export type LevelErrorProps = ReadRetry & {

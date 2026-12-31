@@ -118,27 +118,6 @@ export function JamCanvas({
 	);
 }
 
-export interface DiagramNode {
-	shape: "pill" | "diamond" | "rectangle" | "ellipse";
-	label: string;
-	color: "blue" | "pink" | "green" | "violet" | "yellow" | "teal";
-}
-export function Shape({ node, register = "native" }: Surface & { node: DiagramNode }) {
-	return (
-		<span
-			className={cn(s.root, j.shape)}
-			data-register={register}
-			data-shape={node.shape}
-			data-color={node.color}
-		>
-			{register === "compact" && (
-				<SymbolIcon name={node.shape === "diamond" ? "instance" : "shape"} size={14} />
-			)}
-			<bdi>{node.label}</bdi>
-		</span>
-	);
-}
-
 export interface Connection {
 	route: "straight" | "bent" | "curved";
 	label?: string;

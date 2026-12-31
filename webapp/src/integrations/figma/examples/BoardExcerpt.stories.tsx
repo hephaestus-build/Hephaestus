@@ -1,12 +1,10 @@
 import preview from "#.storybook/preview";
-import { caption } from "@/integrations/figma/foundations/caption";
 import { boardExample } from "@/integrations/figma/foundations/fixtures";
 import { BoardExcerpt } from "@/integrations/figma/items/board/Preview";
 
 const meta = preview.meta({
 	component: BoardExcerpt,
 	parameters: { layout: "padded" },
-	decorators: [caption("BoardExcerpt")],
 	args: { kind: "design.board", text: "Connector from Home to nothing in the selection" },
 });
 export const Default = meta.story({});

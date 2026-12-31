@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.ai.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
@@ -19,6 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
@@ -31,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -72,7 +77,12 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             authorization,
             new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())),
             live,
-            history);
+            history,
+            new ReviewRequestTransactions(
+                    mock(ConversationContextShare.class),
+                    mock(ItemIndexService.class),
+                    mock(OwnerScope.class),
+                    mock(ReviewOccasionRepository.class)));
 
     @Test
     void shouldCheckEvidenceBeforeShowingAnswersOfAnOpenReview() {

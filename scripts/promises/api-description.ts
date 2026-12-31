@@ -155,6 +155,7 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/calibration/test-cases body itemUrl": { itemId: undefined },
 	"GET /workspaces/{workspaceSlug}/calibration/tests": { version: "9999999999" },
+	// The description of the list does not say that the server needs one case.
 	"POST /workspaces/{workspaceSlug}/calibration/tests": { cases: [randomUUID()] },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases body trial.itemUrl": {

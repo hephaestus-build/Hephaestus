@@ -2,7 +2,7 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
 import { ItemReview } from "./ItemReview";
-import { openPull } from "./token-examples";
+import { openPull } from "./token-fixtures";
 
 const summary = { counts: { NOT_MET: 1, MET: 1 }, recordedAt: minutesBefore(18) };
 const meta = preview.meta({

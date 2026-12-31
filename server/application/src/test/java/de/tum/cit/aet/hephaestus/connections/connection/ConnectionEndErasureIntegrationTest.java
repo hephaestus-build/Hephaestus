@@ -143,8 +143,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         var registration = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null);
         long root = items.importRoot(registration, first.getId()).itemId();
         assertThat(items.importRoot(registration, peer.getId()).itemId()).isEqualTo(root);
-        long work = Objects.requireNonNull(scenario.item().getId());
-        items.reconnect(Objects.requireNonNull(items.findAll(ws, List.of(work)).get(work)), peer.getId());
+        var underRoot = data.onWorkUnder(
+                scenario, root, Objects.requireNonNull(scenario.item().getSourceId()) + 1);
+        long work = Objects.requireNonNull(underRoot.item().getId());
+        var kept = data.result(underRoot, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
+                .getId();
+        var keptFeedback = feedbackOn(kept);
         for (long shared : new long[] {root, work})
             assertThat(readersOf(shared)).containsExactlyInAnyOrder(first.getId(), peer.getId());
         jdbc.update("""
@@ -199,9 +203,12 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         ws))
                 .containsExactly(work);
-        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isOne();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", kept)).isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", keptFeedback))
                 .isOne();
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
+                .isZero();
     }
 
     @Test
@@ -411,10 +418,10 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** The connections that read the import now. */
+    /** The connections that read the import now, or the import above this work. */
     private List<Long> readersOf(long item) {
         return jdbc.query(
-                "SELECT connection_id FROM item_connection WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
+                "SELECT connection_id FROM item_reader WHERE workspace_id=? AND item_id=? AND ended_at IS NULL",
                 (row, number) -> row.getLong(1),
                 workspace.getId(),
                 item);

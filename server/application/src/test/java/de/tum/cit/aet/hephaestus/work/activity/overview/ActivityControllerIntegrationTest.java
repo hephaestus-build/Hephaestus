@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -102,6 +103,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -116,6 +118,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -346,7 +349,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 ReviewAudience audience,
                 @Autowired ReviewIntegrationData reviews,
                 @Autowired PracticeVersionService versions,
-                @Autowired ItemRepository storedItems) {
+                @Autowired ItemRepository storedItems,
+                @Autowired DataSource pooled)
+                throws SQLException {
             workspace.getFeatures().setPracticesEnabled(true);
             workspaceRepository.saveAndFlush(workspace);
             caller.setName("Sam Rivera");
@@ -488,57 +493,108 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     items.importRoot(new ItemRegistration(id, ScmItemEvents.REPOSITORY, project.getId(), null), gitlab);
             items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, merge.getId(), projectItem.itemId()));
             String itemPath = "/workspaces/{slug}/work/items/{id}";
-            webTestClient
-                    .get()
-                    .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.results[0].resultId")
-                    .isEqualTo(result.getId().toString())
-                    .jsonPath("$.reviewFailure")
-                    .doesNotExist();
-            for (var reader : List.of(zoe, admin)) {
-                boolean staff = operational && reader.equals(admin);
-                var detail = webTestClient
+            // A read that asks for a second connection while it holds one would wait for itself here.
+            var pool = pooled.unwrap(HikariDataSource.class);
+            int connections = pool.getMaximumPoolSize();
+            pool.setMaximumPoolSize(1);
+            pool.getHikariPoolMXBean().softEvictConnections();
+            try {
+                webTestClient
                         .get()
                         .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
-                        .headers(asMember(reader))
+                        .headers(TestAuthUtils.withCurrentUser())
                         .exchange()
                         .expectStatus()
                         .isOk()
                         .expectBody()
-                        .jsonPath("$.results")
-                        .doesNotExist()
+                        .jsonPath("$.results[0].resultId")
+                        .isEqualTo(result.getId().toString())
                         .jsonPath("$.reviewFailure")
                         .doesNotExist();
-                if (staff) {
-                    detail.jsonPath("$.outcome.reviewId")
-                            .isEqualTo(result.getReviewId().toString())
-                            .jsonPath("$.outcome.reviewedPerson.id")
-                            .isEqualTo(Long.toString(accountId(caller)))
-                            .jsonPath("$.outcome.reviewedPerson.displayName")
-                            .isEqualTo("Sam Rivera")
-                            .jsonPath("$.outcome.counts.NOT_MET")
-                            .isEqualTo(1)
-                            .jsonPath("$.outcome.resultIds")
-                            .isEmpty();
+                if (!operational)
                     webTestClient
                             .get()
                             .uri(
-                                    "/workspaces/{slug}/practices/reviews/{review}",
+                                    "/workspaces/{slug}/my-reviews/{review}",
                                     workspace.getWorkspaceSlug(),
                                     result.getReviewId())
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()
+                            .expectStatus()
+                            .isOk();
+                for (var read : List.of(
+                        "/items?type=github.pull_request",
+                        "/items?type=github.pull_request&of=activity&from=2026-01-01&to=2026-01-31",
+                        "/counts?type=github.pull_request&by=status",
+                        "/overview?from=2026-01-01&to=2026-01-31",
+                        "/sources"))
+                    webTestClient
+                            .get()
+                            .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/work" + read)
+                            .headers(TestAuthUtils.withCurrentUser())
+                            .exchange()
+                            .expectStatus()
+                            .value(status -> assertThat(status).as(read).isEqualTo(200));
+                for (var reader : List.of(zoe, admin)) {
+                    boolean staff = operational && reader.equals(admin);
+                    var detail = webTestClient
+                            .get()
+                            .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
                             .headers(asMember(reader))
                             .exchange()
                             .expectStatus()
                             .isOk()
                             .expectBody()
-                            .jsonPath("$.id")
-                            .isEqualTo(result.getReviewId().toString());
-                } else detail.jsonPath("$.outcome").doesNotExist();
+                            .jsonPath("$.results")
+                            .doesNotExist()
+                            .jsonPath("$.reviewFailure")
+                            .doesNotExist();
+                    if (staff) {
+                        detail.jsonPath("$.outcome.reviewId")
+                                .isEqualTo(result.getReviewId().toString())
+                                .jsonPath("$.outcome.reviewedPerson.id")
+                                .isEqualTo(Long.toString(accountId(caller)))
+                                .jsonPath("$.outcome.reviewedPerson.displayName")
+                                .isEqualTo("Sam Rivera")
+                                .jsonPath("$.outcome.counts.NOT_MET")
+                                .isEqualTo(1)
+                                .jsonPath("$.outcome.resultIds")
+                                .isEmpty();
+                        webTestClient
+                                .get()
+                                .uri(
+                                        "/workspaces/{slug}/practices/reviews/{review}",
+                                        workspace.getWorkspaceSlug(),
+                                        result.getReviewId())
+                                .headers(asMember(reader))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody()
+                                .jsonPath("$.id")
+                                .isEqualTo(result.getReviewId().toString());
+                        webTestClient
+                                .get()
+                                .uri("/workspaces/{slug}/practices/reviews", workspace.getWorkspaceSlug())
+                                .headers(asMember(reader))
+                                .exchange()
+                                .expectStatus()
+                                .isOk()
+                                .expectBody()
+                                .jsonPath("$.content[0].id")
+                                .isEqualTo(result.getReviewId().toString());
+                        for (var read : List.of("overview", "timing", "queue", "health"))
+                            webTestClient
+                                    .get()
+                                    .uri("/workspaces/{slug}/practices/reviews/" + read, workspace.getWorkspaceSlug())
+                                    .headers(asMember(reader))
+                                    .exchange()
+                                    .expectStatus()
+                                    .value(status -> assertThat(status).as(read).isEqualTo(200));
+                    } else detail.jsonPath("$.outcome").doesNotExist();
+                }
+            } finally {
+                pool.setMaximumPoolSize(connections);
             }
             assertThat(recent("/by-source", new ParameterizedTypeReference<List<ActivitySourcePeopleDTO>>() {}))
                     .flatExtracting(row -> row.people().repositories())
@@ -1387,7 +1443,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
 
-            var series = detail(ada, null, Set.of()).actionSeries();
+            // The issue of Ada is from the end of the period, which is not part of it.
+            var range = new ActivityPeopleRangeParams("custom", DAY, monday.plusSeconds(1));
+            var series = detail(ada.getId(), null, Set.of(), range).actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
             var inline = new ActivityActionBucketDTO(
@@ -1757,9 +1815,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?",
                     workspace.getId());
             recordEachKindNotShown(ada, DAY.minus(Duration.ofDays(90)), monitored);
-            var withoutAct = allTime();
-            assertThat(withoutAct.coverage().since()).isNull();
-            assertThat(withoutAct.people()).isEmpty();
+            everyMemberReads();
+            // Nothing that Activity shows happened here, so it does not even name the tool.
+            assertThat(grouped.people(workspace.getId(), new ActivityPeopleRangeParams("all", null, null), null))
+                    .isEmpty();
 
             Instant first = DAY.minus(Duration.ofDays(30));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -182L, first);
@@ -2776,8 +2835,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** What the page of a person counts in the pinned range, as the caller reads it. */
     private ActivityPersonDetailDTO detail(long person, @Nullable String team, Set<String> repositories) {
+        return detail(
+                person,
+                team,
+                repositories,
+                new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO)));
+    }
+
+    private ActivityPersonDetailDTO detail(
+            long person, @Nullable String team, Set<String> repositories, ActivityPeopleRangeParams range) {
         everyMemberReads();
-        var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
         return Objects.requireNonNull(transactions.execute(ignored -> {
             var page = references.page(workspace.getId());
             var filters = filters(page, repositories);

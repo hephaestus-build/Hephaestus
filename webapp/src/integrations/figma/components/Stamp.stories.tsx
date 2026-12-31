@@ -1,11 +1,9 @@
 import preview from "#.storybook/preview";
-import { caption } from "@/integrations/figma/foundations/caption";
 import { Stamp } from "./Stamp";
 
 const meta = preview.meta({
 	component: Stamp,
 	parameters: { layout: "padded" },
-	decorators: [caption("Stamp")],
 	args: { kind: "heart" },
 });
 export const Default = meta.story({});

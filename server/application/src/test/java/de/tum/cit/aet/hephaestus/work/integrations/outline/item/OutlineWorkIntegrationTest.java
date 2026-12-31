@@ -503,10 +503,31 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "UPDATE membership SET hidden = true WHERE workspace_id = ? AND account_id = ?",
                 workspace.getId(),
                 accountId(user));
+        // The hidden reader wrote this one too, but only the other member may open it.
+        publish(connection, collection(connection, "handbook", "peer"), "shared", null, now, revisions);
+        String others = "person=member." + accountId(peer);
         same("?person=me", 3);
         same(own, 3);
-        for (var path : List.of("/documents", "/insights"))
-            read(path + own, false).expectStatus().isNotFound();
+        same("?" + others, 2);
+        same("?person=me&" + others, 3);
+        for (var filter : List.of("", "?person=me", "?" + others))
+            read("/insights" + filter, false)
+                    .expectBody()
+                    .jsonPath("$.documents.count")
+                    .isEqualTo(1);
+        for (var filter : List.of(own, own + "&person=me", "?" + others + "&person=member." + accountId(user)))
+            for (var path : List.of("/documents", "/insights"))
+                read(path + filter, false).expectStatus().isNotFound();
+
+        // Without the collection, the reader does not find their own documents in it either.
+        jdbc.update(
+                "UPDATE outline.collection SET state='DELETED',visibility_class='UNPROVEN',proof_state='PENDING',"
+                        + "proof_reason='AWAITING_READERS' WHERE workspace_id=? AND id=?",
+                workspace.getId(),
+                place.getId());
+        same("?person=me", 0);
+        same(own, 0);
+        same("?person=me&" + others, 0);
     }
 
     @Test

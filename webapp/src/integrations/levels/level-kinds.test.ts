@@ -13,11 +13,11 @@ import {
 	personLevel,
 	structureLevel,
 	placeWorkLevel,
-	resultLevel,
-	reviewLevel,
 	WORK_LEVEL_KINDS,
 	type WorkLevel,
 } from "./level-kinds";
+
+const result = { kind: "result", id: "9" } satisfies WorkLevel;
 
 const refusesItemsWithoutANumber = (level: WorkLevel): boolean =>
 	level.kind !== "item" || /^\d+$/u.test(level.id);
@@ -148,12 +148,7 @@ describe("placeWorkLevel", () => {
 			issue,
 			[list, issue],
 		],
-		[
-			"a result in the place of the part",
-			[pullRequest, line],
-			resultLevel("9"),
-			[pullRequest, resultLevel("9")],
-		],
+		["a result in the place of the part", [pullRequest, line], result, [pullRequest, result]],
 		[
 			"an inner place in the place of the outer one",
 			[team],
@@ -195,7 +190,7 @@ describe("placeWorkLevel", () => {
 	});
 
 	it("puts a review where the part was, and returns to the part the same way", () => {
-		const review = reviewLevel("41");
+		const review = { kind: "review", id: "41" } satisfies WorkLevel;
 		expect(placeWorkLevel([list, pullRequest, line], review)).toStrictEqual({
 			stack: [list, pullRequest, review],
 			pushed: false,
@@ -207,7 +202,7 @@ describe("placeWorkLevel", () => {
 	});
 
 	it("opens a review with no item behind it, and its evidence starts at the work", () => {
-		const review = reviewLevel("41");
+		const review = { kind: "review", id: "41" } satisfies WorkLevel;
 		expect(placeWorkLevel([], review)).toStrictEqual({ stack: [review], pushed: true });
 		expect(parseWorkLevels(["review:41"], WORK_LEVEL_KINDS)).toStrictEqual([review]);
 		expect(placeWorkLevel([review], pullRequest)).toStrictEqual({
@@ -224,8 +219,8 @@ describe("placeWorkLevel", () => {
 			pullRequest,
 			issue,
 			line,
-			resultLevel("9"),
-			reviewLevel("41"),
+			result,
+			{ kind: "review", id: "41" } satisfies WorkLevel,
 			personLevel("chen"),
 		];
 		let stack: WorkLevel[] = [];

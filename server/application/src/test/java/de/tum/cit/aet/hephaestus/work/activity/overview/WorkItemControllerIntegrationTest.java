@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -660,6 +661,49 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldOpenAMergeRequestOnlyInItsWorkspaceAndOnlyForAReaderOfItsProject() {
+        provider = ensureGitLabProvider();
+        User reader =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-opener", provider));
+        Workspace workspace = createWorkspace("open-one", "Open one", "open-one", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Workspace other = createWorkspace("open-one-b", "Open one B", "open-one-b", AccountType.ORG, reader);
+        connectActivitySource(other, provider);
+        Repository open = repository();
+        Repository closed = repository();
+        for (Repository project : List.of(open, closed)) {
+            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, project.getNameWithOwner(), project.getNativeId()));
+            access(project, "PRIVATE", "PRIVATE", "PRIVATE");
+        }
+        listed(workspace, open, reader);
+        listed(workspace, closed);
+        String shown = pull(workspace, open, reader, 9, "Restore the route");
+        String hidden = pull(workspace, closed, reader, 10, "Rotate the key");
+        User peer = userRepository.save(
+                TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-answering", provider));
+        review(shown, peer, "APPROVED", null, "2026-12-23T09:00:00Z");
+        codeComment(shown, null, null, peer, "2026-12-24T09:00:00Z");
+        long account = signedIn(reader);
+
+        var detail = as(workspace, account, "/items/" + shown);
+        assertThat(asMap(detail.get("item"))).containsEntry("id", shown);
+        assertThat(detail.get("gitlab")).isNotNull();
+        assertThat(detail.get("github")).isNull();
+        // The reader is a member there too, so each 404 below is about the item.
+        assertThat(asList(as(other, account, "/items?tool=gitlab").get("content")))
+                .isEmpty();
+        for (var refused : List.of(Map.entry(workspace, hidden), Map.entry(other, shown), Map.entry(other, hidden))) {
+            http.get()
+                    .uri(WORK + "/items/" + refused.getValue(), refused.getKey().getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound();
+        }
+    }
+
+    @Test
     void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
         provider = ensureGitHubProvider();
         User reader = persistUser("testuser");
@@ -1021,7 +1065,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(other, reader, WorkspaceRole.MEMBER);
         long account = signedIn(reader);
-        Repository app = repository();
+        Repository app = repository("work-teams");
         Repository library = repository();
         for (Workspace target : List.of(workspace, other))
             for (Repository repository : List.of(app, library)) {
@@ -1079,7 +1123,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     "team=" + course + "&repository=" + library.getId(),
                     "team=" + secret,
                     "team=999999999",
-                    "group=" + course)) nothing(workspace, account, base + nothing);
+                    "group=" + course,
+                    "group=" + organization,
+                    "group=subgroup-" + course)) nothing(workspace, account, base + nothing);
             nothing(other, account, base + "team=" + course);
             assertThat(titlesOf(other, account, base + ofApp)).as(base).hasSize(2);
         }
@@ -1162,30 +1208,76 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         provider = ensureGitLabProvider();
         User reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "group-reader", provider));
-        Workspace workspace = createWorkspace("work-groups", "Work groups", "work-groups", AccountType.ORG, reader);
+        Workspace workspace = createWorkspace(
+                "work-groups", "Work groups", "work-groups", AccountType.ORG, persistUser("group-owner"));
         connectActivitySource(workspace, provider);
+        ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         long account = signedIn(reader);
-        Repository project = repository();
+        Repository project = repository("work-groups/tools");
+        Repository direct = repository("work-groups");
+        Repository shut = repository("work-groups/shut");
         Repository elsewhere = repository();
         String day = "2026-12-22T09:00:00Z";
-        for (Repository repository : List.of(project, elsewhere)) {
+        for (Repository repository : List.of(project, direct, shut, elsewhere)) {
             monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                     workspace, repository.getNameWithOwner(), repository.getNativeId()));
-            listed(workspace, repository, reader);
+            if (repository.equals(shut)) listed(workspace, repository);
+            else listed(workspace, repository, reader);
             access(repository, "PRIVATE", "PRIVATE", "PRIVATE");
-            pull(workspace, repository, reader, 1, repository.equals(project) ? "Inside" : "Outside", day, work -> {});
+            String title = repository.equals(project) ? "Inside" : repository.equals(direct) ? "Direct" : "Outside";
+            pull(workspace, repository, reader, 1, title, day, work -> {});
         }
         long organization = organization(workspace);
-        long group = team(organization, null, "VISIBLE");
-        long subgroup = team(organization, group, "VISIBLE");
-        holds(subgroup, project);
+        // The sync stores the connected group as a team too.
+        long twin = team(organization, null, "VISIBLE");
+        jdbc.update(
+                "UPDATE team SET native_id=(SELECT native_id FROM organization WHERE id=?) WHERE id=?",
+                organization,
+                twin);
+        long tools = team(organization, twin, "VISIBLE");
+        jdbc.update("UPDATE team SET name='tools', slug='tools' WHERE id=?", tools);
+        long unreadable = team(organization, twin, "VISIBLE");
+        jdbc.update("UPDATE team SET name='shut', slug='shut' WHERE id=?", unreadable);
+
+        String shown = Objects.requireNonNull(http.get()
+                .uri(WORK + "/gitlab/groups", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+        List<String> groups = JsonPath.read(shown, "$[?(!@.parentGroupId)].id");
+        List<String> subgroups = JsonPath.read(shown, "$[?(@.parentGroupId)].id");
+        assertThat(groups).hasSize(1);
+        assertThat(subgroups)
+                .as("a subgroup without a readable project is not shown")
+                .hasSize(1);
+        String group = groups.getFirst();
+        String subgroup = subgroups.getFirst();
         for (String base : BOTH) {
-            // No member is needed: a group stands for its projects.
-            for (String places : List.of("group=" + group, "group=" + subgroup, "project=" + project.getId()))
+            // No member is needed: a group stands for its projects, also those directly in it.
+            assertThat(titlesOf(workspace, account, base + "group=" + group))
+                    .as(base)
+                    .containsExactlyInAnyOrder("Inside", "Direct");
+            for (String places : List.of("group=" + subgroup, "project=" + project.getId()))
                 assertThat(titlesOf(workspace, account, base + places))
                         .as(base + places)
                         .containsExactly("Inside");
-            nothing(workspace, account, base + "team=" + group);
+            for (String none : List.of(
+                    "team=" + group, "group=subgroup-" + unreadable, "group=999999999", "group=subgroup-999999999"))
+                nothing(workspace, account, base + none);
+        }
+        jdbc.update(
+                "INSERT INTO workspace_team_settings(workspace_id,team_id,hidden) VALUES (?,?,true)",
+                workspace.getId(),
+                tools);
+        for (String base : BOTH) {
+            nothing(workspace, account, base + "group=" + subgroup);
+            assertThat(titlesOf(workspace, account, base + "group=" + group))
+                    .as("a group leaves out what is in a hidden subgroup")
+                    .containsExactly("Direct");
         }
     }
 
@@ -1597,13 +1689,17 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private Repository repository() {
+        return repository("readers");
+    }
+
+    private Repository repository(String owner) {
         long nativeId = nativeIds.incrementAndGet();
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repository-" + nativeId);
-        repository.setNameWithOwner("readers/repository-" + nativeId);
-        repository.setHtmlUrl(provider.getServerUrl() + "/readers/repository-" + nativeId);
+        repository.setNameWithOwner(owner + "/repository-" + nativeId);
+        repository.setHtmlUrl(provider.getServerUrl() + "/" + owner + "/repository-" + nativeId);
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setPrivate(true);
         repository.setDefaultBranch("main");

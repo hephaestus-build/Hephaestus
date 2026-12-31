@@ -2,11 +2,9 @@ import { describe, expect, it } from "vitest";
 import { address } from "@/lib/external-address";
 import { workNames } from "@/lib/item-kinds";
 import { isVisibleReference } from "@/lib/item-reference";
-import { grammar, review, merge, pull, quillroom } from "@/stories/integrations/examples";
+import { grammar, merge, pull, quillroom } from "@/stories/integrations/examples";
 import { providerGrammar } from "./grammar";
 import { presentation } from "./presentation";
-import { feedbackOn, reviewOf, type Part } from "./relations";
-import { mirror } from "./token-examples";
 
 describe("provider grammar", () => {
 	it("takes the name and capabilities from the exact descriptor", () => {
@@ -48,21 +46,6 @@ describe("provider grammar", () => {
 		expect(workNames([lab, grammar.kind({ kind: "chat.thread" })]).many).toBe("work");
 		expect(workNames([]).one).toBe("work");
 	});
-});
-
-it("requires the parent ID and source even for identical project names and numbers", () => {
-	const part: Part = {
-		work: merge,
-		location: {
-			type: "file",
-			citation: { path: "route.ts", startLine: 57, endLine: 57, side: "NEW", commit: null },
-		},
-	};
-	expect(reviewOf(review, merge)?.to).toBe(merge);
-	expect(feedbackOn(review, part, "UNCHANGED")?.to).toBe(part);
-	expect(reviewOf({ ...review, parentId: "elsewhere" }, merge)).toBeUndefined();
-	expect(reviewOf(review, mirror)).toBeUndefined();
-	expect(feedbackOn(review, { ...part, work: pull }, "UNCHANGED")).toBeUndefined();
 });
 
 it("uses the connected tool's mark and keeps an unknown state neutral", () => {

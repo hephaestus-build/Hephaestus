@@ -187,9 +187,10 @@ export async function teamWorkspace(
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
-		[`${gitlab}/${project}`, project, native, providerId],
+			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at,
+			organization_id)
+		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now(), $5)`,
+		[`${gitlab}/${project}`, project, native, providerId, group],
 	);
 	await query(
 		`INSERT INTO repository_to_monitor (name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths)
@@ -203,20 +204,8 @@ export async function teamWorkspace(
 	await query("SELECT item_connect($1, $2, $3)", [id, repositoryId, connectionId]);
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
-		const account = await accountOf(person);
 		await join({ id }, person, role);
-		const nativeUser = String(200_000_000 + Number(account));
-		await query(
-			`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
-			VALUES ($1, $2, $3, $3, 'USER', '', $4, now(), now())`,
-			[nativeUser, providerId, person.name, `${gitlab}/${person.name}`],
-		);
-		await query(
-			`INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via, linked_at)
-			VALUES ($1, $2, $3, 'SIGN_IN', now())`,
-			[account, providerId, nativeUser],
-		);
-		people.push({ id: nativeUser, username: person.name });
+		people.push(await linkedAccount(providerId, person));
 	}
 	await listedReaders({ id, people });
 	return {
@@ -230,6 +219,72 @@ export async function teamWorkspace(
 		providerId,
 		people,
 	};
+}
+
+/** The account at the provider that the person linked. */
+async function linkedAccount(providerId: string, person: Person) {
+	const account = await accountOf(person);
+	const id = String(200_000_000 + Number(account));
+	await query(
+		`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
+		SELECT $1, p.id, $3::text, $3::text, 'USER', '', p.server_url || '/' || $3::text, now(), now()
+		FROM identity_provider p WHERE p.id = $2`,
+		[id, providerId, person.name],
+	);
+	await query(
+		`INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via, linked_at)
+		VALUES ($1, $2, $3, 'SIGN_IN', now())`,
+		[account, providerId, id],
+	);
+	return { id, username: person.name };
+}
+
+/**
+ * The person joins each of `workspaces`, and reads its project at the provider. A person who is in another workspace has a
+ * linked account already.
+ */
+export async function joinWithAccess(
+	workspaces: readonly TeamWorkspace[],
+	person: Person,
+	role: "OWNER" | "ADMIN" | "MEMBER",
+): Promise<void> {
+	for (const workspace of workspaces) {
+		const [known] = await query(
+			"SELECT provider_user_key FROM identity WHERE account_id = $1 AND provider_id = $2",
+			[await accountOf(person), workspace.providerId],
+		);
+		const account =
+			known === undefined
+				? await linkedAccount(workspace.providerId, person)
+				: { id: String(known.provider_user_key), username: person.name };
+		await join(workspace, person, role);
+		await listedReaders({ id: workspace.id, people: [account] });
+	}
+}
+
+/** A channel that Hephaestus reads in the connected Slack workspace `team`. */
+export async function slackChannel(
+	workspace: Pick<TeamWorkspace, "id">,
+	team: string,
+): Promise<{ connection: string; channel: string }> {
+	const channel = `C${randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase()}`;
+	const [row] = await query(
+		`INSERT INTO slack.channel (workspace_id, connection_id, slack_team_id, slack_channel_id, channel_name,
+			consent_state, created_at)
+		SELECT workspace_id, id, $2, $3, 'plans', 'ACTIVE', now() FROM connection
+		WHERE workspace_id = $1 AND kind = 'SLACK' AND state = 'ACTIVE'
+		RETURNING connection_id`,
+		[workspace.id, team, channel],
+	);
+	if (row === undefined) {
+		throw new Error("the workspace has no Slack connection");
+	}
+	await query(
+		`INSERT INTO slack.channel_consent_event (workspace_id, slack_channel_id, to_state, created_at)
+		VALUES ($1, $2, 'ACTIVE', now())`,
+		[workspace.id, channel],
+	);
+	return { connection: String(row.connection_id), channel };
 }
 
 /**

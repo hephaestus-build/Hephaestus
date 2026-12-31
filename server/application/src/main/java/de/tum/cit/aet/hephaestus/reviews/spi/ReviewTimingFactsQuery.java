@@ -10,4 +10,9 @@ public interface ReviewTimingFactsQuery {
     List<ReviewTimingFact> timelines(long workspaceId, List<UUID> reviewIds);
 
     List<ReviewTimingFact> window(long workspaceId, Instant from, Instant to);
+
+    /** The reviews of a window and the facts about the same reviews, read at one moment. */
+    Measured measured(long workspaceId, Instant from, Instant to);
+
+    record Measured(List<ReviewTimingFact> timelines, ReviewTimingFacts facts) {}
 }

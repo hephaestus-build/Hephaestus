@@ -23,7 +23,7 @@ import {
 	pull,
 	sam,
 	unavailable,
-} from "./token-examples";
+} from "./token-fixtures";
 
 const pullLabel = (host: string) =>
 	refText({ ...pull, origin: { ...pull.origin, host } }, "placed");

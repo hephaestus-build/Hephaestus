@@ -177,7 +177,9 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(ownWork()).allSatisfy(names -> assertThat(names).containsExactlyInAnyOrderElementsOf(visible));
         List<String> commentedOn = new ArrayList<>(visible);
         commentedOn.addAll(List.of("team/public", "team/listed"));
-        JsonNode done = activity.buildPayload(workspace.getId(), accountId(developer));
+        // The Mentor reads this file inside the transaction of `contribute`.
+        JsonNode done = Objects.requireNonNull(
+                transaction.execute(_ -> activity.buildPayload(workspace.getId(), accountId(developer))));
         Map.of("comments", "on", "inlineComments", "pullRequest")
                 .forEach((list, work) -> assertThat(done.path(list)
                                 .valueStream()

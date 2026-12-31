@@ -178,8 +178,6 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		{ "idempotency-key": randomUUID() },
 	);
 	const job = await startSync(owner, workspace);
-	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
-	const [turn] = asArray(conversation.activeTurns, "turns");
 	const room = await made(`/conversations?requestId=${randomUUID()}`, {}, developer);
 
 	const boardPractice = await boardReviews(base);
@@ -298,7 +296,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,
 		trial: idOf(trial),
-		turn: idOf(asRecord(turn, "turn")),
+		turn: base.turnId,
 		user: ids.userId,
 		workProblem: workReview.problemId,
 		workResult: workReview.resultId,

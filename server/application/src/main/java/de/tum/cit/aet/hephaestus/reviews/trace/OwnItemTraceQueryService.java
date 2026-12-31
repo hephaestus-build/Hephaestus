@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaries;
@@ -36,7 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OwnItemTraceQueryService {
     private final ItemTraceQueryService query;
     private final ReviewSummaryQueryService reviewQuery;
@@ -48,8 +48,10 @@ public class OwnItemTraceQueryService {
     private final ItemDescriptorRegistry itemOptions;
     private final ReviewLiveQueryService liveReviews;
     private final RunSummaries runs;
+    private final ReviewRequestTransactions transactions;
 
     /** A request receipt is visible before a first observation. It does not enter the list of observations. */
+    @Transactional(readOnly = true)
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {
         var id = developer.currentDeveloperId().flatMap(account -> results.latestOwnTraceId(ws, itemId, account));
         if (id.isEmpty()) return null;
@@ -61,6 +63,7 @@ public class OwnItemTraceQueryService {
         }
     }
 
+    @Transactional(readOnly = true)
     public OwnItemTraceDTO own(long ws, long itemId, UUID reviewId) {
         var item = query.requireItem(ws, itemId);
         var review = reviewQuery.require(ws, reviewId);
@@ -80,12 +83,35 @@ public class OwnItemTraceQueryService {
         return followed(ws, reviewQuery.require(ws, reviewId).getItemId(), reviewId);
     }
 
-    /** The trace with the progress of its review. It also opens for the person of a practice that has no result yet. */
+    private record Followed(
+            ItemRefDTO item, Review review, ReviewLiveQueryService.OwnState state, OwnItemTraceDTO trace) {}
+
+    /**
+     * The trace with the progress of its review. It also opens for the person of a practice that has no result yet. The
+     * runs are read in a transaction of their own. The one of the trace ends first, so that a page holds one connection.
+     */
     public FollowedItemTraceDTO followed(long ws, long itemId, UUID reviewId) {
-        var item = query.requireItem(ws, itemId);
         long account = developer.currentDeveloperIdElseThrow();
+        var read = transactions.read(() -> readFollowed(ws, itemId, reviewId, account));
+        var trace = read.trace();
+        var execution = runs.ownSummary(
+                read.review(),
+                account,
+                read.state().practices(),
+                trace.results().stream().map(ResultListDTO::id).collect(Collectors.toSet()));
+        return new FollowedItemTraceDTO(
+                read.item(),
+                trace.review(),
+                trace.events(),
+                trace.results(),
+                read.state().live(),
+                execution.runs(),
+                execution.outcomes());
+    }
+
+    private Followed readFollowed(long ws, long itemId, UUID reviewId, long account) {
+        var item = query.requireItem(ws, itemId);
         var state = liveReviews.requireOwn(ws, itemId, reviewId, account);
-        var live = state.live();
         var review = reviewQuery.require(ws, reviewId);
         var trace = state.practices().isEmpty()
                 ? new OwnItemTraceDTO(item, reviewQuery.ownRef(review), List.of(), List.of())
@@ -96,13 +122,7 @@ public class OwnItemTraceQueryService {
                         review,
                         results.ownItemAnswers(
                                 ws, reviewId, itemId, account, state.practices().toArray(Long[]::new)));
-        var execution = runs.ownSummary(
-                review,
-                account,
-                state.practices(),
-                trace.results().stream().map(ResultListDTO::id).collect(Collectors.toSet()));
-        return new FollowedItemTraceDTO(
-                item, trace.review(), trace.events(), trace.results(), live, execution.runs(), execution.outcomes());
+        return new Followed(item, review, state, trace);
     }
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {

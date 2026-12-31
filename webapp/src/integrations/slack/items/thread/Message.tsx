@@ -6,7 +6,6 @@ import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
 import { AvatarStack } from "@/integrations/slack/components/AvatarStack";
 import { Code } from "@/integrations/slack/components/Code";
-import { Emoji } from "@/integrations/slack/components/Emoji";
 import { Link } from "@/integrations/slack/components/Link";
 import { messageState } from "@/integrations/slack/components/states";
 import { Timestamp, Edited } from "@/integrations/slack/components/Timestamp";
@@ -227,39 +226,6 @@ export function SlackMessage({
 				{reactions && <SlackReactions items={reactions} register={register} />}
 				{replies && <SlackReplies replies={replies} register={register} />}
 			</div>
-		</div>
-	);
-}
-
-export function ReactionDetail({
-	reaction,
-	names,
-	register = "native",
-}: {
-	reaction: ReactionInfo;
-	names: readonly string[];
-	register?: Register;
-}) {
-	const others = reaction.count - names.length;
-	const actors =
-		names.length > 0
-			? names.join(", ")
-			: `${formatNumber(reaction.count)} ${reaction.count === 1 ? "person" : "people"}`;
-	return (
-		<div data-register={register} className={cn(s.root, s.stack, m.detail)}>
-			<div className={m.emoji}>
-				<Emoji emoji={reaction.emoji} />
-			</div>
-			<span>
-				<b>
-					{actors}
-					{names.length > 0 &&
-						others > 0 &&
-						` and ${formatNumber(others)}${others === 1 ? " other" : " others"}`}
-				</b>{" "}
-				reacted with :{reaction.emoji.name}:
-			</span>
-			<Reaction size={icon.inline} />
 		</div>
 	);
 }

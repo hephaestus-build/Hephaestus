@@ -1,7 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { documentCollection, documentDetail, documentOrigin } from "./work-example";
+import { documentCollection, documentDetail, documentOrigin } from "./work-fixtures";
 import { DocumentFacts } from "./WorkContent";
 
 const meta = preview.meta({

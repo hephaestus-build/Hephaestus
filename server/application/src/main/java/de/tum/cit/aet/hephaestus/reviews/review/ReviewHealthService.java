@@ -24,8 +24,6 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -43,7 +41,7 @@ public class ReviewHealthService {
     private final StoppedPractices stopped;
     private final FeedbackSending sending;
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    /** Each part reads its own moment. The runs take a connection of their own, so no transaction spans the parts. */
     public List<Problem> health(WorkspaceContext context, long readerAccountId) {
         long workspaceId = context.id();
         var totals = queue.totals(workspaceId, readerAccountId);

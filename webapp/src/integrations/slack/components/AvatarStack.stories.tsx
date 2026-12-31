@@ -1,15 +1,15 @@
 import preview from "#.storybook/preview";
-import { replies } from "@/integrations/slack/foundations/Lifecycle/examples";
-import * as q from "@/integrations/slack/foundations/Lifecycle/showcase";
+import { replies } from "@/integrations/slack/foundations/fixtures";
+import * as q from "@/integrations/slack/foundations/showcase-fixtures";
 
-import { partDocs, sampleSurface } from "@/integrations/slack/foundations/Lifecycle/notes";
+import { slackSurface } from "@/stories/integrations/slack-surface";
 import { AvatarStack } from "./AvatarStack";
 
 const meta = preview.meta({
 	component: AvatarStack,
 	args: { members: { people: replies.people } },
-	decorators: [sampleSurface],
-	parameters: { layout: "padded", docs: partDocs("AvatarStack") },
+	decorators: [slackSurface],
+	parameters: { layout: "padded" },
 });
 export const Default = meta.story();
 export const Members = meta.story({ args: { members: q.members, overlap: true } });

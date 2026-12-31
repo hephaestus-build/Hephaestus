@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkListItem } from "@/integrations/items/work-list-item";
-import { threadPage } from "@/integrations/slack/items/thread/work-example";
+import { threadPage } from "@/integrations/slack/items/thread/work-fixtures";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
@@ -19,7 +19,6 @@ const listed = {
 	tool: "slack",
 	kind: reference.kind,
 	reference,
-	labels: [],
 	people: [{ role: "author", person: { key: "member.7", name: "Maya Okafor", account: author } }],
 	lastEventAt: minutesBefore(41),
 } satisfies WorkListItem;
@@ -44,16 +43,15 @@ export const Default = meta.story({
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 		await expect(canvas.getByText("route-planning")).toBeVisible();
 		await expect(canvas.getByText("Maya Okafor")).toBeVisible();
-		await expect(canvas.getByText("41 minutes ago")).toBeVisible();
+		await expect(canvas.queryByText(/ago/u)).toBeNull();
 		await expect(canvas.getByText("Mentioned in 2 reviews")).toBeVisible();
 	},
 });
 
 /** A list of one place does not repeat the place on each row. */
 export const InPlace = meta.story({
-	args: { hidePlace: true, hideTime: true },
+	args: { hidePlace: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText(/^Active/u)).toBeNull();
 		await expect(canvas.queryByText("route-planning")).toBeNull();
 	},
 });

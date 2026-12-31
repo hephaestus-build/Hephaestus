@@ -5,7 +5,7 @@ import preview from "#.storybook/preview";
 import { Button } from "@/components/ui/button";
 import { header } from "@/integrations/citations/fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
-import { unavailable } from "@/integrations/items/token-examples";
+import { unavailable } from "@/integrations/items/token-fixtures";
 import { formatTime } from "@/lib/dates";
 import { parseSearch } from "@/lib/router-search";
 import { pull } from "@/stories/integrations/examples";

@@ -36,7 +36,8 @@ export type GroupAdoptionState = PanelState<{
 
 export interface WorkspaceGroupAdoptionPanelProps {
 	state: GroupAdoptionState;
-	onConfirm: () => void;
+	/** The preview the reader confirmed, as it stands on screen. */
+	onConfirm: (preview: GroupAdoptionPreview) => void;
 	onOpenPractice: (catalogSlug: string) => void;
 	nested?: boolean;
 	/** Where the level sits, from the drawer. */
@@ -158,7 +159,10 @@ export function WorkspaceGroupAdoptionPanel({
 
 			{state.status === "ready" && (
 				<DrawerFooter>
-					<Button onClick={onConfirm} disabled={changes.length === 0 || state.action === "adding"}>
+					<Button
+						onClick={() => onConfirm(state.preview)}
+						disabled={changes.length === 0 || state.action === "adding"}
+					>
 						{confirmLabel}
 					</Button>
 				</DrawerFooter>

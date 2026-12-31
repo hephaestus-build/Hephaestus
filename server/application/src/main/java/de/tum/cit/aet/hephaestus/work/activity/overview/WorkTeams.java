@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRowRepository.Admitted;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import java.util.ArrayDeque;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -22,10 +22,11 @@ class WorkTeams {
     private final ActivityPeopleService teams;
     private final ActivityPeopleQueryRepository queries;
     private final WorkItemPeople people;
+    private final ScmPlaces places;
 
     /**
      * @param teams GitHub teams: work of a member in a repository of the team
-     * @param groups GitLab groups: all work in their projects
+     * @param groups the projects in the chosen GitLab groups: all work in them counts
      * @param members the stored accounts of the members of {@code teams}; null if the work need not be of a member
      * @param keys the members as the reader sees them
      */
@@ -42,22 +43,26 @@ class WorkTeams {
 
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
-        var visible = teams.filters(reader.workspaceId()).teams();
-        var ofTeams = within(visible, query.teams("team"));
+        var ofTeams =
+                query.has("team") ? within(teams.filters(reader.workspaceId()).teams(), query) : Set.<Long>of();
         var users = ofTeams.isEmpty()
                 ? Set.<Long>of()
                 : ActivityTeamAccess.members(queries, reader.workspaceId(), ofTeams)
                         .actorIds();
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, users));
-        return new Chosen(
-                ofTeams, within(visible, query.teams("group")), Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
+        var ofGroups = query.has("group")
+                ? places.repositoriesInGroups(reader.workspaceId(), reader.accountId(), Set.copyOf(query.all("group")))
+                : Set.<Long>of();
+        return new Chosen(ofTeams, ofGroups, Set.copyOf(keys.keySet()), Set.copyOf(keys.values()));
     }
 
-    private static Set<Long> within(List<ActivityTeamDTO> visible, Collection<String> asked) {
+    private static Set<Long> within(List<ActivityTeamDTO> visible, WorkItemQuery query) {
+        var asked = query.all("team");
         var pending = visible.stream()
                 .filter(team -> team.reference() instanceof ProviderReference.Visible shown
-                        && asked.contains(shown.origin().provider() + ":" + team.id()))
+                        && shown.noun().one().equals("team")
+                        && asked.contains(Long.toString(team.id())))
                 .map(ActivityTeamDTO::id)
                 .collect(Collectors.toCollection(ArrayDeque::new));
         var found = new HashSet<Long>();

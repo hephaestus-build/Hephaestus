@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { minutesBefore } from "@/stories/story-clock";
-import { merge, sam } from "./token-examples";
+import { merge, sam } from "./token-fixtures";
 import { columns as fields } from "./work-columns";
 import type { WorkListItem } from "./work-list-item";
 import { WorkCell, workColumns } from "./WorkCell";
@@ -11,11 +11,7 @@ const item = {
 	kind: merge.kind,
 	tool: "gitlab",
 	reference: merge,
-	place: "project.18",
-	state: "opened",
-	labels: [],
 	people: [{ role: "reviewer", person: { key: "member.7", name: "Sam", account: sam } }],
-	commentCount: 0,
 	lastEventAt: minutesBefore(35),
 } satisfies WorkListItem;
 
@@ -25,7 +21,6 @@ const meta = preview.meta({
 		column: fields.title("Merge request"),
 		item,
 		itemLink: (id) => <a href={`#work-${id}`} />,
-		placeLink: (key) => <a href={`#place-${key}`} />,
 		personLink: (key) => <a href={`#person-${key}`} />,
 	},
 });
@@ -64,10 +59,7 @@ export const MergeRequest = meta.story({
 			"href",
 			"#work-work-18",
 		);
-		await expect(canvas.getByRole("link", { name: "atlas/web" })).toHaveAttribute(
-			"href",
-			"#place-project.18",
-		);
+		await expect(canvas.getByText("atlas/web")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Sam" })).toHaveAttribute(
 			"href",
 			"#person-member.7",
@@ -103,11 +95,10 @@ export const ToolColumn = meta.story({
 		column: {
 			key: "discussion",
 			label: "Discussion",
-			render: ({ item: row }) =>
-				row.commentCount === undefined ? null : `${row.commentCount} notes`,
+			render: ({ item: row }) => `Notes for ${row.id}`,
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("0 notes")).toBeVisible();
+		await expect(canvas.getByText("Notes for work-18")).toBeVisible();
 	},
 });

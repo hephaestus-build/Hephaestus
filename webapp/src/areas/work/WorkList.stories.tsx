@@ -1,7 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
-import { apiPull, openPull, sam } from "@/integrations/items/token-examples";
+import { apiPull, openPull, sam } from "@/integrations/items/token-fixtures";
 import { board, issue, merge, notes, thread } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore, daysBefore } from "@/stories/story-clock";
@@ -71,7 +71,6 @@ const meta = preview.meta({
 	args: {
 		state: ready([openPull, apiPull], 2),
 		itemLink: (id) => <a href={`#work-${id}`} />,
-		placeLink: (key) => <a href={`#place-${key}`} />,
 		personLink: (key) => <a href={`#person-${key}`} />,
 	},
 });

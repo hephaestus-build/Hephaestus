@@ -283,11 +283,16 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 WHERE i.indrelid = to_regclass(?) AND a.attname = 'account_id'
                     AND i.indisvalid AND i.indpred IS NULL
             )
-            """, Boolean.class, "public." + table))
+            """, Boolean.class, relation(table)))
                 .as("%s owner index", table)
                 .isTrue();
 
         assertInvokerViews(table);
+    }
+
+    /** A table outside {@code public} names its schema. */
+    private static String relation(String table) {
+        return table.contains(".") ? table : "public." + table;
     }
 
     private void assertPolicies(String table, List<Policy> expected) {
@@ -306,7 +311,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 Objects.requireNonNull(row.getString("command")),
                                 row.getString("qual"),
                                 row.getString("check_expression")),
-                        "public." + table))
+                        relation(table)))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
@@ -327,7 +332,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 SELECT FROM pg_options_to_table(v.reloptions)
                 WHERE option_name = 'security_invoker' AND CAST(option_value AS boolean)
             ))
-            """, String.class, "public." + table))
+            """, String.class, relation(table)))
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
     }

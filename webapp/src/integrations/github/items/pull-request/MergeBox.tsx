@@ -1,33 +1,16 @@
-import {
-	SyncIcon,
-	GitMergeQueueIcon,
-	GitBranchIcon,
-	WorkflowIcon,
-	RocketIcon,
-	ClockIcon,
-} from "@primer/octicons-react";
+import { SyncIcon } from "@primer/octicons-react";
 import { cn } from "cn";
-import type { ReviewDecision, ReviewerState } from "@/api/types.gen";
+import type { ReviewerState } from "@/api/types.gen";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { OutboundMark } from "@/components/ui/inline-link";
 import type { Register } from "@/integrations/define-integration";
-import {
-	GitHubAvatar,
-	GitHubIdentity,
-	type GitHubActor,
-} from "@/integrations/github/components/Identity";
+import { GitHubIdentity, type GitHubActor } from "@/integrations/github/components/Identity";
 import { Label as Badge } from "@/integrations/github/components/Label";
-import { GitHubBranch } from "@/integrations/github/components/Reference";
-import { State } from "@/integrations/github/components/State";
 import {
-	checks,
+	type checks,
 	suiteChecks,
-	decisions,
 	deployments,
-	merge,
-	queue,
 	reviewers,
-	rollup,
 	unseen,
 } from "@/integrations/github/components/states";
 import { metrics } from "@/integrations/github/foundations/metrics";
@@ -138,15 +121,6 @@ export function GitHubCheckRun({
 	);
 }
 
-export interface GitHubMergeData {
-	decision?: ReviewDecision;
-	reviewSummary?: string;
-	checks?: { state: keyof typeof rollup; runs?: readonly GitHubRun[] };
-	mergeState?: keyof typeof merge;
-	details?: string;
-	autoMerge?: { method: "squash" | "rebase" | "merge"; actor: string };
-}
-
 const outcomes: readonly { label: string; states: readonly string[] }[] = [
 	{ label: "failing", states: ["FAILURE", "TIMED_OUT", "ERROR", "STARTUP_FAILURE"] },
 	{ label: "action required", states: ["ACTION_REQUIRED"] },
@@ -200,196 +174,6 @@ function CheckGroups({
 		</div>
 	);
 }
-function CheckSummary({
-	data,
-	register,
-}: {
-	data: NonNullable<GitHubMergeData["checks"]>;
-	register: Register;
-}) {
-	const { runs, state } = data;
-	if (!runs || runs.length === 0) {
-		return <State state={rollup[state]} register={register} />;
-	}
-	const groups = groupChecks(runs);
-	const summary = groups
-		.map(({ label, jobs }, index) => {
-			const count = formatNumber(jobs.length);
-			if (label === "action required") {
-				return jobs.length === 1 ? "1 check requires action" : `${count} checks require action`;
-			}
-			const suffix = jobs.length === 1 ? " check" : " checks";
-			return `${count} ${label}${index === groups.length - 1 ? suffix : ""}`;
-		})
-		.join(", ");
-	const compact = register === "compact";
-	let offset = 0;
-	return (
-		<>
-			<div className={r.summary}>
-				<svg
-					width={compact ? metrics.inline : metrics.large}
-					height={compact ? metrics.inline : metrics.large}
-					viewBox="0 0 32 32"
-					aria-hidden
-				>
-					{groups.map(({ label, jobs, ink }) => {
-						const start = offset;
-						offset += (100 * jobs.length) / runs.length;
-						const length = offset - start;
-						const gap = groups.length > 1 ? Math.min(1, length / 4) : 0;
-						return (
-							<circle
-								key={label}
-								cx="16"
-								cy="16"
-								r="13"
-								stroke="currentColor"
-								strokeWidth="5"
-								fill="none"
-								pathLength={100}
-								transform="rotate(-90 16 16)"
-								strokeDasharray={`${length - gap} 100`}
-								strokeDashoffset={-start}
-								className={ink}
-							/>
-						);
-					})}
-				</svg>
-				<div>
-					<b>{rollup[state].label}</b>
-					<div className={s.muted}>{summary}</div>
-				</div>
-			</div>
-			<CheckGroups groups={groups} register={register} />
-		</>
-	);
-}
-export function GitHubMergeBox({
-	data,
-	register = "native",
-}: {
-	data: GitHubMergeData;
-	register?: Register;
-}) {
-	const compact = register === "compact";
-	return (
-		<div
-			className={cn(s.base, s.box, r.panel, compact && s.compact)}
-			data-compact={compact || undefined}
-		>
-			{data.decision && (
-				<div className={s.stack}>
-					<State state={decisions[data.decision]} register={register} />
-					{data.reviewSummary !== undefined && (
-						<span className={s.muted}>{data.reviewSummary}</span>
-					)}
-				</div>
-			)}
-			{data.checks && (
-				<div className={s.stack}>
-					<CheckSummary data={data.checks} register={register} />
-				</div>
-			)}
-			{data.mergeState && (
-				<div className={s.stack}>
-					<State state={merge[data.mergeState]} register={register} />
-					{data.details !== undefined && <span className={s.muted}>{data.details}</span>}
-				</div>
-			)}
-			{data.autoMerge && (
-				<div className={cn(s.group, s.foot)}>
-					<State state={merge.AUTO} register={register} />{" "}
-					<span>
-						by <bdi className={s.at}>{data.autoMerge.actor}</bdi> · {data.autoMerge.method}
-					</span>
-				</div>
-			)}
-		</div>
-	);
-}
-
-export interface GitHubQueueEntry {
-	number: number;
-	title: string;
-	position: number;
-	state: keyof typeof queue;
-	actor?: GitHubActor;
-	when?: string;
-	head?: string;
-	groupSha?: string;
-	runs?: readonly GitHubRun[];
-}
-export function GitHubQueue({
-	skipped,
-	base,
-	entries,
-	register = "native",
-}: {
-	base: string;
-	entries: readonly GitHubQueueEntry[];
-	skipped?: number;
-	register?: Register;
-}) {
-	const compact = register === "compact";
-	return (
-		<div className={cn(s.base, s.box, compact && s.compact)}>
-			<div className={cn(s.head, s.group)}>
-				<GitMergeQueueIcon />
-				<b>Merge queue</b>
-				<GitHubBranch name={base} />
-			</div>
-			<div className={cn(s.group, s.pad)}>
-				<b>Queued to merge</b>
-				<span className={cn(s.end, s.line, s.muted)}>
-					{formatNumber(entries.length)} queued{" "}
-					{skipped !== undefined && <> · {formatNumber(skipped)} skipped</>}
-				</span>
-			</div>
-			{entries.map((item) => (
-				<div key={item.number} className={s.row}>
-					{item.actor && (
-						<GitHubAvatar actor={item.actor} size={compact ? metrics.avatar : metrics.stack} />
-					)}
-					<div className={cn(s.stack, s.grow)}>
-						<div className={s.group}>
-							<bdi className={s.at}>{item.title}</bdi>
-							{item.head !== undefined && <GitHubBranch name={item.head} />}
-						</div>
-						<small className={s.muted}>
-							#{item.number}
-							{(item.actor !== undefined || item.when !== undefined) && " enqueued"}
-							{item.when !== undefined && ` ${item.when}`}
-							{item.actor && (
-								<>
-									{" "}
-									by <bdi>{item.actor.login}</bdi>
-								</>
-							)}
-						</small>
-						<div className={s.group}>
-							<small className={s.muted}>Position {formatNumber(item.position)}</small>
-							<State state={queue[item.state]} register="compact" />
-						</div>
-						{(item.groupSha !== undefined || (item.runs?.length ?? 0) > 0) && (
-							<details className={r.mergeGroup}>
-								<summary>Merge group details</summary>
-								{item.groupSha !== undefined && (
-									<small className={s.muted}>
-										Merge group <code>{item.groupSha}</code>
-									</small>
-								)}
-								{item.runs?.map((run) => (
-									<GitHubCheckRun run={run} key={run.name} register={register} />
-								))}
-							</details>
-						)}
-					</div>
-				</div>
-			))}
-		</div>
-	);
-}
 
 export interface GitHubWorkflowData {
 	name: string;
@@ -400,89 +184,4 @@ export interface GitHubWorkflowData {
 	branch: string;
 	state: keyof typeof checks;
 	stages: readonly { name: string; jobs: readonly GitHubRun[] }[];
-}
-export function GitHubWorkflow({
-	run,
-	register = "native",
-}: {
-	run: GitHubWorkflowData;
-	register?: Register;
-}) {
-	const compact = register === "compact";
-	return (
-		<div className={cn(s.base, s.frame)}>
-			<div className={cn(s.box, compact && s.compact)}>
-				<div className={cn(s.stack, s.pad)}>
-					<div className={s.group}>
-						<WorkflowIcon />
-						<bdi className={s.at}>{run.name}</bdi>
-						<span className={s.muted}>#{run.number}</span>
-						<State state={checks[run.state]} register={register} />
-					</div>
-					<div className={cn(s.group, s.muted)}>
-						<GitHubIdentity actor={run.actor} register="compact" />
-						<span>{run.trigger}</span>
-						<code>{run.sha}</code>
-						<GitBranchIcon />
-						<GitHubBranch name={run.branch} />
-					</div>
-				</div>
-				<div className={cn(s.foot, r.graph, compact && r.stacked)}>
-					{run.stages.map((stage) => (
-						<div className={cn(s.stack, r.stage)} key={stage.name}>
-							<span className="sr-only">{stage.name}</span>
-							{stage.jobs.map((job) => {
-								const state = checks[job.state];
-								const prefix = `${run.name} / `;
-								return (
-									<div key={job.name} className={cn(s.box, s.group, r.node)}>
-										<state.icon className={state.ink} aria-label={state.label} />
-										<bdi className={cn(s.grow, s.at)}>
-											{job.name.startsWith(prefix) ? job.name.slice(prefix.length) : job.name}
-										</bdi>
-										{job.duration !== undefined && (
-											<small className={s.muted}>{job.duration}</small>
-										)}
-									</div>
-								);
-							})}
-						</div>
-					))}
-				</div>
-			</div>
-		</div>
-	);
-}
-
-export interface GitHubDeploymentData {
-	environment: string;
-	actor: GitHubActor;
-	when: string;
-	state: keyof typeof deployments;
-	sha: string;
-	branch: string;
-}
-export function GitHubDeployment({
-	deployment,
-	register = "native",
-}: {
-	deployment: GitHubDeploymentData;
-	register?: Register;
-}) {
-	return (
-		<div className={cn(s.base, s.stack, register === "compact" && s.compact)}>
-			<div className={s.group}>
-				<RocketIcon />
-				<bdi className={s.at}>{deployment.environment}</bdi>
-				<State state={deployments[deployment.state]} register={register} />
-			</div>
-			<div className={cn(s.group, s.muted)}>
-				<GitHubIdentity actor={deployment.actor} register="compact" />
-				<GitHubBranch name={deployment.branch} />
-				<code>{deployment.sha}</code>
-				<ClockIcon size={metrics.small} />
-				{deployment.when}
-			</div>
-		</div>
-	);
 }

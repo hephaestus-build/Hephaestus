@@ -1,5 +1,5 @@
 import preview from "#.storybook/preview";
-import { examples } from "@/integrations/outline/foundations/examples";
+import { examples } from "@/integrations/outline/foundations/component-fixtures";
 import { Surface } from "./Surface";
 
 const meta = preview.meta({

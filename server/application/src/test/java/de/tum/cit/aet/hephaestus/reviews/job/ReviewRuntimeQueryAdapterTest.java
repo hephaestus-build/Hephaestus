@@ -207,9 +207,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     }
 
     private ReviewTimingSnapshot timing(List<ReviewTimingFact> timelines, ReviewTimingFacts aggregate) {
-        var ids = timelines.stream().map(ReviewTimingFact::reviewId).toList();
-        when(facts.window(WORKSPACE, FROM, TO)).thenReturn(timelines);
-        when(facts.facts(WORKSPACE, ids, FROM, TO)).thenReturn(aggregate);
+        when(facts.measured(WORKSPACE, FROM, TO)).thenReturn(new ReviewTimingFactsQuery.Measured(timelines, aggregate));
         return adapter.timing(WORKSPACE, FROM, TO, CREATED.plusSeconds(600));
     }
 

@@ -4,15 +4,23 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { GetWorkItemResponse, OutlineDocumentPage } from "@/api/types.gen";
+import type { GetWorkItemResponse, GitHubDetail, OutlineDocumentPage } from "@/api/types.gen";
+import {
+	issueDetail as gitHubIssue,
+	mergeCommit,
+	mergedBy,
+	milestone,
+	partialDetail,
+	pullRequestDetail,
+} from "@/integrations/github/components/work-fixtures";
 import {
 	issueDetail,
 	mapFile,
 	mergeRequestDetail,
 	web,
-} from "@/integrations/gitlab/components/work-examples";
-import { merge } from "@/integrations/items/token-examples";
-import { documentPage } from "@/integrations/outline/components/work-example";
+} from "@/integrations/gitlab/components/work-fixtures";
+import { merge, openPull } from "@/integrations/items/token-fixtures";
+import { documentPage } from "@/integrations/outline/components/work-fixtures";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -815,4 +823,183 @@ it("opens a GitLab issue with its description and comments, without sections", a
 	);
 	expect(screen.queryByText("Approved by")).toBeNull();
 	expect(screen.queryByRole("button", { name: "View jobs" })).toBeNull();
+});
+
+const hubRequest = { id: "18", kind: openPull.kind, reference: openPull };
+
+function serveGitHub(item: GetWorkItemResponse["item"], github: GitHubDetail) {
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({ item, asOf: detail.asOf, history: [], relations: [], github }),
+		),
+	);
+	return `/w/acme/work/items/${item.id}`;
+}
+
+/** The text of the page of the pull request or the issue, once the view of the tool is there. */
+async function gitHubPage() {
+	await screen.findByRole("heading", { level: 2, name: "Description" }, ROUTE_RENDER_WAIT);
+	return screen.getByRole("main").textContent;
+}
+
+const closing = { closedAt: detail.asOf, closedBy: mergedBy };
+
+it.each<[string, GitHubDetail, string[], string[]]>([
+	[
+		"open",
+		pullRequestDetail,
+		[
+			"#18Pull request Open",
+			"wants to merge 2 commits into main from fix/save-last-stop",
+			"Changes approved",
+			"All checks have passed",
+			"No conflicts with base branch",
+			// The reviewer who approved, then the team whose review is asked.
+			"ReviewersCPcasey\u2060 (opens in a new tab)TransitAssignees",
+		],
+		["Merge commit", "closed this"],
+	],
+	[
+		"draft with failing checks and a conflict",
+		{
+			...pullRequestDetail,
+			work: {
+				...pullRequestDetail.work,
+				isDraft: true,
+				checks: "FAILURE",
+				reviewDecision: "CHANGES_REQUESTED",
+			},
+			merge: { mergeable: false, mergeStateStatus: "DIRTY" },
+		},
+		[
+			"#18Pull request Draft",
+			"Changes requested",
+			"Checks failing",
+			"This branch has conflicts that must be resolved",
+		],
+		["All checks have passed"],
+	],
+	[
+		"merged",
+		{
+			...pullRequestDetail,
+			work: { ...pullRequestDetail.work, state: "MERGED" },
+			merge: {
+				mergedBy,
+				mergedAt: detail.asOf,
+				mergeCommitSha: mergeCommit.sha,
+				mergeCommitUrl: mergeCommit.url,
+			},
+		},
+		[
+			"#18Pull request Merged",
+			"casey\u2060 (opens in a new tab) merged 2 commits into main from",
+			"Merge commit7c31f0a",
+		],
+		["Changes approved", "All checks have passed"],
+	],
+	[
+		"merged by nobody that the tool names",
+		{
+			...pullRequestDetail,
+			work: { ...pullRequestDetail.work, state: "MERGED" },
+			sourceBranch: undefined,
+			targetBranch: undefined,
+			merge: undefined,
+		},
+		["ari-r\u2060 (opens in a new tab) opened this pull request"],
+		["Merge commit", " into "],
+	],
+	[
+		"closed",
+		{ ...pullRequestDetail, ...closing, work: { ...pullRequestDetail.work, state: "CLOSED" } },
+		[
+			"#18Pull request Closed",
+			"wanted to merge 2 commits into main from fix/save-last-stop",
+			"closed thison Oct 19",
+		],
+		["Changes approved"],
+	],
+])("says where a pull request of GitHub stands: %s", async (_, github, said, unsaid) => {
+	renderRouteAt(serveGitHub(hubRequest, github));
+	const text = await gitHubPage();
+	expect(said.filter((words) => !text.includes(words))).toStrictEqual([]);
+	expect(unsaid.filter((words) => text.includes(words))).toStrictEqual([]);
+});
+
+it.each<[GitHubDetail["merge"], string]>([
+	[{ mergeStateStatus: "BLOCKED" }, "Merging is blocked"],
+	[{ mergeStateStatus: "BEHIND" }, "This branch is out-of-date with the base branch"],
+	[{ mergeStateStatus: "CLEAN" }, "No conflicts with base branch"],
+])("says what GitHub reports about the merge: %j", async (reported, words) => {
+	const work = { ...pullRequestDetail.work, checks: undefined, reviewDecision: undefined };
+	renderRouteAt(serveGitHub(hubRequest, { ...pullRequestDetail, work, merge: reported }));
+	await expect(gitHubPage()).resolves.toContain(words);
+});
+
+it("says which parts of a GitHub pull request the tool sent only in part", async () => {
+	renderRouteAt(serveGitHub(hubRequest, partialDetail));
+	const text = await gitHubPage();
+	const said = [
+		"Only some comments are available.",
+		"Only some commits are available.",
+		"Some checks may be missing.",
+		"Only some changes are available.",
+		"Some lines are unavailable.",
+		"Outdated",
+		"Removed account",
+		"Unknown account",
+	];
+	expect(said.filter((words) => !text.includes(words))).toStrictEqual([]);
+});
+
+it("says who closed a GitHub issue, and that its milestone is closed", async () => {
+	const address = serveGitHub(bug, {
+		...gitHubIssue,
+		...closing,
+		work: { ...gitHubIssue.work, state: "CLOSED" },
+		milestone: { ...milestone, state: "CLOSED" },
+	});
+	renderRouteAt(address);
+	const text = await gitHubPage();
+	expect(text).toContain("#41Issue Closed");
+	expect(text).toContain("casey\u2060 (opens in a new tab)closed thison Oct 19");
+	expect(text).toContain("Route editor 2\u2060 (opens in a new tab)Closed");
+	expect(text).not.toContain("Due by");
+	expect(screen.queryByRole("tablist")).toBeNull();
+});
+
+it("leaves out the side column of a GitHub issue that has nothing for it", async () => {
+	renderRouteAt(
+		serveGitHub(bug, {
+			work: { ...gitHubIssue.work, author: undefined },
+			labels: [],
+			discussions: { partial: false, threads: [] },
+		}),
+	);
+	await gitHubPage();
+	expect(screen.queryByRole("complementary", { name: "Issue details" })).toBeNull();
+});
+
+const routeFile = "src/route-editor/route.ts";
+
+it.each([
+	["the whole file", `file:${routeFile}`, "export function saveRoute", "return stops"],
+	["a new line", `file:${routeFile}:NEW:24`, "save(stops);", "Saved stops"],
+	["a removed line", `file:${routeFile}:OLD:24`, "save(trimStops(stops));", "Saved stops"],
+	[
+		"a removed file",
+		"file:src/route-editor/trim-stops.ts",
+		"return stops.slice(0, -1);",
+		"saveRoute(",
+	],
+])("opens %s of a GitHub pull request by its address", async (_, anchor, shows, hides) => {
+	const address = `${serveGitHub(hubRequest, pullRequestDetail)}?type=github.pull_request`;
+	renderRouteAt(`${address}#${anchor}`);
+	const back = await screen.findByRole("link", { name: "Back to pull request" }, ROUTE_RENDER_WAIT);
+	expect(back.getAttribute("href")).toBe(address);
+	const main = screen.getByRole("main");
+	await waitFor(() => expect(main.textContent).toContain(shows), ROUTE_RENDER_WAIT);
+	expect(main.textContent).not.toContain(hides);
+	expect(screen.queryByRole("tablist")).toBeNull();
 });

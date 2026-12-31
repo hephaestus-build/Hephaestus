@@ -1,10 +1,12 @@
-import preview from "#.storybook/preview";
-import { GuideSample } from "@/integrations/gitlab/foundations/Lifecycle/GuideSample";
-
 import { expect } from "storybook/test";
-
-import { referenceExample } from "@/integrations/gitlab/foundations/Lifecycle/reference-example";
+import preview from "#.storybook/preview";
+import type { Register } from "@/integrations/define-integration";
+import { GitLabEvidence } from "@/integrations/gitlab/components/Preview";
+import * as x from "@/integrations/gitlab/foundations/fixtures";
+import { referenceExample } from "@/integrations/gitlab/foundations/reference-fixtures";
 import { ItemReference } from "@/integrations/items/ItemReference";
+
+const lineCommentExample = (r: Register) => <GitLabEvidence {...x.evidence} register={r} />;
 
 /** Check a review comment against the lines it refers to in the diff. */
 const meta = preview.meta({
@@ -19,7 +21,7 @@ export const Dark = meta.story({ globals: { theme: "dark" } });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });
 
 export const LineComment = meta.story({
-	render: () => <GuideSample id="GL-183" />,
+	render: () => lineCommentExample("native"),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("@remy")).toBeVisible();
 		await expect(canvas.getByText("Remy Ives")).toBeVisible();
@@ -33,5 +35,5 @@ export const LineComment = meta.story({
 });
 export const LineCommentPhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
-	render: () => <GuideSample id="GL-183" register="compact" />,
+	render: () => lineCommentExample("compact"),
 });
