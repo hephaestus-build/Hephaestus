@@ -452,6 +452,9 @@ import type {
 	EndConnectionCollectionData,
 	EndConnectionCollectionErrors,
 	EndConnectionCollectionResponses,
+	EndConnectionProjectData,
+	EndConnectionProjectErrors,
+	EndConnectionProjectResponses,
 	EndConnectionRepositoryData,
 	EndConnectionRepositoryErrors,
 	EndConnectionRepositoryResponses,
@@ -473,9 +476,6 @@ import type {
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
-	GetActivityBySourceData,
-	GetActivityBySourceErrors,
-	GetActivityBySourceResponses,
 	GetBoardEvidenceData,
 	GetBoardEvidenceErrors,
 	GetBoardEvidenceResponses,
@@ -500,6 +500,9 @@ import type {
 	GetConnectionMembersData,
 	GetConnectionMembersErrors,
 	GetConnectionMembersResponses,
+	GetConnectionProjectData,
+	GetConnectionProjectErrors,
+	GetConnectionProjectResponses,
 	GetConnectionReadersNoticeData,
 	GetConnectionReadersNoticeErrors,
 	GetConnectionReadersNoticeResponses,
@@ -641,9 +644,6 @@ import type {
 	GetOutlineInsightsData,
 	GetOutlineInsightsErrors,
 	GetOutlineInsightsResponses,
-	GetOwnActivityBySourceData,
-	GetOwnActivityBySourceErrors,
-	GetOwnActivityBySourceResponses,
 	GetOwnDeliveredWorkFeedbackData,
 	GetOwnDeliveredWorkFeedbackErrors,
 	GetOwnDeliveredWorkFeedbackResponses,
@@ -806,9 +806,6 @@ import type {
 	GetSlackUserPreferencesData,
 	GetSlackUserPreferencesErrors,
 	GetSlackUserPreferencesResponses,
-	GetSourceActivitySummaryData,
-	GetSourceActivitySummaryErrors,
-	GetSourceActivitySummaryResponses,
 	GetStepData,
 	GetStepErrors,
 	GetStepResponses,
@@ -833,9 +830,6 @@ import type {
 	GetWorkOverviewData,
 	GetWorkOverviewErrors,
 	GetWorkOverviewResponses,
-	GetWorkSourcesData,
-	GetWorkSourcesErrors,
-	GetWorkSourcesResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceJoinLinkData,
@@ -860,6 +854,9 @@ import type {
 	IncludeConnectionCollectionsData,
 	IncludeConnectionCollectionsErrors,
 	IncludeConnectionCollectionsResponses,
+	IncludeConnectionProjectsData,
+	IncludeConnectionProjectsErrors,
+	IncludeConnectionProjectsResponses,
 	IncludeConnectionRepositoriesData,
 	IncludeConnectionRepositoriesErrors,
 	IncludeConnectionRepositoriesResponses,
@@ -887,6 +884,9 @@ import type {
 	ListAvailableConnectionCollectionsData,
 	ListAvailableConnectionCollectionsErrors,
 	ListAvailableConnectionCollectionsResponses,
+	ListAvailableConnectionProjectsData,
+	ListAvailableConnectionProjectsErrors,
+	ListAvailableConnectionProjectsResponses,
 	ListAvailableConnectionRepositoriesData,
 	ListAvailableConnectionRepositoriesErrors,
 	ListAvailableConnectionRepositoriesResponses,
@@ -905,6 +905,9 @@ import type {
 	ListConnectionOptOutsData,
 	ListConnectionOptOutsErrors,
 	ListConnectionOptOutsResponses,
+	ListConnectionProjectsData,
+	ListConnectionProjectsErrors,
+	ListConnectionProjectsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
@@ -1523,6 +1526,12 @@ import type {
 	UpdateConnectionMembersData,
 	UpdateConnectionMembersErrors,
 	UpdateConnectionMembersResponses,
+	UpdateConnectionProjectData,
+	UpdateConnectionProjectErrors,
+	UpdateConnectionProjectResponses,
+	UpdateConnectionProjectsData,
+	UpdateConnectionProjectsErrors,
+	UpdateConnectionProjectsResponses,
 	UpdateConnectionRepositoryData,
 	UpdateConnectionRepositoryErrors,
 	UpdateConnectionRepositoryResponses,
@@ -6692,50 +6701,6 @@ export const chooseActionSetting = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List workspace contributions by source
- */
-export const getActivityBySource = <ThrowOnError extends boolean = false>(
-	options: Options<GetActivityBySourceData, ThrowOnError>,
-): RequestResult<GetActivityBySourceResponses, GetActivityBySourceErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetActivityBySourceResponses,
-		GetActivityBySourceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/activity/by-source",
-		...options,
-	});
-
-/**
- * List your contributions and open work by source
- */
-export const getOwnActivityBySource = <ThrowOnError extends boolean = false>(
-	options: Options<GetOwnActivityBySourceData, ThrowOnError>,
-): RequestResult<GetOwnActivityBySourceResponses, GetOwnActivityBySourceErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetOwnActivityBySourceResponses,
-		GetOwnActivityBySourceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/activity/me/by-source",
-		...options,
-	});
-
-/**
  * List the Mentoring Plans of the workspace
  */
 export const listMentoringPlans = <ThrowOnError extends boolean = false>(
@@ -8185,6 +8150,184 @@ export const listConnectionOptOuts = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs",
 		...options,
+	});
+
+/**
+ * List the projects of a GitLab connection
+ */
+export const listConnectionProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectionProjectsData, ThrowOnError>,
+): RequestResult<ListConnectionProjectsResponses, ListConnectionProjectsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListConnectionProjectsResponses,
+		ListConnectionProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+		...options,
+	});
+
+/**
+ * Choose whether a GitLab connection includes projects that GitLab adds to the group later
+ */
+export const updateConnectionProjects = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionProjectsData, ThrowOnError>,
+): RequestResult<UpdateConnectionProjectsResponses, UpdateConnectionProjectsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateConnectionProjectsResponses,
+		UpdateConnectionProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Include projects in what a GitLab connection reads
+ */
+export const includeConnectionProjects = <ThrowOnError extends boolean = false>(
+	options: Options<IncludeConnectionProjectsData, ThrowOnError>,
+): RequestResult<
+	IncludeConnectionProjectsResponses,
+	IncludeConnectionProjectsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		IncludeConnectionProjectsResponses,
+		IncludeConnectionProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask GitLab for the projects that the connection can read and does not include
+ */
+export const listAvailableConnectionProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListAvailableConnectionProjectsData, ThrowOnError>,
+): RequestResult<
+	ListAvailableConnectionProjectsResponses,
+	ListAvailableConnectionProjectsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListAvailableConnectionProjectsResponses,
+		ListAvailableConnectionProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/available",
+		...options,
+	});
+
+/**
+ * End a paused project and remove its work from Hephaestus
+ *
+ * A project that was never imported needs no pause.
+ */
+export const endConnectionProject = <ThrowOnError extends boolean = false>(
+	options: Options<EndConnectionProjectData, ThrowOnError>,
+): RequestResult<EndConnectionProjectResponses, EndConnectionProjectErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		EndConnectionProjectResponses,
+		EndConnectionProjectErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		...options,
+	});
+
+/**
+ * Read one project of a GitLab connection, and what its end removes
+ */
+export const getConnectionProject = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionProjectData, ThrowOnError>,
+): RequestResult<GetConnectionProjectResponses, GetConnectionProjectErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionProjectResponses,
+		GetConnectionProjectErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		...options,
+	});
+
+/**
+ * Pause or resume a project, or choose this connection to review and write in it
+ *
+ * A pause keeps the work. A resume asks GitLab. A review that started keeps its connection.
+ */
+export const updateConnectionProject = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionProjectData, ThrowOnError>,
+): RequestResult<UpdateConnectionProjectResponses, UpdateConnectionProjectErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateConnectionProjectResponses,
+		UpdateConnectionProjectErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
@@ -13583,28 +13726,6 @@ export const listTools = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Count activity outside code repositories by source, action and UTC day
- */
-export const getSourceActivitySummary = <ThrowOnError extends boolean = false>(
-	options: Options<GetSourceActivitySummaryData, ThrowOnError>,
-): RequestResult<GetSourceActivitySummaryResponses, GetSourceActivitySummaryErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetSourceActivitySummaryResponses,
-		GetSourceActivitySummaryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/activity/summary",
-		...options,
-	});
-
-/**
  * Count the work that a query selects; each number carries the query that lists its items
  */
 export const getWorkCounts = <ThrowOnError extends boolean = false>(
@@ -14309,23 +14430,5 @@ export const listSlackThreadMessages = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/slack/threads/{itemId}/messages",
-		...options,
-	});
-
-/**
- * List additional sources you can read in this workspace
- */
-export const getWorkSources = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkSourcesData, ThrowOnError>,
-): RequestResult<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/work/sources",
 		...options,
 	});

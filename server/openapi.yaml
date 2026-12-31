@@ -24,8 +24,6 @@ tags:
   name: Account
 - description: What Hephaestus may do in the tools of a workspace
   name: Action settings
-- description: Repository contributions and open work
-  name: Activity
 - description: Instance administration
   name: Admin
 - description: Instance-admin LLM connection and settings management
@@ -62,6 +60,8 @@ tags:
   name: GitHub repositories
 - description: Groups and projects of GitLab
   name: GitLab
+- description: The projects that a GitLab connection reads
+  name: GitLab projects
 - description: "An editor host's calls, with its session token (ADR 0175). The routes\
     \ of one team are under its workspace. They accept no account session."
   name: Host
@@ -8316,174 +8316,6 @@ paths:
       summary: Switch an action on or off
       tags:
       - Action settings
-  /workspaces/{workspaceSlug}/activity/by-source:
-    get:
-      operationId: getActivityBySource
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ActivitySourcePeople"
-          description: Contributors counted separately for each source
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List workspace contributions by source
-      tags:
-      - Activity
-  /workspaces/{workspaceSlug}/activity/me/by-source:
-    get:
-      operationId: getOwnActivityBySource
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/OwnActivitySource"
-          description: Your activity for each linked source
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A request parameter is not valid
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller is not a member of the workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Workspace, contributor, team or repository not found"
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your contributions and open work by source
-      tags:
-      - Activity
   /workspaces/{workspaceSlug}/admin/mentoring-plans:
     get:
       operationId: listMentoringPlans
@@ -11874,6 +11706,528 @@ paths:
       summary: List people whose Slack messages Hephaestus excludes
       tags:
       - Slack channels
+  /workspaces/{workspaceSlug}/connections/{connectionId}/projects:
+    get:
+      operationId: listConnectionProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionProjectList"
+          description: "Each included project, also one that is paused or that GitLab\
+            \ does not show anymore"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the projects of a GitLab connection
+      tags:
+      - GitLab projects
+    patch:
+      operationId: updateConnectionProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionProjectsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionProjectList"
+          description: The list after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Choose whether a GitLab connection includes projects that GitLab adds
+        to the group later
+      tags:
+      - GitLab projects
+    post:
+      operationId: includeConnectionProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IncludeProjectsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncludedProjects"
+          description: "Each project of the request, included or refused"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no project, too many, or one without an\
+            \ ID or a path"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Include projects in what a GitLab connection reads
+      tags:
+      - GitLab projects
+  /workspaces/{workspaceSlug}/connections/{connectionId}/projects/available:
+    get:
+      operationId: listAvailableConnectionProjects
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 0
+      - description: ID of a group in Hephaestus; its subgroups are included
+        in: query
+        name: groupId
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 20
+          minLength: 0
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AvailableProjects"
+          description: One page of GitLab without the included and paused projects.
+            The answer is not cached
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The search is too long, or the cursor names no page"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The connection is not active
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "GitLab refuses the token of the connection, or does not find\
+            \ the group"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitLab did not answer
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: GitLab limits requests at the moment
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask GitLab for the projects that the connection can read and does not
+        include
+      tags:
+      - GitLab projects
+  /workspaces/{workspaceSlug}/connections/{connectionId}/projects/{nativeId}:
+    delete:
+      description: A project that was never imported needs no pause.
+      operationId: endConnectionProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 0
+      responses:
+        "204":
+          description: The connection does not include the project anymore
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The version is absent
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, or the project is not paused\
+            \ or was paused again since"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: End a paused project and remove its work from Hephaestus
+      tags:
+      - GitLab projects
+    get:
+      operationId: getConnectionProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionProjectDetail"
+          description: The project
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Read one project of a GitLab connection, and what its end removes"
+      tags:
+      - GitLab projects
+    patch:
+      description: A pause keeps the work. A resume asks GitLab. A review that started
+        keeps its connection.
+      operationId: updateConnectionProject
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: nativeId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConnectionProjectRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionProject"
+          description: The project after the change
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request names no change, or more than one"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no GitLab connection with this ID, or it\
+            \ does not include this project"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection is not active, GitLab does not show the project\
+            \ to it, or the project changed at the same time"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Pause or resume a project, or choose this connection to review and\
+        \ write in it"
+      tags:
+      - GitLab projects
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
     get:
       operationId: listConnectionProviderResourceCleanups
@@ -15243,7 +15597,8 @@ paths:
         required: false
         schema:
           type: string
-      - in: query
+      - description: The id of a GitHub team that you can see
+        in: query
         name: team
         required: false
         schema:
@@ -24526,82 +24881,6 @@ paths:
         \ roles and activities"
       tags:
       - Tools
-  /workspaces/{workspaceSlug}/work/activity/summary:
-    get:
-      operationId: getSourceActivitySummary
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: Activity range
-        in: query
-        name: range
-        required: false
-        schema:
-          type: string
-          enum:
-          - 30d
-          - 90d
-          - 1y
-          - all
-          - custom
-      - in: query
-        name: from
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: to
-        required: false
-        schema:
-          type: string
-          format: date-time
-      - in: query
-        name: own
-        required: false
-        schema:
-          type: boolean
-          default: false
-      - in: query
-        name: source
-        required: false
-        schema:
-          type: string
-      - in: query
-        name: team
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SourceActivitySummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "Count activity outside code repositories by source, action and UTC\
-        \ day"
-      tags:
-      - admitted-work
   /workspaces/{workspaceSlug}/work/counts:
     get:
       operationId: getWorkCounts
@@ -24715,21 +24994,21 @@ paths:
               \ of a member, in a repository that the team has access to. The teams\
               \ inside a team count too. One that you cannot see has no work here,\
               \ the same as one that does not exist"
-      - description: "Ids of GitLab groups, as the list of teams gives them: the work\
-          \ in the projects of the group and of its subgroups. With `team` too, the\
-          \ work of both"
+      - description: "Ids of GitLab groups, as the list of groups gives them: the\
+          \ work in the projects of the group and of its subgroups. With `team` too,\
+          \ the work of both"
         in: query
         name: group
         required: false
         schema:
           type: array
-          description: "Ids of GitLab groups, as the list of teams gives them: the\
+          description: "Ids of GitLab groups, as the list of groups gives them: the\
             \ work in the projects of the group and of its subgroups. With `team`\
             \ too, the work of both"
           items:
             type: string
-            description: "Ids of GitLab groups, as the list of teams gives them: the\
-              \ work in the projects of the group and of its subgroups. With `team`\
+            description: "Ids of GitLab groups, as the list of groups gives them:\
+              \ the work in the projects of the group and of its subgroups. With `team`\
               \ too, the work of both"
       - description: "Keys of people, or `me`"
         in: query
@@ -25796,21 +26075,21 @@ paths:
               \ of a member, in a repository that the team has access to. The teams\
               \ inside a team count too. One that you cannot see has no work here,\
               \ the same as one that does not exist"
-      - description: "Ids of GitLab groups, as the list of teams gives them: the work\
-          \ in the projects of the group and of its subgroups. With `team` too, the\
-          \ work of both"
+      - description: "Ids of GitLab groups, as the list of groups gives them: the\
+          \ work in the projects of the group and of its subgroups. With `team` too,\
+          \ the work of both"
         in: query
         name: group
         required: false
         schema:
           type: array
-          description: "Ids of GitLab groups, as the list of teams gives them: the\
+          description: "Ids of GitLab groups, as the list of groups gives them: the\
             \ work in the projects of the group and of its subgroups. With `team`\
             \ too, the work of both"
           items:
             type: string
-            description: "Ids of GitLab groups, as the list of teams gives them: the\
-              \ work in the projects of the group and of its subgroups. With `team`\
+            description: "Ids of GitLab groups, as the list of groups gives them:\
+              \ the work in the projects of the group and of its subgroups. With `team`\
               \ too, the work of both"
       - description: "Keys of people, or `me`"
         in: query
@@ -26768,43 +27047,6 @@ paths:
       summary: "List the older messages of one Slack thread, newest first"
       tags:
       - slack-thread
-  /workspaces/{workspaceSlug}/work/sources:
-    get:
-      operationId: getWorkSources
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ProviderReference"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List additional sources you can read in this workspace
-      tags:
-      - admitted-work
 components:
   schemas:
     About:
@@ -27006,179 +27248,6 @@ components:
       examples:
       - PENDING
       - RUNNING
-    ActivityAction:
-      type: object
-      description: How often one kind of activity happened
-      properties:
-        count:
-          type: integer
-          format: int32
-          description: How often it was done
-          example: 3
-        kind:
-          $ref: "#/components/schemas/ActivityKind"
-          description: What was done
-      required:
-      - count
-      - kind
-    ActivityActionBucket:
-      type: object
-      properties:
-        actions:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityAction"
-        start:
-          type: string
-          format: date-time
-      required:
-      - actions
-      - start
-    ActivityActionSeries:
-      type: object
-      description: "Actions in the selected range by UTC day and week, oldest first.\
-        \ Weeks start on Monday. Empty periods are omitted."
-      properties:
-        days:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityActionBucket"
-        weeks:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityActionBucket"
-      required:
-      - days
-      - weeks
-    ActivityBreakdown:
-      type: object
-      properties:
-        approvals:
-          type: integer
-          format: int32
-        changeRequests:
-          type: integer
-          format: int32
-        codeComments:
-          type: integer
-          format: int32
-        commentReviews:
-          type: integer
-          format: int32
-        discussionComments:
-          type: integer
-          format: int32
-        issuesClosed:
-          type: integer
-          format: int32
-        pullRequestsClosed:
-          type: integer
-          format: int32
-      required:
-      - approvals
-      - changeRequests
-      - codeComments
-      - commentReviews
-      - discussionComments
-      - issuesClosed
-      - pullRequestsClosed
-    ActivityContributorKind:
-      type: string
-      enum:
-      - PERSON
-      - BOT
-      - AUTOMATION
-    ActivityCounts:
-      type: object
-      properties:
-        activeWeeks:
-          type: integer
-          format: int64
-        comments:
-          type: integer
-          format: int64
-        contributions:
-          type: integer
-          format: int64
-        issuesOpened:
-          type: integer
-          format: int64
-        peopleHelped:
-          type: integer
-          format: int64
-        pullRequestsMerged:
-          type: integer
-          format: int64
-        pullRequestsOpened:
-          type: integer
-          format: int64
-        pullRequestsReviewed:
-          type: integer
-          format: int64
-      required:
-      - activeWeeks
-      - comments
-      - contributions
-      - issuesOpened
-      - peopleHelped
-      - pullRequestsMerged
-      - pullRequestsOpened
-      - pullRequestsReviewed
-    ActivityCoverage:
-      type: object
-      description: "Completion comes from backfill checkpoints, not the presence of\
-        \ ledger events."
-      properties:
-        completeRepositories:
-          type: integer
-          format: int64
-        since:
-          type: string
-          format: date-time
-        totalRepositories:
-          type: integer
-          format: int64
-      required:
-      - completeRepositories
-      - totalRepositories
-    ActivityHighlights:
-      type: object
-      description: Identifiers refer only to the people in the same response.
-      properties:
-        firstContributors:
-          type: array
-          items:
-            type: integer
-            format: int64
-      required:
-      - firstContributors
-    ActivityKind:
-      type: string
-      enum:
-      - PULL_REQUEST_OPENED
-      - PULL_REQUEST_MERGED
-      - PULL_REQUEST_CLOSED
-      - REVIEW_APPROVED
-      - REVIEW_CHANGES_REQUESTED
-      - REVIEW_COMMENTED
-      - COMMENTED
-      - CODE_COMMENTED
-      - ISSUE_OPENED
-      - ISSUE_CLOSED
-    ActivityLastWork:
-      type: object
-      description: The latest activity of a person in a time range
-      properties:
-        occurredAt:
-          type: string
-          format: date-time
-          description: When it happened
-        work:
-          $ref: "#/components/schemas/ActivityWorkReference"
-          description: "The pull request or issue; null when it, or the review or\
-            \ comment the activity was, is no longer known or was deleted upstream"
-      required:
-      - occurredAt
     ActivityOutcome:
       type: object
       description: |-
@@ -27216,193 +27285,6 @@ components:
       - recordedAt
       - resultIds
       - reviewId
-    ActivityPeople:
-      type: object
-      properties:
-        actionSeries:
-          $ref: "#/components/schemas/ActivityActionSeries"
-        automation:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityPerson"
-        coverage:
-          $ref: "#/components/schemas/ActivityCoverage"
-        from:
-          type: string
-          format: date-time
-        highlights:
-          $ref: "#/components/schemas/ActivityHighlights"
-        people:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityPerson"
-        repositories:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityRepository"
-        teams:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityTeam"
-        to:
-          type: string
-          format: date-time
-      required:
-      - actionSeries
-      - automation
-      - coverage
-      - from
-      - highlights
-      - people
-      - repositories
-      - teams
-      - to
-    ActivityPerson:
-      type: object
-      properties:
-        counts:
-          $ref: "#/components/schemas/ActivityCounts"
-        firstContributionAt:
-          type: string
-          format: date-time
-        kind:
-          $ref: "#/components/schemas/ActivityContributorKind"
-        lastWork:
-          $ref: "#/components/schemas/ActivityLastWork"
-          description: The latest activity in the range; only people have it
-        person:
-          $ref: "#/components/schemas/UserInfo"
-        weeks:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivitySparklineWeek"
-      required:
-      - counts
-      - kind
-      - person
-      - weeks
-    ActivityPersonDetail:
-      type: object
-      properties:
-        actionSeries:
-          $ref: "#/components/schemas/ActivityActionSeries"
-        breakdown:
-          $ref: "#/components/schemas/ActivityBreakdown"
-        counts:
-          $ref: "#/components/schemas/ActivityCounts"
-        firstContributionAt:
-          type: string
-          format: date-time
-        from:
-          type: string
-          format: date-time
-        kind:
-          $ref: "#/components/schemas/ActivityContributorKind"
-        person:
-          $ref: "#/components/schemas/UserInfo"
-        repositories:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityRepositoryCounts"
-        to:
-          type: string
-          format: date-time
-        weeks:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityWeek"
-      required:
-      - actionSeries
-      - breakdown
-      - counts
-      - from
-      - kind
-      - person
-      - repositories
-      - to
-      - weeks
-    ActivityRepository:
-      type: object
-      description: The full provider path avoids collisions between repositories with
-        the same name.
-      properties:
-        id:
-          type: integer
-          format: int64
-        key:
-          type: string
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - id
-      - key
-      - reference
-    ActivityRepositoryCounts:
-      type: object
-      properties:
-        breakdown:
-          $ref: "#/components/schemas/ActivityBreakdown"
-        counts:
-          $ref: "#/components/schemas/ActivityCounts"
-        repository:
-          $ref: "#/components/schemas/ActivityRepository"
-      required:
-      - breakdown
-      - counts
-      - repository
-    ActivitySourcePeople:
-      type: object
-      properties:
-        people:
-          $ref: "#/components/schemas/ActivityPeople"
-        source:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - people
-      - source
-    ActivitySparklineWeek:
-      type: object
-      properties:
-        contributions:
-          type: integer
-          format: int64
-        start:
-          type: string
-          format: date-time
-      required:
-      - contributions
-      - start
-    ActivityTeam:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        key:
-          type: string
-        parentId:
-          type: integer
-          format: int64
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - id
-      - key
-      - reference
-    ActivityWeek:
-      type: object
-      properties:
-        breakdown:
-          $ref: "#/components/schemas/ActivityBreakdown"
-        counts:
-          $ref: "#/components/schemas/ActivityCounts"
-        start:
-          type: string
-          format: date-time
-      required:
-      - breakdown
-      - counts
-      - start
     ActivityWord:
       type: object
       properties:
@@ -27432,25 +27314,6 @@ components:
       - did
       - itemKinds
       - measure
-    ActivityWorkReference:
-      type: object
-      properties:
-        isDraft:
-          type: boolean
-        reference:
-          $ref: "#/components/schemas/ProviderReference"
-        repository:
-          $ref: "#/components/schemas/ActivityRepository"
-        state:
-          $ref: "#/components/schemas/IssueState"
-        type:
-          $ref: "#/components/schemas/WorkItemType"
-      required:
-      - isDraft
-      - reference
-      - repository
-      - state
-      - type
     AddLearningGoal:
       type: object
       properties:
@@ -28207,6 +28070,38 @@ components:
       - id
       - pricingMode
       - scope
+    AvailableProject:
+      type: object
+      description: A project that an admin can include
+      properties:
+        group:
+          type: string
+          description: Path of the group that holds it
+        nativeId:
+          type: string
+          description: ID of the project in GitLab
+        path:
+          type: string
+          description: Path with its groups
+      required:
+      - group
+      - nativeId
+      - path
+    AvailableProjects:
+      type: object
+      description: One page of the projects that the connection can read and does
+        not include
+      properties:
+        cursor:
+          type: string
+          description: Send it back for the next page; absent on the last one. A page
+            can be empty before it
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableProject"
+      required:
+      - projects
     AvailableRepositories:
       type: object
       description: "The repository with the full name of the search, if the connection\
@@ -29838,6 +29733,90 @@ components:
       - INITIAL
       - RECONCILIATION
       - BACKFILL
+    ConnectionProject:
+      type: object
+      description: "A project that a GitLab connection includes, also one that is\
+        \ paused"
+      properties:
+        acting:
+          type: boolean
+          description: "Whether Hephaestus reviews work and writes in the project\
+            \ through this connection. Of the connections that read it, exactly one\
+            \ does"
+        alsoReadBy:
+          type: array
+          description: IDs of the other active connections of this workspace that
+            read the project; none while it is paused
+          items:
+            type: integer
+            format: int64
+        can:
+          type: array
+          description: What an admin can do with the project now
+          items:
+            $ref: "#/components/schemas/GitLabProjectAction"
+        group:
+          type: string
+          description: Path of the group that holds it
+        nativeId:
+          type: string
+          description: ID of the project in GitLab
+        path:
+          type: string
+          description: Path with its groups
+        projectId:
+          type: string
+          description: ID of the project in Hephaestus; absent until its first import
+        reason:
+          type: string
+          description: One sentence about the state; absent if the state says enough
+        state:
+          $ref: "#/components/schemas/GitLabProjectReading"
+        updatedAt:
+          type: string
+          format: date-time
+          description: "Its issues and merge requests are read up to this time; absent\
+            \ until both are read once, and while the project is paused"
+        version:
+          type: string
+          description: Send it back to end the project. It changes when the project
+            is paused or included again
+      required:
+      - acting
+      - alsoReadBy
+      - can
+      - group
+      - nativeId
+      - path
+      - state
+      - version
+    ConnectionProjectDetail:
+      type: object
+      description: "One project of a GitLab connection, and what its end does"
+      properties:
+        ending:
+          $ref: "#/components/schemas/ProjectEnding"
+        project:
+          $ref: "#/components/schemas/ConnectionProject"
+      required:
+      - ending
+      - project
+    ConnectionProjectList:
+      type: object
+      description: "The projects that a GitLab connection includes, also those that\
+        \ are paused"
+      properties:
+        newProjects:
+          type: boolean
+          description: Whether a project that GitLab adds to the group later is included
+            too. A paused or ended one is not
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionProject"
+      required:
+      - newProjects
+      - projects
     ConnectionRepository:
       type: object
       description: A repository that a GitHub connection includes
@@ -34561,6 +34540,22 @@ components:
       - fullPath
       - id
       - name
+    GitLabProjectAction:
+      type: string
+      enum:
+      - act
+      - pause
+      - resume
+      - end
+    GitLabProjectReading:
+      type: string
+      enum:
+      - importing
+      - reading
+      - paused
+      - archived
+      - failed
+      - not_found
     GitLabRepositorySelection:
       type: object
       description: Whether a GitLab workspace follows every project of its group or
@@ -35340,6 +35335,18 @@ components:
           minItems: 1
       required:
       - collections
+    IncludeProjectsRequest:
+      type: object
+      description: The projects to include in what a GitLab connection reads
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectToInclude"
+          maxItems: 20
+          minItems: 1
+      required:
+      - projects
     IncludeRepositoriesRequest:
       type: object
       description: The repositories to include in what a GitHub connection reads
@@ -35430,6 +35437,32 @@ components:
       - pending
       - stale
       - total
+    IncludedProject:
+      type: object
+      description: "One project of the request, included or refused"
+      properties:
+        nativeId:
+          type: string
+          description: ID of the project in GitLab
+        project:
+          $ref: "#/components/schemas/ConnectionProject"
+          description: The included project; absent if it was refused
+        refusal:
+          type: string
+          description: "Why it was refused, in one sentence; absent if it is included"
+      required:
+      - nativeId
+    IncludedProjects:
+      type: object
+      description: "What happened to each project of a request to include some, in\
+        \ the order of the request"
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/IncludedProject"
+      required:
+      - results
     IncludedRepositories:
       type: object
       description: "What happened to each repository of a request to include some,\
@@ -37971,35 +38004,6 @@ components:
       - citation
       - openQuestion
       - wouldSettleIt
-    OpenWork:
-      type: object
-      description: What is open for one member right now
-      properties:
-        issues:
-          $ref: "#/components/schemas/WorkItemList"
-          description: Open issues assigned to this member
-        pullRequests:
-          $ref: "#/components/schemas/WorkItemList"
-          description: "Open pull requests this member authored, drafts included"
-        reviewRequests:
-          $ref: "#/components/schemas/WorkItemList"
-          description: Open pull requests by other people that ask this member for
-            a review; drafts are excluded
-        teamReviewRequests:
-          $ref: "#/components/schemas/WorkItemList"
-          description: "Open pull requests by other people that ask one of this member's\
-            \ teams for a review, and not this member: not asking them directly, and\
-            \ not yet approved or sent back by them. Drafts are excluded. GitHub only;\
-            \ GitLab has no team reviewers, so a GitLab workspace lists none."
-        viewerId:
-          type: integer
-          format: int64
-      required:
-      - issues
-      - pullRequests
-      - reviewRequests
-      - teamReviewRequests
-      - viewerId
     OperatorStatement:
       type: object
       description: |-
@@ -38314,21 +38318,6 @@ components:
       required:
       - since
       - until
-    OwnActivitySource:
-      type: object
-      properties:
-        current:
-          $ref: "#/components/schemas/ActivityPersonDetail"
-        openWork:
-          $ref: "#/components/schemas/OpenWork"
-        previous:
-          $ref: "#/components/schemas/ActivityPersonDetail"
-        source:
-          $ref: "#/components/schemas/ProviderReference"
-      required:
-      - current
-      - openWork
-      - source
     OwnFeedbackCopyRef:
       type: object
       properties:
@@ -41503,6 +41492,41 @@ components:
       - progress
       - reviewId
       - status
+    ProjectEnding:
+      type: object
+      description: What the end of a project removes and keeps
+      properties:
+        keeps:
+          type: array
+          description: "What stays, in sentences"
+          items:
+            type: string
+        removes:
+          type: array
+          description: Codes of the types of work that are removed from Hephaestus
+          items:
+            type: string
+      required:
+      - keeps
+      - removes
+    ProjectToInclude:
+      type: object
+      description: One project to include. It is refused if its path now names another
+        project
+      properties:
+        nativeId:
+          type: string
+          description: ID of the project in GitLab
+          maxLength: 20
+          minLength: 0
+        path:
+          type: string
+          description: Path with its groups
+          maxLength: 512
+          minLength: 0
+      required:
+      - nativeId
+      - path
     ProviderChangesState:
       type: string
       enum:
@@ -47490,50 +47514,6 @@ components:
       - ELEMENT
       - FREE
       - OUTSIDE
-    SourceActivityCount:
-      type: object
-      properties:
-        count:
-          type: integer
-          format: int64
-        day:
-          type: string
-          format: date
-        kind:
-          type: string
-        origin:
-          $ref: "#/components/schemas/ProviderOrigin"
-      required:
-      - count
-      - day
-      - kind
-      - origin
-    SourceActivityPeriod:
-      type: object
-      properties:
-        counts:
-          type: array
-          items:
-            $ref: "#/components/schemas/SourceActivityCount"
-        from:
-          type: string
-          format: date-time
-        to:
-          type: string
-          format: date-time
-      required:
-      - counts
-      - from
-      - to
-    SourceActivitySummary:
-      type: object
-      properties:
-        current:
-          $ref: "#/components/schemas/SourceActivityPeriod"
-        previous:
-          $ref: "#/components/schemas/SourceActivityPeriod"
-      required:
-      - current
     SourceOccurrence:
       type: object
       properties:
@@ -48648,6 +48628,27 @@ components:
           type: boolean
       required:
       - enabled
+    UpdateConnectionProjectRequest:
+      type: object
+      description: "One change of a project: a pause, a resume, or the choice of the\
+        \ connection that acts"
+      properties:
+        acting:
+          type: boolean
+          description: "Always true: this connection reviews and writes in the project.\
+            \ To take it back, send it to another connection that reads the project"
+        paused:
+          type: boolean
+          description: Pause or resume the project. Its work stays
+    UpdateConnectionProjectsRequest:
+      type: object
+      description: Whether a project that GitLab adds to the group later is included
+        too
+      properties:
+        newProjects:
+          type: boolean
+      required:
+      - newProjects
     UpdateConnectionRepositoryRequest:
       type: object
       description: Makes this connection the one that reviews and writes in the repository
@@ -50244,22 +50245,6 @@ components:
       - reference
       - state
       - type
-    WorkItemList:
-      type: object
-      description: "Pull requests or issues, most recently updated first, up to a\
-        \ limit"
-      properties:
-        content:
-          type: array
-          description: "The work, most recently updated first"
-          items:
-            $ref: "#/components/schemas/WorkItem"
-        hasMore:
-          type: boolean
-          description: Whether more work exists than the list holds
-      required:
-      - content
-      - hasMore
     WorkItemPage:
       type: object
       description: "What every tool's item has in common, for one reader"
@@ -50320,7 +50305,8 @@ components:
         requestedTeams:
           type: array
           description: "With `role=team-reviewer`, the names of your teams that are\
-            \ asked for a review; absent otherwise"
+            \ asked for a review; absent otherwise. A team that you may not see in\
+            \ this workspace is left out, so the list can be empty"
           items:
             type: string
         status:

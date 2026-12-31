@@ -41,114 +41,6 @@ export const zActionSetting = z.object({
  */
 export const zActiveSyncStatus = z.string();
 
-export const zActivityBreakdown = z.object({
-	approvals: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	changeRequests: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	codeComments: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	commentReviews: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	discussionComments: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	issuesClosed: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	pullRequestsClosed: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zActivityContributorKind = z.enum(["PERSON", "BOT", "AUTOMATION"]);
-
-export const zActivityCounts = z.object({
-	activeWeeks: z.int(),
-	comments: z.int(),
-	contributions: z.int(),
-	issuesOpened: z.int(),
-	peopleHelped: z.int(),
-	pullRequestsMerged: z.int(),
-	pullRequestsOpened: z.int(),
-	pullRequestsReviewed: z.int(),
-});
-
-/**
- * Completion comes from backfill checkpoints, not the presence of ledger events.
- */
-export const zActivityCoverage = z.object({
-	completeRepositories: z.int(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	totalRepositories: z.int(),
-});
-
-/**
- * Identifiers refer only to the people in the same response.
- */
-export const zActivityHighlights = z.object({
-	firstContributors: z.array(z.int()),
-});
-
-export const zActivityKind = z.enum([
-	"PULL_REQUEST_OPENED",
-	"PULL_REQUEST_MERGED",
-	"PULL_REQUEST_CLOSED",
-	"REVIEW_APPROVED",
-	"REVIEW_CHANGES_REQUESTED",
-	"REVIEW_COMMENTED",
-	"COMMENTED",
-	"CODE_COMMENTED",
-	"ISSUE_OPENED",
-	"ISSUE_CLOSED",
-]);
-
-/**
- * How often one kind of activity happened
- */
-export const zActivityAction = z.object({
-	count: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	kind: zActivityKind,
-});
-
-export const zActivityActionBucket = z.object({
-	actions: z.array(zActivityAction),
-	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-/**
- * Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.
- */
-export const zActivityActionSeries = z.object({
-	days: z.array(zActivityActionBucket),
-	weeks: z.array(zActivityActionBucket),
-});
-
-export const zActivitySparklineWeek = z.object({
-	contributions: z.int(),
-	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zActivityWeek = z.object({
-	breakdown: zActivityBreakdown,
-	counts: zActivityCounts,
-	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
 export const zAddLearningGoal = z.object({
 	words: z.string().min(1),
 });
@@ -405,6 +297,23 @@ export const zAvailableCollection = z.object({
  */
 export const zAvailableCollections = z.object({
 	collections: z.array(zAvailableCollection),
+});
+
+/**
+ * A project that an admin can include
+ */
+export const zAvailableProject = z.object({
+	group: z.string(),
+	nativeId: z.string(),
+	path: z.string(),
+});
+
+/**
+ * One page of the projects that the connection can read and does not include
+ */
+export const zAvailableProjects = z.object({
+	cursor: z.string().optional(),
+	projects: z.array(zAvailableProject),
 });
 
 /**
@@ -2018,6 +1927,42 @@ export const zCursorPageDtoGitLabProject = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zGitLabProjectAction = z.enum(["act", "pause", "resume", "end"]);
+
+export const zGitLabProjectReading = z.enum([
+	"importing",
+	"reading",
+	"paused",
+	"archived",
+	"failed",
+	"not_found",
+]);
+
+/**
+ * A project that a GitLab connection includes, also one that is paused
+ */
+export const zConnectionProject = z.object({
+	acting: z.boolean(),
+	alsoReadBy: z.array(z.int()),
+	can: z.array(zGitLabProjectAction),
+	group: z.string(),
+	nativeId: z.string(),
+	path: z.string(),
+	projectId: z.string().optional(),
+	reason: z.string().optional(),
+	state: zGitLabProjectReading,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	version: z.string(),
+});
+
+/**
+ * The projects that a GitLab connection includes, also those that are paused
+ */
+export const zConnectionProjectList = z.object({
+	newProjects: z.boolean(),
+	projects: z.array(zConnectionProject),
+});
+
 /**
  * A stopped GitLab project whose synced work the workspace still keeps
  */
@@ -2373,6 +2318,22 @@ export const zConnectionProgress = z.object({
 	activeJob: zActiveSync.optional(),
 	included: zIncludedProgress,
 	lastSuccessfulSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * One project of the request, included or refused
+ */
+export const zIncludedProject = z.object({
+	nativeId: z.string(),
+	project: zConnectionProject.optional(),
+	refusal: z.string().optional(),
+});
+
+/**
+ * What happened to each project of a request to include some, in the order of the request
+ */
+export const zIncludedProjects = z.object({
+	results: z.array(zIncludedProject),
 });
 
 /**
@@ -4334,6 +4295,37 @@ export const zProfileChangeType = z.enum([
 	"GROUP_MOVED",
 	"FIRST_RECORDED",
 ]);
+
+/**
+ * What the end of a project removes and keeps
+ */
+export const zProjectEnding = z.object({
+	keeps: z.array(z.string()),
+	removes: z.array(z.string()),
+});
+
+/**
+ * One project of a GitLab connection, and what its end does
+ */
+export const zConnectionProjectDetail = z.object({
+	ending: zProjectEnding,
+	project: zConnectionProject,
+});
+
+/**
+ * One project to include. It is refused if its path now names another project
+ */
+export const zProjectToInclude = z.object({
+	nativeId: z.string().min(0).max(20),
+	path: z.string().min(0).max(512),
+});
+
+/**
+ * The projects to include in what a GitLab connection reads
+ */
+export const zIncludeProjectsRequest = z.object({
+	projects: z.array(zProjectToInclude).min(1).max(20),
+});
 
 export const zProviderChangesState = z.enum([
 	"ALLOWED",
@@ -6436,24 +6428,6 @@ export const zFigJamBoard = z.object({
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-export const zSourceActivityCount = z.object({
-	count: z.int(),
-	day: z.iso.date().pipe(z.coerce.date()),
-	kind: z.string(),
-	origin: zProviderOrigin,
-});
-
-export const zSourceActivityPeriod = z.object({
-	counts: z.array(zSourceActivityCount),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zSourceActivitySummary = z.object({
-	current: zSourceActivityPeriod,
-	previous: zSourceActivityPeriod.optional(),
-});
-
 export const zStanding = z.enum([
 	"DEVELOPING",
 	"STRENGTH",
@@ -7145,6 +7119,21 @@ export const zUpdateConnectionMembersRequest = z.object({
 });
 
 /**
+ * One change of a project: a pause, a resume, or the choice of the connection that acts
+ */
+export const zUpdateConnectionProjectRequest = z.object({
+	acting: z.boolean().optional(),
+	paused: z.boolean().optional(),
+});
+
+/**
+ * Whether a project that GitLab adds to the group later is included too
+ */
+export const zUpdateConnectionProjectsRequest = z.object({
+	newProjects: z.boolean(),
+});
+
+/**
  * Makes this connection the one that reviews and writes in the repository
  */
 export const zUpdateConnectionRepositoryRequest = z.object({
@@ -7698,28 +7687,6 @@ export const zProviderReference = z.intersection(
 		availability: z.string(),
 	}),
 );
-
-/**
- * The full provider path avoids collisions between repositories with the same name.
- */
-export const zActivityRepository = z.object({
-	id: z.int(),
-	key: z.string(),
-	reference: zProviderReference,
-});
-
-export const zActivityRepositoryCounts = z.object({
-	breakdown: zActivityBreakdown,
-	counts: zActivityCounts,
-	repository: zActivityRepository,
-});
-
-export const zActivityTeam = z.object({
-	id: z.int(),
-	key: z.string(),
-	parentId: z.int().optional(),
-	reference: zProviderReference,
-});
 
 /**
  * A channel that a Slack connection includes, also one that is paused or waits for consent
@@ -9399,19 +9366,6 @@ export const zUserInfo = z.object({
 	reference: zProviderReference,
 });
 
-export const zActivityPersonDetail = z.object({
-	actionSeries: zActivityActionSeries,
-	breakdown: zActivityBreakdown,
-	counts: zActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	kind: zActivityContributorKind,
-	person: zUserInfo,
-	repositories: z.array(zActivityRepositoryCounts),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	weeks: z.array(zActivityWeek),
-});
-
 /**
  * What GitHub says about merging a pull request. Each null value is not known.
  */
@@ -9876,48 +9830,6 @@ export const zWorkChanges = z.object({
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
 
-export const zActivityWorkReference = z.object({
-	isDraft: z.boolean(),
-	reference: zProviderReference,
-	repository: zActivityRepository,
-	state: zIssueState,
-	type: zWorkItemType,
-});
-
-/**
- * The latest activity of a person in a time range
- */
-export const zActivityLastWork = z.object({
-	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	work: zActivityWorkReference.optional(),
-});
-
-export const zActivityPerson = z.object({
-	counts: zActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zActivityContributorKind,
-	lastWork: zActivityLastWork.optional(),
-	person: zUserInfo,
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zActivityPeople = z.object({
-	actionSeries: zActivityActionSeries,
-	automation: z.array(zActivityPerson),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zActivityHighlights,
-	people: z.array(zActivityPerson),
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zActivitySourcePeople = z.object({
-	people: zActivityPeople,
-	source: zProviderReference,
-});
-
 /**
  * A pull request or issue
  */
@@ -9935,32 +9847,6 @@ export const zWorkItem = z.object({
 	state: zIssueState,
 	type: zWorkItemType,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * Pull requests or issues, most recently updated first, up to a limit
- */
-export const zWorkItemList = z.object({
-	content: z.array(zWorkItem),
-	hasMore: z.boolean(),
-});
-
-/**
- * What is open for one member right now
- */
-export const zOpenWork = z.object({
-	issues: zWorkItemList,
-	pullRequests: zWorkItemList,
-	reviewRequests: zWorkItemList,
-	teamReviewRequests: zWorkItemList,
-	viewerId: z.int(),
-});
-
-export const zOwnActivitySource = z.object({
-	current: zActivityPersonDetail,
-	openWork: zOpenWork,
-	previous: zActivityPersonDetail.optional(),
-	source: zProviderReference,
 });
 
 export const zWorkLatest = z.object({

@@ -230,227 +230,6 @@ export const ActiveSyncStatusSchema = {
 	examples: ["PENDING", "RUNNING"],
 } as const;
 
-export const ActivityActionSchema = {
-	type: "object",
-	description: "How often one kind of activity happened",
-	properties: {
-		count: {
-			type: "integer",
-			format: "int32",
-			description: "How often it was done",
-			example: 3,
-		},
-		kind: {
-			$ref: "#/components/schemas/ActivityKind",
-			description: "What was done",
-		},
-	},
-	required: ["count", "kind"],
-} as const;
-
-export const ActivityActionBucketSchema = {
-	type: "object",
-	properties: {
-		actions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityAction",
-			},
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["actions", "start"],
-} as const;
-
-export const ActivityActionSeriesSchema = {
-	type: "object",
-	description:
-		"Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.",
-	properties: {
-		days: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityActionBucket",
-			},
-		},
-		weeks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityActionBucket",
-			},
-		},
-	},
-	required: ["days", "weeks"],
-} as const;
-
-export const ActivityBreakdownSchema = {
-	type: "object",
-	properties: {
-		approvals: {
-			type: "integer",
-			format: "int32",
-		},
-		changeRequests: {
-			type: "integer",
-			format: "int32",
-		},
-		codeComments: {
-			type: "integer",
-			format: "int32",
-		},
-		commentReviews: {
-			type: "integer",
-			format: "int32",
-		},
-		discussionComments: {
-			type: "integer",
-			format: "int32",
-		},
-		issuesClosed: {
-			type: "integer",
-			format: "int32",
-		},
-		pullRequestsClosed: {
-			type: "integer",
-			format: "int32",
-		},
-	},
-	required: [
-		"approvals",
-		"changeRequests",
-		"codeComments",
-		"commentReviews",
-		"discussionComments",
-		"issuesClosed",
-		"pullRequestsClosed",
-	],
-} as const;
-
-export const ActivityContributorKindSchema = {
-	type: "string",
-	enum: ["PERSON", "BOT", "AUTOMATION"],
-} as const;
-
-export const ActivityCountsSchema = {
-	type: "object",
-	properties: {
-		activeWeeks: {
-			type: "integer",
-			format: "int64",
-		},
-		comments: {
-			type: "integer",
-			format: "int64",
-		},
-		contributions: {
-			type: "integer",
-			format: "int64",
-		},
-		issuesOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		peopleHelped: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsMerged: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsReviewed: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: [
-		"activeWeeks",
-		"comments",
-		"contributions",
-		"issuesOpened",
-		"peopleHelped",
-		"pullRequestsMerged",
-		"pullRequestsOpened",
-		"pullRequestsReviewed",
-	],
-} as const;
-
-export const ActivityCoverageSchema = {
-	type: "object",
-	description: "Completion comes from backfill checkpoints, not the presence of ledger events.",
-	properties: {
-		completeRepositories: {
-			type: "integer",
-			format: "int64",
-		},
-		since: {
-			type: "string",
-			format: "date-time",
-		},
-		totalRepositories: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["completeRepositories", "totalRepositories"],
-} as const;
-
-export const ActivityHighlightsSchema = {
-	type: "object",
-	description: "Identifiers refer only to the people in the same response.",
-	properties: {
-		firstContributors: {
-			type: "array",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-	},
-	required: ["firstContributors"],
-} as const;
-
-export const ActivityKindSchema = {
-	type: "string",
-	enum: [
-		"PULL_REQUEST_OPENED",
-		"PULL_REQUEST_MERGED",
-		"PULL_REQUEST_CLOSED",
-		"REVIEW_APPROVED",
-		"REVIEW_CHANGES_REQUESTED",
-		"REVIEW_COMMENTED",
-		"COMMENTED",
-		"CODE_COMMENTED",
-		"ISSUE_OPENED",
-		"ISSUE_CLOSED",
-	],
-} as const;
-
-export const ActivityLastWorkSchema = {
-	type: "object",
-	description: "The latest activity of a person in a time range",
-	properties: {
-		occurredAt: {
-			type: "string",
-			format: "date-time",
-			description: "When it happened",
-		},
-		work: {
-			$ref: "#/components/schemas/ActivityWorkReference",
-			description:
-				"The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream",
-		},
-	},
-	required: ["occurredAt"],
-} as const;
-
 export const ActivityOutcomeSchema = {
 	type: "object",
 	description:
@@ -494,250 +273,6 @@ export const ActivityOutcomeSchema = {
 	required: ["aboutYou", "counts", "recordedAt", "resultIds", "reviewId"],
 } as const;
 
-export const ActivityPeopleSchema = {
-	type: "object",
-	properties: {
-		actionSeries: {
-			$ref: "#/components/schemas/ActivityActionSeries",
-		},
-		automation: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityPerson",
-			},
-		},
-		coverage: {
-			$ref: "#/components/schemas/ActivityCoverage",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		highlights: {
-			$ref: "#/components/schemas/ActivityHighlights",
-		},
-		people: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityPerson",
-			},
-		},
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityRepository",
-			},
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityTeam",
-			},
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: [
-		"actionSeries",
-		"automation",
-		"coverage",
-		"from",
-		"highlights",
-		"people",
-		"repositories",
-		"teams",
-		"to",
-	],
-} as const;
-
-export const ActivityPersonSchema = {
-	type: "object",
-	properties: {
-		counts: {
-			$ref: "#/components/schemas/ActivityCounts",
-		},
-		firstContributionAt: {
-			type: "string",
-			format: "date-time",
-		},
-		kind: {
-			$ref: "#/components/schemas/ActivityContributorKind",
-		},
-		lastWork: {
-			$ref: "#/components/schemas/ActivityLastWork",
-			description: "The latest activity in the range; only people have it",
-		},
-		person: {
-			$ref: "#/components/schemas/UserInfo",
-		},
-		weeks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivitySparklineWeek",
-			},
-		},
-	},
-	required: ["counts", "kind", "person", "weeks"],
-} as const;
-
-export const ActivityPersonDetailSchema = {
-	type: "object",
-	properties: {
-		actionSeries: {
-			$ref: "#/components/schemas/ActivityActionSeries",
-		},
-		breakdown: {
-			$ref: "#/components/schemas/ActivityBreakdown",
-		},
-		counts: {
-			$ref: "#/components/schemas/ActivityCounts",
-		},
-		firstContributionAt: {
-			type: "string",
-			format: "date-time",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		kind: {
-			$ref: "#/components/schemas/ActivityContributorKind",
-		},
-		person: {
-			$ref: "#/components/schemas/UserInfo",
-		},
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityRepositoryCounts",
-			},
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-		weeks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityWeek",
-			},
-		},
-	},
-	required: [
-		"actionSeries",
-		"breakdown",
-		"counts",
-		"from",
-		"kind",
-		"person",
-		"repositories",
-		"to",
-		"weeks",
-	],
-} as const;
-
-export const ActivityRepositorySchema = {
-	type: "object",
-	description: "The full provider path avoids collisions between repositories with the same name.",
-	properties: {
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		key: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["id", "key", "reference"],
-} as const;
-
-export const ActivityRepositoryCountsSchema = {
-	type: "object",
-	properties: {
-		breakdown: {
-			$ref: "#/components/schemas/ActivityBreakdown",
-		},
-		counts: {
-			$ref: "#/components/schemas/ActivityCounts",
-		},
-		repository: {
-			$ref: "#/components/schemas/ActivityRepository",
-		},
-	},
-	required: ["breakdown", "counts", "repository"],
-} as const;
-
-export const ActivitySourcePeopleSchema = {
-	type: "object",
-	properties: {
-		people: {
-			$ref: "#/components/schemas/ActivityPeople",
-		},
-		source: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["people", "source"],
-} as const;
-
-export const ActivitySparklineWeekSchema = {
-	type: "object",
-	properties: {
-		contributions: {
-			type: "integer",
-			format: "int64",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["contributions", "start"],
-} as const;
-
-export const ActivityTeamSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		key: {
-			type: "string",
-		},
-		parentId: {
-			type: "integer",
-			format: "int64",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["id", "key", "reference"],
-} as const;
-
-export const ActivityWeekSchema = {
-	type: "object",
-	properties: {
-		breakdown: {
-			$ref: "#/components/schemas/ActivityBreakdown",
-		},
-		counts: {
-			$ref: "#/components/schemas/ActivityCounts",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["breakdown", "counts", "start"],
-} as const;
-
 export const ActivityWordSchema = {
 	type: "object",
 	properties: {
@@ -767,28 +302,6 @@ export const ActivityWordSchema = {
 		},
 	},
 	required: ["code", "counted", "did", "itemKinds", "measure"],
-} as const;
-
-export const ActivityWorkReferenceSchema = {
-	type: "object",
-	properties: {
-		isDraft: {
-			type: "boolean",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		repository: {
-			$ref: "#/components/schemas/ActivityRepository",
-		},
-		state: {
-			$ref: "#/components/schemas/IssueState",
-		},
-		type: {
-			$ref: "#/components/schemas/WorkItemType",
-		},
-	},
-	required: ["isDraft", "reference", "repository", "state", "type"],
 } as const;
 
 export const AddLearningGoalSchema = {
@@ -1700,6 +1213,45 @@ export const AvailableLlmModelSchema = {
 		"pricingMode",
 		"scope",
 	],
+} as const;
+
+export const AvailableProjectSchema = {
+	type: "object",
+	description: "A project that an admin can include",
+	properties: {
+		group: {
+			type: "string",
+			description: "Path of the group that holds it",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the project in GitLab",
+		},
+		path: {
+			type: "string",
+			description: "Path with its groups",
+		},
+	},
+	required: ["group", "nativeId", "path"],
+} as const;
+
+export const AvailableProjectsSchema = {
+	type: "object",
+	description: "One page of the projects that the connection can read and does not include",
+	properties: {
+		cursor: {
+			type: "string",
+			description:
+				"Send it back for the next page; absent on the last one. A page can be empty before it",
+		},
+		projects: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AvailableProject",
+			},
+		},
+	},
+	required: ["projects"],
 } as const;
 
 export const AvailableRepositoriesSchema = {
@@ -3679,6 +3231,102 @@ export const ConnectionProgressWorkSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["INITIAL", "RECONCILIATION", "BACKFILL"],
+} as const;
+
+export const ConnectionProjectSchema = {
+	type: "object",
+	description: "A project that a GitLab connection includes, also one that is paused",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Whether Hephaestus reviews work and writes in the project through this connection. Of the connections that read it, exactly one does",
+		},
+		alsoReadBy: {
+			type: "array",
+			description:
+				"IDs of the other active connections of this workspace that read the project; none while it is paused",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
+		},
+		can: {
+			type: "array",
+			description: "What an admin can do with the project now",
+			items: {
+				$ref: "#/components/schemas/GitLabProjectAction",
+			},
+		},
+		group: {
+			type: "string",
+			description: "Path of the group that holds it",
+		},
+		nativeId: {
+			type: "string",
+			description: "ID of the project in GitLab",
+		},
+		path: {
+			type: "string",
+			description: "Path with its groups",
+		},
+		projectId: {
+			type: "string",
+			description: "ID of the project in Hephaestus; absent until its first import",
+		},
+		reason: {
+			type: "string",
+			description: "One sentence about the state; absent if the state says enough",
+		},
+		state: {
+			$ref: "#/components/schemas/GitLabProjectReading",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"Its issues and merge requests are read up to this time; absent until both are read once, and while the project is paused",
+		},
+		version: {
+			type: "string",
+			description:
+				"Send it back to end the project. It changes when the project is paused or included again",
+		},
+	},
+	required: ["acting", "alsoReadBy", "can", "group", "nativeId", "path", "state", "version"],
+} as const;
+
+export const ConnectionProjectDetailSchema = {
+	type: "object",
+	description: "One project of a GitLab connection, and what its end does",
+	properties: {
+		ending: {
+			$ref: "#/components/schemas/ProjectEnding",
+		},
+		project: {
+			$ref: "#/components/schemas/ConnectionProject",
+		},
+	},
+	required: ["ending", "project"],
+} as const;
+
+export const ConnectionProjectListSchema = {
+	type: "object",
+	description: "The projects that a GitLab connection includes, also those that are paused",
+	properties: {
+		newProjects: {
+			type: "boolean",
+			description:
+				"Whether a project that GitLab adds to the group later is included too. A paused or ended one is not",
+		},
+		projects: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ConnectionProject",
+			},
+		},
+	},
+	required: ["newProjects", "projects"],
 } as const;
 
 export const ConnectionRepositorySchema = {
@@ -9386,6 +9034,16 @@ export const GitLabProjectSchema = {
 	required: ["fullPath", "id", "name"],
 } as const;
 
+export const GitLabProjectActionSchema = {
+	type: "string",
+	enum: ["act", "pause", "resume", "end"],
+} as const;
+
+export const GitLabProjectReadingSchema = {
+	type: "string",
+	enum: ["importing", "reading", "paused", "archived", "failed", "not_found"],
+} as const;
+
 export const GitLabRepositorySelectionSchema = {
 	type: "object",
 	description:
@@ -10271,6 +9929,22 @@ export const IncludeCollectionsRequestSchema = {
 	required: ["collections"],
 } as const;
 
+export const IncludeProjectsRequestSchema = {
+	type: "object",
+	description: "The projects to include in what a GitLab connection reads",
+	properties: {
+		projects: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProjectToInclude",
+			},
+			maxItems: 20,
+			minItems: 1,
+		},
+	},
+	required: ["projects"],
+} as const;
+
 export const IncludeRepositoriesRequestSchema = {
 	type: "object",
 	description: "The repositories to include in what a GitHub connection reads",
@@ -10384,6 +10058,41 @@ export const IncludedProgressSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const IncludedProjectSchema = {
+	type: "object",
+	description: "One project of the request, included or refused",
+	properties: {
+		nativeId: {
+			type: "string",
+			description: "ID of the project in GitLab",
+		},
+		project: {
+			$ref: "#/components/schemas/ConnectionProject",
+			description: "The included project; absent if it was refused",
+		},
+		refusal: {
+			type: "string",
+			description: "Why it was refused, in one sentence; absent if it is included",
+		},
+	},
+	required: ["nativeId"],
+} as const;
+
+export const IncludedProjectsSchema = {
+	type: "object",
+	description:
+		"What happened to each project of a request to include some, in the order of the request",
+	properties: {
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/IncludedProject",
+			},
+		},
+	},
+	required: ["results"],
 } as const;
 
 export const IncludedRepositoriesSchema = {
@@ -13381,36 +13090,6 @@ export const OpenQuestionSchema = {
 	required: ["citation", "openQuestion", "wouldSettleIt"],
 } as const;
 
-export const OpenWorkSchema = {
-	type: "object",
-	description: "What is open for one member right now",
-	properties: {
-		issues: {
-			$ref: "#/components/schemas/WorkItemList",
-			description: "Open issues assigned to this member",
-		},
-		pullRequests: {
-			$ref: "#/components/schemas/WorkItemList",
-			description: "Open pull requests this member authored, drafts included",
-		},
-		reviewRequests: {
-			$ref: "#/components/schemas/WorkItemList",
-			description:
-				"Open pull requests by other people that ask this member for a review; drafts are excluded",
-		},
-		teamReviewRequests: {
-			$ref: "#/components/schemas/WorkItemList",
-			description:
-				"Open pull requests by other people that ask one of this member's teams for a review, and not this member: not asking them directly, and not yet approved or sent back by them. Drafts are excluded. GitHub only; GitLab has no team reviewers, so a GitLab workspace lists none.",
-		},
-		viewerId: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["issues", "pullRequests", "reviewRequests", "teamReviewRequests", "viewerId"],
-} as const;
-
 export const OperatorStatementSchema = {
 	type: "object",
 	description:
@@ -13794,25 +13473,6 @@ export const OverviewWindowSchema = {
 		},
 	},
 	required: ["since", "until"],
-} as const;
-
-export const OwnActivitySourceSchema = {
-	type: "object",
-	properties: {
-		current: {
-			$ref: "#/components/schemas/ActivityPersonDetail",
-		},
-		openWork: {
-			$ref: "#/components/schemas/OpenWork",
-		},
-		previous: {
-			$ref: "#/components/schemas/ActivityPersonDetail",
-		},
-		source: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["current", "openWork", "source"],
 } as const;
 
 export const OwnFeedbackCopyRefSchema = {
@@ -17799,6 +17459,48 @@ export const ProfileReviewRefSchema = {
 		},
 	},
 	required: ["at", "feedbackAfterReview", "item", "progress", "reviewId", "status"],
+} as const;
+
+export const ProjectEndingSchema = {
+	type: "object",
+	description: "What the end of a project removes and keeps",
+	properties: {
+		keeps: {
+			type: "array",
+			description: "What stays, in sentences",
+			items: {
+				type: "string",
+			},
+		},
+		removes: {
+			type: "array",
+			description: "Codes of the types of work that are removed from Hephaestus",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["keeps", "removes"],
+} as const;
+
+export const ProjectToIncludeSchema = {
+	type: "object",
+	description: "One project to include. It is refused if its path now names another project",
+	properties: {
+		nativeId: {
+			type: "string",
+			description: "ID of the project in GitLab",
+			maxLength: 20,
+			minLength: 0,
+		},
+		path: {
+			type: "string",
+			description: "Path with its groups",
+			maxLength: 512,
+			minLength: 0,
+		},
+	},
+	required: ["nativeId", "path"],
 } as const;
 
 export const ProviderChangesStateSchema = {
@@ -25119,61 +24821,6 @@ export const SnapshotBoardEndKindSchema = {
 	enum: ["ELEMENT", "FREE", "OUTSIDE"],
 } as const;
 
-export const SourceActivityCountSchema = {
-	type: "object",
-	properties: {
-		count: {
-			type: "integer",
-			format: "int64",
-		},
-		day: {
-			type: "string",
-			format: "date",
-		},
-		kind: {
-			type: "string",
-		},
-		origin: {
-			$ref: "#/components/schemas/ProviderOrigin",
-		},
-	},
-	required: ["count", "day", "kind", "origin"],
-} as const;
-
-export const SourceActivityPeriodSchema = {
-	type: "object",
-	properties: {
-		counts: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/SourceActivityCount",
-			},
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["counts", "from", "to"],
-} as const;
-
-export const SourceActivitySummarySchema = {
-	type: "object",
-	properties: {
-		current: {
-			$ref: "#/components/schemas/SourceActivityPeriod",
-		},
-		previous: {
-			$ref: "#/components/schemas/SourceActivityPeriod",
-		},
-	},
-	required: ["current"],
-} as const;
-
 export const SourceOccurrenceSchema = {
 	type: "object",
 	properties: {
@@ -26489,6 +26136,34 @@ export const UpdateConnectionMembersRequestSchema = {
 		},
 	},
 	required: ["enabled"],
+} as const;
+
+export const UpdateConnectionProjectRequestSchema = {
+	type: "object",
+	description:
+		"One change of a project: a pause, a resume, or the choice of the connection that acts",
+	properties: {
+		acting: {
+			type: "boolean",
+			description:
+				"Always true: this connection reviews and writes in the project. To take it back, send it to another connection that reads the project",
+		},
+		paused: {
+			type: "boolean",
+			description: "Pause or resume the project. Its work stays",
+		},
+	},
+} as const;
+
+export const UpdateConnectionProjectsRequestSchema = {
+	type: "object",
+	description: "Whether a project that GitLab adds to the group later is included too",
+	properties: {
+		newProjects: {
+			type: "boolean",
+		},
+	},
+	required: ["newProjects"],
 } as const;
 
 export const UpdateConnectionRepositoryRequestSchema = {
@@ -28363,25 +28038,6 @@ export const WorkItemSchema = {
 	required: ["id", "isDraft", "reference", "state", "type"],
 } as const;
 
-export const WorkItemListSchema = {
-	type: "object",
-	description: "Pull requests or issues, most recently updated first, up to a limit",
-	properties: {
-		content: {
-			type: "array",
-			description: "The work, most recently updated first",
-			items: {
-				$ref: "#/components/schemas/WorkItem",
-			},
-		},
-		hasMore: {
-			type: "boolean",
-			description: "Whether more work exists than the list holds",
-		},
-	},
-	required: ["content", "hasMore"],
-} as const;
-
 export const WorkItemPageSchema = {
 	type: "object",
 	description: "What every tool's item has in common, for one reader",
@@ -28458,7 +28114,7 @@ export const WorkItemRowSchema = {
 		requestedTeams: {
 			type: "array",
 			description:
-				"With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise",
+				"With `role=team-reviewer`, the names of your teams that are asked for a review; absent otherwise. A team that you may not see in this workspace is left out, so the list can be empty",
 			items: {
 				type: "string",
 			},
