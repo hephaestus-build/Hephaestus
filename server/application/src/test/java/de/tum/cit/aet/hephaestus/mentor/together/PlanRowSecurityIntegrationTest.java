@@ -113,13 +113,17 @@ class PlanRowSecurityIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseARequestThatNoAccountIsBoundToAndAClaimThatNobodyVerified() {
-        for (String call : List.of(
-                "SELECT count(*) FROM person_plan_rows('feedback_plan')",
-                "SELECT count(*) FROM erase_person_plan_rows('feedback_plan')")) {
-            assertThatThrownBy(() -> jdbc.queryForObject(call, Long.class))
-                    .rootCause()
-                    .hasMessageContaining("no account is bound");
-        }
+        assertThat(TABLES)
+                .filteredOn(table -> !table.equals("item_news_head") && !table.equals("feedback_plan_problem"))
+                .allSatisfy(table -> {
+                    for (String function : List.of("person_plan_rows", "erase_person_plan_rows")) {
+                        assertThatThrownBy(() -> jdbc.queryForObject(
+                                        "SELECT count(*) FROM " + function + "(?)", Long.class, table))
+                                .as("%s of %s", function, table)
+                                .rootCause()
+                                .hasMessageContaining(function + ": no account is bound");
+                    }
+                });
         assertThatThrownBy(() -> jdbc.queryForObject(
                         "SELECT count(*) FROM claim_person_plan_rows(?,?)", Long.class, jonas, maya))
                 .rootCause()
