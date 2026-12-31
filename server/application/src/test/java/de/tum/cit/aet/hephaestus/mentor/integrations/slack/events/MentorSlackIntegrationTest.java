@@ -334,14 +334,16 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(session.unreadFiles).containsExactly(ts);
     }
 
+    /** The inbox keeps no message that arrives in the pause. One that waited when the pause began goes on after it. */
     @Test
     void shouldHoldAMessageAndWithholdAnAnswerWhileTheWorkspaceIsPausedButTakeADeletionAtOnce() throws Exception {
         String answered = ask(QUESTION);
         answer(answered);
+        String waiting = nextTs();
+        send("EvBeforeThePause", message(USER, waiting, EDITED));
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
 
-        String later = nextTs();
-        send("EvPaused", message(USER, later, EDITED));
+        send("EvInThePause", message(USER, nextTs(), QUESTION));
         send("EvDeletedInPause", deletion(null, answered));
         handle();
         deliver();
@@ -352,7 +354,7 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
         handle();
-        assertThat(session.messages(owner(account))).containsExactly(Map.entry(later, EDITED));
+        assertThat(session.messages(owner(account))).containsExactly(Map.entry(waiting, EDITED));
     }
 
     /** The post can have reached Slack. Only its history can tell, and nothing is posted again. */
