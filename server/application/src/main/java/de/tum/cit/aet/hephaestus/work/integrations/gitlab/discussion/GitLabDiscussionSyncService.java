@@ -58,7 +58,15 @@ public class GitLabDiscussionSyncService {
     private final GitLabProjectAdmission admission;
     private final MergeRequestRepository mergeRequests;
 
-    public record Sync(int notes, ScmDiscussionRead read) {}
+    public record Sync(int notes, ScmDiscussionRead read) {
+        /** Whether GitLab gave every page. Hephaestus never stores an internal note or one that it refuses. */
+        public boolean ended() {
+            return switch (read.outcome()) {
+                case WHOLE, INTERNAL_NOTE, NOTE_NOT_STORED -> true;
+                case PARTIAL_MORE_PAGES, COUNT_MISMATCH, RATE_LIMITED, PROVIDER_ERROR, NOT_ADMITTED -> false;
+            };
+        }
+    }
 
     public int syncDiscussionsForMergeRequest(long scopeId, Project project, MergeRequest mergeRequest) {
         return admission
