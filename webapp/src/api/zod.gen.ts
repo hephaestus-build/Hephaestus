@@ -931,11 +931,6 @@ export const zConversationAnswerRef = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zConversationContextDocument = z.string();
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zConversationEntryKind = z.string();
 
 /**
@@ -1059,7 +1054,6 @@ export const zConversationUsedSource = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	document: zConversationContextDocument.optional(),
 	kind: zConversationUsedSourceKind,
 });
 

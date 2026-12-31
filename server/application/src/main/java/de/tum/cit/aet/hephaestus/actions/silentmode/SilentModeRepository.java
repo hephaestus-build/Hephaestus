@@ -35,8 +35,12 @@ interface SilentModeRepository extends Repository<SilentMode, Long> {
             @Param("changedAt") Instant changedAt,
             @Param("actor") long actor);
 
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM emergency_stop WHERE engaged)", nativeQuery = true)
-    boolean readEmergencyStop();
+    /**
+     * Reads the emergency stop behind the lock that its change takes, so a stop cannot begin before this transaction
+     * ends. Empty without a row: the stop is then off.
+     */
+    @Query(value = "SELECT engaged FROM emergency_stop WHERE id = 1 FOR SHARE", nativeQuery = true)
+    Optional<Boolean> shareEmergencyStop();
 
     /**
      * Returns 0 when another change came first. The time moves only when silent mode was on: the outbox sends nothing

@@ -132,7 +132,8 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         SilentModeRows.turnOff(jdbc);
         var admin = persistUser("slack-restore-admin");
         var space = createWorkspace("slack-restore", "Slack", "slack-restore", AccountType.ORG, admin);
-        var person = persistUser("slack-restore-person");
+        // This login gets an account that can sign in. An answer goes to no other account.
+        var person = persistUser("mentor");
         ensureMembership(space, person, Membership.WorkspaceRole.MEMBER);
         workspace = space.getId();
         account = accountId(person);

@@ -109,6 +109,24 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheEmergencyStopOfTheBackup() throws IOException {
+        String stop = "INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, '2026-01-02T03:04:05Z')"
+                + " ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at";
+        jdbc.update(stop);
+        try {
+            var before = jdbc.queryForMap("SELECT * FROM emergency_stop WHERE id = 1");
+
+            recover();
+
+            assertThat(jdbc.queryForMap("SELECT * FROM emergency_stop WHERE id = 1"))
+                    .isEqualTo(before);
+            assertThat(silentMode.isSilentModeEngaged()).isTrue();
+        } finally {
+            jdbc.update("UPDATE emergency_stop SET engaged = FALSE WHERE id = 1");
+        }
+    }
+
+    @Test
     void shouldHoldProviderChangesWhenTheBackupHasNoPublicAddress() throws IOException {
         recover();
         long revision = heldAddressRevision();

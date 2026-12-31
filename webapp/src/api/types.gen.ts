@@ -2085,11 +2085,6 @@ export type ConversationAnswerUse = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type ConversationContextDocument = string;
-
-/**
  * One message of a Hephaestus conversation
  */
 export type ConversationEntry = {
@@ -2475,13 +2470,9 @@ export type ConversationTurnWaitingFor = string;
  */
 export type ConversationUsedSource = {
 	/**
-	 * How many distinct repositories, files, commands or searches; 1 for a document
+	 * How many repositories, files or searches
 	 */
 	count: number;
-	/**
-	 * Which context document; only for CONTEXT_DOCUMENT, absent for one with no known name
-	 */
-	document?: ConversationContextDocument;
 	kind: ConversationUsedSourceKind;
 };
 

@@ -55,6 +55,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -201,6 +202,35 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         slackAnswers(LATER, new Outcome.NotDeletable("cant_delete_message"));
 
         assertThat(attempt(adapter(), null)).isEqualTo(expected);
+    }
+
+    /** An earlier release queued it under the kind that only removals have now. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEndAWaitingDigestOfAnEarlierReleaseWithoutAPost(boolean started) {
+        var digest = mapper.readTree("{\"reply\":{\"kind\":\"DIGEST\",\"team\":\"T1\",\"channel\":\"D9\"}}");
+        assertThat(adapter().sourceIsCurrent(WORKSPACE, digest, started)).isTrue();
+
+        assertThat(adapter()
+                        .execute(new ActionAttempt(
+                                QUESTION,
+                                WORKSPACE,
+                                SlackMessageAdapter.POST,
+                                "slack_digest:1",
+                                KEY,
+                                digest,
+                                1,
+                                1L,
+                                started,
+                                true,
+                                null,
+                                proof -> true,
+                                null)))
+                .isEqualTo(
+                        started
+                                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+        verifyNoInteractions(client, port);
     }
 
     /** The answer of a Mentor has its own row, so the removal asks there first. */
