@@ -1,6 +1,5 @@
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { selectedConnection } from "@/areas/connections/lib/live-connection";
-import { isVisibleReference } from "@/lib/item-reference";
 
 import { providerGrammar } from "@/integrations/items/grammar";
 import {

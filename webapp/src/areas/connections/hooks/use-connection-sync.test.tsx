@@ -318,6 +318,8 @@ it("keeps the resources and jobs through an outage, and withdraws them for good 
 
 const STATUS = "/connections/7/sync";
 const SYNC_LISTS = ["/connections/7/sync/resources", "/connections/7/sync/jobs"];
+/** A level that lists what the connection reads itself has no list of synced resources. */
+const OWN_LIST = SYNC_LISTS.filter((path) => !path.endsWith("/sync/resources"));
 const CATALOG = "/connections/catalog";
 
 /** One workspace with one connection. `reads` holds each read below the workspace, in order. */
@@ -440,14 +442,14 @@ it.each([
 	{
 		kind: "SLACK",
 		usePage: useSlackIntegration,
-		syncing: [...SYNC_LISTS, "/connections/7/channels"],
+		syncing: [...OWN_LIST, "/connections/7/channels"],
 		idle: ["/slack/scopes", "/connections/7/opt-outs"],
 		layout: [CATALOG],
 	},
 	{
 		kind: "OUTLINE",
 		usePage: useOutlineIntegration,
-		syncing: [...SYNC_LISTS, "/connections/7/collections"],
+		syncing: [...OWN_LIST, "/connections/7/collections"],
 		idle: ["/connections", "/connections/7/token"],
 		layout: [CATALOG],
 	},

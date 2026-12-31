@@ -1043,6 +1043,9 @@ describe("GitHub", () => {
 		// jsdom follows a hash change without loading a page.
 		const installation = new URL("#github-install", window.location.href).href;
 		server.use(
+			http.get("*/workspaces/acme/connections/7/repositories", () =>
+				HttpResponse.json({ chosenInGitHub: true, repositories: [] }),
+			),
 			http.get("*/workspaces/acme", async () => {
 				await workspaceRead.promise;
 				return HttpResponse.json(workspace);
@@ -1062,7 +1065,7 @@ describe("GitHub", () => {
 		);
 		renderRouteAtWithRouter(`${scmUrl}&status=success&tool=GITHUB`);
 		// jsdom's name drops the space before the new-tab words; Chromium keeps it, and the stories check it.
-		const manage = { name: /^Manage installation on GitHub/u };
+		const manage = { name: /^Manage in GitHub/u };
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		workspaceRead.resolve();
@@ -1333,7 +1336,7 @@ describe("a sync", () => {
 		const row = await screen.findByRole("link", { name: /acme-org/u }, ROUTE_RENDER_WAIT);
 		state.statusFailure = 403;
 		await refreshSync(queryClient);
-		await within(row).findByText("Couldn’t load sync status");
+		await within(row).findByText("Sync status not known");
 
 		state.statusFailure = undefined;
 		const stopping = { ...runningJob, cancelRequested: true };
@@ -1504,9 +1507,9 @@ describe("Slack", () => {
 		const removals: unknown[] = [];
 		const changes: unknown[] = [];
 		server.use(
-			http.get("*/workspaces/acme/connections/7/channels/:nativeId", ({ params }) =>
+			http.get("*/workspaces/acme/connections/7/channels/:nativeId", () =>
 				HttpResponse.json({
-					channel: params.nativeId === standupChannel.nativeId ? standupChannel : designChannel,
+					channel: standupChannel,
 					ending: { removes: [], keeps: ["The messages stay in Slack."] },
 				}),
 			),

@@ -141,7 +141,9 @@ export function AddEntriesDialog({
 			<DialogContent className="sm:max-w-lg" showCloseButton={!submitting}>
 				<DialogHeader>
 					<DialogTitle>Add {noun.many}</DialogTitle>
-					<DialogDescription render={<div className="space-y-2" />}>{description}</DialogDescription>
+					<DialogDescription render={<div className="space-y-2" />}>
+						{description}
+					</DialogDescription>
 				</DialogHeader>
 
 				<form

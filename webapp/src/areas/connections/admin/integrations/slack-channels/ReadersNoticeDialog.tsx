@@ -147,20 +147,14 @@ function NoticeForm({
 					disabled={submitting}
 				>
 					{channels.map((channel) => (
-						<ListboxItem
-							key={channel.nativeId}
-							value={channel.nativeId}
-							label={channel.name}
-						>
+						<ListboxItem key={channel.nativeId} value={channel.nativeId} label={channel.name}>
 							<span
 								aria-hidden="true"
 								className="flex size-4 shrink-0 items-center justify-center rounded-xs border border-control-edge"
 							>
 								{selected.includes(channel.nativeId) && <CheckIcon className="size-3.5" />}
 							</span>
-							<span className="min-w-0 flex-1 truncate text-sm font-medium">
-								#{channel.name}
-							</span>
+							<span className="min-w-0 flex-1 truncate text-sm font-medium">#{channel.name}</span>
 							{channel.readersNotice === "failed" && (
 								<span className="text-xs text-destructive">Previous attempt failed</span>
 							)}

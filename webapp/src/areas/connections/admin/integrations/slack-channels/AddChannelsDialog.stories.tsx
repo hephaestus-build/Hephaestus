@@ -30,7 +30,9 @@ const meta = preview.meta({
 		},
 		privateIds: new Set(["G0MENTORS"]),
 		onOpenChange: fn(),
-		onInclude: fn(async (nativeIds) => nativeIds.map((nativeId) => ({ nativeId }))),
+		onInclude: fn(async (nativeIds: readonly string[]) =>
+			nativeIds.map((nativeId) => ({ nativeId })),
+		),
 	},
 });
 
@@ -73,7 +75,7 @@ export const NothingToAdd = meta.story({
 /** A refused channel stays selected under the server's reason. */
 export const Refused = meta.story({
 	args: {
-		onInclude: fn(async (nativeIds) =>
+		onInclude: fn(async (nativeIds: readonly string[]) =>
 			nativeIds.map((nativeId) => ({ nativeId, refusal: "This channel cannot be included now." })),
 		),
 	},
@@ -81,6 +83,8 @@ export const Refused = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByRole("option", { name: "design" }));
 		await userEvent.click(dialog.getByRole("button", { name: "Add 1 channel" }));
-		await expectSettledVisible(await dialog.findByText("design: This channel cannot be included now."));
+		await expectSettledVisible(
+			await dialog.findByText("design: This channel cannot be included now."),
+		);
 	},
 });

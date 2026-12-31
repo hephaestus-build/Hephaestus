@@ -190,7 +190,8 @@ export function useConnectionChannels({
 		historyChannel: listedChannel(historyId),
 		history: panelState(events, (items) => ({
 			status: "ready" as const,
-			events: items.toReversed(),
+			// Newest first; the server answers oldest first.
+			events: [...items].reverse(),
 		})),
 		onHistoryChange: (channel: { nativeId: string } | undefined) => {
 			setHistoryId(channel?.nativeId);

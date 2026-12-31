@@ -187,7 +187,7 @@ function EntryRow({
 				</ItemTitle>
 				{reason !== undefined && <ItemDescription>{reason}</ItemDescription>}
 				{note !== undefined && (
-					<ItemDescription className={note.destructive ? "text-destructive" : undefined}>
+					<ItemDescription className={note.destructive === true ? "text-destructive" : undefined}>
 						{note.text}
 					</ItemDescription>
 				)}

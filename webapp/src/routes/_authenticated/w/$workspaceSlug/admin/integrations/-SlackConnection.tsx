@@ -5,20 +5,20 @@ import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-prov
 import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { ActivateChannelDialog } from "@/areas/connections/admin/integrations/slack-channels/ActivateChannelDialog";
 import { AddChannelsDialog } from "@/areas/connections/admin/integrations/slack-channels/AddChannelsDialog";
+import { channelEntry } from "@/areas/connections/admin/integrations/slack-channels/channel-entry";
 import { ChannelHistorySheet } from "@/areas/connections/admin/integrations/slack-channels/ChannelHistorySheet";
 import { ReadersNoticeAlert } from "@/areas/connections/admin/integrations/slack-channels/ReadersNoticeAlert";
 import {
 	needsReadersNotice,
 	ReadersNoticeDialog,
 } from "@/areas/connections/admin/integrations/slack-channels/ReadersNoticeDialog";
-import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { SlackOptOutsCard } from "@/areas/connections/admin/integrations/SlackOptOutsCard";
+import { WorkspaceConnectionEntries } from "@/areas/connections/admin/integrations/WorkspaceConnectionEntries";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSlackConnectionSettings } from "@/areas/connections/admin/integrations/WorkspaceSlackConnectionSettings";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useSlackIntegration } from "@/areas/connections/hooks/use-slack-integration";
-import { channelEntry } from "@/areas/connections/lib/channel-entry";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
