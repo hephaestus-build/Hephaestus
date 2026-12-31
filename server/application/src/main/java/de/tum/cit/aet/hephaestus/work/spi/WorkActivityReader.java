@@ -21,6 +21,15 @@ public interface WorkActivityReader {
     Found activity(long workspaceId, long accountId, Instant from, Instant to);
 
     /**
+     * Whether nothing that happened since then can be missing because its history was never read, in any place that this
+     * reader may open. A quiet place is known too: its silence is a real zero. A tool that cannot say it says no, and its
+     * numbers are then compared with nothing.
+     */
+    default boolean knowsSince(long workspaceId, long accountId, Instant from) {
+        return false;
+    }
+
+    /**
      * @param incomplete the connections where the tool could not prove the access to all candidates. A refusal is no
      *     gap: such work is not the reader's
      */

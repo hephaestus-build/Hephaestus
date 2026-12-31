@@ -242,6 +242,10 @@ public class WorkReads {
             return answered.contains(type.tool())
                     && (!type.stored() || rows.offered(workspaceId, accountId, type.code()));
         });
+        var compared = new HashMap<IntegrationKind, Boolean>();
+        var since = start(earlier == null ? query : earlier);
+        Predicate<String> compares = key -> compared.computeIfAbsent(
+                types.require(key).tool(), tool -> activity.knowsSince(workspaceId, accountId, tool, since));
         var shown = admitted.shown(
                 workspaceId,
                 act,
@@ -260,6 +264,8 @@ public class WorkReads {
                                 WorkActivity.items(Objects.requireNonNull(split.get(false))),
                                 query.text(),
                                 earlier == null
+                                                || !compares.test(
+                                                        query.all("type").getFirst())
                                         ? null
                                         : new WorkCountBeforeDTO(
                                                 WorkActivity.items(Objects.requireNonNull(split.get(true))),
@@ -267,15 +273,15 @@ public class WorkReads {
                         : null,
                 groups.stream()
                         .map(group -> {
-                            boolean numbered = counted
-                                    && knows.test(Objects.requireNonNullElseGet(
-                                            group.by().get("type"),
-                                            () -> query.all("type").getFirst()));
+                            var type = Objects.requireNonNullElseGet(
+                                    group.by().get("type"),
+                                    () -> counted ? query.all("type").getFirst() : "");
+                            boolean numbered = counted && knows.test(type);
                             return new WorkCountGroupDTO(
                                     group.by(),
                                     narrowed(query, group.by()).text(),
                                     numbered ? group.count() : null,
-                                    !numbered || earlier == null || group.before() == null
+                                    !numbered || earlier == null || group.before() == null || !compares.test(type)
                                             ? null
                                             : new WorkCountBeforeDTO(
                                                     group.before(),
@@ -488,6 +494,12 @@ public class WorkReads {
         if (!query.has("from") || (!query.ofActivity() && !query.has("stage") && !staged)) return null;
         var from = query.day("from");
         return query.with("from", from.minusDays(query.days()).toString()).with("to", from.toString());
+    }
+
+    /** Whether the overview may set the numbers of this tool beside those of the period before. */
+    boolean compares(long workspaceId, long accountId, IntegrationKind tool, WorkItemQuery query) {
+        var earlier = previous(query, false);
+        return earlier != null && activity.knowsSince(workspaceId, accountId, tool, start(earlier));
     }
 
     private static Instant start(WorkItemQuery query) {

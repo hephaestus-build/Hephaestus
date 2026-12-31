@@ -116,6 +116,13 @@ class WorkActivity {
         return readers.stream().anyMatch(reader -> reader.covers(tool));
     }
 
+    /** Whether a number of this tool can be compared with an earlier one that begins then. */
+    public boolean knowsSince(long workspaceId, long accountId, IntegrationKind tool, Instant from) {
+        return readers.stream()
+                .filter(reader -> reader.covers(tool))
+                .allMatch(reader -> reader.knowsSince(workspaceId, accountId, from));
+    }
+
     public Found read(long workspaceId, long accountId, Filter filter, Instant from, Instant to) {
         var events = new ArrayList<Event>();
         var incomplete = new HashSet<Origin>();

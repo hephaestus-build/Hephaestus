@@ -100,7 +100,9 @@ public record WorkOverviewDTO(
             Missing missing,
 
             @Nullable
-            @Schema(description = "The same for the period of equal length before; absent where `total` is absent")
+            @Schema(
+                    description =
+                            "The same for the period of equal length before. Absent means not known, never zero: `total` is absent, or older work of a place that you can read is not imported yet, or the tool cannot say how far back its history goes")
             Integer before,
 
             @NonNull @Schema(description = "A day for a period of at most 92 days, otherwise a week from Monday")

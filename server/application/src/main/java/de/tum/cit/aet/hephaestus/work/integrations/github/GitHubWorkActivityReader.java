@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.integrations.github;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.scm.ScmActs;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -91,6 +92,7 @@ class GitHubWorkActivityReader implements WorkActivityReader {
             """;
 
     private final ScmActs acts;
+    private final ScmPlaces places;
 
     @Override
     public boolean covers(IntegrationKind tool) {
@@ -100,5 +102,10 @@ class GitHubWorkActivityReader implements WorkActivityReader {
     @Override
     public Found activity(long workspaceId, long accountId, Instant from, Instant to) {
         return acts.read(IntegrationKind.GITHUB, ACTS, workspaceId, accountId, from, to);
+    }
+
+    @Override
+    public boolean knowsSince(long workspaceId, long accountId, Instant from) {
+        return places.imported(IntegrationKind.GITHUB, workspaceId, accountId);
     }
 }

@@ -100,6 +100,7 @@ class WorkOverview {
                                     .noneMatch(origin -> origin instanceof ProviderReference.Visible connection
                                             && counts.incomplete()
                                                     .contains(WorkActivity.connection(connection.origin())));
+                            boolean compared = reads.compares(workspaceId, accountId, tool, query);
                             var offered = new HashMap<WorkTypes.Type, Boolean>();
                             return new WorkOverviewToolDTO(
                                     tool,
@@ -121,7 +122,8 @@ class WorkOverview {
                                                                                             accountId,
                                                                                             type))
                                                                             ? null
-                                                                            : Missing.NO_ACCESS))
+                                                                            : Missing.NO_ACCESS,
+                                                    compared))
                                             .toList(),
                                     types.ofTool(tool.path()).stream()
                                             .filter(WorkTypes.Type::stored)
@@ -135,12 +137,16 @@ class WorkOverview {
                 reads.list(workspaceId, act, query, null, null, size));
     }
 
-    /** @param missing why no number can be said, or null */
+    /**
+     * @param missing why no number can be said, or null
+     * @param compared whether the history of the period before is known
+     */
     private WorkOverviewCountDTO count(
             WorkItemQuery query,
             WorkTypes.Counted counted,
             @Nullable WorkCountGroupDTO group,
-            @Nullable Missing missing) {
+            @Nullable Missing missing,
+            boolean compared) {
         var type = types.key(counted.type().code());
         var from = query.day("from");
         boolean daily = query.days() <= DAYS;
@@ -152,7 +158,7 @@ class WorkOverview {
         var total = missing != null ? null : group == null ? Integer.valueOf(0) : group.count();
         // The list of counts and this class decide in the same way. If they ever differ, no number is the safe answer.
         var reason = total == null && missing == null ? Missing.INCOMPLETE : missing;
-        var before = total == null
+        var before = total == null || !compared
                 ? null
                 : group == null || group.before() == null
                         ? Integer.valueOf(0)

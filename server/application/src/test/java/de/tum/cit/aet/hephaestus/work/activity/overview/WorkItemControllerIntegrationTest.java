@@ -626,6 +626,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                     workspace, repository.getNameWithOwner(), repository.getNativeId()));
         }
+        // The older work of the unreadable repository is not imported, and that is not told either.
+        imported(open);
         listed(workspace, open, reader);
         listed(workspace, closed);
         String first = pull(workspace, open, reader, 1, "First", "2026-12-14T09:00:00Z", work -> {});
@@ -784,6 +786,69 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
+    }
+
+    @Test
+    void shouldCompareAPeriodOnlyIfTheOlderWorkOfEveryReadableRepositoryIsImported() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace =
+                createWorkspace("work-compared", "Work compared", "work-compared", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository old = repository();
+        Repository young = repository();
+        for (Repository repository : List.of(old, young)) {
+            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, repository.getNameWithOwner(), repository.getNativeId()));
+            listed(workspace, repository, reader);
+        }
+        pull(workspace, old, reader, 1, "Earlier", "2026-12-14T09:00:00Z", work -> {});
+        pull(workspace, young, reader, 2, "First of its repository", "2026-12-22T09:00:00Z", work -> {});
+
+        // Neither, then one of two: the number stays, and nothing stands beside it.
+        assertThat(compared(workspace, "pull_request_opened"))
+                .containsEntry("total", 1)
+                .doesNotContainKey("before");
+        imported(old);
+        assertThat(compared(workspace, "pull_request_opened"))
+                .containsEntry("total", 1)
+                .doesNotContainKey("before");
+        assertThat(compared(workspace, "pull_request_merged"))
+                .containsEntry("total", 0)
+                .doesNotContainKey("before");
+        String counts = "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=type";
+        assertThat(asMap(body(workspace, counts).get("total"))).doesNotContainKey("before");
+        assertThat(asMap(asList(body(workspace, counts).get("groups")).getFirst()))
+                .containsEntry("count", 1)
+                .doesNotContainKey("before");
+
+        // The young repository had no work in the period before. Its import is complete, so that is a zero.
+        imported(young);
+        assertThat(compared(workspace, "pull_request_opened"))
+                .containsEntry("total", 1)
+                .containsEntry("before", 1);
+        assertThat(compared(workspace, "pull_request_merged"))
+                .containsEntry("total", 0)
+                .containsEntry("before", 0);
+    }
+
+    private Map<String, Object> compared(Workspace workspace, String measure) {
+        var tool = asMap(asList(body(workspace, "/overview?from=2026-12-21&to=2026-12-28")
+                        .get("tools"))
+                .getFirst());
+        return asList(tool.get("counts")).stream()
+                .map(WorkItemControllerIntegrationTest::asMap)
+                .filter(count -> ("github.pull_request." + measure).equals(count.get("key")))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** The import of the older issues and pull requests reached the first one. */
+    private void imported(Repository repository) {
+        jdbc.update(
+                "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
+                        + "pull_request_backfill_high_water_mark=9,pull_request_backfill_checkpoint=0 WHERE native_id=?",
+                repository.getNativeId());
     }
 
     @Test

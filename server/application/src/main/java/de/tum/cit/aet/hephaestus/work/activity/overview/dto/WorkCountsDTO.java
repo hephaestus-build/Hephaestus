@@ -63,7 +63,10 @@ public record WorkCountsDTO(
                             "Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full")
             Integer count,
 
-            @Nullable @Schema(description = "The same group in the period of equal length before")
+            @Nullable
+            @Schema(
+                    description =
+                            "The same group in the period of equal length before. For activity it is absent if the history of that period is not known, which is not zero")
             WorkCountBeforeDTO before,
 
             @Nullable
