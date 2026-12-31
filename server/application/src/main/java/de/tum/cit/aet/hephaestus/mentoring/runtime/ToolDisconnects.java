@@ -149,17 +149,13 @@ public class ToolDisconnects {
 
     /** A ready export of this Mentor can hold what the session ended. */
     private void endExports(long workspace, String address) {
-        var account = transactions.execute(status -> {
+        Long account = transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
             return sessions.findByWorkspaceIdAndAddress(workspace, address)
                     .map(SessionRecord::getAccountId)
                     .orElse(null);
         });
-        if (account != null)
-            transactions.executeWithoutResult(status -> {
-                owners.ofJob(account);
-                exports.changed(account);
-            });
+        if (account != null) copies.endExports(account);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -186,6 +182,11 @@ public class ToolDisconnects {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void forget(PersonWorkErased event) {
         endCopies(event.workspaceId(), sessions::findAddresses, event.since(), copies.until());
+    }
+
+    @EventListener
+    public void mark(ForgetLooks event) {
+        copies.markAll(event.workspaceId(), event.from());
     }
 
     /** See {@link #mark(PersonWorkErased)}. */

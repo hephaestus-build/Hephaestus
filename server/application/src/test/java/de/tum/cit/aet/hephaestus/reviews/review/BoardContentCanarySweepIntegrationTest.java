@@ -147,11 +147,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> CONTENT_ROUTES = Set.of(W + "/work/items/{itemId}", BOARD_PAGE);
 
     private static final Set<String> WORK_ROUTES = Set.of(
-            W + "/work/items",
-            W + "/work/items/{itemId}",
-            W + "/work/counts",
-            W + "/work/figma/boards",
-            BOARD_PAGE);
+            W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts", W + "/work/figma/boards", BOARD_PAGE);
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",

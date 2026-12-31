@@ -14,8 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -45,24 +44,43 @@ class CopyEnds {
     }
 
     /**
-     * Marks these sessions while the erasure still runs. The erasure can have an account as its owner, and it can hold
-     * the row of a session. So the mark has a transaction of its own and leaves out a locked row. {@link #end} marks
+     * Marks these sessions while the erasure still runs, and withdraws the ready exports of their people. The runtime can
+     * be away now, so this does not ask it. The erasure can have an account as its owner, and it can hold the row of a
+     * session or of an export. So the mark has transactions of its own and leaves out a locked row. {@link #end} reaches
      * that one.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void mark(long workspace, Collection<String> addresses, Instant from) {
-        owners.ofWorkspaceJob(workspace);
-        sessions.markCopies(workspace, addresses.toArray(String[]::new), micros(from), micros(until()));
+    void mark(long workspace, Collection<String> addresses, Instant from) {
+        var people = Objects.requireNonNull(alone().execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            sessions.markCopies(workspace, addresses.toArray(String[]::new), micros(from), micros(until()));
+            return sessions.findPeople(workspace, addresses);
+        }));
+        people.forEach(account -> alone().executeWithoutResult(status -> {
+            owners.ofJob(account);
+            exports.withdrawReady(account);
+        }));
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markAll(long workspace, Instant from) {
-        owners.ofWorkspaceJob(workspace);
-        sessions.markCopies(
-                workspace, sessions.findAddresses(workspace).toArray(String[]::new), micros(from), micros(until()));
+    void markAll(long workspace, Instant from) {
+        mark(
+                workspace,
+                Objects.requireNonNull(alone().execute(status -> {
+                    owners.ofWorkspaceJob(workspace);
+                    return sessions.findAddresses(workspace);
+                })),
+                from);
     }
 
-    /** Tells the session, and ends the exports of its person that can hold an answer that ended now. */
+    private TransactionTemplate alone() {
+        var alone = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        alone.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return alone;
+    }
+
+    /**
+     * Tells the session. An export that was being built at the mark can have read the session before it, so the exports of
+     * its person end first, also while the runtime is away. A later export reads the mark.
+     */
     void end(long workspace, String address, Instant from, Instant to) {
         Optional<SessionRecord> marked = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofWorkspaceJob(workspace);
@@ -70,14 +88,12 @@ class CopyEnds {
             return sessions.findByWorkspaceIdAndAddress(workspace, address);
         }));
         marked.ifPresent(session -> {
-            boolean ended = tell(session);
+            Long account = session.getAccountId();
+            if (account != null) endExports(account);
+            tell(session);
             transactions.executeWithoutResult(status -> {
-                Long account = session.getAccountId();
                 if (account == null) owners.ofWorkspaceJob(workspace);
-                else {
-                    owners.ofJob(account);
-                    if (ended) exports.changed(account);
-                }
+                else owners.ofJob(account);
                 sessions.confirmCopies(
                         workspace,
                         address,
@@ -87,13 +103,20 @@ class CopyEnds {
         });
     }
 
-    /** The mark stays: {@link #end} removes it, and it also ends the exports that are ready. */
+    void endExports(long account) {
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(account);
+            exports.changed(account);
+        });
+    }
+
+    /** The mark stays. Only {@link #end} removes it, after the exports that did not read it have ended. */
     void beforeExport(SessionRecord session) {
         if (session.getCopiesGoneFrom() != null) tell(session);
     }
 
-    /** The same time has the same id, so the session answers a repetition as it answered first. */
-    private boolean tell(SessionRecord session) {
+    /** The same time has the same id, so the session takes a repetition only once. */
+    private void tell(SessionRecord session) {
         String address = session.getAddress();
         var to = Objects.requireNonNull(session.getCopiesGoneTo());
         String from = Objects.requireNonNull(session.getCopiesGoneFrom()).toString();
@@ -105,13 +128,9 @@ class CopyEnds {
                 .put("from", from)
                 .put("to", to.toString());
         try {
-            var ended = MentorOperations.tell(
-                            runtime.requireClient(), session.getWorkspaceId(), address, id, to, input)
-                    .required("ended");
-            return ended.valueStream().anyMatch(count -> count.asInt() > 0);
+            MentorOperations.tell(runtime.requireClient(), session.getWorkspaceId(), address, id, to, input);
         } catch (ResponseStatusException failure) {
-            if (MentorOperations.erased(failure)) return false;
-            throw failure;
+            if (!MentorOperations.erased(failure)) throw failure;
         }
     }
 

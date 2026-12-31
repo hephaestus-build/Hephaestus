@@ -739,12 +739,6 @@ console.log("ok a tool that is disconnected");
 	const now = new Date().toISOString();
 	const first = await uncopy("channel", at, now);
 	assert.ok(first.ok);
-	// The server ends the exports of the person when an answer or a note ended.
-	assert.deepEqual(z.object({ ended: z.unknown() }).parse(first.value).ended, {
-		notes: 1,
-		turns: 0,
-		messages: 2,
-	});
 	assert.deepEqual(await uncopy("channel", at, now), first);
 	const kept = ["Before the look", "You said: Before the look", "Look at pr1", "After the look"];
 	assert.deepEqual(await texts(), kept);

@@ -28,8 +28,7 @@ final class MarkedSessions {
                 .markCopiesOf(anyLong(), any(), any(), any());
         when(sessions.findByWorkspaceIdAndAddress(anyLong(), any()))
                 .thenAnswer(call -> Optional.of(row(call.getArgument(0), call.getArgument(1))));
-        doAnswer(call -> marks.remove(
-                        call.<String>getArgument(1), new Mark(call.getArgument(2), call.getArgument(3))))
+        doAnswer(call -> marks.remove(call.<String>getArgument(1), new Mark(call.getArgument(2), call.getArgument(3))))
                 .when(sessions)
                 .confirmCopies(anyLong(), any(), any(), any());
     }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentoring.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,11 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId ORDER BY s.address")
     List<String> findAddresses(@Param("workspaceId") long workspaceId);
 
+    /** The people whose Mentors are among these sessions. */
+    @Query("SELECT s.accountId FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.address IN :addresses"
+            + " AND s.accountId IS NOT NULL ORDER BY s.accountId")
+    List<Long> findPeople(@Param("workspaceId") long workspaceId, @Param("addresses") Collection<String> addresses);
+
     Optional<SessionRecord> findByWorkspaceIdAndAddress(long workspaceId, String address);
 
     /** Adds this time to what each of these sessions must still end. It leaves out a row that somebody else holds. */
@@ -74,8 +80,9 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
 
     /** The session has ended what it copied in this time. A longer time that came meanwhile stays. */
     @Modifying
-    @Query("UPDATE SessionRecord s SET s.copiesGoneFrom = NULL, s.copiesGoneTo = NULL WHERE s.workspaceId = :workspaceId"
-            + " AND s.address = :address AND s.copiesGoneFrom = :from AND s.copiesGoneTo = :to")
+    @Query(
+            "UPDATE SessionRecord s SET s.copiesGoneFrom = NULL, s.copiesGoneTo = NULL WHERE s.workspaceId = :workspaceId"
+                    + " AND s.address = :address AND s.copiesGoneFrom = :from AND s.copiesGoneTo = :to")
     void confirmCopies(
             @Param("workspaceId") long workspaceId,
             @Param("address") String address,

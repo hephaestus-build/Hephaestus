@@ -133,7 +133,7 @@ class MentorHistoryTest {
         verify(runtime, never()).post(eq("control"), anyLong(), any(), any(), any(), any());
 
         when(runtime.post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("system"), any(), any()))
-                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":1,\"ended\":{\"messages\":1}}}"));
+                .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":1}}"));
         when(runtime.post(eq("control"), eq(11L), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
         history.sections(7, json);

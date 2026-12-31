@@ -109,7 +109,7 @@ export type Input =
 	// or everything in the conversation up to the time of the envelope.
 	| { kind: "deleted"; conversation: Id; message?: string }
 	// A source ended that a tool can have shown to a session in this time, such as a channel. The
-	// session ends what it wrote after such a look and says what it ended.
+	// session ends what it wrote after such a look.
 	| ({ kind: "uncopy" } & Copied);
 export interface Envelope {
 	to: Address;
