@@ -1,50 +1,44 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto;
 
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabFieldUtils;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * DTO for GitLab labels from GraphQL sync responses.
- * <p>
- * Maps GitLab's {@code title} field to the application's {@code name} convention.
- * Used exclusively by the sync service; webhook-embedded labels are handled via
- * {@link de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.dto.GitLabWebhookLabel}.
+ * A label from a list of a project's labels.
  *
- * @param globalId    GitLab global ID (e.g., {@code "gid://gitlab/ProjectLabel/123"})
- * @param title       the label title (maps to {@code Label.name})
- * @param color       hex color code (e.g., {@code "#428BCA"})
- * @param description optional label description
- * @param createdAt   ISO-8601 timestamp from GraphQL
- * @param updatedAt   ISO-8601 timestamp from GraphQL
+ * @param nativeId GitLab's number of the label, unique on the whole server
+ * @param ofGroup whether a group above the project holds the label
  */
 public record GitLabLabelDTO(
-        @Nullable String globalId,
+        long nativeId,
+        boolean ofGroup,
         String title,
         @Nullable String color,
         @Nullable String description,
         @Nullable String createdAt,
         @Nullable String updatedAt) {
-    /**
-     * Creates a DTO from a GraphQL response node map.
-     *
-     * @param node the GraphQL node fields
-     * @return the DTO, or null if title is missing
-     */
-    @Nullable
-    public static GitLabLabelDTO fromGraphQlNode(@Nullable Map<String, Object> node) {
-        if (node == null) {
-            return null;
-        }
-        String title = (String) node.get("title");
-        if (title == null || title.isBlank()) {
+
+    /** @return null if the node names no label */
+    public static @Nullable GitLabLabelDTO fromGraphQlNode(@Nullable Map<String, Object> node) {
+        if (node == null
+                || !(node.get("id") instanceof String globalId)
+                || !(node.get("title") instanceof String title)
+                || title.isBlank()) return null;
+        long nativeId;
+        try {
+            nativeId = GitLabSyncConstants.extractNumericId(globalId);
+        } catch (IllegalArgumentException notAnId) {
             return null;
         }
         return new GitLabLabelDTO(
-                (String) node.get("id"),
+                nativeId,
+                globalId.contains("/GroupLabel/"),
                 title,
                 (String) node.get("color"),
                 (String) node.get("description"),
-                node.get("createdAt") != null ? node.get("createdAt").toString() : null,
-                node.get("updatedAt") != null ? node.get("updatedAt").toString() : null);
+                GitLabFieldUtils.asString(node.get("createdAt")),
+                GitLabFieldUtils.asString(node.get("updatedAt")));
     }
 }

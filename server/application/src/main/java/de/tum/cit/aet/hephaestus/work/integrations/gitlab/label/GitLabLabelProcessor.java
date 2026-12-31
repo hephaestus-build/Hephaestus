@@ -1,151 +1,127 @@
 package de.tum.cit.aet.hephaestus.work.integrations.gitlab.label;
 
+import static de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor.parseGitLabTimestamp;
+
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.dto.GitLabLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Processor for GitLab labels.
- * <p>
- * Converts {@link GitLabLabelDTO} to {@link Label} entities, persists them, and publishes
- * domain events. Mirrors the {@link de.tum.cit.aet.hephaestus.work.integrations.github.label.GitHubLabelProcessor}
- * pattern with GitLab-specific field mapping ({@code title} &rarr; {@code name}).
- * <p>
- * Uses deterministic negative IDs via {@link LabelIdUtils} since GitLab group-level labels
- * share the same global ID across all projects but are stored per-repository in the database.
+ * Stores GitLab labels. A label of a group has one row for all projects below the group. GitLab does not say which
+ * group holds it, so the row names none. An issue or a merge request names only the id and the title of a label: until
+ * a list of the labels says more, the row belongs to the project of that work.
  */
 @Service
+@RequiredArgsConstructor
 public class GitLabLabelProcessor {
-
-    private static final Logger log = LoggerFactory.getLogger(GitLabLabelProcessor.class);
-
-    private final LabelRepository labelRepository;
+    private final GitLabLabelRepository labels;
     private final GitLabProjectAdmission admission;
 
-    public GitLabLabelProcessor(LabelRepository labelRepository, GitLabProjectAdmission admission) {
-        this.labelRepository = labelRepository;
-        this.admission = admission;
-    }
-
+    /** Stores one label from a list of the project's labels. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public @Nullable Label process(
-            @Nullable GitLabLabelDTO dto, Repository repository, GitLabProjectAdmission.ProjectRead read) {
-        return admission.hold(read) ? persistLabel(dto, repository) : null;
-    }
-
-    @Transactional
-    public boolean delete(@Nullable Long labelId, GitLabProjectAdmission.ProjectRead read) {
+    public boolean process(GitLabLabelDTO listed, Project project, ProjectRead read) {
         if (!admission.hold(read)) return false;
-        deleteLabel(labelId);
+        long providerId = project.getProviderId();
+        GitLabLabel label = labels.findByProviderIdAndNativeId(providerId, listed.nativeId())
+                .orElseGet(GitLabLabel::new);
+        GitLabLabel named =
+                labels.findByProject_IdAndName(project.getId(), listed.title()).orElse(null);
+        if (named != null && !named.getId().equals(label.getId())) {
+            if (label.getId() == null && !listed.ofGroup()) {
+                // The row has no id of GitLab yet, or GitLab deleted its label and made a new one with the title.
+                label = named;
+            } else {
+                label = replace(named, label, providerId, listed);
+            }
+        }
+        label.setProviderId(providerId);
+        label.setNativeId(listed.nativeId());
+        label.setProject(listed.ofGroup() ? null : project);
+        label.setName(listed.title());
+        if (listed.color() != null) label.setColor(listed.color());
+        label.setDescription(listed.description());
+        if (listed.createdAt() != null) label.setCreatedAt(parseGitLabTimestamp(listed.createdAt()));
+        if (listed.updatedAt() != null) label.setUpdatedAt(parseGitLabTimestamp(listed.updatedAt()));
+        label.setLastSyncAt(Instant.now());
+        labels.save(label);
         return true;
     }
 
-    /**
-     * Processes a GitLab label DTO and persists it as a Label entity.
-     * <p>
-     * Lookup is always by (repository_id, name) — the unique constraint.
-     * For new labels, a deterministic negative ID is generated from (repositoryId, title).
-     *
-     * @param dto        the GitLab label DTO
-     * @param repository the repository this label belongs to
-     * @return the persisted Label entity, or null if the DTO is invalid
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    @Nullable
-    public Label process(@Nullable GitLabLabelDTO dto, Repository repository) {
-        return persistLabel(dto, repository);
+    /** The project's row holds the title of another label. Its work goes to that label, and the row goes. */
+    private GitLabLabel replace(GitLabLabel named, GitLabLabel label, long providerId, GitLabLabelDTO listed) {
+        long from = named.getId();
+        GitLabLabel to = label;
+        if (to.getId() == null) {
+            to.setProviderId(providerId);
+            to.setNativeId(listed.nativeId());
+            to.setName(listed.title());
+            to = labels.saveAndFlush(to);
+        }
+        long id = to.getId();
+        labels.copyWork(from, id);
+        labels.deleteById(from);
+        labels.flush();
+        return labels.findById(id).orElseThrow();
     }
 
-    private @Nullable Label persistLabel(@Nullable GitLabLabelDTO dto, Repository repository) {
-        if (dto == null || dto.title() == null || dto.title().isBlank()) {
-            log.warn(
-                    "Skipped label processing: reason=nullOrMissingTitle, repoId={}",
-                    repository != null ? repository.getId() : null);
-            return null;
-        }
-
-        Optional<Label> existingOpt = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.title());
-        boolean isNew = existingOpt.isEmpty();
-
-        Label label = existingOpt.orElseGet(Label::new);
-
-        if (isNew) {
-            label.setNativeId(LabelIdUtils.generateDeterministicId(repository.getId(), dto.title()));
-            label.setProviderId(repository.getProviderId());
-        }
-        label.setName(dto.title());
-        if (dto.color() != null) {
-            label.setColor(dto.color());
-        } else if (isNew) {
-            label.setColor(""); // Label.color is @NonNull
-        }
-        label.setDescription(dto.description());
-        label.setRepository(repository);
-
-        if (dto.createdAt() != null) {
-            label.setCreatedAt(parseIsoTimestamp(dto.createdAt()));
-        }
-        if (dto.updatedAt() != null) {
-            label.setUpdatedAt(parseIsoTimestamp(dto.updatedAt()));
-        }
-        label.setLastSyncAt(Instant.now());
-
-        Label saved = labelRepository.save(label);
-
-        if (isNew) {
-            log.debug("Created label: labelId={}, labelName={}", saved.getId(), saved.getName());
-        } else {
-            log.debug("Updated label: labelId={}, labelName={}", saved.getId(), saved.getName());
-        }
-
-        return saved;
-    }
-
-    /**
-     * Deletes a label by its ID, cleaning up bidirectional relationships first.
-     *
-     * @param labelId the label database ID
-     */
+    /** Removes the labels that a complete list of the project did not name. */
     @Transactional
-    public void delete(@Nullable Long labelId) {
-        deleteLabel(labelId);
+    public int removeUnlisted(Project project, Collection<Long> listedNativeIds, ProjectRead read) {
+        if (!admission.hold(read)) return 0;
+        Long[] unlisted = labels.findUnlisted(project.getId(), listedNativeIds.toArray(Long[]::new))
+                .toArray(Long[]::new);
+        if (unlisted.length == 0) return 0;
+        labels.takeOffWork(project.getId(), unlisted);
+        return labels.deleteUnused(project.getId(), unlisted);
     }
 
-    private void deleteLabel(@Nullable Long labelId) {
-        if (labelId == null) {
-            return;
+    /**
+     * Replaces the labels of an issue or a merge request with those that GitLab names.
+     *
+     * @param named the whole list, or null when it is unknown. The stored labels then stay.
+     * @return whether the stored labels changed
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean replace(Set<GitLabLabel> current, @Nullable List<SyncLabelData> named, Project project) {
+        if (named == null) return false;
+        var wanted = new LinkedHashMap<Long, GitLabLabel>();
+        for (SyncLabelData label : named) {
+            GitLabLabel stored = named(label.nativeId(), label.title(), label.color(), project);
+            if (stored != null) wanted.put(stored.getId(), stored);
         }
-
-        labelRepository.findById(labelId).ifPresent(label -> {
-            label.removeAllIssues();
-            labelRepository.delete(label);
-            log.info("Deleted label: labelId={}, labelName={}", labelId, label.getName());
-        });
+        if (current.stream().map(GitLabLabel::getId).collect(Collectors.toSet()).equals(wanted.keySet())) return false;
+        current.clear();
+        current.addAll(wanted.values());
+        return true;
     }
 
-    @Nullable
-    private static Instant parseIsoTimestamp(@Nullable String timestamp) {
-        if (timestamp == null || timestamp.isBlank()) {
-            return null;
-        }
-        try {
-            return OffsetDateTime.parse(timestamp).toInstant();
-        } catch (DateTimeParseException e) {
-            log.warn("Could not parse timestamp: value={}", timestamp);
-            return null;
-        }
+    /** The label that an issue or a merge request of the project names. */
+    private @Nullable GitLabLabel named(
+            @Nullable Long nativeId, @Nullable String title, @Nullable String color, Project project) {
+        if (title == null || title.isBlank()) return null;
+        Optional<GitLabLabel> stored = find(nativeId, title, project);
+        if (stored.isPresent()) return stored.get();
+        labels.insertIfAbsent(project.getProviderId(), nativeId, project.getId(), title, color);
+        return find(nativeId, title, project).orElse(null);
+    }
+
+    private Optional<GitLabLabel> find(@Nullable Long nativeId, String title, Project project) {
+        return Optional.ofNullable(nativeId)
+                .flatMap(id -> labels.findByProviderIdAndNativeId(project.getProviderId(), id))
+                .or(() -> labels.findByProject_IdAndName(project.getId(), title));
     }
 }

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto;
 
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,17 +37,13 @@ public record GitLabMilestoneDTO(
         @Nullable String createdAt,
         @Nullable String updatedAt) {
 
-    /**
-     * The number that the repository's row carries. A project's milestone has its {@code iid}. A group's {@code iid}
-     * repeats inside a repository, so its milestone has minus its GitLab id instead.
-     */
-    public int storedNumber() {
-        return groupMilestone ? groupNumber(nativeId) : iid;
-    }
+    private static final Pattern GROUP_PATH = Pattern.compile("/groups/(.+)/-/milestones/");
 
-    /** The number that the row of a group's milestone carries, from its GitLab id. */
-    public static int groupNumber(long gitLabId) {
-        return Math.negateExact(Math.toIntExact(gitLabId));
+    /** The path of the group that owns the milestone. A webhook does not send it. */
+    public @Nullable String groupPath() {
+        if (!groupMilestone || webPath == null) return null;
+        Matcher address = GROUP_PATH.matcher(webPath);
+        return address.find() ? address.group(1) : null;
     }
 
     /**
