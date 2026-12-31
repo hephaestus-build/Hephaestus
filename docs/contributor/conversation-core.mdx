@@ -239,6 +239,10 @@ Busy is not a refusal: the caller rolls back and runs the work again later.
 A held guard counts as `busy` when it fails the caller's work (`OnBusy.FAIL_WORK`).
 It counts as `retried` when the caller tries again within its own short limit (`OnBusy.RETRY`).
 The live conversation tries again within its own short limit, and passes `FAIL_WORK` only on its last try.
+
+`holdMember` checks a request to the session of a person: it holds the account and the membership, not the workspace.
+A message that meets a busy answer gets a 503 before it is recorded or sent. After the session took a message, no check can refuse it.
+
 The app retries a failed request once without a notice.
 It reports only a failed retry, so this counter is the only signal of the busy path.
 
