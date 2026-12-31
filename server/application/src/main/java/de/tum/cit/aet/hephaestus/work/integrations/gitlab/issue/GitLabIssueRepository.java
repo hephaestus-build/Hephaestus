@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,6 +19,9 @@ public interface GitLabIssueRepository extends JpaRepository<GitLabIssue, Long> 
 
     /** The issue that has the number now. A deleted one frees its number. */
     Optional<GitLabIssue> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
+
+    @EntityGraph(attributePaths = "project")
+    Optional<GitLabIssue> findWithProjectById(long id);
 
     boolean existsByProject_IdAndIid(long projectId, int iid);
 

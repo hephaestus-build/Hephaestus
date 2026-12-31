@@ -1,20 +1,20 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.RefusedReviewRetry;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWork;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequest;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.mergerequest.MergeRequestRepository;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +33,9 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     private final GitLabSyncProperties properties;
     private final GitLabProjectAdmission admission;
     private final GitLabDiscussionSyncService discussions;
-    private final GitLabNoteSyncService notes;
-    private final IssueRepository issues;
+    private final GitLabDiscussionWriter writer;
+    private final GitLabIssueRepository issues;
+    private final MergeRequestRepository mergeRequests;
 
     @Override
     public IntegrationKind kind() {
@@ -48,22 +49,20 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     }
 
     private ScmDiscussionRead readDiscussion(long workspaceId, long connectionId, Target target) {
-        // The merge request sync needs the repository and its provider after the query closes.
-        Issue work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
-        if (work == null || !target.equals(Target.of(work))) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-        var repository = work.requireRepository();
-        var read = admission.capture(workspaceId, repository).orElse(null);
+        // Both reads need the project after the query closes.
+        GitLabWork work = target.pullRequest()
+                ? mergeRequests.findWithProjectById(target.id()).orElse(null)
+                : issues.findWithProjectById(target.id()).orElse(null);
+        if (work == null || !isAt(work, target)) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        var project = work.getProject();
+        var read = admission.capture(workspaceId, project).orElse(null);
         if (read == null || read.connection().connectionId() != connectionId)
             return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-        if (work instanceof PullRequest pull) {
-            try {
-                return discussions
-                        .syncDiscussionsForMergeRequest(workspaceId, repository, target.number(), pull, read)
-                        .read();
-            } catch (RefusedReviewRetry.Failed missing) {
-                return ScmDiscussionRead.of(Outcome.NOTE_NOT_STORED);
-            }
-        }
+        if (work instanceof MergeRequest mergeRequest)
+            return discussions
+                    .syncDiscussionsForMergeRequest(workspaceId, project, mergeRequest, read)
+                    .read();
+        var issue = (GitLabIssue) work;
         ClientGraphQlResponse response;
         try {
             response = ScmGraphQlRead.execute(
@@ -92,26 +91,26 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
             return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         return ScmDiscussionRead.of(admission
                 .write(read, () -> {
-                    // Locked before the authors below, in the order the note webhook and the issue sync take the locks.
-                    issues.lockByRepositoryIdAndNumber(target.repositoryId(), target.number());
-                    boolean internal = false;
-                    boolean refused = false;
-                    for (var node : nodes) {
-                        if (Boolean.TRUE.equals(node.get("internal"))) internal = true;
-                        else if (!notes.processNoteNode(
-                                node, work, read.connection().providerId(), workspaceId)) refused = true;
-                    }
-                    var unstored = UnstoredNotes.observed(internal, refused);
-                    if (issues.recordIssueDiscussion(
-                                    workspaceId,
-                                    target.id(),
-                                    work.getCommentsCount(),
+                    var notes = nodes.stream().map(ReadNote::from).toList();
+                    var stored = writer.store(notes, issue.getId(), workspaceId);
+                    var unstored =
+                            UnstoredNotes.observed(notes.stream().anyMatch(ReadNote::internal), stored.missed() > 0);
+                    if (issues.recordDiscussions(
+                                    issue.getId(),
+                                    issue.getUserNotesCount(),
                                     count,
                                     unstored,
-                                    work.getDiscussionUnstoredNotes())
+                                    issue.getDiscussionsUnstoredNotes())
                             != 1) return Outcome.NOT_ADMITTED;
-                    return Outcome.forNotes(unstored);
+                    return GitLabDiscussionSyncService.outcome(unstored);
                 })
                 .orElse(Outcome.NOT_ADMITTED));
+    }
+
+    private static boolean isAt(GitLabWork work, Target target) {
+        return work.getDeletedAt() == null
+                && work.getIid() == target.number()
+                && work.getProject().getId() == target.repositoryId()
+                && work.getProject().getPathWithNamespace().equals(target.repositoryPath());
     }
 }

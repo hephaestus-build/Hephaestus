@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.discussion;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
@@ -6,19 +6,17 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssue;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.project.Project;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,10 +24,10 @@ import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
-/** Syncs GitLab notes (comments) via GraphQL API. */
+/** Syncs the notes of an issue. {@link GitLabDiscussionSyncService} syncs those of a merge request. */
 @Service
+@RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabNoteSyncService {
 
@@ -41,70 +39,28 @@ public class GitLabNoteSyncService {
 
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabIssueCommentProcessor issueCommentProcessor;
+    private final GitLabDiscussionWriter writer;
     private final GitLabSyncProperties gitLabProperties;
-    private final TransactionTemplate transactions;
     private final GitLabProjectAdmission admission;
-    private final IssueRepository issues;
+    private final GitLabIssueRepository issues;
 
-    public GitLabNoteSyncService(
-            GitLabGraphQlClientProvider graphQlClientProvider,
-            GitLabGraphQlResponseHandler responseHandler,
-            GitLabIssueCommentProcessor issueCommentProcessor,
-            GitLabSyncProperties gitLabProperties,
-            TransactionTemplate transactions,
-            GitLabProjectAdmission admission,
-            IssueRepository issues) {
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.responseHandler = responseHandler;
-        this.issueCommentProcessor = issueCommentProcessor;
-        this.gitLabProperties = gitLabProperties;
-        this.transactions = transactions;
-        this.admission = admission;
-        this.issues = issues;
-    }
-
-    public int syncNotesForIssue(Long scopeId, Repository repository, int issueIid, Issue parent) {
+    public int syncNotesForIssue(long scopeId, Project project, GitLabIssue parent) {
         return admission
-                .capture(scopeId, repository)
-                .map(read -> syncNotesForIssue(scopeId, repository, issueIid, parent, read))
+                .capture(scopeId, project)
+                .map(read -> syncNotesForIssue(scopeId, project, parent, read))
                 .orElse(0);
     }
 
-    public int syncNotesForIssue(
-            Long scopeId, Repository repository, int issueIid, Issue parent, GitLabProjectAdmission.ProjectRead read) {
-        return syncNotes(
-                scopeId,
-                repository,
-                GET_ISSUE_NOTES_DOCUMENT,
-                "iid",
-                String.valueOf(issueIid),
-                "project.issue.notes",
-                parent,
-                read);
-    }
-
     @SuppressWarnings("unchecked")
-    private int syncNotes(
-            Long scopeId,
-            Repository repository,
-            String documentName,
-            String iidVariableName,
-            String iidValue,
-            String notesFieldPath,
-            Issue parent,
-            GitLabProjectAdmission.ProjectRead read) {
-        String projectPath = repository.getNameWithOwner();
+    public int syncNotesForIssue(
+            long scopeId, Project project, GitLabIssue parent, GitLabProjectAdmission.ProjectRead read) {
+        String projectPath = project.getPathWithNamespace();
+        String iidValue = String.valueOf(parent.getIid());
+        String notesFieldPath = "project.issue.notes";
         String safeContext = sanitizeForLog(projectPath) + "#" + iidValue;
-        Long providerId = Objects.requireNonNull(repository.getProviderId());
-
-        if (providerId == null) {
-            log.warn("Skipping note sync: reason=nullProviderId, context={}", safeContext);
-            return 0;
-        }
-
         int totalSynced = 0;
-        int totalSkipped = 0;
+        int missed = 0;
+        int received = 0;
         int internal = 0;
         boolean reachedEnd = false;
         String cursor = null;
@@ -131,9 +87,9 @@ public class GitLabNoteSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(NOTE_SYNC_PAGE_SIZE, remaining);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(documentName)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_ISSUE_NOTES_DOCUMENT)
                         .variable("fullPath", projectPath)
-                        .variable(iidVariableName, iidValue)
+                        .variable("iid", iidValue)
                         .variable("first", pageSize)
                         .variable("after", cursor));
 
@@ -168,23 +124,15 @@ public class GitLabNoteSyncService {
                 List<Map<String, Object>> nodes = (List<Map<String, Object>>) nodesRaw;
 
                 if (nodes == null) break;
-                for (var node : nodes) {
-                    if (Boolean.TRUE.equals(node.get("internal"))) internal++;
-                }
-
-                int synced = Objects.requireNonNull(transactions.execute(status -> {
-                    if (!admission.hold(read)) return -1;
-                    int count = 0;
-                    for (Map<String, Object> noteNode : nodes) {
-                        if (processNoteNode(noteNode, parent, providerId, scopeId)) {
-                            count++;
-                        }
-                    }
-                    return count;
-                }));
-                if (synced < 0) return totalSynced;
-                totalSynced += synced;
-                totalSkipped += nodes.size() - synced;
+                List<ReadNote> notes = nodes.stream().map(ReadNote::from).toList();
+                internal += (int) notes.stream().filter(ReadNote::internal).count();
+                var stored = admission
+                        .write(read, () -> writer.store(notes, parent.getId(), scopeId))
+                        .orElse(null);
+                if (stored == null) return totalSynced;
+                totalSynced += stored.notes();
+                missed += stored.missed();
+                received += nodes.size();
 
                 // Pagination
                 GitLabPageInfo pageInfo =
@@ -223,105 +171,27 @@ public class GitLabNoteSyncService {
                     e.getClass().getSimpleName());
         }
 
-        var unstored = UnstoredNotes.observed(internal > 0, totalSkipped > internal);
-        int received = totalSynced + totalSkipped;
+        var unstored = UnstoredNotes.observed(internal > 0, missed > 0);
         if (reachedEnd && received == reportedTotalCount) {
+            int count = received;
             admission.runWrite(
                     read,
-                    () -> issues.recordIssueDiscussion(
-                            scopeId,
-                            Objects.requireNonNull(parent.getId()),
-                            parent.getCommentsCount(),
-                            received,
+                    () -> issues.recordDiscussions(
+                            parent.getId(),
+                            parent.getUserNotesCount(),
+                            count,
                             unstored,
-                            parent.getDiscussionUnstoredNotes()));
+                            parent.getDiscussionsUnstoredNotes()));
         } else if (unstored != UnstoredNotes.NONE) {
-            admission.runWrite(
-                    read, () -> issues.recordUnstoredNote(scopeId, Objects.requireNonNull(parent.getId()), unstored));
+            admission.runWrite(read, () -> issues.recordUnstoredNote(parent.getId(), unstored));
         }
-
-        if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {
+        if (received < reportedTotalCount)
             log.warn(
-                    "Note connection overflow detected: context={}, synced={}, skipped={}, reportedCount={}",
+                    "Note connection overflow detected: context={}, received={}, reportedCount={}",
                     safeContext,
-                    totalSynced,
-                    totalSkipped,
+                    received,
                     reportedTotalCount);
-        }
-
-        if (totalSynced > 0) {
-            log.debug("Synced {} notes (skipped {}): context={}", totalSynced, totalSkipped, safeContext);
-        }
-
+        if (totalSynced > 0) log.debug("Synced {} notes (missed {}): context={}", totalSynced, missed, safeContext);
         return totalSynced;
-    }
-
-    @SuppressWarnings("unchecked")
-    public boolean processNoteNode(Map<String, Object> node, Issue parent, Long providerId, Long scopeId) {
-        // Skip system-generated notes
-        if (Boolean.TRUE.equals(node.get("system"))) {
-            return false;
-        }
-
-        // Skip internal/confidential notes
-        if (Boolean.TRUE.equals(node.get("internal"))) {
-            return false;
-        }
-
-        // Note: Diff notes for MRs are now handled by GitLabDiscussionSyncService
-        // which preserves thread structure. This method is only called for issue notes.
-        if (node.get("position") != null) {
-            log.debug("Skipping diff note in flat note sync: id={}", node.get("id"));
-            return false;
-        }
-
-        String globalId = (String) node.get("id");
-        if (globalId == null) {
-            return false;
-        }
-
-        long noteId = GitLabSyncConstants.extractNumericId(globalId);
-        String body = (String) node.get("body");
-        String url = (String) node.get("url");
-        String createdAt = node.get("createdAt") != null ? node.get("createdAt").toString() : null;
-        String updatedAt = node.get("updatedAt") != null ? node.get("updatedAt").toString() : null;
-
-        // Author
-        String authorGlobalId = null,
-                authorUsername = null,
-                authorName = null,
-                authorAvatarUrl = null,
-                authorWebUrl = null;
-        Boolean authorBot = null;
-        Map<String, Object> authorMap = (Map<String, Object>) node.get("author");
-        if (authorMap != null) {
-            authorGlobalId = (String) authorMap.get("id");
-            authorUsername = (String) authorMap.get("username");
-            authorName = (String) authorMap.get("name");
-            authorAvatarUrl = (String) authorMap.get("avatarUrl");
-            authorWebUrl = (String) authorMap.get("webUrl");
-            authorBot = GitLabUserLookup.botOf(authorMap);
-        }
-
-        var syncData = new GitLabIssueCommentProcessor.SyncNoteData(
-                noteId,
-                body,
-                url,
-                authorGlobalId,
-                authorUsername,
-                authorName,
-                authorAvatarUrl,
-                authorWebUrl,
-                authorBot,
-                createdAt,
-                updatedAt);
-
-        // Handled, not skipped: the writer withholds an erased person's note and a note that GitLab deleted.
-        return issueCommentProcessor.processFromSync(
-                                syncData, parent, providerId, scopeId, null, CommentRead.UNCONFIRMED)
-                        != null
-                || issueCommentProcessor.isErasedAuthor(syncData, providerId)
-                || issueCommentProcessor.isDeleted(
-                        Objects.requireNonNull(parent.getRepository()).getId(), noteId);
     }
 }

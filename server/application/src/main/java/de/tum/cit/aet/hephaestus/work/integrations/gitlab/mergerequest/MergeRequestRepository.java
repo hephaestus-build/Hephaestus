@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,6 +21,9 @@ public interface MergeRequestRepository extends JpaRepository<MergeRequest, Long
 
     /** The merge request that has the number now. A deleted one frees its number. */
     Optional<MergeRequest> findByProject_IdAndIidAndDeletedAtIsNull(long projectId, int iid);
+
+    @EntityGraph(attributePaths = "project")
+    Optional<MergeRequest> findWithProjectById(long id);
 
     boolean existsByProject_IdAndIid(long projectId, int iid);
 
