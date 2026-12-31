@@ -210,16 +210,33 @@ You can copy up to 50 items. If more match, the button says **Copy first 50 item
 ### Hide a person from workspace activity
 
 Workspace admins can hide a member under **People**, on the **Members** tab.
+To hide a person without a membership, open them under **People**, then select **Hide** under **Activity**.
 To hide a GitHub team or a GitLab group, open it under **People** and select **Hide**.
 
 The person leaves the **Workspace** tab and its totals.
 To bring back a person without a membership, select **Show again** under **Hidden people** in the workspace’s **Settings**.
+While the person is still open, you can also select **Show** under **Activity**.
 
 Hiding changes the **Workspace** tab and the counts on the [**Workspace** tab of **Practices**](./practices-across-the-workspace.mdx).
 Members you hide can still see their own activity.
 Hiding is about lists and numbers. If you open a pull request or an issue, you still see the names that its tool shows there.
 
 Members see a secret GitHub team only when they are in it, or when GitHub says that they own the organization.
+
+### Count an account as automation
+
+Workspace admins can count an account as automation, for example a machine user that posts for a build system.
+The mark belongs to one account, not to every account of a person.
+
+1. Open **People** and select the person.
+2. Under **Activity**, select **Treat as automation** beside the account.
+
+A person with such an account is no longer in the **People** list.
+To undo this, open the workspace’s **Settings**.
+Under **Accounts counted as automation**, select **Count as a person** beside the account.
+The list has only accounts that you can open.
+
+An account that GitHub or GitLab calls a bot always stays automation.
 
 ## Troubleshooting
 
