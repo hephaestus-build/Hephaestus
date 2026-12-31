@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -57,8 +58,9 @@ class RunSummariesTest {
         when(review.getId()).thenReturn(id);
         when(review.getWorkspaceId()).thenReturn(WORKSPACE);
         when(review.getItemId()).thenReturn(15L);
-        when(transactions.readOfWorkspace(anyLong(), any()))
-                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        doAnswer(call -> call.<Supplier<?>>getArgument(1).get())
+                .when(transactions)
+                .readOfWorkspace(anyLong(), any());
         when(memberships.hasAdminMembership(READER, WORKSPACE)).thenReturn(true);
         when(access.isMember(WORKSPACE, READER)).thenReturn(true);
         var asked = Set.of(Reviewed.of(review));
