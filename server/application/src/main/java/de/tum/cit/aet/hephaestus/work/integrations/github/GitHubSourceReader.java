@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -42,6 +43,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     private final People people;
     private final ObjectMapper mapper;
     private final ScmItemService items;
+    private final ScmSavedFiles savedFiles;
     private final GitHubClosingInventory inventory;
     private final ChangeSections change;
 
@@ -151,7 +153,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
         return Optional.of(
                 access.ownerKind().equals("calibration")
-                        ? items.savedFiles(item, tree.revision())
+                        ? savedFiles.at(item, tree.revision())
                         : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 

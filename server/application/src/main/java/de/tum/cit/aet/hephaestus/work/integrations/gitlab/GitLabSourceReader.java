@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSavedFiles;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -35,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 class GitLabSourceReader implements SourceOperationManifest.Reader {
     private final GitLabActivity activity;
     private final ScmItemService items;
+    private final ScmSavedFiles savedFiles;
     private final ChangeSections change;
     private final GitLabClosingInventory inventory;
     private final ObjectMapper mapper;
@@ -61,7 +63,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         if (ScmVersion.headNamedBy(revision).filter(tree.revision()::equals).isEmpty()) return Optional.empty();
         return Optional.of(
                 access.ownerKind().equals("calibration")
-                        ? items.savedFiles(item, tree.revision())
+                        ? savedFiles.at(item, tree.revision())
                         : items.reviewedFiles(items.pin(item, new ItemVersion(revision, null))));
     }
 

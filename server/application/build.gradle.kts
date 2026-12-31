@@ -341,7 +341,8 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds the contract tests. Its job first runs the reviews of the agent runtime with their workers
+// It holds the contract tests. Its job first runs the reviews of the agent runtime with their
+// workers
 // (runtime/test/review.ts); without the workers that class is skipped. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
