@@ -217,26 +217,6 @@ await test("what rests on a message that ended by its age still goes when the me
 		assert.deepEqual(words(), ["Words of ts-9"], body.kind);
 	}
 });
-await test("a converted question that ended by its age is still found by its place in Slack", () => {
-	const kv = store();
-	const journal = new Journal(kv, "mentor:17/7", standing);
-	const row = (position: number, id: string, sender: string, at: string) => {
-		const name = `message:${String(position).padStart(16, "0")}`;
-		const words = { id, nativeId: id, sender, at, text: `Words of ${id}`, turnId: "turn" };
-		const place = { conversation: "main", surface: { kind: "app" }, revision: "1" };
-		kv.put(name, { ...words, ...place, position, imported: true, attachments: [] });
-	};
-	row(1, "question", "7", "2020-01-01T00:00:00Z");
-	row(2, "answer", "hephaestus", "2022-01-01T00:00:00Z");
-	kv.put("slack:question", "dm:T:D7:ts-1");
-	journal.expire({ messages: "2021-01-01T00:00:00Z", copies: "2021-01-01T00:00:00Z" });
-	assert.equal(journal.messages("main").at(-1)?.text, "Words of answer");
-	const at = "2026-01-02T00:00:00Z";
-	const body = { kind: "forget", connection: "T" } as const;
-	journal.apply({ at, cause: { source: "event", id: "e", at }, body }, "forget");
-	assert.deepEqual(journal.messages("main"), []);
-	assert.equal(kv.get("slack:question"), undefined);
-});
 await test("each failure in a row doubles the wait, and a decision ends it", () => {
 	const journal = new Journal(store(), "work:pr1", { ...standing, readers: item, members: [] });
 	wake(journal);

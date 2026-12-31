@@ -104,20 +104,7 @@ export function learn(turn: Turn, news: readonly { touches: readonly string[] }[
 	);
 	turn.known = [...new Set([...turn.known, ...ids])];
 }
-// A summary covers its conversation from the first message on, so it goes with each of them.
-const summary = ({ kind }: { kind?: string }) => kind === "SUMMARY" || kind === "DIGEST";
 const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefined);
-function newerRevision(previous: Posted, revision: string, at: string) {
-	// An imported revision is a counter until the tool supplies the first edit timestamp.
-	if (
-		previous.imported === true &&
-		previous.edited !== undefined &&
-		!previous.revision.includes(".")
-	) {
-		return Date.parse(at) > Date.parse(previous.edited);
-	}
-	return Number(revision) > Number(previous.revision);
-}
 // The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
 // turn there knows only what was said there. A turn in the app knows the whole conversation.
 export const toolOf = (surface: Surface | undefined) =>
@@ -711,9 +698,6 @@ export class Journal {
 			if (m.sender === self || (sender !== undefined && m.sender !== sender)) {
 				return false;
 			}
-			if (m.imported === true) {
-				return this.kv.get(`slack:${m.id}`) === place;
-			}
 			return m.surface.kind === "tool" && locator(m.surface, m.nativeId) === place;
 		});
 	}
@@ -726,7 +710,7 @@ export class Journal {
 		if (
 			!previous ||
 			(event.text !== null &&
-				(previous.deleted === true || !newerRevision(previous, event.revision, at)))
+				(previous.deleted === true || Number(event.revision) <= Number(previous.revision)))
 		) {
 			return;
 		}
@@ -873,12 +857,7 @@ export class Journal {
 			this.kv.put(name, at);
 		}
 		this.remove(
-			this.rows<Posted>("message:").filter(
-				(m) =>
-					this.forgot(m) ||
-					(this.kv.get<string>(`slack:${m.id}`)?.startsWith(`dm:${connection}:`) === true &&
-						Date.parse(m.at) <= Date.parse(at)),
-			),
+			this.rows<Posted>("message:").filter((m) => this.forgot(m)),
 			true,
 		);
 	}
@@ -888,20 +867,6 @@ export class Journal {
 			copied !== undefined &&
 			Date.parse(copied.from) <= Date.parse(gone.to) &&
 			Date.parse(copied.to) >= Date.parse(gone.from);
-		// A converted answer has no time of its looks. What the tools gave its turn has one.
-		const turns = new Set<string>();
-		for (const [name, { at, kind, turn }] of this.kv.list<{
-			at: string;
-			kind?: string;
-			turn?: string;
-		}>({ prefix: "archive:" })) {
-			if (kind === "TOOL_RESULT" && during({ from: at, to: at })) {
-				this.kv.delete(name);
-				if (turn !== undefined) {
-					turns.add(turn);
-				}
-			}
-		}
 		for (const { id, copied } of this.memory.current()) {
 			if (during(copied)) {
 				this.memory.end(id, "source gone");
@@ -919,12 +884,7 @@ export class Journal {
 			}
 		}
 		this.remove(
-			this.rows<Posted>("message:").filter(
-				(m) =>
-					m.sender === self &&
-					(during(m.copied) ||
-						(m.imported === true && m.turnId !== undefined && turns.has(m.turnId))),
-			),
+			this.rows<Posted>("message:").filter((m) => m.sender === self && during(m.copied)),
 			true,
 		);
 	}
@@ -934,13 +894,11 @@ export class Journal {
 	expire(before: { messages: string; copies: string }) {
 		const old = (at: string) => Date.parse(at) < Date.parse(before.messages);
 		const gone: Ref[] = [];
-		const rooms = new Set<string>();
 		for (const row of this.rows<Posted>("message:")) {
 			if (row.deleted !== true && old(row.at)) {
 				this.blank(row);
 				this.removed(row);
 				gone.push({ kind: "message", id: row.nativeId });
-				rooms.add(row.conversation);
 			}
 		}
 		let changed = gone.length > 0;
@@ -960,32 +918,19 @@ export class Journal {
 				this.kv.delete(name);
 			}
 		}
-		this.expireArchive(before, rooms);
 		this.memory.lost(gone);
 		const since = this.kv.get<string>("pi:since");
 		if (changed || (since !== undefined && Date.parse(since) < Date.parse(before.copies))) {
 			this.reset();
 		}
 	}
-	private expireArchive(before: { messages: string; copies: string }, rooms: ReadonlySet<string>) {
-		for (const [name, row] of this.kv.list<{ at: string; kind?: string }>({ prefix: "archive:" })) {
-			const covers = summary(row) && rooms.has(name.split(":", 2)[1] ?? "");
-			const limit = row.kind === "TOOL_RESULT" ? before.copies : before.messages;
-			if (covers || Date.parse(row.at) < Date.parse(limit)) {
-				this.kv.delete(name);
-			}
-		}
-	}
-	// The rows of the database that name this message as a source go too. A converted message is
-	// older than all of them.
-	private removed({ conversation, nativeId: message, imported }: Posted) {
-		if (imported !== true) {
-			this.owe({
-				op: "removed",
-				key: JSON.stringify([this.address, "removed", conversation, message]),
-				body: { session: this.address, conversation, message },
-			});
-		}
+	// The rows of the database that name this message as a source go too.
+	private removed({ conversation, nativeId: message }: Posted) {
+		this.owe({
+			op: "removed",
+			key: JSON.stringify([this.address, "removed", conversation, message]),
+			body: { session: this.address, conversation, message },
+		});
 	}
 	// The words of a message go. Its row stays, so the conversation keeps its order. What rests on
 	// it and its place in a tool stay known: the person can still delete it, or the tool can end.
@@ -1000,7 +945,6 @@ export class Journal {
 			attachments: [],
 			change: this.next(),
 		});
-		this.kv.delete(`basis:${row.nativeId}`);
 	}
 	private drop(turn: Turn) {
 		this.kv.delete(key("pending:", turn.position));
@@ -1106,11 +1050,7 @@ export class Journal {
 
 		for (const row of this.rows<Posted>("message:")) {
 			const uses = this.kv.get<number[]>(key("uses:", row.position));
-			if (
-				!direct.has(row.position) &&
-				!(row.imported === true && row.turnId !== undefined && ids.has(row.turnId)) &&
-				uses?.some((pos) => removed.has(pos)) !== true
-			) {
+			if (!direct.has(row.position) && uses?.some((pos) => removed.has(pos)) !== true) {
 				continue;
 			}
 
@@ -1125,7 +1065,6 @@ export class Journal {
 			if (whole || !direct.has(row.position) || row.sender === self) {
 				this.kv.delete(key("message:", row.position));
 				this.kv.delete(key("uses:", row.position));
-				this.kv.delete(`slack:${row.id}`);
 			}
 		}
 		return { removed, ids };
@@ -1138,25 +1077,6 @@ export class Journal {
 		for (const [name, named] of this.kv.list<string>({ prefix: "original:" })) {
 			if (named === room) {
 				this.kv.delete(name);
-			}
-		}
-		this.kv.delete(`metadata:${room}`);
-	}
-	private removeArchive(room: string, ids: ReadonlySet<string>, all: boolean) {
-		for (const [id, archive] of this.kv.list<{
-			basis?: string;
-			turn?: string;
-			id: string;
-			kind?: string;
-		}>({ prefix: `archive:${room}:` })) {
-			if (
-				all ||
-				summary(archive) ||
-				ids.has(archive.id) ||
-				(archive.basis !== undefined && ids.has(archive.basis)) ||
-				(archive.turn !== undefined && ids.has(archive.turn))
-			) {
-				this.kv.delete(id);
 			}
 		}
 	}
@@ -1177,9 +1097,6 @@ export class Journal {
 		if (gone !== undefined) {
 			rooms.add(gone);
 			this.removeRoom(gone);
-		}
-		for (const room of rooms) {
-			this.removeArchive(room, ids, room === gone);
 		}
 		for (const [id, { body }] of this.kv.list<Entry>({ prefix: "entry:" })) {
 			if (!("conversation" in body) || !rooms.has(body.conversation)) {

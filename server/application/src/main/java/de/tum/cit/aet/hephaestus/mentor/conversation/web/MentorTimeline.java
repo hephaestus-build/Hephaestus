@@ -101,7 +101,7 @@ class MentorTimeline {
         row.set("links", json.valueToTree(links.shown(workspace, row.path("links"))));
         var about = row.remove("about");
         if (about != null) row.set("about", json.valueToTree(subject.apply(about)));
-        row.remove(List.of("imported", "nativeId", "scopeEpoch"));
+        row.remove(List.of("nativeId", "scopeEpoch"));
         var delivery = row.remove("delivery");
         if (delivery != null) row.set("slackDelivery", delivery);
         return json.treeToValue(row, ConversationEntryDTO.class);
