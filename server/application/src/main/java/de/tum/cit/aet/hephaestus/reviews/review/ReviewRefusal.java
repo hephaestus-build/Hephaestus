@@ -38,7 +38,9 @@ public enum ReviewRefusal {
     OTHER_CONNECTION,
     BOT_WORK,
     CASE_REPOSITORY_UNCONFIRMED,
-    CASE_SOURCE_MISSING;
+    CASE_SOURCE_MISSING,
+    /** The tool of the work did not confirm that the person can read it now, so no copy was kept. */
+    CASE_WORK_UNREADABLE;
 
     public LabelDTO label() {
         return MentoringCopy.label(MentoringCopy.code("review.refused.", this));

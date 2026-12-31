@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +37,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LinkedIssues {
     private static final int NUMBERS_PER_QUERY = 1000;
+    private static final String CLOSES = "closesOnMerge";
 
     private final IssueRepository issues;
     private final ChangeDiscussion discussions;
@@ -75,6 +77,20 @@ public class LinkedIssues {
                     && references.isEmpty()
                     && unresolved.isEmpty()
                     && otherRepositories.isEmpty();
+        }
+
+        /** The numbers of the issues that this record says the change closes. */
+        public Set<Integer> closing() {
+            return items.stream()
+                    .filter(item -> item.how().equals(CLOSES))
+                    .map(Item::number)
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        /** This record after the provider itself confirmed {@link #closing()} for the same change. */
+        public Linked withClosingConfirmed() {
+            return new Linked(
+                    items, references, unresolved, otherRepositories, texts, gaps.subList(1, gaps.size()), related);
         }
 
         public List<PersonIdentity> writers() {
@@ -184,7 +200,7 @@ public class LinkedIssues {
             unresolved.remove(number);
             related.add(repositoryItem);
             related.add(ref.itemId());
-            String how = closing.contains(number) ? "closesOnMerge" : "mentions";
+            String how = closing.contains(number) ? CLOSES : "mentions";
             if (target == null) {
                 linked.add(Item.numberOnly(number, how, true));
                 continue;

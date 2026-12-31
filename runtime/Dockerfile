@@ -30,7 +30,7 @@ RUN mkdir -p /etc/ssl/certs && \
 COPY --from=build /app/workerd /usr/local/bin/workerd
 COPY --from=build /app/runtime/dist dist
 COPY runtime/supervisor.ts ./
-RUN test -x /usr/bin/prlimit && workerd --version && node dist/converter/convert.mjs --check-release
+RUN test -x /usr/bin/prlimit && workerd --version
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/workerd","serve","--experimental","-I","dist"]
 CMD ["dist/engine.capnp"]

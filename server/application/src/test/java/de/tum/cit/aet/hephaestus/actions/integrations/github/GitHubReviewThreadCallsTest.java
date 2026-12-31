@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkCommentsFixture;
 import de.tum.cit.aet.hephaestus.actions.spi.FollowedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -82,10 +83,12 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                 .thenReturn(
                         Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
         lenient().when(repositories.path(1L, 10L, 77L)).thenReturn(Optional.of("owner/repo"));
-        actions = new GitHubActions(new GitHubReviewThreadCalls(
-                GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
-                new RepositoryActions(connections, repositories, Clock.systemUTC()),
-                guard));
+        actions = new GitHubActions(
+                new GitHubReviewThreadCalls(
+                        GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
+                        new RepositoryActions(connections, repositories, Clock.systemUTC()),
+                        guard),
+                WorkCommentsFixture.withoutWriters());
         gitHub.comment(FIRST, "Why this lock?", null, "User");
         gitHub.thread("PRRT_1", FIRST, true);
     }

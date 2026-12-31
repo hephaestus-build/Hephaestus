@@ -140,7 +140,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                         StampIntegration.STAMP,
                         ActionOutcome.CONFIRMED,
                         "stamp-1",
-                        null));
+                        null,
+                        List.of()));
         // The same key is the same action: nothing is saved or sent a second time.
         assertThat(stamp("first")).isEqualTo(new Proposed.Accepted("first", ActionOutcome.CONFIRMED));
         assertThat(run()).isEmpty();

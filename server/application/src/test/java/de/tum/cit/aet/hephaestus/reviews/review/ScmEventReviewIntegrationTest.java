@@ -56,11 +56,11 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
+import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -444,9 +444,6 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @Autowired
     PracticeRepository practices;
-
-    @Autowired
-    WorkflowFeedbackStore feedbackStore;
 
     @Autowired
     FeedbackPublicationContext publication;
@@ -1021,7 +1018,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         long developer = Objects.requireNonNull(pending.developerId());
         UUID id = FeedbackIds.onWork(workspaceId, reviewId, developer);
         UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.SUMMARY, 0);
-        feedbackStore.write(
+        EarlierFeedback.write(
+                context,
                 workspaceId,
                 reviewId,
                 List.of(new FeedbackDraft(

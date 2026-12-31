@@ -910,7 +910,14 @@ The digest stays in the evidence that a conversation or an agent reads.
 ## Write feedback [#compose-feedback]
 
 A reader names one person and one place: on the work or on the practice page.
-`ResultAdmission` publishes `ResultsAdmitted` for each stored result.
+A review stores results. It writes no feedback.
+It publishes three facts, each in the transaction that stores what the fact is about:
+
+- `ReviewStarted`, when the review of an item starts.
+- `ResultsAdmitted`, once for each target that closes.
+  It carries the result, or the reason that the target has none.
+- `ReviewEnded`, once when the review closes, with the comment that asked for the review.
+
 `AdmittedResults` puts what the result found into the feedback plan of the item, in the same transaction.
 The plan then wakes the session of the item, and the Mentor of each person who gets a private entry.
 A trial gives no feedback, and a backfill can finish with its observations alone.
@@ -928,10 +935,8 @@ A review that reads such a record names its people again on its own receipt, and
 A review that was created before the time and ends after it counts as an earlier one.
 Such a review still reads its own results and feedback.
 
-`ReviewContextResults.readAsContext` applies this limit to the earlier results that support a practice-page card.
-
 Only the context of a review has this limit.
-Replacement, withdrawal, thread resolution, the repeated-summary check, erasure and the developer's own pages read every review.
+Withdrawal, erasure and the developer's own pages read every review.
 The model cannot correct an earlier comment that it does not read, so a later review does not edit it.
 An instance that had no review at the upgrade stores no time, and its reviews read everything.
 
@@ -954,18 +959,12 @@ If the packet changed, the session reads it again and decides again.
 A decision to say nothing ends the record as `SILENT` with `LEFT`.
 A record that is still open after one hour ends as `SILENT` with `TIMED_OUT`.
 
-### Store feedback
+### Feedback of earlier releases
 
-`WorkflowFeedbackStore` stores the feedback, its sources and its delivery work in one transaction.
+A review stores observations. It writes no feedback and it resolves no thread on the work.
+The feedback that earlier releases stored stays, with its sources, its cards and its comments on the work.
 Each piece cites admitted results about its own reader. It can also name a problem of such a result.
 A line note names stored evidence and uses its line.
-A repeat with the same content has no effect. The server refuses other content under the same ID.
-
-Each card on the practice page uses results of one practice.
-The server links the card to those results.
-If a cited result loses permission before the write, the server withholds the piece.
-
-The send checks the current rights and reads back before it repeats a provider write.
 
 After a push, a provider can move a note with the lines it cites.
 Hephaestus accepts the move when the note still carries its marker and the provider confirms the anchor.

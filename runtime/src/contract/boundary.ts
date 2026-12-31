@@ -286,6 +286,7 @@ export interface Refusal {
 		| "gone"
 		| "unsupported"
 		| "budget"
+		| "paused"
 		| "wrongAudience"
 		| "trial"
 		| "unknown"

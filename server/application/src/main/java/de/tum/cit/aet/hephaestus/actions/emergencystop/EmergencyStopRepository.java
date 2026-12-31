@@ -1,0 +1,41 @@
+package de.tum.cit.aet.hephaestus.actions.emergencystop;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+@WorkspaceAgnostic("One row for the whole instance: a CHECK allows only id = 1, and the row names no workspace")
+interface EmergencyStopRepository extends Repository<EmergencyStopRow, Long> {
+    @Query(value = "SELECT COALESCE((SELECT engaged FROM emergency_stop WHERE id = 1), FALSE)", nativeQuery = true)
+    boolean readEngaged();
+
+    @Query(value = "SELECT engaged FROM emergency_stop WHERE id = 1 FOR SHARE", nativeQuery = true)
+    Optional<Boolean> shareEngaged();
+
+    @Query(value = "SELECT engaged FROM emergency_stop WHERE id = 1 FOR UPDATE", nativeQuery = true)
+    Optional<Boolean> lock();
+
+    @Query("SELECT s FROM EmergencyStopRow s WHERE s.id = 1")
+    Optional<EmergencyStopRow> find();
+
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+            INSERT INTO emergency_stop (id, engaged, stopped_at) VALUES (1, TRUE, :at)
+            ON CONFLICT (id) DO UPDATE SET engaged = TRUE, stopped_at = EXCLUDED.stopped_at,
+                revision = gen_random_uuid()
+            """, nativeQuery = true)
+    void turnOn(@Param("at") Instant at);
+
+    /** Returns 0 when another change came first, or when the stop is off. */
+    @Modifying(clearAutomatically = true)
+    @Query(value = """
+            UPDATE emergency_stop SET engaged = FALSE, revision = gen_random_uuid()
+            WHERE id = 1 AND engaged AND revision = :expected
+            """, nativeQuery = true)
+    int turnOff(@Param("expected") UUID expected);
+}

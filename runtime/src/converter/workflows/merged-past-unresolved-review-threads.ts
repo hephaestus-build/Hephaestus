@@ -71,12 +71,11 @@ export default (async (kit) => {
 			};
 		}
 		const pages = evidence.filter((r) => r.receipt.scope === "decisions").flatMap((r) => r.pages);
-		const reviews = pages[0];
-		const history = reviewHistory(reviews);
-		if (!reviews || pages.length !== 1 || !history) {
+		const history = reviewHistory(pages);
+		if (!history) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
-		const quotes = [cite(record), cite(reviews)] as const;
+		const quotes = [cite(record), ...pages.map(cite)] as const;
 
 		const merge = timeOf(change.mergedAt);
 		if (!Number.isFinite(merge)) {
@@ -86,17 +85,11 @@ export default (async (kit) => {
 			.filter((r) => r.receipt.scope === "discussion")
 			.flatMap((r) => r.pages)
 			.map((p) => parse(p.text));
-		if (
-			!Array.isArray(history.threads) ||
-			!history.threads.every(object) ||
-			!comments.every(object) ||
-			comments.some((note) => note.leftOut === true)
-		) {
+		if (!comments.every(object)) {
 			return { kind: "partial", missing: [{ reason: "INCOMPLETE" }] };
 		}
 		const { gates, decisions, notes } = atReview(
 			merge,
-			change.author,
 			history.threads,
 			history.decisions,
 			comments,
@@ -150,6 +143,7 @@ interface Decision {
 	state: string;
 	author?: string;
 	authorId?: number;
+	byAuthor?: boolean;
 	bot: boolean;
 	submittedAt?: string;
 	dismissed?: boolean;
@@ -169,7 +163,7 @@ function validDecision(d: unknown): d is Decision {
 		)
 	);
 }
-function undecided(quotes: readonly [Quote, Quote]): Answer {
+function undecided(quotes: readonly [Quote, ...Quote[]]): Answer {
 	const summary = "The captured decisions do not settle the review state at the merge.";
 	return {
 		kind: "result",
@@ -194,7 +188,6 @@ function timeOf(value: unknown) {
 }
 function atReview(
 	merge: number,
-	author: unknown,
 	threads: Record<string, unknown>[],
 	rows: Decision[],
 	comments: Record<string, unknown>[],
@@ -212,20 +205,25 @@ function atReview(
 	const notes = comments.map((note) => ({
 		thread: note.thread,
 		author: note.author,
+		byAuthor: note.byAuthor,
 		when: atMerge(note.createdAt),
 	}));
 	const commentsByThread = Map.groupBy(comments, (note) => note.thread);
 	const threadFacts = threads.flatMap((thread) => {
-		const replies = thread.id === undefined ? [] : (commentsByThread.get(thread.id) ?? []);
-		const opened = atMerge(thread.createdAt);
+		const { comments: remarks, resolution, ...facts } = thread;
+		const replies = commentsByThread.get(thread.thread) ?? [];
+		// A thread has no date of its own. Its first comment opened it.
+		const first = Array.isArray(remarks) && object(remarks[0]) ? remarks[0] : undefined;
+		const createdAt = first?.createdAt;
+		const opened = atMerge(createdAt);
 		const existed =
 			opened === "before" || replies.some((note) => atMerge(note.createdAt) === "before");
 		const resolved = atMerge(thread.resolvedAt);
 		// Even two post-merge dates can put the resolution or a reply before the opening.
-		const start = timeOf(thread.createdAt);
+		const start = timeOf(createdAt);
 		if (
 			opened === "after" &&
-			(thread.resolvedAt === undefined || timeOf(thread.resolvedAt) >= start) &&
+			(typeof thread.resolvedAt !== "string" || timeOf(thread.resolvedAt) >= start) &&
 			replies.every((note) => timeOf(note.createdAt) >= start)
 		) {
 			return [];
@@ -234,11 +232,11 @@ function atReview(
 		if (opened !== "after" && !(timeOf(thread.resolvedAt) < start)) {
 			if (resolved === "before") {
 				status = "resolved";
-			} else if (existed && (thread.state === "UNRESOLVED" || resolved === "after")) {
+			} else if (existed && (resolution === "UNRESOLVED" || resolved === "after")) {
 				status = "open";
 			}
 		}
-		return { kind: "thread", ...thread, status, opened, resolved };
+		return { kind: "thread", ...facts, createdAt, resolution, status, opened, resolved };
 	});
 
 	const decisions = rows.map((d) => {
@@ -270,9 +268,7 @@ function atReview(
 				: [],
 		),
 		...notes.flatMap((note, index) =>
-			(note.author === undefined || note.author !== author) && note.when !== "after"
-				? [{ kind: "comment", index }]
-				: [],
+			note.byAuthor !== true && note.when !== "after" ? [{ kind: "comment", index }] : [],
 		),
 	];
 
@@ -325,15 +321,18 @@ function combine(results: readonly Branch<Answer>[], fallback: Answer): Answer {
 			}
 		: fallback;
 }
-function reviewHistory(reviews?: Page) {
-	const data = parse(reviews?.text ?? "");
-	if (
-		!data ||
-		data.truncated === true ||
-		!Array.isArray(data.decisions) ||
-		!data.decisions.every(validDecision)
-	) {
-		return;
+function reviewHistory(pages: Page[]) {
+	const decisions: Decision[] = [];
+	const threads: Record<string, unknown>[] = [];
+	for (const page of pages) {
+		const data = parse(page.text);
+		if (page.path.startsWith("item/threads/") && data && typeof data.thread === "string") {
+			threads.push(data);
+		} else if (data && Array.isArray(data.decisions) && data.decisions.every(validDecision)) {
+			decisions.push(...data.decisions);
+		} else {
+			return;
+		}
 	}
-	return { decisions: data.decisions, threads: data.threads };
+	return pages.length === 0 ? undefined : { decisions, threads };
 }

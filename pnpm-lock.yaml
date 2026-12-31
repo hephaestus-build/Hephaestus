@@ -605,18 +605,12 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
       '@typescript/typescript6':
         specifier: 'catalog:'
         version: 6.0.2
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

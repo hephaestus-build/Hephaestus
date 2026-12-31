@@ -163,12 +163,15 @@ public class MentorSlack implements SessionReplies {
             delivery.takeBackMentor(workspace, said.team(), said.channel(), said.ts(), linked, clock.instant());
     }
 
-    /** Whether the answer may still go out: to the same connection, the same person and their direct message. */
+    /**
+     * Whether the answer may still go out: to the same connection, the same person and their direct message. While Slack
+     * refuses the token, the answer waits, so the refusal does not end it here.
+     */
     public boolean current(long workspace, SlackNotice notice) {
         var scope = notice.mentor();
         if (scope == null) return true;
-        var team = teams.findUse(workspace)
-                .allowed()
+        var use = teams.findUse(workspace);
+        var team = (use.tokenRefused() ? teams.findActive(workspace) : use.allowed())
                 .filter(t -> t.teamId().equals(scope.team()))
                 .orElse(null);
         return team != null

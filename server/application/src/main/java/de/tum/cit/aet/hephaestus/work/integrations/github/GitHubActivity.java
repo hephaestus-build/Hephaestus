@@ -100,6 +100,7 @@ public class GitHubActivity {
             @Nullable String milestone)
             implements Detail {}
 
+    /** @param mergedByAuthor null if the change did not merge, or if one of the two people is not known */
     public record Pull(
             Ticket ticket,
             String base,
@@ -108,6 +109,7 @@ public class GitHubActivity {
             @Nullable String headBranch,
             boolean draft,
             @Nullable Instant mergedAt,
+            @Nullable Boolean mergedByAuthor,
             @Nullable String mergeCommit,
             @Nullable ReviewDecision reviewDecision,
             @Nullable HeadCheckRuns checks,
@@ -199,7 +201,6 @@ public class GitHubActivity {
         String epoch = ScmVersion.ofContentDigest(
                         Long.toString(token.lifecycleGeneration()),
                         Long.toString(token.credentialGeneration()),
-                        Long.toString(active.version()),
                         Long.toString(item.itemId()),
                         Boolean.toString(changeAuthors != null),
                         pin.version().value())
@@ -267,6 +268,7 @@ public class GitHubActivity {
                 pull.getHeadRefName(),
                 pull.isDraft(),
                 pull.getMergedAt(),
+                pull.isMerged() ? ChangeDiscussion.same(pull.getMergedBy(), pull.getAuthor()) : null,
                 pull.isMerged() ? pull.getMergeCommitSha() : null,
                 pull.getReviewDecision(),
                 checks != null

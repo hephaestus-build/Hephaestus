@@ -6,6 +6,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.actions.spi.ActionTargets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService.IndexedItem;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +54,7 @@ class EvidenceAdapterTest extends BaseUnitTest {
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final Repository repository = new Repository();
-    private final Evidence evidence = new EvidenceAdapter(
+    private final EvidenceAdapter evidence = new EvidenceAdapter(
             items, issues, pullRequests, reviews, repositories, providers, ScmLabelFixtures.manifests());
 
     @BeforeEach
@@ -74,6 +77,42 @@ class EvidenceAdapterTest extends BaseUnitTest {
         assertThat(place(VERSION)).contains(new Evidence.Place(5L, type.name(), SERVER, subject, 8720, BASE, HEAD));
         assertThat(evidence.work(WORKSPACE, ITEM))
                 .contains(new Evidence.Work(5L, target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB, group/project#23", "GITLAB, group/project!23"})
+    void shouldNameAPullRequestForAnActionAndFindItAgain(IdentityProviderType type, String subject) {
+        provider(type);
+        stored(true);
+
+        var address = evidence.address(WORKSPACE, ITEM).orElseThrow();
+
+        assertThat(address)
+                .isEqualTo(new ActionTargets.Address(
+                        Objects.requireNonNull(IntegrationKind.of(type)), 5L, "scm.pull_request", "5151#23"));
+        when(repositories.findMonitoredOnConnection(WORKSPACE, 5L, 5151L)).thenReturn(Optional.of(REPOSITORY));
+        when(pullRequests.findByRepositoryIdAndNumber(REPOSITORY, 23))
+                .thenReturn(Optional.of((PullRequest) work(new PullRequest())));
+        var item = new ItemRef(WORKSPACE, ITEM, ScmItemEvents.PULL_REQUEST, WORK, PARENT, 5L, tool);
+        when(index.findOnConnection(WORKSPACE, 5L, "scm.pull_request", WORK)).thenReturn(Optional.of(item));
+        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
+                .contains(new ActionTargets.Located(ITEM, SERVER, subject, 8720));
+
+        when(repositories.isMonitoredOnConnection(WORKSPACE, 5L, REPOSITORY)).thenReturn(false);
+        assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
+        assertThat(evidence.locate(WORKSPACE, 5L, address.kind(), address.item()))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldNameNoIssueAndNoUnknownKeyForAnAction() {
+        provider(IdentityProviderType.GITHUB);
+        stored(false);
+
+        assertThat(evidence.address(WORKSPACE, ITEM)).isEmpty();
+        assertThat(evidence.locate(WORKSPACE, 5L, "scm.issue", "5151#23")).isEmpty();
+        assertThat(evidence.locate(WORKSPACE, 5L, "scm.pull_request", "group/project#23"))
+                .isEmpty();
     }
 
     @Test

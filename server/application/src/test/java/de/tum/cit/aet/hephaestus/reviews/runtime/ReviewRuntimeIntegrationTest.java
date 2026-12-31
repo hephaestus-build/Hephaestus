@@ -251,7 +251,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         ApplicationListener<ApplicationEvent> publication = message -> {
             if (message instanceof PayloadApplicationEvent<?> payload
                     && payload.getPayload() instanceof ResultsAdmitted event
-                    && event.reviewId().equals(review)) {
+                    && event.reviewId().equals(review)
+                    && !event.results().isEmpty()) {
                 atomic.set(Boolean.TRUE.equals(jdbc.queryForObject(
                         """
                             SELECT xmin = pg_current_xact_id()::xid FROM result
@@ -302,6 +303,21 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .orElseThrow();
             assertThat(failed.getResultId()).isNull();
             assertThat(failed.getReason()).isEqualTo("WORKFLOW_FAILED");
+            assertThat(events.of(ResultsAdmitted.class, ResultsAdmitted::reviewId, review))
+                    .flatMap(ResultsAdmitted::withoutResult)
+                    .containsExactly(new ResultsAdmitted.WithoutResult(
+                            Objects.requireNonNull(second.getId()),
+                            failed.getPracticeVersionId(),
+                            failed.getPerson(),
+                            failed.getRole(),
+                            "WORKFLOW_FAILED"));
+            assertThat(jdbc.queryForList(
+                            "SELECT what FROM item_news WHERE workspace_id=? AND item_id=? AND news_id=?",
+                            String.class,
+                            workspace,
+                            item,
+                            "review started:" + review))
+                    .containsExactly("review started");
             var accepted = closed.stream()
                     .filter(t -> t.getPracticeId() == first.getId())
                     .findFirst()
@@ -331,6 +347,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                                     .isNotNull();
                         });
                         assertThat(events.of(ResultsAdmitted.class, ResultsAdmitted::reviewId, review))
+                                .as("one notice for each closed target")
+                                .hasSize(2)
+                                .filteredOn(event -> event.withoutResult().isEmpty())
                                 .singleElement()
                                 .satisfies(event -> {
                                     assertThat(event.runId()).isEqualTo(run);

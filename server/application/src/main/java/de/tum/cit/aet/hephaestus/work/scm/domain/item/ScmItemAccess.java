@@ -76,6 +76,12 @@ public class ScmItemAccess {
         return find(itemId, stored(workspaceId));
     }
 
+    /** The item of one stored work that came through this connection; empty when it is removed. */
+    Optional<ItemRef> findOnConnection(long workspaceId, long connectionId, ItemKind kind, long sourceId) {
+        return items.findOnConnection(workspaceId, connectionId, kind.value(), sourceId)
+                .flatMap(item -> find(workspaceId, item.itemId()));
+    }
+
     private static Optional<ItemRef> find(long itemId, LongFunction<Optional<ItemIndexService.IndexedItem>> stored) {
         return stored.apply(itemId).filter(item -> !item.removed()).map(ItemIndexService.IndexedItem::ref);
     }

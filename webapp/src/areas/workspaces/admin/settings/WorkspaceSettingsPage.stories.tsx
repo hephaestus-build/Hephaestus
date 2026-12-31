@@ -43,6 +43,18 @@ const hiddenPeople = {
 	onShowAgain: fn(),
 } satisfies WorkspaceSettingsPageProps["hiddenPeople"];
 
+const automationAccounts = {
+	state: {
+		status: "ready",
+		accounts: [],
+		hasMore: false,
+		isLoadingMore: false,
+		onLoadMore: fn(),
+	},
+	restoring: undefined,
+	onCountAsPerson: fn(),
+} satisfies WorkspaceSettingsPageProps["automationAccounts"];
+
 const meta = preview.meta({
 	component: WorkspaceSettingsPage,
 	parameters: {
@@ -62,6 +74,7 @@ const meta = preview.meta({
 		practicesEnabled: true,
 		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
 		hiddenPeople,
+		automationAccounts,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
 			deleting: false,

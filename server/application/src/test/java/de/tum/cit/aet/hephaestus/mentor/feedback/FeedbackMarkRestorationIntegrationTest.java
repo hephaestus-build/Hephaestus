@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -247,7 +246,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
         var other = negativeResult();
         var draft = draft(false);
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(
@@ -382,7 +382,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     private UUID queueNewer() {
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             var newer = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
-            sendQueue.queueBySeal(newer, Instant.now().plus(Duration.ofHours(2)));
+            sendQueue.queue(newer, FeedbackSendAction.POST, FeedbackSendState.PENDING);
             return newer.getId();
         }));
     }

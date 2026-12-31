@@ -20,4 +20,9 @@ class ScmSourceSections implements SourceSections {
                 Map.entry(RepositoryTreeContentSource.KIND, "repository"),
                 Map.entry(PullRequestChecksRecord.KIND, "tests"));
     }
+
+    @Override
+    public Map<SourceKind, String> rest() {
+        return Map.of(PullRequestContentSource.CORE, "commits");
+    }
 }

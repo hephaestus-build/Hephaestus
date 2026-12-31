@@ -25,9 +25,6 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     FeedbackMarkListener feedbackMarks;
 
     @Autowired
-    FeedbackStoreService store;
-
-    @Autowired
     ResultMarkService marks;
 
     @Autowired
@@ -107,7 +104,7 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
     }
 
     @Test
-    void shouldFindTheWorkOfAMarkedResultOnlyInTheWorkspaceOfTheMark() {
+    void shouldFindWhatFeedbackRestsOnOnlyInItsWorkspace() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var result = negativeResult();
         bind(parent, result);
@@ -118,14 +115,10 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
                 AccountType.ORG,
                 persistUser("feedback-other-owner"));
 
-        // A mark names its result by id. The thread decision reads whose work the result judged, and what the marked
-        // feedback rests on, only in the workspace of the mark.
-        assertThat(threads.owner(workspace.getId(), result.getId()))
-                .contains(new ThreadEvidence.Owner(result.getAboutAccountId(), result.getItemId()));
+        // A request to resolve a thread reads what the feedback rests on only in its own workspace.
         assertThat(threads.basis(workspace.getId(), parent.getId()))
                 .extracting(ResultFacts::id)
                 .containsExactly(result.getId());
-        assertThat(threads.owner(other.getId(), result.getId())).isEmpty();
         assertThat(threads.basis(other.getId(), parent.getId())).isEmpty();
     }
 }

@@ -52,6 +52,15 @@ class SlackNoticeContent {
         return notice.linkAccount() && onboarding.getIfAvailable() == null ? ActionStopReason.NOT_CONFIGURED : null;
     }
 
+    /** Whether an answer of the Mentor waits, because Slack refuses the token for now. */
+    boolean tokenRefused(ActionAttempt attempt, SlackNotice notice) {
+        return notice.mentor() != null
+                && !attempt.writeStarted()
+                && connections
+                        .findUse(Objects.requireNonNull(attempt.workspaceId()))
+                        .tokenRefused();
+    }
+
     List<LayoutBlock> blocks(SlackNotice notice) {
         return notice.linkAccount() ? onboarding.getObject().linkCtaBlocks() : List.of();
     }

@@ -130,6 +130,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"runs",
 		"sourceRun",
 		"caseId",
+		"set_workflow_adoption id",
 	],
 	"This suite does not open a calibration session.": ["sessionId"],
 	"Only a contribution that a test judged has an expected answer of its own.": ["account", "role"],

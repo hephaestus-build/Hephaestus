@@ -285,6 +285,9 @@ export function blockedBy(info: RunDetail | undefined, lastRead: boolean) {
 	if (scope === "issues" && last.status === "unsupported") {
 		return "Closing issues can’t be read yet.";
 	}
+	if (scope === "commits") {
+		return "The commits could not be read.";
+	}
 	if (scope === "discussion") {
 		return "The discussion could not be read in full.";
 	}

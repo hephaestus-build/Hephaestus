@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.scm.ChangeSections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
@@ -34,6 +35,7 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
     private final GitLabActivity activity;
     private final ScmItemService items;
     private final ChangeSections change;
+    private final GitLabClosingInventory inventory;
     private final ObjectMapper mapper;
 
     @Override
@@ -74,6 +76,10 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         record.put("repositoryId", origin.projectId());
         record.put("number", origin.iid());
         record.put("nativeId", origin.nativeId());
+        var life = admitted.life();
+        record.put("state", life.state().name());
+        if (life.openedAt() != null) record.put("openedAt", life.openedAt().toString());
+        if (life.closedAt() != null) record.put("closedAt", life.closedAt().toString());
         if (merge) {
             var parsed = ScmVersion.parse(pinned.version()).orElse(null);
             if (parsed == null
@@ -82,6 +88,11 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
             record.put("headBranch", current.getHeadRefName());
             record.put("base", parsed.base());
             record.put("commit_sha", parsed.head());
+            if (life.state() == Issue.State.MERGED) {
+                if (life.mergedAt() != null)
+                    record.put("mergedAt", life.mergedAt().toString());
+                ChangeSections.mergedByAuthor(record, life.mergedByAuthor());
+            }
         }
         List<Entry> entries = new ArrayList<>();
         var writers = List.of(admitted.author());
@@ -120,8 +131,13 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
         result.add(change.decisions(place, merged.said()));
         result.add(change.checks(place, merged.checks(), head, "GitLab"));
         result.add(change.discussion(place, merged.said()));
-        if (merged.issues() != null) result.add(change.issues(place, merged.issues()));
-        if (access.ownerKind().equals("mentor")) return result;
+        boolean mentor = access.ownerKind().equals("mentor");
+        var linked = merged.issues();
+        if (linked != null) {
+            boolean confirmed = !mentor && inventory.confirms(item.workspaceId(), admitted, linked);
+            result.add(change.issues(place, confirmed ? linked.withClosingConfirmed() : linked));
+        }
+        if (mentor) return result;
         var authors = merged.changeAuthors();
         result.addAll(
                 authors == null

@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -344,9 +343,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 "src/B.java",
                 3,
                 4,
-                CitationSide.NEW,
+                FeedbackCopyInput.Side.NEW,
                 second.toString()));
-        workflowStore.write(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
+        EarlierFeedback.write(context, workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
 
     /** The send that a recheck queued to reconcile {@code uncertain}. */

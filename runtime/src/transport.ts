@@ -200,6 +200,7 @@ export class Host {
 				if (!r.ok) {
 					const reasons = new Map<string, Reason>([
 						["budget", "BUDGET_REACHED"],
+						["paused", "STOPPED"],
 						["unbound", "MODEL_UNBOUND"],
 						["denied", "WITHHELD"],
 						["conflict", "WORKFLOW_FAILED"],

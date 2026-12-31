@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -140,6 +141,30 @@ class MentorSlackTest {
                         new ConversationSlackReplies.Removal("T", "D", null, TS, "1700000050.000001", DELETED_AT));
     }
 
+    /** Slack can show the answer later, so the removal is asked for although nobody knows where the answer is. */
+    @ParameterizedTest
+    @EnumSource(names = {"EXECUTING", "UNCERTAIN"})
+    void shouldAskForTheRemovalOfAnAnswerThatSlackDidNotConfirm(ActionState state) {
+        var row = mock(LaneAction.class);
+        when(row.id()).thenReturn(ANSWER);
+        when(row.state()).thenReturn(state);
+        when(actions.newestWithKeyPrefix(11, PREFIX)).thenReturn(Optional.of(row));
+        when(actions.subjectAccount(11, ANSWER)).thenReturn(Optional.of(7L));
+        when(actions.payload(11, ANSWER))
+                .thenReturn(Optional.of(json.writeValueAsString(
+                        new SlackNotice("D", "1699999999.000001", TS, "Text", false, null, null))));
+
+        slack.revise(11, SAID, "U", null, null);
+
+        verify(replies, times(2))
+                .removeMentorAnswer(
+                        11,
+                        7,
+                        ANSWER,
+                        new ConversationSlackReplies.Removal("T", "D", "1699999999.000001", TS, null, DELETED_AT));
+        assertThat(published).isEmpty();
+    }
+
     /** The withdrawal ends the waiting answer without an attempt, so only this tells the session about the end. */
     @ParameterizedTest
     @CsvSource({"CANCELLED,failed", "UNCERTAIN,uncertain"})
@@ -229,6 +254,13 @@ class MentorSlackTest {
         var waiting =
                 new SlackNotice("D", null, TS, "Text", false, null, new SlackNotice.MentorSource("T", "U", 7, KEY));
         assertThat(slack.current(11, waiting)).isTrue();
+        // A refused token does not take the answer from the person. The outbox lets it wait.
+        when(teams.findUse(11)).thenReturn(new MessageUse(null, true));
+        when(teams.findActive(11)).thenReturn(Optional.of(new MessageTeam(11, "T", "B", token, null)));
+        assertThat(slack.current(11, waiting)).isTrue();
+        when(teams.findActive(11)).thenReturn(Optional.empty());
+        assertThat(slack.current(11, waiting)).isFalse();
+        when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(9L));
         assertThat(slack.current(11, waiting)).isFalse();
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(7L));

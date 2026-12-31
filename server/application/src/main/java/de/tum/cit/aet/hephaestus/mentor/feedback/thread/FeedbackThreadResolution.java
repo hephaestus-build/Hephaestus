@@ -51,12 +51,6 @@ public class FeedbackThreadResolution {
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
-    void follow(UUID copy, Instant at) {
-        copyId = copy;
-        stopReason = null;
-        changedAt = at;
-    }
-
     void record(@Nullable FeedbackThreadStopReason reason, Instant at) {
         stopReason = reason;
         changedAt = at;

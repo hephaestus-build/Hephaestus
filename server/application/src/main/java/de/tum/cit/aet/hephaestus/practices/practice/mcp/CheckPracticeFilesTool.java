@@ -39,7 +39,7 @@ class CheckPracticeFilesTool implements McpTool {
              "properties": {
                "slug": {"type": "string", "description": "The folder name, which is the practice slug"},
                "files": {"type": "object", "minProperties": 1, "maxProperties": 72,
-                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, figures/<name>.svg and the workflow package in workflow/",
+                         "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, figures/<name>.svg and workflow.ts",
                          "additionalProperties": {"type": "string", "maxLength": 786432}}}}
             """;
 

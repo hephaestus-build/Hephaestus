@@ -303,7 +303,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
-		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+		/\/connections\/\{connectionId\}\/(?:collections|repositories)\S* path connectionId$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
 		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
 	"A general review comment has no inline discussion to open for the problem.":

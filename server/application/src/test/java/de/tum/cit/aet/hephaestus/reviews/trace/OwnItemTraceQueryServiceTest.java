@@ -80,7 +80,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
         when(reviews.ownRef(any(Review.class))).thenReturn(ref);
         when(live.requireOwn(WORKSPACE, ITEM, reviewId, DEVELOPER))
                 .thenReturn(new ReviewLiveQueryService.OwnState(
-                        new ReviewLiveDTO(ReviewStatus.RUNNING, false, null, List.of(), null), Set.of(1L)));
+                        new ReviewLiveDTO(ReviewStatus.RUNNING, false, null, List.of()), Set.of(1L)));
 
         when(history.ownSummary(any(), anyLong(), any(), any()))
                 .thenReturn(new RunSummaries.Summary(List.of(), List.of()));

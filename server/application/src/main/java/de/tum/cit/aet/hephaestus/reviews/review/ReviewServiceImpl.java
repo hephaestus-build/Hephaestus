@@ -335,12 +335,6 @@ public class ReviewServiceImpl implements ReviewService {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean requestedByComment(long workspaceId, UUID reviewId, long itemId) {
-        return snapshots.requestedByComment(workspaceId, reviewId, itemId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return snapshots.audienceFacts(workspaceId, reviewId);
     }

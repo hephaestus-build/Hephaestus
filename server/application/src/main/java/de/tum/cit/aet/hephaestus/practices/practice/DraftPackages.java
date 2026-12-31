@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
-import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -28,15 +27,17 @@ class DraftPackages {
         var state = workflows.read(ws, compiled.account(), folder.key(), null, true);
         if (state.draft() != null && state.files().equals(folder.files()))
             return Long.parseLong(Objects.requireNonNull(state.draft()));
+        // Without a base the caller changes the practice and not the workflow editor. The expected version of each
+        // practice guards that save, and this read holds the workflow until the transaction ends.
         var base = compiled.base();
         if (!workflows.edit(
                 ws,
                 compiled.account(),
                 folder.key(),
                 new WorkflowDrafts.Edit(
-                        base == null ? null : base.expectedVersion(),
-                        base == null ? 0 : base.draftRevision(),
-                        base == null ? Map.of() : base.practices(),
+                        base == null ? state.draft() : base.expectedVersion(),
+                        base == null ? state.draftRevision() : base.draftRevision(),
+                        base == null ? state.practices() : base.practices(),
                         folder.files(),
                         compiled.content())))
             throw ProblemType.PRACTICE_VERSION_CHANGED.conflict(

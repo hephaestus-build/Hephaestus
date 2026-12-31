@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
+import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
@@ -14,9 +15,11 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /** Saves a case: it copies the work and the practice of a trial as they are now. */
 @Service
@@ -47,16 +50,9 @@ class CaseSaving {
                 var copied = recorder.begin()) {
             var taken = captures.take(request, owner, admission, copied);
             var capture = taken.capture();
-            var material = runtime.map(ignored -> new CaseRows.Material(
-                    taken.pinned(),
-                    taken.sources(),
-                    evidence.saveCase(
-                            new PinnedSources.Access(
-                                    ws, owner, "calibration", capture.id().toString(), 1, "OPERATIONAL"),
-                            capture.id(),
-                            capture.item(),
-                            capture.version())));
-            return transactions.write(() -> {
+            var material =
+                    runtime.map(ignored -> new CaseRows.Material(taken.pinned(), taken.sources(), evidenceOf(capture)));
+            return keep(capture, material.isPresent(), () -> {
                 hold.hold(act, ws);
                 if (access.check(capture, true) != Access.AVAILABLE
                         || !captures.sources(request, taken.pinned()).equals(taken.sources()))
@@ -68,6 +64,41 @@ class CaseSaving {
                 else files.store(ws, owner, capture.id(), taken.frozen());
                 return cases.saved(capture).orElseThrow(CaseHold::unknown);
             });
+        }
+    }
+
+    /** The copy is stored before the case, so a case that is not stored takes its copy with it. */
+    private SavedCaseDTO keep(Capture capture, boolean copied, Supplier<SavedCaseDTO> save) {
+        try {
+            return transactions.write(save);
+        } catch (RuntimeException failure) {
+            if (copied) {
+                try {
+                    evidence.removeCase(capture.workspace(), capture.id(), capture.item());
+                } catch (RuntimeException left) {
+                    failure.addSuppressed(left);
+                }
+            }
+            throw failure;
+        }
+    }
+
+    private JsonNode evidenceOf(Capture capture) {
+        try {
+            return evidence.saveCase(
+                    new PinnedSources.Access(
+                            capture.workspace(),
+                            capture.account(),
+                            "calibration",
+                            capture.id().toString(),
+                            1,
+                            "OPERATIONAL"),
+                    capture.id(),
+                    capture.item(),
+                    capture.version());
+        } catch (SecurityException refused) {
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.CASE_WORK_UNREADABLE, null, refused);
         }
     }
 }

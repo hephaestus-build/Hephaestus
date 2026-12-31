@@ -42,12 +42,11 @@ export async function readPracticeFolder(
 		if (path === "script.ts") {
 			return {
 				problem:
-					'script.ts: Practice scripts are now workflows. Save a workflow folder with this practice. The guide "Practice files" has two examples.',
+					'script.ts: Practice scripts are now workflows. Save a workflow.ts with this practice. The guide "Practice files" has two examples.',
 			};
 		}
 		if (
-			!["practice.md", "visual.svg", "guide.md"].includes(path) &&
-			!path.startsWith("workflow/") &&
+			!["practice.md", "visual.svg", "guide.md", "workflow.ts"].includes(path) &&
 			!(path.startsWith("figures/") && path.endsWith(".svg"))
 		) {
 			return { problem: `Remove ${path}. It is not a practice file.` };

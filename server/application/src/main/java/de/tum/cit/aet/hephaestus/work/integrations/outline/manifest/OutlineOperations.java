@@ -60,8 +60,7 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         long workspace = access.workspaceId();
         Long mirrorId = item.sourceId();
         Long connection = item.connectionId();
-        if (!"PERSONAL".equals(access.audience())
-                || access.accountId() <= 0
+        if (!access.isForItsPerson()
                 || item.workspaceId() != workspace
                 || !DocumentEvents.DOCUMENT.equals(item.kind())
                 || !IntegrationKind.OUTLINE.name().equals(item.sourceTool())

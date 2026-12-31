@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Proof;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionDeclaration.Whose;
 import de.tum.cit.aet.hephaestus.actions.declared.ActionName;
 import de.tum.cit.aet.hephaestus.actions.declared.ToolActions;
+import de.tum.cit.aet.hephaestus.actions.integrations.scm.WorkComments;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -29,14 +30,25 @@ public class GitHubActions implements ToolActions {
     private static final String PULL_REQUEST_REVIEW = "scm.pull_request_review";
     private static final String WRITE = "Pull requests: write";
     private static final Set<String> COMMENT_EVENT = Set.of("repository.pull_request_review_comment");
+    private static final Set<String> REVIEW_EVENTS =
+            Set.of("repository.pull_request_review", "repository.pull_request_review_comment");
     private static final Set<String> THREAD_EVENT = Set.of("repository.pull_request_review_thread");
-    private static final Input REPLY = Input.own("reply", "The key of the reply of Hephaestus.");
+    private static final Input REPLY = Input.own("reply", "The key of the comment or the reply of Hephaestus.");
+    private static final Input PART_TO_EDIT = Input.part(
+                    "part",
+                    "The part of a COMMENT: summary, or n0, n1 and so on for its notes. Without it, the summary.")
+            .optional();
+    private static final Input PART_TO_REMOVE = Input.part(
+                    "part", "The part of a COMMENT: summary, or n0, n1 and so on for its notes. Without it, all parts.")
+            .optional();
     private static final Input THREAD = Input.part("thread", "The id of the first comment of the review thread.");
 
     private final GitHubReviewThreadCalls threads;
+    private final WorkComments comments;
 
-    GitHubActions(GitHubReviewThreadCalls threads) {
+    GitHubActions(GitHubReviewThreadCalls threads, WorkComments comments) {
         this.threads = threads;
+        this.comments = comments;
     }
 
     @Override
@@ -92,6 +104,35 @@ public class GitHubActions implements ToolActions {
                         Set.of("repository.pull_request_review_thread"),
                         "The thread is collapsed and shows that the app resolved it."),
                 new ActionDeclaration(
+                        new ActionName("COMMENT"),
+                        "Pull request review",
+                        "Posts a comment on the pull request: a text, notes on lines or files, or both, with one notification.",
+                        new On(Set.of(PULL_REQUEST), "review", Whose.ANY),
+                        Set.of(Account.APP),
+                        new Asked.BySession(Default.ON, comments.post(IntegrationKind.GITHUB)),
+                        List.of(
+                                Input.text(
+                                                "text",
+                                                "The text of the comment. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")
+                                        .optional(),
+                                Input.notes(
+                                                "notes",
+                                                "A JSON list of at most 30 notes. Each has path and text, and for a note on a line also line, side (OLD or NEW) and, for a range, start.")
+                                        .optional(),
+                                Input.part(
+                                        "head",
+                                        "The commit that the comment is about. Nothing is posted when the pull request has another one."),
+                                Input.part("base", "The commit that head was compared with.")
+                                        .optional(),
+                                Input.part("replyTo", "The id of the comment that asked for this one.")
+                                        .optional()),
+                        Set.of(WRITE),
+                        Change.of("EDIT_OWN", "REMOVE_OWN"),
+                        new Proof.Marker(),
+                        null,
+                        REVIEW_EVENTS,
+                        "One review of the app with the text and its comments on lines."),
+                new ActionDeclaration(
                         new ActionName("REPLY"),
                         "Reply to review comment",
                         "Answers in a review thread of the pull request.",
@@ -112,12 +153,16 @@ public class GitHubActions implements ToolActions {
                 new ActionDeclaration(
                         new ActionName("EDIT_OWN"),
                         "Edit comment",
-                        "Replaces the text of a reply that Hephaestus wrote in a review thread.",
+                        "Replaces the text of a comment or a reply of Hephaestus.",
                         new On(Set.of(PULL_REQUEST), "review comment", Whose.OWN),
                         Set.of(Account.APP),
-                        new Asked.BySession(Default.ON, threads.performer(threads::edit, threads::findEdit)),
+                        new Asked.BySession(
+                                Default.ON,
+                                comments.edit(
+                                        IntegrationKind.GITHUB, threads.performer(threads::edit, threads::findEdit))),
                         List.of(
                                 REPLY,
+                                PART_TO_EDIT,
                                 Input.text(
                                         "text",
                                         "The new text. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
@@ -130,11 +175,15 @@ public class GitHubActions implements ToolActions {
                 new ActionDeclaration(
                         new ActionName("REMOVE_OWN"),
                         "Delete comment",
-                        "Deletes a reply that Hephaestus wrote in a review thread.",
+                        "Deletes a comment or a reply of Hephaestus. The text of a review stays as a line that says it was withdrawn.",
                         new On(Set.of(PULL_REQUEST), "review comment", Whose.OWN),
                         Set.of(Account.APP),
-                        new Asked.BySession(Default.ON, threads.performer(threads::remove, threads::findRemoval)),
-                        List.of(REPLY),
+                        new Asked.BySession(
+                                Default.ON,
+                                comments.remove(
+                                        IntegrationKind.GITHUB,
+                                        threads.performer(threads::remove, threads::findRemoval))),
+                        List.of(REPLY, PART_TO_REMOVE),
                         Set.of(WRITE),
                         Change.NONE,
                         new Proof.State(true),

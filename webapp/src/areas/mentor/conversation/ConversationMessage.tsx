@@ -24,6 +24,7 @@ import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { conversationSource } from "@/integrations/items/conversation";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { typeOfReference } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
@@ -159,7 +160,8 @@ function AskedAbout({
 	about: ConversationShownSubject;
 	workspaceSlug?: string;
 }) {
-	const name = isAvailableReference(reference) && hasText(part) ? partName(part) : undefined;
+	const work = isAvailableReference(reference) ? reference : undefined;
+	const name = work && hasText(part) ? partName(part) : undefined;
 	return (
 		<div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm">
 			<span className="text-muted-foreground">About</span>
@@ -169,7 +171,13 @@ function AskedAbout({
 					<InlineLink
 						tone="prose"
 						className="wrap-anywhere"
-						render={<WorkLink itemId={itemId} hash={partHash(part)} />}
+						render={
+							<WorkLink
+								itemId={itemId}
+								itemType={work && typeOfReference(work)}
+								hash={partHash(part)}
+							/>
+						}
 					>
 						{name}
 					</InlineLink>

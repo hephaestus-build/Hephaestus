@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -57,7 +56,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -72,11 +70,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.PostedComments;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -104,9 +100,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFeedbackIntegrationTest {
-    @Autowired
-    protected WorkflowFeedbackStore workflowStore;
-
     @Autowired
     protected FeedbackStoreService store;
 
@@ -171,18 +164,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         when(conversationReadiness.isReady(anyLong())).thenReturn(true);
         when(conversationReadiness.answers(anyLong(), anyLong())).thenReturn(true);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
-        when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
-            List<Result> support = call.getArgument(2);
-            boolean incorrect = basis.hasIncorrectResults(
-                    call.<ReviewSnapshot>getArgument(0).workspaceId(),
-                    support.stream().map(Result::getId).toList());
-            return new FeedbackCheck(
-                    FeedbackCheckStage.COMPOSITION,
-                    !incorrect,
-                    incorrect ? FeedbackStopReason.RESULT_MARKED_INCORRECT : null,
-                    Instant.now(),
-                    new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
-        });
         prepareDelivery();
     }
 
@@ -275,7 +256,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     protected void prepare(boolean note) {
-        workflowStore.write(workspace.getId(), reviewId, List.of(draft(note)));
+        EarlierFeedback.write(context, workspace.getId(), reviewId, List.of(draft(note)));
         assertThat(current().getId()).isEqualTo(feedbackId);
     }
 
@@ -298,7 +279,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     "src/A.java",
                     10,
                     12,
-                    CitationSide.OLD,
+                    FeedbackCopyInput.Side.OLD,
                     id.toString()));
         }
         return new FeedbackDraft(
@@ -461,9 +442,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 "src/B.java",
                 3,
                 3,
-                CitationSide.NEW,
+                FeedbackCopyInput.Side.NEW,
                 second.toString()));
-        workflowStore.write(
+        EarlierFeedback.write(
+                context,
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(

@@ -74,8 +74,6 @@ public interface CommentPlacements {
 
         int failUnstarted(long workspaceId, UUID ownerId, boolean keepDeleted);
 
-        int retryNotWritten(long workspaceId, UUID ownerId, UUID[] removed);
-
         int restoreUnsent(long workspaceId, UUID ownerId, Collection<UUID> ids);
     }
 

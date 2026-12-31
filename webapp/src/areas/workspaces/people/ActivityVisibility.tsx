@@ -1,14 +1,14 @@
 import { Button } from "@/components/ui/button";
 
 export interface ActivityVisibilityProps {
-	/** The name of the team or group. It names the button. */
+	/** The name of the team, group or person. It names the button. */
 	name: string;
 	hidden: boolean;
 	pending?: boolean;
 	onChange: (hidden: boolean) => void;
 }
 
-/** For workspace admins: whether a team or group appears in workspace activity, and the way back. */
+/** For workspace admins: whether a team, a group or a person appears in workspace activity, and the way back. */
 export function ActivityVisibility({
 	name,
 	hidden,
