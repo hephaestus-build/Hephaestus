@@ -207,10 +207,11 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
 
     /** A request of a person binds no workspace, so the row rule does not separate them: each statement has to. */
     @Test
-    void shouldHideAGroupOnlyInTheWorkspaceOfTheAdminWhenTwoWorkspacesConnectIt() {
+    void shouldHideAGroupOnlyForAnAdminOfTheWorkspaceThatConnectsIt() {
         var other = createWorkspace("groups-b", "Other", "other", AccountType.ORG, persistUser("other-owner"));
         connectActivitySource(other, ensureGitLabProvider());
-        WorkspaceTestFixtures.linkGroup(other, group);
+        long theirs = rows.gitLabGroup(server, null, "their-course");
+        WorkspaceTestFixtures.linkGroup(other, theirs);
         var admin = onGitLab("first-admin");
         ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
         var otherAdmin = onGitLab("second-admin");
@@ -218,6 +219,7 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         ensureMembership(workspace, developer, WorkspaceRole.MEMBER);
         ensureMembership(other, developer, WorkspaceRole.MEMBER);
         rows.gitLabMember(group, developer, "DEVELOPER", "DIRECT", null);
+        rows.gitLabMember(theirs, developer, "DEVELOPER", "DIRECT", null);
         var first = signedIn(admin);
         var second = signedIn(otherAdmin);
         var member = signedIn(developer);
@@ -227,12 +229,13 @@ class GitLabPeopleControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(hiddenGroups(workspace, first)).containsExactly(groupId());
         assertThat(keys(answer(uri(workspace, "/groups"), member), "$[*].id")).isEmpty();
         assertThat(hiddenGroups(other, second)).isEmpty();
-        assertThat(keys(answer(uri(other, "/groups"), member), "$[*].id")).contains(groupId());
+        assertThat(keys(answer(uri(other, "/groups"), member), "$[*].id")).containsExactly(Long.toString(theirs));
 
-        hide(other, first, group, true, 404);
+        hide(other, first, theirs, true, 404);
+        hide(workspace, first, theirs, true, 404);
         assertThat(hiddenGroups(other, second)).isEmpty();
         hide(workspace, second, group, false, 404);
-        hide(other, second, group, false, 204);
+        hide(other, second, group, false, 404);
         assertThat(hiddenGroups(workspace, first)).containsExactly(groupId());
     }
 

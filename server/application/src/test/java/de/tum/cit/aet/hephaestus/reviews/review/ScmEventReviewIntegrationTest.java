@@ -1776,6 +1776,12 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     Objects.requireNonNull(merged.approval().id()),
                     merged.mergedAt().plusSeconds(300));
         });
+        var withdrawn = mirror.readTree(Objects.requireNonNull(
+                captured(pinned, admitted, occasion, threads).get("context/review_threads.json")));
+        var earlier = decision(withdrawn, merged.approval().nativeId());
+        assertThat(earlier.path("dismissed").asBoolean()).isTrue();
+        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
+        assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
         Instant reapprovedAt = merged.mergedAt().plusSeconds(600);
         var reapproval = approve(pullId, merged.approver(), reapprovedAt, "c".repeat(40));
 
@@ -1785,14 +1791,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(restaged.path("decisionHistoryComplete").asBoolean())
                 .as("the decisions read now are no history of what stood at the merge")
                 .isFalse();
-        var earlier = decision(restaged, merged.approval().nativeId());
-        assertThat(earlier.path("dismissed").asBoolean()).isTrue();
-        assertThat(earlier.path("state").asString()).isEqualTo("APPROVED");
-        assertThat(Instant.parse(earlier.path("submittedAt").asString())).isEqualTo(merged.approvedAt());
+        // GitHub keeps the dismissed review beside the new one. GitLab has one approval for each person.
+        if (type == IdentityProviderType.GITHUB)
+            assertThat(decision(restaged, merged.approval().nativeId())
+                            .path("dismissed")
+                            .asBoolean())
+                    .isTrue();
         var reapproved = decision(restaged, reapproval.nativeId());
         assertThat(reapproved.path("state").asString()).isEqualTo("APPROVED");
         assertThat(reapproved.has("dismissed")).isFalse();
-        assertThat(reapproved.path("commitId").asString()).isEqualTo("c".repeat(40));
+        assertThat(reapproved.path("commitId").asString())
+                .isEqualTo(type == IdentityProviderType.GITHUB ? "c".repeat(40) : "");
         assertThat(Instant.parse(reapproved.path("submittedAt").asString()))
                 .isEqualTo(reapprovedAt)
                 .isAfter(merged.mergedAt());
@@ -5853,13 +5862,13 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void confirmSource(ItemRef item) {
+        String connected = IntegrationKind.GITLAB.name().equals(item.sourceTool())
+                ? "gitlab.connected_project"
+                : "github.connected_repository";
         jdbc.update(
-                "UPDATE "
-                        + (item.sourceTool() != null && item.sourceTool().equals(IntegrationKind.GITLAB.path())
-                                ? "gitlab.connected_project"
-                                : "github.connected_repository")
-                        + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                "UPDATE " + connected + " SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.withCurrentAccess(connected)
+                        + " WHERE workspace_id=? AND connection_id=?",
                 item.workspaceId(),
                 item.connectionId());
         // A public project is open only as far as the level of each feature says.
