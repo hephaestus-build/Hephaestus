@@ -909,6 +909,42 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .getStatus())
                     .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
         }
+
+        @Test
+        void shouldRefuseThePurgeWhileACommentOnTheWorkMayStillBeWritten() {
+            Workspace workspace = createGitLabWorkspaceWithData("comment-under-way");
+            long ws = workspace.getId();
+            var work = modelFixtures.work(workspace, "comment-" + ws, "scm.pull_request", 1L);
+            long developer = accountId(persistUser("comment-author-" + ws));
+            var feedback = modelFixtures.feedback(
+                    modelFixtures.result(work, developer, "Result"),
+                    FeedbackDestination.ON_WORK,
+                    FeedbackState.READY,
+                    "Guidance");
+            startWritingAComment(ws, feedback.getId());
+
+            assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
+                    .isInstanceOf(WorkspacePurgeBlockedException.class)
+                    .hasMessageContaining("has an unresolved provider write");
+
+            assertThat(workspaceRepository.findById(ws).orElseThrow().getStatus())
+                    .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+            assertThat(feedbackRepository.findById(feedback.getId())).isPresent();
+        }
+
+        private void startWritingAComment(long ws, UUID feedback) {
+            UUID copy = UUID.randomUUID();
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            owner.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position) VALUES (?,?,?,'SUMMARY',0)",
+                    copy,
+                    ws,
+                    feedback);
+            owner.update("""
+                    INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                    VALUES (?,?,?,'PRESENT','UNKNOWN','WRITE_STARTED',now())
+                    """, copy, ws, feedback);
+        }
     }
 
     @Nested
