@@ -143,9 +143,8 @@ class EndedVersionRunIntegrationTest extends AbstractHostSessionIntegrationTest 
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("gone");
         assertThat(stored).as("the version ended").hasValue(1);
-        assertThat(authority.settle(binding, review -> stored.incrementAndGet()))
-                .as("the bill of a call that was already open")
-                .isEqualTo(2);
+        int settled = authority.settle(binding, review -> stored.incrementAndGet());
+        assertThat(settled).as("the bill of a call that was already open").isEqualTo(2);
     }
 
     /** An open run of the review with one target, as the selection of a server with a runtime stores it. */

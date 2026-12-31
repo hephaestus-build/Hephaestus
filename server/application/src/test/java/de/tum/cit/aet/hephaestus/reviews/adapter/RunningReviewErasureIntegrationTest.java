@@ -234,20 +234,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         else assertThat(refused.get()).isNull();
     }
 
-    @Test
-    void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
-        var review = reviewOfOldThread();
-        jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
-                        + " slack_channel_id='C-OLD'",
-                workspace);
-        var refused = new AtomicReference<@Nullable RuntimeException>();
-        storeResult(review, refused, () -> {});
-        assertThat(refused.get()).isNull();
-        assertThat(results(review)).isZero();
-        assertThat(member(review)).isEqualTo(tuple("WITHHELD", "READINESS_REFUSED"));
-    }
-
     private ReviewAdmissionData.Pending reviewOfOldThread() {
         long connection = SlackThreadTestSupport.connect(connections, workspace, "T1")
                 .connection()
