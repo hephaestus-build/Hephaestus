@@ -89,7 +89,7 @@ class ConnectionProjectControllerIntegrationTest extends AbstractWorkspaceIntegr
         end(workspace, paused).expectStatus().isNoContent().expectBody(Void.class);
         expectNoProject();
         assertThat(connected.findAllByWorkspaceId(other.getId())).hasSize(1);
-        assertThat(AcrossWorkspaces.read(projects::findAll)).hasSize(1);
+        assertThat(AcrossWorkspaces.all(projects)).hasSize(1);
     }
 
     @Test

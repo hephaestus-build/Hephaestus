@@ -542,7 +542,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepTwoToolsApartWhenTheirPlacesPeopleAndWorkHaveTheSameNumbers() {
         var gitHub = ensureGitHubProvider();
         var gitLab = ensureGitLabProvider();
-        User onGitHub = persistUser("same-number");
+        User onGitHub = persistUser("twin-reader");
         User onGitLab = userRepository.save(TestUserFactory.createUser(onGitHub.getNativeId(), "same-number", gitLab));
         Workspace workspace = createWorkspace("work-twins", "Twins", "work-twins", AccountType.ORG, onGitHub);
         ensureMembership(workspace, onGitLab, WorkspaceRole.MEMBER);

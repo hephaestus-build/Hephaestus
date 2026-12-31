@@ -446,7 +446,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Update
             handleOnRoute(loadPayload("issue.update"));
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isEqualTo(1);
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(1);
             GitLabIssue issue = issueRepository
                     .findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID)
                     .orElse(null);
@@ -714,7 +714,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldSkipConfidentialOpen() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.open"));
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isZero();
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueCreated.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -723,14 +723,14 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldSkipConfidentialUpdate() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.update"));
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isZero();
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
         }
 
         @Test
         void shouldSkipConfidentialClose() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.close"));
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isZero();
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -776,12 +776,12 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            AcrossWorkspaces.run(repositoryRepository::deleteAll);
+            AcrossWorkspaces.deleteAll(repositoryRepository);
 
             GitLabIssueEventDTO event = loadPayload("issue.open");
 
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isZero();
+            assertThat(AcrossWorkspaces.count(issueRepository)).isZero();
         }
 
         @Test
@@ -790,11 +790,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabIssueEventDTO event = loadPayload("issue.open");
 
             handleOnRoute(event);
-            long countAfterFirst = AcrossWorkspaces.read(issueRepository::count);
+            long countAfterFirst = AcrossWorkspaces.count(issueRepository);
 
             handleOnRoute(event);
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isEqualTo(countAfterFirst);
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -824,7 +824,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(issueRepository.findByProject_IdAndIidAndDeletedAtIsNull(savedRepo.getId(), ISSUE_IID))
                     .isPresent();
 
-            assertThat(AcrossWorkspaces.read(issueRepository::count)).isEqualTo(1);
+            assertThat(AcrossWorkspaces.count(issueRepository)).isEqualTo(1);
         }
     }
 

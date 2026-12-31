@@ -182,12 +182,12 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            AcrossWorkspaces.run(repositoryRepository::deleteAll);
+            AcrossWorkspaces.deleteAll(repositoryRepository);
 
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isZero();
+            assertThat(AcrossWorkspaces.count(milestoneRepository)).isZero();
         }
 
         @Test
@@ -196,11 +196,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             handleOnRoute(event);
-            long countAfterFirst = AcrossWorkspaces.read(milestoneRepository::count);
+            long countAfterFirst = AcrossWorkspaces.count(milestoneRepository);
 
             handleOnRoute(event);
 
-            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isEqualTo(countAfterFirst);
+            assertThat(AcrossWorkspaces.count(milestoneRepository)).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -226,7 +226,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .getState())
                     .isEqualTo(GitLabMilestone.State.ACTIVE);
 
-            assertThat(AcrossWorkspaces.read(milestoneRepository::count)).isEqualTo(1);
+            assertThat(AcrossWorkspaces.count(milestoneRepository)).isEqualTo(1);
         }
     }
 

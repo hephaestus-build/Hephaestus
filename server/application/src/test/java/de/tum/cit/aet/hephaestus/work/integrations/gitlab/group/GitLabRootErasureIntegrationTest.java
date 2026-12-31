@@ -160,9 +160,7 @@ class GitLabRootErasureIntegrationTest extends BaseIntegrationTest {
 
         disconnect(departing);
 
-        assertThat(AcrossWorkspaces.read(projects::findAll))
-                .extracting(Project::getId)
-                .containsExactly(shared.getId());
+        assertThat(AcrossWorkspaces.all(projects)).extracting(Project::getId).containsExactly(shared.getId());
         assertThat(connected.findAllByWorkspaceId(departing.getId())).isEmpty();
         assertThat(connected.findAllByWorkspaceId(staying.getId())).hasSize(1);
     }

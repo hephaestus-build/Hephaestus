@@ -107,9 +107,10 @@ class GitLabMergeRequestErasureIntegrationTest extends GitLabTablesIntegrationTe
                 .isOne();
         assertThat(kept).allMatch(this::isShown);
         assertThat(erased).noneMatch(this::isShown);
-        assertThat(transactions.execute(status -> deletedItems.contains(
-                        project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, mergeRequest.getNativeId())))
-                .isTrue();
+        long nativeId = mergeRequest.getNativeId();
+        Boolean remembered = transactions.execute(
+                status -> deletedItems.contains(project.getId(), GitLabDeletedItem.Kind.MERGE_REQUEST, nativeId));
+        assertThat(remembered).isTrue();
     }
 
     private long otherWorkspace() {

@@ -1336,7 +1336,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private long repositoryItem(ConnectedRepository monitor) {
-        Repository mirror = AcrossWorkspaces.read(repositoryRepository::findAll).stream()
+        Repository mirror = AcrossWorkspaces.all(repositoryRepository).stream()
                 .filter(repository -> repository.getNativeId().equals(monitor.getNativeId()))
                 .findFirst()
                 .orElseThrow();

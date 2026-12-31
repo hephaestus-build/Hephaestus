@@ -942,15 +942,6 @@ CREATE TRIGGER project_proof_generation_changed BEFORE UPDATE OF proof_generatio
     WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation) EXECUTE FUNCTION gitlab.record_project_proof_generation_time();
 CREATE TRIGGER project_proof_identity_changed AFTER UPDATE OF native_id ON gitlab.connected_project FOR EACH ROW
     WHEN (OLD.native_id IS DISTINCT FROM NEW.native_id) EXECUTE FUNCTION gitlab.end_proof_of_replaced_project();
-CREATE FUNCTION gitlab.any_workspace_awaits_group_sync(workspaces bigint[], since timestamptz, provider bigint) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'pg_temp' AS $$
-    SELECT EXISTS (SELECT FROM unnest(workspaces) AS asked(id)
-        LEFT JOIN public.workspace_source_provider src ON src.workspace_id = asked.id AND src.provider_id = provider
-        LEFT JOIN gitlab.workspace_group link ON link.workspace_id = asked.id AND link.connection_id = src.connection_id
-        LEFT JOIN gitlab."group" g ON g.id = link.group_id AND g.provider_id = provider
-        LEFT JOIN public.workspace_sync_state s ON s.workspace_id = asked.id AND s.connection_id = src.connection_id
-        WHERE g.id IS NULL OR s.teams_synced_at IS NULL OR s.teams_synced_at <= since)
-$$;
 
 -- 4 The rows of GitLab, parents first. GL is every server of type GITLAB.
 INSERT INTO gitlab."group" (id, provider_id, native_id, full_path, name, web_url, avatar_url, created_at, updated_at, last_sync_at)

@@ -26,11 +26,13 @@ public final class ToolRows {
                 provider,
                 nativeId(),
                 login);
-        jdbc.update(
-                "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
-                workspace,
-                connection,
-                id);
+        // Only the owner of the row may write it, and the caller names none.
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO github.workspace_organization (workspace_id, connection_id, organization_id) VALUES (?, ?, ?)",
+                        workspace,
+                        connection,
+                        id);
         return id;
     }
 
