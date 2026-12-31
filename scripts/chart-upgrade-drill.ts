@@ -454,6 +454,8 @@ async function previousReleaseTakesReview(release: string, previousRevision: num
 
 /**
  * Queues a review with its run and target as RunSelection stores them, and waits until the release ends the run.
+ * The fixture is also read by migration tests, so the drill adds what only a start needs: practices switched on, review
+ * settings, and the review method that the server stores with each planned practice.
  * Hibernate does not validate the native queries of the start, so only a start proves them: a query that fails leaves
  * the run queued. The reviewed work has no provider, so the run must end at its evidence. The server reads the evidence
  * only after the checks of the workspace, the people and their AI choice (docs/contributor/database-migration.mdx
@@ -475,7 +477,11 @@ async function takesQueuedReview(release: string, deployment: unknown) {
 	await bindReviewModel(deployment);
 	const runId = randomUUID();
 	await psql(`BEGIN;
-		UPDATE review_practice SET about = 'AUTHOR' WHERE workspace_id = 978001 AND review_id = '${REVIEW}';
+		UPDATE workspace SET practices_enabled = true WHERE id = 978001;
+		INSERT INTO review_settings (workspace_id, version) VALUES (978001, 0) ON CONFLICT DO NOTHING;
+		UPDATE review_practice SET about = 'AUTHOR', method = jsonb_build_object('epoch', 1, 'models', '[]'::jsonb,
+			'modelDigest', public.review_model_digest('[]'::jsonb))
+		WHERE workspace_id = 978001 AND review_id = '${REVIEW}';
 		INSERT INTO review_person (workspace_id, review_id, account_id, role)
 		VALUES (978001, '${REVIEW}', 978003, 'AUTHOR');
 		INSERT INTO review_assignment (run_id, workspace_id, review_id, workflow_version, dependencies, queued_at, last_position)
@@ -508,7 +514,7 @@ async function takesQueuedReview(release: string, deployment: unknown) {
 				.find((line) => line.includes("runtime.start.refused") && line.includes(runId));
 			if (refusal === undefined || !/"step":"evidence"/u.test(refusal)) {
 				throw new Error(
-					`${release} ended the queued review before it read the evidence: ${JSON.stringify(state)}`,
+					`${release} ended the queued review before it read the evidence: ${JSON.stringify(state)} ${refusal ?? "No server logged the refusal."}`,
 				);
 			}
 			console.log(
