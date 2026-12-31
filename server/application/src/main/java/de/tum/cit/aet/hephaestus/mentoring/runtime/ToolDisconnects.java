@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.PersonWorkErased;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -22,6 +23,7 @@ import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -50,6 +52,7 @@ public class ToolDisconnects {
     private final Clock clock;
     private final CopyEnds copies;
     private final SessionWords words;
+    private final MentorAbsorption absorption;
 
     /** What a person writes after {@code at}, over a later connection to the same tool, stays. */
     public record ForgetTool(
@@ -261,30 +264,32 @@ public class ToolDisconnects {
         var done = new HashSet<String>();
         ResponseStatusException open = null;
         // An account claim can move a history to another Mentor meanwhile, so the rows are read until none is new.
-        for (var next = others(workspace, addresses, done);
-                !next.isEmpty();
-                next = others(workspace, addresses, done)) {
-            for (String address : next) {
+        var there = read(workspace, addresses);
+        while (!done.containsAll(there)) {
+            for (String address : there) {
+                if (!done.add(address)) continue;
                 try {
+                    Long person = Sessions.personOf(workspace, address);
+                    // A history that is still on its way to this Mentor would arrive after it was told.
+                    if (person != null) absorption.check(workspace, person);
                     act.accept(address);
                 } catch (ResponseStatusException failure) {
                     // A busy session does not hold up the others. The publication stays open for it.
                     open = failure;
                 }
             }
-            done.addAll(next);
+            there = read(workspace, addresses);
         }
+        // The Mentor that took in this history can have been told before it arrived, so all are told again.
+        if (!there.containsAll(done)) open = new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         if (open != null) throw open;
     }
 
-    private List<String> others(long workspace, LongFunction<List<String>> addresses, Set<String> done) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-                    owners.ofWorkspaceJob(workspace);
-                    return addresses.apply(workspace);
-                }))
-                .stream()
-                .filter(address -> !done.contains(address))
-                .toList();
+    private Set<String> read(long workspace, LongFunction<List<String>> addresses) {
+        return new LinkedHashSet<>(Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofWorkspaceJob(workspace);
+            return addresses.apply(workspace);
+        })));
     }
 
     private void tell(long workspace, String address, String id, Instant at, ObjectNode input) {
