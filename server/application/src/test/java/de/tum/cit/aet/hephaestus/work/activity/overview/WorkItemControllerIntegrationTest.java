@@ -1065,7 +1065,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         ensureMembership(workspace, reader, WorkspaceRole.MEMBER);
         ensureMembership(other, reader, WorkspaceRole.MEMBER);
         long account = signedIn(reader);
-        Repository app = repository();
+        Repository app = repository("work-teams");
         Repository library = repository();
         for (Workspace target : List.of(workspace, other))
             for (Repository repository : List.of(app, library)) {
