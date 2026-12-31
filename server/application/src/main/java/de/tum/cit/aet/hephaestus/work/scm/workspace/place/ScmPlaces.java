@@ -102,11 +102,22 @@ public class ScmPlaces implements PlaceReader {
     public List<Place> places(long workspaceId, long accountId) {
         boolean admin = authorization.isAdminWithoutElevation();
         var page = references.page(workspaceId);
+        var nodes = nodes(workspaceId, accountId, page, groups(workspaceId, accountId, page));
+        return nodes.values().stream()
+                .filter(node -> node.shown)
+                .map(node -> place(node, admin, nodes))
+                .toList();
+    }
+
+    /** The one decision about which places a reader sees: {@code shown} says it for each node. */
+    private Map<String, Node> nodes(
+            long workspaceId, long accountId, ScmReferences.Page page, List<ToolPlaces.Group> groups) {
+        boolean admin = authorization.isAdminWithoutElevation();
         var nodes = new LinkedHashMap<String, Node>();
         // A path is unique on its server only, so each lookup by path stays within one provider.
         var byPath = new HashMap<Long, Map<String, Node>>();
 
-        for (var group : groups(workspaceId, accountId, page)) {
+        for (var group : groups) {
             var source = Objects.requireNonNull(
                     page.onConnection(group.connectionId()).sources().get(group.providerId()));
             var node = nodes.computeIfAbsent(
@@ -139,10 +150,7 @@ public class ScmPlaces implements PlaceReader {
                     at.coverage.addAll(node.coverage);
             }
         }
-        return nodes.values().stream()
-                .filter(node -> node.shown)
-                .map(node -> place(node, admin, nodes))
-                .toList();
+        return nodes;
     }
 
     /**
@@ -162,11 +170,34 @@ public class ScmPlaces implements PlaceReader {
                 .toList();
     }
 
-    /** The groups and teams that work can be narrowed to, as this reader may know them. */
-    public List<ToolPlaces.Group> selectable(long workspaceId, long accountId) {
-        return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
-                .filter(ToolPlaces.Group::holdsWork)
+    /** @param peopleReadable whether the reader may learn who is in it, also from whose work is in an answer */
+    public record Selectable(ToolPlaces.Group group, boolean peopleReadable) {}
+
+    /**
+     * The groups and teams that this reader can narrow work to: those that {@link #places} shows them, without what an
+     * admin hid.
+     */
+    public List<Selectable> selectable(long workspaceId, long accountId) {
+        boolean admin = authorization.isAdminWithoutElevation();
+        var page = references.page(workspaceId);
+        var groups = groups(workspaceId, accountId, false, page);
+        var nodes = nodes(workspaceId, accountId, page, groups);
+        return groups.stream()
+                .filter(group -> group.holdsWork() && Objects.requireNonNull(nodes.get(group.key())).shown)
+                .map(group ->
+                        new Selectable(group, peopleReadable(Objects.requireNonNull(nodes.get(group.key())), admin)))
                 .toList();
+    }
+
+    /**
+     * The teams on this connection that the tool names to the reader where it shows the work itself, without what an admin
+     * hid. The reader may not see the page of such a team, so it is never offered as a filter.
+     */
+    public Set<Long> namedOnWork(long workspaceId, long accountId, long connectionId) {
+        return groups(workspaceId, accountId, false, references.page(workspaceId)).stream()
+                .filter(group -> group.holdsWork() && group.connectionId() == connectionId)
+                .map(ToolPlaces.Group::id)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -181,7 +212,7 @@ public class ScmPlaces implements PlaceReader {
     }
 
     /**
-     * What belongs to groups that the caller read with {@link #selectable}.
+     * What belongs to groups that the caller read with {@link #selectable}, and whose people the reader may learn.
      *
      * @param repositories the repositories in them
      * @param members the stored users who are in them
@@ -190,11 +221,16 @@ public class ScmPlaces implements PlaceReader {
      */
     public record Within(Set<Long> repositories, Set<Long> members, Set<Long> accounts, Set<Long> users) {}
 
+    /** The repositories in groups that the caller read with {@link #selectable}. */
+    public Set<Long> repositories(long workspaceId, Set<String> keys) {
+        return tools.stream()
+                .flatMap(tool -> tool.repositories(workspaceId, keys).stream())
+                .collect(Collectors.toSet());
+    }
+
     public Within within(long workspaceId, Set<String> keys) {
-        var repositories = new HashSet<Long>();
         var direct = new HashSet<Long>();
         for (var tool : tools) {
-            repositories.addAll(tool.repositories(workspaceId, keys));
             direct.addAll(tool.ownMembers(workspaceId, keys));
         }
         var users = new HashSet<>(direct);
@@ -205,7 +241,7 @@ public class ScmPlaces implements PlaceReader {
                 if (peer.getUserId() != null) users.add(peer.getUserId());
             }
         }
-        return new Within(repositories, direct, linked, users);
+        return new Within(repositories(workspaceId, keys), direct, linked, users);
     }
 
     private void addRepositories(
@@ -307,7 +343,11 @@ public class ScmPlaces implements PlaceReader {
                         null),
                 List.copyOf(node.connections),
                 repository ? either(node.coverage) : Coverage.of(node.coverage),
-                !repository && (admin || node.mine));
+                !repository && peopleReadable(node, admin));
+    }
+
+    private static boolean peopleReadable(Node node, boolean admin) {
+        return admin || node.mine;
     }
 
     /** Two connections to one repository: what either of them read is there. */

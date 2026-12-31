@@ -70,7 +70,10 @@ public class ActivityPeopleService {
     private List<ActivityFilters.Team> teams(ScmReferences.Page page, long workspace, Set<Long> connections) {
         var reader = SecurityUtils.getCurrentAccountId();
         if (reader.isEmpty()) return List.of();
+        // A team narrows activity to its people, so the answer tells who is in it.
         var offered = places.selectable(workspace, reader.get()).stream()
+                .filter(ScmPlaces.Selectable::peopleReadable)
+                .map(ScmPlaces.Selectable::group)
                 .filter(group -> connections.contains(group.connectionId()))
                 .toList();
         var keys = offered.stream().map(ToolPlaces.Group::key).collect(Collectors.toSet());

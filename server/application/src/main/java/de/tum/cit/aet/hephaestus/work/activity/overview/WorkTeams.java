@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkTeams {
-    private final ActivityPeopleService teams;
     private final ScmPlaces places;
     private final WorkItemPeople people;
 
@@ -41,24 +40,27 @@ class WorkTeams {
     /** A hidden or secret team is not in the list that this asks, so it answers like a number that no team has. */
     Chosen chosen(Admitted reader, WorkItemQuery query) {
         long workspace = reader.workspaceId();
-        var visible = teams.filters(workspace).teams().stream()
-                .map(ActivityFilters.Team::place)
-                .toList();
-        var ofTeams = places.within(workspace, named(visible, query.teams("team")));
+        var visible = places.selectable(workspace, reader.accountId());
+        // A team narrows work to that of its members. The answer tells who they are, so the reader must be allowed to
+        // know.
+        var withPeople =
+                visible.stream().filter(ScmPlaces.Selectable::peopleReadable).toList();
+        var ofTeams = places.within(workspace, named(withPeople, query.teams("team")));
         // A member whom the reader cannot see is not told as somebody of the team either.
         var keys = people.keysOf(reader, people.of(reader, ofTeams.users()));
         return new Chosen(
                 ofTeams.repositories(),
-                places.within(workspace, named(visible, query.teams("group"))).repositories(),
+                places.repositories(workspace, named(visible, query.teams("group"))),
                 Set.copyOf(keys.keySet()),
                 Set.copyOf(keys.values()));
     }
 
-    private static Set<String> named(List<ToolPlaces.Group> visible, Collection<String> asked) {
-        var keys = visible.stream()
+    private static Set<String> named(List<ScmPlaces.Selectable> visible, Collection<String> asked) {
+        var groups = visible.stream().map(ScmPlaces.Selectable::group).toList();
+        var keys = groups.stream()
                 .map(ToolPlaces.Group::key)
                 .filter(asked::contains)
                 .collect(Collectors.toSet());
-        return ToolPlaces.Group.withDescendants(visible, keys);
+        return ToolPlaces.Group.withDescendants(groups, keys);
     }
 }

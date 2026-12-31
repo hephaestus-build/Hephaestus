@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ToolPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
@@ -71,10 +70,7 @@ public class ScmWorkDetail {
         var links = organizations.linked(new Long[] {item.workspaceId()}, new Long[] {connection}).stream()
                 .map(WorkspaceOrganizationRepository.Link::organizationId)
                 .toList();
-        var visible = places.selectable(item.workspaceId(), accountId).stream()
-                .filter(team -> team.connectionId() == connection)
-                .map(ToolPlaces.Group::id)
-                .collect(Collectors.toSet());
+        var visible = places.namedOnWork(item.workspaceId(), accountId, connection);
         return rows.requestedTeams(Objects.requireNonNull(item.sourceId()), links).stream()
                 .filter(request -> visible.contains(request.id()))
                 .map(request -> new TeamRefDTO(
